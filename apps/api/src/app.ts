@@ -15,6 +15,7 @@ import type { ProfileService } from './modules/profiles/profileService.js';
 import type { ProfileStatsService } from './modules/profileStats/profileStatsService.js';
 import type { DeepWorkSessionService } from './modules/profileStats/deepWorkSessionService.js';
 import type { HabitCollectionService } from './modules/habitCollections/habitCollectionService.js';
+import type { ToolOrderService } from './modules/toolOrder/toolOrderService.js';
 
 export type BuildAppOptions = {
   authTokenVerifier?: AuthTokenVerifier;
@@ -24,6 +25,7 @@ export type BuildAppOptions = {
   profileStatsService?: ProfileStatsService;
   deepWorkSessionService?: DeepWorkSessionService;
   habitCollectionService?: HabitCollectionService;
+  toolOrderService?: ToolOrderService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -46,6 +48,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     profileStatsService: options.profileStatsService,
     deepWorkSessionService: options.deepWorkSessionService,
     habitCollectionService: options.habitCollectionService,
+    toolOrderService: options.toolOrderService,
   });
 
   return app;
