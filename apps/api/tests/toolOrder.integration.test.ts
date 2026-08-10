@@ -93,6 +93,7 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
       '../../../supabase/migrations/20260721190000_add_habit_collections.sql',
       '../../../supabase/migrations/20260807120000_add_tool_reordering_foundation.sql',
       '../../../supabase/migrations/20260809120000_add_tool_reorder_functions.sql',
+      '../../../supabase/migrations/20260810120000_reset_sort_position_on_state_change.sql',
     ]) {
       const migration = await readFile(new URL(migrationPath, import.meta.url), 'utf8');
       await pool.query(migration);
@@ -124,6 +125,8 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
         drop function if exists public.enforce_habit_collection_days();
         drop function if exists public.set_habit_collection_updated_at();
         drop function if exists public.habit_days_are_valid(integer[]);
+        drop function if exists public.reset_todo_sort_position_on_completion_change();
+        drop function if exists public.reset_goal_sort_position_on_completion_or_category_change();
         drop function if exists auth.uid();
       `);
     } finally {
@@ -379,5 +382,109 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
         public_revoked: true, anon: false, authenticated: false, service: true,
       });
     }
+  });
+
+  describe('cross-version sort_position reset trigger (Block 3.5)', () => {
+    it('todos: resets sort_position to NULL when an open todo is completed', async () => {
+      const id = await insertSimple('todos', userA);
+      await pool.query('update public.todos set sort_position=3 where id=$1', [id]);
+      await pool.query('update public.todos set completed=true where id=$1', [id]);
+      expect((await positions('todos')).find((row) => row.id === id).sort_position).toBeNull();
+    });
+
+    it('todos: resets sort_position to NULL when a completed todo is reactivated', async () => {
+      const id = await insertSimple('todos', userA, { completed: true });
+      await pool.query('update public.todos set sort_position=7 where id=$1', [id]);
+      await pool.query('update public.todos set completed=false where id=$1', [id]);
+      expect((await positions('todos')).find((row) => row.id === id).sort_position).toBeNull();
+    });
+
+    it('todos: reactivating onto a position now held by another open todo does not violate the unique index', async () => {
+      const completed = await insertSimple('todos', userA, { completed: true });
+      await pool.query('update public.todos set sort_position=2 where id=$1', [completed]);
+      const open = await insertSimple('todos', userA);
+      await pool.query('update public.todos set sort_position=2 where id=$1', [open]);
+
+      await expect(
+        pool.query('update public.todos set completed=false where id=$1', [completed]),
+      ).resolves.toBeDefined();
+      expect((await positions('todos')).find((row) => row.id === completed).sort_position).toBeNull();
+      expect((await positions('todos')).find((row) => row.id === open).sort_position).toBe(2);
+    });
+
+    it('todos: a NULL/false completed rewrite within the open state does not reset sort_position', async () => {
+      await pool.query('alter table public.todos alter column completed drop not null');
+      try {
+        const inserted = await pool.query(
+          'insert into public.todos (user_id,completed) values ($1,null) returning id', [userA],
+        );
+        const id = String(inserted.rows[0].id);
+        await pool.query('update public.todos set sort_position=5 where id=$1', [id]);
+        await pool.query('update public.todos set completed=false where id=$1', [id]);
+        expect((await positions('todos')).find((row) => row.id === id).sort_position).toBe(5);
+      } finally {
+        await pool.query('update public.todos set completed=false where completed is null');
+        await pool.query('alter table public.todos alter column completed set not null');
+      }
+    });
+
+    it('todos: an unrelated column update does not reset sort_position', async () => {
+      const id = await insertSimple('todos', userA);
+      await pool.query('update public.todos set sort_position=1 where id=$1', [id]);
+      await pool.query('update public.todos set due_at=now() where id=$1', [id]);
+      expect((await positions('todos')).find((row) => row.id === id).sort_position).toBe(1);
+    });
+
+    it('goals: resets sort_position to NULL when an open goal is completed', async () => {
+      const id = await insertSimple('goals', userA, { category: 'monthly' });
+      await pool.query('update public.goals set sort_position=4 where id=$1', [id]);
+      await pool.query('update public.goals set completed=true where id=$1', [id]);
+      expect((await positions('goals')).find((row) => row.id === id).sort_position).toBeNull();
+    });
+
+    it('goals: resets sort_position to NULL when a completed goal is reactivated', async () => {
+      const id = await insertSimple('goals', userA, { category: 'monthly', completed: true });
+      await pool.query('update public.goals set sort_position=9 where id=$1', [id]);
+      await pool.query('update public.goals set completed=false where id=$1', [id]);
+      expect((await positions('goals')).find((row) => row.id === id).sort_position).toBeNull();
+    });
+
+    it('goals: resets sort_position to NULL when category changes', async () => {
+      const id = await insertSimple('goals', userA, { category: 'monthly' });
+      await pool.query('update public.goals set sort_position=2 where id=$1', [id]);
+      await pool.query("update public.goals set category='yearly' where id=$1", [id]);
+      expect((await positions('goals')).find((row) => row.id === id).sort_position).toBeNull();
+    });
+
+    it('goals: a category change onto a position already held in the new category does not violate the unique index', async () => {
+      const moving = await insertSimple('goals', userA, { category: 'monthly' });
+      await pool.query('update public.goals set sort_position=1 where id=$1', [moving]);
+      const occupying = await insertSimple('goals', userA, { category: 'yearly' });
+      await pool.query('update public.goals set sort_position=1 where id=$1', [occupying]);
+
+      await expect(
+        pool.query("update public.goals set category='yearly' where id=$1", [moving]),
+      ).resolves.toBeDefined();
+      expect((await positions('goals')).find((row) => row.id === moving).sort_position).toBeNull();
+      expect((await positions('goals')).find((row) => row.id === occupying).sort_position).toBe(1);
+    });
+
+    it('goals: resets sort_position when completion and category change in the same update', async () => {
+      const id = await insertSimple('goals', userA, { category: 'monthly' });
+      await pool.query('update public.goals set sort_position=6 where id=$1', [id]);
+      await pool.query(
+        "update public.goals set completed=true, category='lifetime' where id=$1", [id],
+      );
+      expect((await positions('goals')).find((row) => row.id === id).sort_position).toBeNull();
+    });
+
+    it('goals: rewriting completed/category to their existing values does not reset sort_position', async () => {
+      const id = await insertSimple('goals', userA, { category: 'monthly' });
+      await pool.query('update public.goals set sort_position=3 where id=$1', [id]);
+      await pool.query(
+        'update public.goals set completed=completed, category=category where id=$1', [id],
+      );
+      expect((await positions('goals')).find((row) => row.id === id).sort_position).toBe(3);
+    });
   });
 });
