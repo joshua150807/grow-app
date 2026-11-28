@@ -601,7 +601,9 @@ test('"Mein Training" retains resume-first default selection and separates every
   // findTrainingV2SessionDraftForPlan is only ever used to look up resumableUnitId — never
   // recomputed as an alternative unit source or bypassed by a fresh unit selection.
   assert.match(myTraining, /findTrainingV2SessionDraftForPlan/);
-  assert.match(myTraining, /setResumableUnitId\(resumable\?\.planId === activePlan\?\.id \? resumable\.unitId : null\)/);
+  // Both sides must exist: without a draft and without an active plan the old optional-chain
+  // comparison was `undefined === undefined` and read `null.unitId`.
+  assert.match(myTraining, /setResumableUnitId\(resumable && activePlan && resumable\.planId === activePlan\.id \? resumable\.unitId : null\)/);
   assert.match(myTraining, /Gespeicherten Trainingsentwurf fortsetzen/);
 
   // All units remain visible; selection is local and only the explicit CTA starts.
