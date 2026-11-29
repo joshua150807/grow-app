@@ -53,7 +53,8 @@
       "autoIncrement": true,
       "env": {
         "EXPO_PUBLIC_TRAINING_V2_ENABLED": "true",
-        "EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED": "true"
+        "EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED": "true",
+        "EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED": "true"
       }
     }
   },
