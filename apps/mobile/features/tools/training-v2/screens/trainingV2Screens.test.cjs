@@ -59,25 +59,16 @@ test('V2 hub shows three tappable cards and never auto-redirects', () => {
   assert.match(hub, /pathname:\s*'\/tools\/training-v2-library'/);
 });
 
-test('the hub only shows the fullscreen state view for a genuine first load or an error with no data yet, and stays mounted with cached data across a focus refetch (including one triggered by an interactive swipe-back remount)', () => {
+test('the hub never blocks its cards on the plan list, but still prefetches it and surfaces a failure inline', () => {
   const hub = read('./TrainingV2HubScreen.jsx');
-  // useTrainingV2Plans refetches on every focus (e.g. returning from a card, including via
-  // an interactive iOS swipe-back that can tear down and recreate this screen's own state).
-  // A `plans.length === 0` proxy on the old `loading` flag did not survive an actual
-  // component remount, since a fresh instance's local state starts empty again — that is
-  // what still left the cards untappable after a swipe-back. The hook's own module-level
-  // cache now seeds a fresh mount's `plans` and keeps `initialLoading` false whenever that
-  // cache already has data, so the hub never needs to special-case a remount itself.
+  // The cards are static: waiting for GET /training/plans before showing them made the
+  // first open of the tool slow. The hook stays mounted so the list is fetched and cached
+  // for "Mein Training"/"Trainingspläne" in the background.
+  assert.match(hub, /useTrainingV2Plans\(\)/);
+  assert.doesNotMatch(hub, /if \(initialLoading\)/);
   assert.doesNotMatch(hub, /if \(loading \|\| error\)/);
-  assert.doesNotMatch(hub, /\(loading && plans\.length === 0\)/);
-  assert.match(hub, /initialLoading/);
-  assert.match(hub, /if \(initialLoading\)/);
   assert.match(hub, /\{error \? <TrainingV2StateView error=\{error\} onRetry=\{retry\} \/> : null\}/);
-  // A refetch failure with plans already showing must never replace the hub, so the error
-  // view is only ever handed a real error when there is nothing else to show — but it is
-  // still handed one then, so it can never be silently swallowed.
-  assert.match(hub, /error=\{hasPlans \? null : error\}/);
-  assert.match(hub, /onRetry=\{retry\}/);
+  assert.match(hub, /<RefreshControl refreshing=\{refreshing\} onRefresh=\{refresh\}/);
 });
 
 test('the library route delegates to the isolated library screen, which is an honest placeholder with no muscle-group coupling and no legacy redirect', () => {
