@@ -139,14 +139,15 @@ export const styles = StyleSheet.create({
   },
 
   // Kategorie-Kacheln
-  tilesRow: {
-    flexDirection: 'row',
-    gap: s(8),
-    paddingHorizontal: SIDE_PADDING,
+  tilesScroll: {
     marginBottom: sv(24),
   },
+  tilesRow: {
+    gap: s(8),
+    paddingHorizontal: SIDE_PADDING,
+  },
   tileSlot: {
-    flex: 1,
+    width: s(86),
   },
   tile: {
     overflow: 'hidden',

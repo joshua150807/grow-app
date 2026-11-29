@@ -30,7 +30,7 @@ export default function RecommendationsHero({ savedCount, viewedCount, completed
         <Text style={styles.kicker}>GROW EMPFEHLUNGEN</Text>
         <Text style={styles.title}>{'Wissen.\nInspiration.\nWeiterkommen.'}</Text>
         <Text style={styles.subtitle}>
-          Kuratierte Bücher, Podcasts, Videos und Produkte für dein Wachstum.
+          Kuratierte Bücher, Podcasts, Videos, Dokus und Produkte für dein Wachstum.
         </Text>
 
         <View style={styles.statsRow}>

@@ -27,9 +27,14 @@ import { styles } from '../styles/recommendationsStyles';
 
 const FEATURED = getFeaturedRecommendations(RECOMMENDATIONS);
 const COUNTS = countByType(RECOMMENDATIONS);
+// Reihen zeigen nur die stärksten Einträge, der Rest ist über „Alle anzeigen“ erreichbar.
+const RAIL_LIMIT = 10;
 const RAILS = RECOMMENDATION_TYPES.map((type) => ({
   type,
-  items: sortRecommendations(getRecommendationsByType(RECOMMENDATIONS, type.key), SORT_MODES.score.key),
+  items: sortRecommendations(getRecommendationsByType(RECOMMENDATIONS, type.key), SORT_MODES.score.key).slice(
+    0,
+    RAIL_LIMIT
+  ),
 }));
 
 function openCategory(filter) {

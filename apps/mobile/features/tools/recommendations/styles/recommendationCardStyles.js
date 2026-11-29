@@ -102,6 +102,13 @@ export const styles = StyleSheet.create({
     letterSpacing: -0.3,
     marginTop: sv(6),
   },
+  originalTitle: {
+    color: REC_THEME.textDim,
+    fontSize: sf(11.5),
+    fontWeight: '700',
+    fontStyle: 'italic',
+    marginTop: sv(2),
+  },
   listCardCreator: {
     color: REC_THEME.lavender,
     fontSize: sf(13),

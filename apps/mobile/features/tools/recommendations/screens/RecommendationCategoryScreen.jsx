@@ -29,6 +29,7 @@ const CHIP_INACTIVE_ICONS = {
   book: 'book-outline',
   podcast: 'mic-outline',
   youtube: 'logo-youtube',
+  doku: 'film-outline',
   product: 'bag-handle-outline',
 };
 

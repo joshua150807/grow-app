@@ -46,6 +46,11 @@ function RecommendationListCard({ item, saved, completed, showRatings = false, r
         <Text style={styles.listCardTitle} numberOfLines={2}>
           {item.title}
         </Text>
+        {item.originalTitle ? (
+          <Text style={styles.originalTitle} numberOfLines={1}>
+            Original: {item.originalTitle}
+          </Text>
+        ) : null}
         <Text style={styles.listCardCreator} numberOfLines={1}>
           {item.creator}
         </Text>

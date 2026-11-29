@@ -56,6 +56,9 @@ export default function RecommendationDetailSheet({
                 <RecommendationCover item={item} width={COVER_WIDTH} height={COVER_HEIGHT} />
                 <View style={styles.introText}>
                   <Text style={styles.title}>{item.title}</Text>
+                  {item.originalTitle ? (
+                    <Text style={styles.originalTitle}>Original: {item.originalTitle}</Text>
+                  ) : null}
                   <Text style={styles.creator}>{item.creator}</Text>
                   <View style={styles.scoreWrap}>
                     <GrowScoreBadge score={item.growScore} />

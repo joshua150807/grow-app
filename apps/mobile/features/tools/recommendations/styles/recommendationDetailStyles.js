@@ -72,6 +72,13 @@ export const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: -0.4,
   },
+  originalTitle: {
+    color: REC_THEME.textDim,
+    fontSize: sf(12.5),
+    fontWeight: '700',
+    fontStyle: 'italic',
+    marginTop: sv(3),
+  },
   creator: {
     color: REC_THEME.lavender,
     fontSize: sf(14),

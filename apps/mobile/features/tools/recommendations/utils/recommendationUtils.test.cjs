@@ -5,8 +5,14 @@ const Module = require('node:module');
 const { transformFileSync } = require('@babel/core');
 const transformModulesCommonJs = require('@babel/plugin-transform-modules-commonjs');
 
-function loadEsModule(relativePath) {
-  const filename = path.resolve(__dirname, relativePath);
+const moduleCache = new Map();
+
+// Lädt ES-Module inkl. relativer Imports (z. B. data/items/*.js) über Babel.
+function loadEsModule(relativePath, baseDir = __dirname) {
+  let filename = path.resolve(baseDir, relativePath);
+  if (!filename.endsWith('.js')) filename += '.js';
+  if (moduleCache.has(filename)) return moduleCache.get(filename);
+
   const { code } = transformFileSync(filename, {
     babelrc: false,
     configFile: false,
@@ -15,7 +21,12 @@ function loadEsModule(relativePath) {
   const mod = new Module(filename, module);
   mod.filename = filename;
   mod.paths = Module._nodeModulePaths(path.dirname(filename));
+  mod.require = (request) =>
+    request.startsWith('.')
+      ? loadEsModule(request, path.dirname(filename))
+      : Module.prototype.require.call(mod, request);
   mod._compile(code, filename);
+  moduleCache.set(filename, mod.exports);
   return mod.exports;
 }
 
@@ -37,11 +48,42 @@ test('recommendation ids are unique and every type is known', () => {
 test('legacy saved ids from the previous version still exist', () => {
   const ids = new Set(RECOMMENDATIONS.map((item) => item.id));
   for (const id of [
-    'atomic-habits', 'cant-hurt-me', 'deep-work', 'psychology-of-money', 'huberman-lab',
-    'modern-wisdom', 'diary-of-ceo', 'disziplin-notebook', 'focus-timer', 'gym-bag-essentials',
+    'atomic-habits', 'cant-hurt-me', 'deep-work', 'psychology-of-money', 'think-and-grow-rich',
+    'huberman-lab', 'modern-wisdom', 'diary-of-ceo', 'disziplin-notebook', 'focus-timer',
+    'gym-bag-essentials',
   ]) {
     assert.ok(ids.has(id), `missing legacy id ${id}`);
   }
+});
+
+test('every type has entries and the catalog has the expected size', () => {
+  const counts = utils.countByType(RECOMMENDATIONS);
+  assert.deepEqual(counts, { book: 24, podcast: 10, youtube: 20, doku: 5, product: 3 });
+});
+
+test('ids match the backend rating format and titles are unique', () => {
+  const titles = RECOMMENDATIONS.map((item) => item.title.toLowerCase());
+  assert.equal(new Set(titles).size, titles.length);
+  for (const item of RECOMMENDATIONS) {
+    assert.match(item.id, /^[a-z0-9-]{1,64}$/, `invalid id ${item.id}`);
+    for (const field of ['title', 'creator', 'category', 'level', 'duration', 'tagline', 'why', 'badge']) {
+      assert.ok(typeof item[field] === 'string' && item[field].trim(), `missing ${field} for ${item.id}`);
+    }
+  }
+});
+
+test('duplicate books are merged under their German title', () => {
+  const byId = Object.fromEntries(RECOMMENDATIONS.map((item) => [item.id, item]));
+  assert.equal(byId['atomic-habits'].title, 'Die 1%-Methode');
+  assert.equal(byId['atomic-habits'].originalTitle, 'Atomic Habits');
+  assert.equal(byId['deep-work'].title, 'Konzentriert arbeiten');
+  assert.equal(byId['psychology-of-money'].title, 'Die Psychologie des Geldes');
+  assert.ok(!RECOMMENDATIONS.some((item) => item.title === 'Deep Work'));
+});
+
+test('there is at least one featured entry', () => {
+  const featured = utils.getFeaturedRecommendations(RECOMMENDATIONS);
+  assert.ok(featured.length >= 1);
 });
 
 test('shop links stay disabled before public release', () => {

@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import PressableScale from '../../../../components/ui/PressableScale';
@@ -8,7 +8,12 @@ import { styles } from '../styles/recommendationsStyles';
 
 export default function CategoryTiles({ types, counts, onPressType }) {
   return (
-    <View style={styles.tilesRow}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.tilesScroll}
+      contentContainerStyle={styles.tilesRow}
+    >
       {types.map((type) => (
         <View key={type.key} style={styles.tileSlot}>
           <PressableScale
@@ -38,6 +43,6 @@ export default function CategoryTiles({ types, counts, onPressType }) {
           </PressableScale>
         </View>
       ))}
-    </View>
+    </ScrollView>
   );
 }
