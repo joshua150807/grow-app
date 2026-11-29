@@ -16,6 +16,7 @@ import {
   SORT_MODES,
 } from '../utils/recommendationUtils';
 import { useRecommendationLibrary } from '../hooks/useRecommendationLibrary';
+import { useRecommendationRatings } from '../hooks/useRecommendationRatings';
 import RecommendationsHero from '../components/RecommendationsHero';
 import CategoryTiles from '../components/CategoryTiles';
 import FeaturedCarousel from '../components/FeaturedCarousel';
@@ -39,6 +40,7 @@ export default function RecommendationsScreen() {
   const [selectedId, setSelectedId] = useState(null);
   const { savedIds, completedIds, viewedIds, toggleSaved, toggleCompleted, markViewed } =
     useRecommendationLibrary();
+  const { enabled: ratingsEnabled, ratingsById, setRating } = useRecommendationRatings();
 
   const selectedItem = useMemo(
     () => RECOMMENDATIONS.find((item) => item.id === selectedId) ?? null,
@@ -121,6 +123,9 @@ export default function RecommendationsScreen() {
         onClose={closeDetail}
         onToggleSaved={toggleSaved}
         onToggleCompleted={toggleCompleted}
+        showRatings={ratingsEnabled}
+        ratingSummary={selectedItem ? ratingsById[selectedItem.id] : null}
+        onRate={setRating}
       />
     </View>
   );

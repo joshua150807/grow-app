@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 
+import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
 import { REC_THEME } from './recommendationTheme';
 
@@ -204,10 +205,68 @@ export const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: s(6),
   },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+    marginTop: sv(7),
+  },
+  ratingStars: {
+    flexDirection: 'row',
+    gap: s(1),
+  },
+  ratingText: {
+    color: REC_THEME.textMuted,
+    fontSize: sf(11.5),
+    fontWeight: '700',
+  },
+  ratingEmpty: {
+    color: REC_THEME.textDim,
+    fontSize: sf(11.5),
+    fontWeight: '700',
+    marginTop: sv(7),
+  },
   railTitle: {
     flex: 1,
     color: REC_THEME.text,
     fontSize: sf(11.5),
     fontWeight: '800',
+  },
+});
+
+export const ratingStyles = StyleSheet.create({
+  inputCard: {
+    marginTop: sv(18),
+    padding: s(14),
+    borderRadius: s(16),
+    backgroundColor: REC_THEME.panelSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: REC_THEME.border,
+  },
+  inputHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: sv(10),
+  },
+  inputTitle: {
+    color: REC_THEME.text,
+    fontSize: sf(14.5),
+    fontWeight: '900',
+  },
+  inputStars: {
+    flexDirection: 'row',
+    gap: s(10),
+  },
+  inputError: {
+    color: COLORS.errorLight,
+    fontSize: sf(12),
+    fontWeight: '700',
+    marginTop: sv(8),
+  },
+  inputHint: {
+    color: REC_THEME.textDim,
+    fontSize: sf(11.5),
+    marginTop: sv(8),
   },
 });

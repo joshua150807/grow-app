@@ -17,6 +17,7 @@ import {
   sortRecommendations,
 } from '../utils/recommendationUtils';
 import { useRecommendationLibrary } from '../hooks/useRecommendationLibrary';
+import { useRecommendationRatings } from '../hooks/useRecommendationRatings';
 import RecommendationListCard from '../components/RecommendationListCard';
 import RecommendationDetailSheet from '../components/RecommendationDetailSheet';
 import { REC_THEME } from '../styles/recommendationTheme';
@@ -57,6 +58,7 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
   const [sortMode, setSortMode] = useState(SORT_MODES.score.key);
   const [selectedId, setSelectedId] = useState(null);
   const { savedIds, completedIds, toggleSaved, toggleCompleted, markViewed } = useRecommendationLibrary();
+  const { enabled: ratingsEnabled, ratingsById, setRating } = useRecommendationRatings();
 
   const counts = useMemo(
     () => ({ ...TYPE_COUNTS, [FILTER_ALL]: RECOMMENDATIONS.length, [FILTER_SAVED]: savedIds.length }),
@@ -95,9 +97,11 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
         completed={completedIds.includes(item.id)}
         onPress={openDetail}
         onToggleSaved={toggleSaved}
+        showRatings={ratingsEnabled}
+        ratingSummary={ratingsById[item.id]}
       />
     ),
-    [completedIds, openDetail, savedIds, toggleSaved]
+    [completedIds, openDetail, ratingsById, ratingsEnabled, savedIds, toggleSaved]
   );
 
   const header = (
@@ -199,6 +203,9 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
         onClose={closeDetail}
         onToggleSaved={toggleSaved}
         onToggleCompleted={toggleCompleted}
+        showRatings={ratingsEnabled}
+        ratingSummary={selectedItem ? ratingsById[selectedItem.id] : null}
+        onRate={setRating}
       />
     </View>
   );

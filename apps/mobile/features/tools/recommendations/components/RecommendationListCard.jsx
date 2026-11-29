@@ -6,13 +6,14 @@ import PressableScale from '../../../../components/ui/PressableScale';
 import { s } from '../../../../constants/layout';
 import RecommendationCover from './RecommendationCover';
 import GrowScoreBadge from './GrowScoreBadge';
+import RatingStars from './RatingStars';
 import { REC_THEME } from '../styles/recommendationTheme';
 import { styles } from '../styles/recommendationCardStyles';
 
 const COVER_WIDTH = s(92);
 const COVER_HEIGHT = s(132);
 
-function RecommendationListCard({ item, saved, completed, onPress, onToggleSaved }) {
+function RecommendationListCard({ item, saved, completed, showRatings = false, ratingSummary, onPress, onToggleSaved }) {
   return (
     <PressableScale onPress={() => onPress(item)} style={styles.listCard} activeScale={0.99}>
       <RecommendationCover item={item} width={COVER_WIDTH} height={COVER_HEIGHT} />
@@ -58,6 +59,8 @@ function RecommendationListCard({ item, saved, completed, onPress, onToggleSaved
             </View>
           ) : null}
         </View>
+
+        {showRatings ? <RatingStars summary={ratingSummary} /> : null}
 
         <Text style={styles.listCardTagline} numberOfLines={3}>
           {item.tagline}
