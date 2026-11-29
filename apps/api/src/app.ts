@@ -22,6 +22,7 @@ import type { TrainingPlanService } from './modules/trainingPlans/trainingPlanSe
 import type { TrainingExerciseService } from './modules/trainingExercises/trainingExerciseService.js';
 import type { TrainingTemplateService } from './modules/trainingTemplates/trainingTemplateService.js';
 import type { TrainingSessionService } from './modules/trainingSessions/trainingSessionService.js';
+import type { RecommendationRatingService } from './modules/recommendationRatings/recommendationRatingService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -38,6 +39,7 @@ export type BuildAppOptions = {
   trainingTemplateService?: TrainingTemplateService;
   trainingSessionService?: TrainingSessionService;
   trainingAnalyticsService?: TrainingAnalyticsService;
+  recommendationRatingService?: RecommendationRatingService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -70,6 +72,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     trainingTemplateService: options.trainingTemplateService,
     trainingSessionService: options.trainingSessionService,
     trainingAnalyticsService: options.trainingAnalyticsService,
+    recommendationRatingService: options.recommendationRatingService,
   });
 
   return app;
