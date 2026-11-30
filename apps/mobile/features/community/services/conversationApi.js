@@ -51,3 +51,29 @@ export function setConversationMute(conversationId, mutedUntil) {
 export function deleteMessage(conversationId, messageId) {
   return requestApiV1(`${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' }, ignore);
 }
+
+export function createGroup({ title, memberIds }) {
+  return requestApiV1('/v1/conversations/group', {
+    method: 'POST',
+    body: { title, member_ids: memberIds },
+  }, normalizeConversationDetails);
+}
+
+export function renameGroup(conversationId, title) {
+  return requestApiV1(conversationPath(conversationId), { method: 'PATCH', body: { title } }, normalizeConversationDetails);
+}
+
+export function addGroupMembers(conversationId, userIds) {
+  return requestApiV1(`${conversationPath(conversationId)}/members`, {
+    method: 'POST',
+    body: { user_ids: userIds },
+  }, normalizeConversationDetails);
+}
+
+export function removeGroupMember(conversationId, userId) {
+  return requestApiV1(`${conversationPath(conversationId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }, ignore);
+}
+
+export function leaveConversation(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/leave`, { method: 'POST' }, ignore);
+}

@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+
+import AppButton from '../../../components/ui/AppButton';
+import ToolStateCard from '../../../components/ui/ToolStateCard';
+import { COLORS } from '../../../constants/colors';
+import { s, sv, sf } from '../../../constants/layout';
+import CommunityTopBar from '../components/CommunityTopBar';
+import ErrorBanner from '../components/ErrorBanner';
+import FriendPicker from '../components/FriendPicker';
+import PillButton from '../components/PillButton';
+import UserRow from '../components/UserRow';
+import { useCurrentUserId } from '../hooks/useCurrentUserId';
+import { useMountedRef } from '../hooks/useMountedRef';
+import { getFriends } from '../services/communityApi';
+import {
+  addGroupMembers,
+  getConversation,
+  leaveConversation,
+  removeGroupMember,
+  renameGroup,
+  setConversationMute,
+} from '../services/conversationApi';
+import { emitInboxChanged } from '../services/inboxStore';
+import { getCommunityErrorMessage } from '../utils/communityErrors';
+import { communityStyles } from '../styles/communityStyles';
+
+const GROUP_MAX_MEMBERS = 20;
+
+export default function GroupSettingsScreen() {
+  const { conversationId: rawId } = useLocalSearchParams();
+  const conversationId = Array.isArray(rawId) ? rawId[0] : rawId;
+  const currentUserId = useCurrentUserId();
+  const mountedRef = useMountedRef();
+  const [group, setGroup] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(null);
+  const [title, setTitle] = useState('');
+  const [friends, setFriends] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
+
+  const isOwner = group?.myRole === 'owner';
+  const memberIds = useMemo(() => (group?.members ?? []).map((member) => member.id), [group]);
+  const freeSlots = Math.max(0, GROUP_MAX_MEMBERS - memberIds.length);
+
+  const load = useCallback(async () => {
+    if (!conversationId) return;
+    setLoadError(null);
+    try {
+      const next = await getConversation(conversationId);
+      if (!mountedRef.current) return;
+      setGroup(next);
+      setTitle(next.title ?? '');
+    } catch (err) {
+      if (mountedRef.current) setLoadError(getCommunityErrorMessage(err, 'Gruppe konnte nicht geladen werden.'));
+    }
+  }, [conversationId, mountedRef]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const run = useCallback(async (key, operation, fallback) => {
+    if (busy) return null;
+    setBusy(key);
+    setError(null);
+    try {
+      return await operation();
+    } catch (err) {
+      if (mountedRef.current) setError(getCommunityErrorMessage(err, fallback));
+      return null;
+    } finally {
+      if (mountedRef.current) setBusy(null);
+    }
+  }, [busy, mountedRef]);
+
+  const handleRename = useCallback(async () => {
+    const clean = title.trim();
+    if (!clean || clean === group?.title) return;
+    const next = await run('rename', () => renameGroup(conversationId, clean), 'Name konnte nicht geändert werden.');
+    if (next && mountedRef.current) {
+      setGroup(next);
+      emitInboxChanged();
+    }
+  }, [conversationId, group?.title, mountedRef, run, title]);
+
+  const handleMute = useCallback(async (value) => {
+    const result = await run('mute', () => setConversationMute(conversationId, value ? 'forever' : null), 'Einstellung konnte nicht gespeichert werden.');
+    if (result && mountedRef.current) setGroup((current) => ({ ...current, muted: value }));
+  }, [conversationId, mountedRef, run]);
+
+  const openAdd = useCallback(async () => {
+    setAdding(true);
+    setSelected(new Set());
+    if (friends) return;
+    const next = await run('friends', () => getFriends(), 'Freunde konnten nicht geladen werden.');
+    if (next && mountedRef.current) setFriends(next);
+  }, [friends, mountedRef, run]);
+
+  const toggleSelected = useCallback((id) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < freeSlots) next.add(id);
+      return next;
+    });
+  }, [freeSlots]);
+
+  const handleAdd = useCallback(async () => {
+    if (!selected.size) return;
+    const next = await run('add', () => addGroupMembers(conversationId, [...selected]), 'Mitglieder konnten nicht hinzugefügt werden.');
+    if (next && mountedRef.current) {
+      setGroup(next);
+      setAdding(false);
+      setSelected(new Set());
+      emitInboxChanged();
+    }
+  }, [conversationId, mountedRef, run, selected]);
+
+  const handleRemove = useCallback((member) => {
+    Alert.alert(`@${member.username} entfernen?`, 'Die Person sieht den Chat danach nicht mehr.', [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Entfernen',
+        style: 'destructive',
+        onPress: async () => {
+          const ok = await run(`remove:${member.id}`, async () => {
+            await removeGroupMember(conversationId, member.id);
+            return true;
+          }, 'Mitglied konnte nicht entfernt werden.');
+          if (ok && mountedRef.current) {
+            setGroup((current) => ({
+              ...current,
+              members: current.members.filter((item) => item.id !== member.id),
+              memberCount: Math.max(0, current.memberCount - 1),
+            }));
+            emitInboxChanged();
+          }
+        },
+      },
+    ]);
+  }, [conversationId, mountedRef, run]);
+
+  const handleLeave = useCallback(() => {
+    const others = (group?.members ?? []).filter((member) => member.id !== currentUserId);
+    const message = isOwner && others.length
+      ? `Du bist Admin. @${others[0].username} wird neuer Admin, wenn du gehst.`
+      : 'Du siehst die Gruppe danach nicht mehr.';
+    Alert.alert('Gruppe verlassen?', message, [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Verlassen',
+        style: 'destructive',
+        onPress: async () => {
+          const ok = await run('leave', async () => {
+            await leaveConversation(conversationId);
+            return true;
+          }, 'Gruppe konnte nicht verlassen werden.');
+          if (ok) {
+            emitInboxChanged();
+            router.replace('/community');
+          }
+        },
+      },
+    ]);
+  }, [conversationId, currentUserId, group?.members, isOwner, run]);
+
+  return (
+    <SafeAreaView style={communityStyles.screen} edges={['top']}>
+      <Stack.Screen options={{ animation: 'slide_from_right', gestureEnabled: true }} />
+      <CommunityTopBar backLabel="Chat" onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={communityStyles.contentNoTabBar} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {!group && loadError ? (
+          <ToolStateCard tone="error" icon="people-outline" title="Gruppe nicht verfügbar" subtitle={loadError} actionLabel="Erneut versuchen" onAction={load} />
+        ) : null}
+        {!group && !loadError ? <ToolStateCard loading title="Gruppe wird geladen" /> : null}
+
+        {group ? (
+          <View>
+            <View style={communityStyles.header}>
+              <Text style={communityStyles.title} numberOfLines={2}>{group.title || 'Gruppe'}</Text>
+              <Text style={communityStyles.subtitle}>{group.memberCount} von {GROUP_MAX_MEMBERS} Mitgliedern</Text>
+            </View>
+
+            <ErrorBanner message={error} onDismiss={() => setError(null)} />
+
+            {isOwner ? (
+              <View>
+                <Text style={communityStyles.sectionTitle}>NAME</Text>
+                <View style={communityStyles.inputWrap}>
+                  <TextInput
+                    value={title}
+                    onChangeText={setTitle}
+                    maxLength={50}
+                    style={communityStyles.input}
+                    placeholderTextColor={COLORS.textFaint}
+                    accessibilityLabel="Gruppenname"
+                  />
+                  {title.trim() && title.trim() !== group.title ? (
+                    <PillButton label="Speichern" busy={busy === 'rename'} onPress={handleRename} />
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
+
+            <View style={[communityStyles.card, styles.switchRow]}>
+              <Ionicons name="notifications-off-outline" size={s(18)} color={COLORS.textSecondary} />
+              <Text style={styles.switchLabel}>Stummschalten</Text>
+              <Switch
+                value={group.muted}
+                onValueChange={handleMute}
+                disabled={busy === 'mute'}
+                trackColor={{ false: COLORS.borderMid, true: COLORS.mutedGold }}
+                thumbColor={group.muted ? COLORS.gold : COLORS.textSecondary}
+              />
+            </View>
+
+            <Text style={communityStyles.sectionTitle}>MITGLIEDER</Text>
+            {group.members.map((member) => {
+              const isSelf = member.id === currentUserId;
+              return (
+                <UserRow
+                  key={member.id}
+                  user={member}
+                  subtitle={member.role === 'owner' ? 'Admin' : isSelf ? 'Du' : null}
+                  onPress={isSelf ? undefined : () => router.push(`/user/${member.id}`)}
+                  right={isOwner && !isSelf ? (
+                    <PillButton
+                      label="Entfernen"
+                      variant="secondary"
+                      busy={busy === `remove:${member.id}`}
+                      onPress={() => handleRemove(member)}
+                    />
+                  ) : null}
+                />
+              );
+            })}
+
+            {isOwner && freeSlots > 0 && !adding ? (
+              <Pressable onPress={openAdd} style={communityStyles.linkRow} accessibilityRole="button">
+                <Ionicons name="person-add-outline" size={s(16)} color={COLORS.gold} />
+                <Text style={[communityStyles.linkText, styles.addText]}>Mitglieder hinzufügen</Text>
+              </Pressable>
+            ) : null}
+
+            {adding ? (
+              <View style={communityStyles.card}>
+                {friends ? (
+                  <FriendPicker
+                    friends={friends}
+                    selectedIds={selected}
+                    onToggle={toggleSelected}
+                    max={freeSlots}
+                    excludeIds={memberIds}
+                  />
+                ) : (
+                  <ToolStateCard loading title="Freunde werden geladen" />
+                )}
+                <View style={styles.addActions}>
+                  <PillButton label="Abbrechen" variant="secondary" onPress={() => setAdding(false)} />
+                  <PillButton
+                    label={selected.size ? `Hinzufügen (${selected.size})` : 'Hinzufügen'}
+                    icon="checkmark"
+                    disabled={!selected.size}
+                    busy={busy === 'add'}
+                    onPress={handleAdd}
+                  />
+                </View>
+              </View>
+            ) : null}
+
+            <AppButton
+              title={busy === 'leave' ? 'Wird verlassen …' : 'Gruppe verlassen'}
+              onPress={handleLeave}
+              disabled={busy === 'leave'}
+              style={styles.leaveButton}
+              textStyle={styles.leaveText}
+            />
+          </View>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  switchLabel: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: sf(15),
+    fontWeight: '600',
+    marginLeft: s(10),
+  },
+  addText: {
+    color: COLORS.gold,
+  },
+  addActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: sv(8),
+  },
+  leaveButton: {
+    marginTop: sv(24),
+    borderColor: 'rgba(255,122,122,0.35)',
+  },
+  leaveText: {
+    color: COLORS.errorLight,
+  },
+});

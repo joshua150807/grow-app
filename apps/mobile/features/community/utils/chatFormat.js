@@ -1,4 +1,5 @@
 import { messageTimeKey } from './messageMerge';
+import { formatSystemEvent } from './systemEvents';
 
 function toDate(value) {
   const key = messageTimeKey(value);
@@ -38,7 +39,7 @@ export function getLastMessagePreview(conversation, currentUserId) {
   if (last.deleted) return 'Nachricht gelöscht';
   const prefix = last.senderId && last.senderId === currentUserId ? 'Du: ' : '';
   if (last.kind === 'video_share') return `${prefix}Video geteilt`;
-  if (last.kind === 'system') return 'Gruppe aktualisiert';
+  if (last.kind === 'system') return formatSystemEvent(last.systemEvent, currentUserId);
   return `${prefix}${(last.bodyPreview || '').replace(/\s+/g, ' ').trim()}`;
 }
 

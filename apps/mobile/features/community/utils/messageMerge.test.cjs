@@ -6,6 +6,7 @@ const { loadModule } = require('../testUtils/loadModule.cjs');
 const merge = loadModule(path.resolve(__dirname, './messageMerge.js'));
 const format = loadModule(path.resolve(__dirname, './chatFormat.js'), {
   './messageMerge': merge,
+  './systemEvents': loadModule(path.resolve(__dirname, './systemEvents.js')),
 });
 
 function message(id, createdAt, extra = {}) {
@@ -89,6 +90,10 @@ test('formats conversation titles, previews and times in German', () => {
   assert.equal(format.getLastMessagePreview(base, 'me'), 'Du: Hi there');
   assert.equal(format.getLastMessagePreview({ ...base, lastMessage: { ...base.lastMessage, deleted: true } }, 'me'), 'Nachricht gelöscht');
   assert.equal(format.getLastMessagePreview({ ...base, lastMessage: { ...base.lastMessage, kind: 'video_share', senderId: 'x' } }, 'me'), 'Video geteilt');
+  assert.equal(
+    format.getLastMessagePreview({ type: 'group', lastMessage: { kind: 'system', systemEvent: { type: 'renamed', actor_id: 'me', title: 'Gym' } } }, 'me'),
+    'Du hast die Gruppe in „Gym“ umbenannt.',
+  );
   assert.match(format.getSendDisabledReason({ type: 'direct', canSend: false }), /nicht mehr befreundet/);
   assert.equal(format.getSendDisabledReason({ type: 'direct', canSend: true }), null);
 });

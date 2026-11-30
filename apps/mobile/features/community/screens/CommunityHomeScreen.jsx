@@ -127,13 +127,27 @@ export default function CommunityHomeScreen() {
         {segment === 'chats' ? (
           <View>
             <ErrorBanner message={chats.error} onDismiss={() => chats.setError(null)} />
+            <Pressable
+              onPress={() => router.push('/community/group-create')}
+              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+              accessibilityRole="button"
+            >
+              <View style={styles.row}>
+                <Ionicons name="people-outline" size={s(22)} color={COLORS.softGold} />
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle}>Neue Gruppe</Text>
+                  <Text style={styles.rowSubtitle}>Bis zu 20 Freunde in einem Chat</Text>
+                </View>
+                <Ionicons name="add" size={s(20)} color={COLORS.gold} />
+              </View>
+            </Pressable>
             {showChatsLoading ? (
               <ToolStateCard loading title="Chats werden geladen" />
             ) : chats.loaded && chats.conversations.length === 0 ? (
               <ToolStateCard
                 icon="chatbubbles-outline"
                 title="Noch keine Chats"
-                subtitle="Öffne das Profil eines Freundes und schreib ihm eine Nachricht."
+                subtitle="Öffne das Profil eines Freundes oder starte eine Gruppe."
                 actionLabel="Freunde ansehen"
                 onAction={() => setSegment('friends')}
               />

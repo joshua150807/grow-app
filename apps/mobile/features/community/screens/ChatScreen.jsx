@@ -26,6 +26,7 @@ import { useChat } from '../hooks/useChat';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
+import { formatSystemEvent } from '../utils/systemEvents';
 
 export default function ChatScreen() {
   const { conversationId: rawId } = useLocalSearchParams();
@@ -52,6 +53,8 @@ export default function ChatScreen() {
     if (!conversation) return;
     if (conversation.type === 'direct' && conversation.peer?.id) {
       router.push(`/user/${conversation.peer.id}`);
+    } else if (conversation.type === 'group' && !conversation.removed) {
+      router.push(`/group-settings/${conversation.id}`);
     }
   }, [conversation]);
 
@@ -82,6 +85,7 @@ export default function ChatScreen() {
         message={item}
         mine={Boolean(mine)}
         showSender={isGroup}
+        systemText={item.kind === 'system' ? formatSystemEvent(item.systemEvent, currentUserId) : null}
         onLongPress={handleLongPress}
         onPressFailed={handleFailedPress}
         onPressVideo={handleVideoPress}

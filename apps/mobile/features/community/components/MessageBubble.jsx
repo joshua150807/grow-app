@@ -6,14 +6,14 @@ import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
 
-function MessageBubble({ message, mine, showSender, onLongPress, onPressFailed, onPressVideo }) {
+function MessageBubble({ message, mine, showSender, systemText, onLongPress, onPressFailed, onPressVideo }) {
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
 
   if (message.kind === 'system') {
     return (
       <View style={styles.systemRow}>
-        <Text style={styles.systemText}>{message.body || 'Gruppe aktualisiert'}</Text>
+        <Text style={styles.systemText}>{systemText || 'Gruppe aktualisiert'}</Text>
       </View>
     );
   }

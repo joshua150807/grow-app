@@ -21,6 +21,7 @@ Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` · Merge nach `main` e
 - **App:** `apps/mobile/features/community/` (screens, hooks, components, services, utils), Routen unter `app/(tabs)/community/*` und `app/user/[userId].jsx`. Ohne `EXPO_PUBLIC_COMMUNITY_ENABLED=true` bleibt alles wie in 1.0.8 (Feedback-Tab sichtbar, Community-Routen leiten auf den Feed um).
 - **Live-Nachrichten:** Supabase Realtime (`postgres_changes` auf `messages`, abgesichert über RLS) ist nur ein Hinweis. Die App lädt neue Nachrichten immer über das Backend nach (`after`-Cursor) – nach Reconnect, beim Zurückkehren in die App und alle 20 s als Fallback im offenen Chat.
 - **Feed:** Der Teilen-Button erscheint nur mit Flag. Die Änderungen an `VideoOverlay`, `FeedItem` und `VideoFeed` sind rein additiv (neuer optionaler `onShare`-Prop); `VideoFeedStaticLogo.test.cjs` bleibt unverändert grün. Das Onboarding („Speichern und bewerten“) erwähnt Teilen noch nicht – Anpassung in T8.
+- **Gruppen:** Änderungen (erstellt, umbenannt, hinzugefügt, entfernt, verlassen) werden als System-Nachricht mit Benutzernamen-Snapshot gespeichert und in der App auf Deutsch formuliert. Wird der Account eines Gruppen-Admins gelöscht, übernimmt per Trigger das am längsten dabei gebliebene Mitglied. Wer wieder hinzugefügt wird, sieht den bisherigen Verlauf (bewusst für V1).
 - **Tests lokal:** Integrationstests laufen gegen Postgres 16 auf `127.0.0.1:55432` (siehe `docker-compose.test.yml`).
 
 ## Grenzen & Limits
@@ -90,7 +91,7 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 | T2 | Richtlinien, Freunde, Suche, Blockieren (Migration, API, Screens, Tab hinter Flag) | fertig |
 | T3 | 1:1-Chat + Realtime (Migration, API, Chat-Screen, Chat-Liste, Ungelesen-Badge) | fertig |
 | T4 | Videos teilen (Teilen-Button im Feed, Empfänger-Auswahl, Einzelvideo-Ansicht, Video-Vorschau im Chat) | fertig |
-| T5 | Gruppen | offen |
+| T5 | Gruppen (Migration, API, Gruppe erstellen, Einstellungen, System-Hinweise, Owner-Übergabe bei Account-Löschung) | fertig |
 | T6 | Melden & Moderation | offen |
 | T7 | Push (Version 1.0.9) | offen |
 | T8 | Community-Tab & Feinschliff | offen |
@@ -98,6 +99,5 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 
 ## Offene Punkte
 - Eindeutiger Index auf `lower(username)` (Preflight: keine Duplikate, also unkritisch) und Angleichen der Username-Regeln (Registrierung erlaubt Punkte, API nicht) – eigenes Ticket nach T0.
-- Account-Löschung eines Gruppen-Owners: Owner-Übergabe per Trigger oder dokumentiertes Verhalten (T5).
 - Benachrichtigung für Admins bei neuen Meldungen (24-h-Moderation, T6/T7).
 - Später (V1.1): Push-Receipts, Wortfilter, Option „nicht auffindbar“, Realtime-Broadcast bei Skalierung.

@@ -9,6 +9,7 @@ const communityLayout = fs.readFileSync(path.resolve(__dirname, '../../app/(tabs
 const userRoute = fs.readFileSync(path.resolve(__dirname, '../../app/user/[userId].jsx'), 'utf8');
 const chatRoute = fs.readFileSync(path.resolve(__dirname, '../../app/chat/[conversationId].jsx'), 'utf8');
 const videoRoute = fs.readFileSync(path.resolve(__dirname, '../../app/video/[videoId].jsx'), 'utf8');
+const groupSettingsRoute = fs.readFileSync(path.resolve(__dirname, '../../app/group-settings/[conversationId].jsx'), 'utf8');
 
 function screenBlock(name) {
   const start = tabsLayout.indexOf(`name="${name}"`);
@@ -41,6 +42,7 @@ test('community routes redirect away when the flag is off', () => {
   assert.match(userRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
   assert.match(chatRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
   assert.match(videoRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
+  assert.match(groupSettingsRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
 });
 
 test('only runs the inbox subscription when community is enabled', () => {
