@@ -13,6 +13,7 @@ import type { TrainingExerciseService } from '../../modules/trainingExercises/tr
 import type { TrainingTemplateService } from '../../modules/trainingTemplates/trainingTemplateService.js';
 import type { TrainingSessionService } from '../../modules/trainingSessions/trainingSessionService.js';
 import type { RecommendationRatingService } from '../../modules/recommendationRatings/recommendationRatingService.js';
+import type { AdminVideoRatingService } from '../../modules/adminVideoRatings/adminVideoRatingService.js';
 import { authRoutes } from './auth.js';
 import { creatorRoutes } from './creator.js';
 import { healthRoutes } from './health.js';
@@ -21,6 +22,7 @@ import { profileRoutes } from './profile.js';
 import { habitCollectionRoutes } from './habitCollections.js';
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
+import { adminVideoRatingRoutes } from './adminVideoRatings.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -35,6 +37,7 @@ export type V1RoutesOptions = {
   trainingSessionService?: TrainingSessionService;
   trainingAnalyticsService?: TrainingAnalyticsService;
   recommendationRatingService?: RecommendationRatingService;
+  adminVideoRatingService?: AdminVideoRatingService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -63,5 +66,8 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(recommendationRatingRoutes, {
     recommendationRatingService: options.recommendationRatingService,
+  });
+  await app.register(adminVideoRatingRoutes, {
+    adminVideoRatingService: options.adminVideoRatingService,
   });
 };

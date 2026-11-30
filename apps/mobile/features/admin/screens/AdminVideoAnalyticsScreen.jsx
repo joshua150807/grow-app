@@ -19,6 +19,7 @@ import { loadAdminVideoAnalytics } from '../services/adminVideoAnalytics';
 
 import AdminVideoAnalyticsCard from '../components/AdminVideoAnalyticsCard';
 import AdminVideoPlayerModal from '../components/AdminVideoPlayerModal';
+import AdminVideoRatingsModal from '../components/AdminVideoRatingsModal';
 import AdminLoadingState from '../components/AdminLoadingState';
 import AdminEmptyState from '../components/AdminEmptyState';
 import AdminSummaryBox from '../components/AdminSummaryBox';
@@ -201,9 +202,11 @@ export default function AdminVideoAnalyticsScreen() {
 
   const [playingVideo, setPlayingVideo] = useState(null);
   const closePlayer = useCallback(() => setPlayingVideo(null), []);
+  const [ratingsVideo, setRatingsVideo] = useState(null);
+  const closeRatings = useCallback(() => setRatingsVideo(null), []);
 
   const renderVideo = useCallback(({ item }) => (
-    <AdminVideoAnalyticsCard video={item} onPlay={setPlayingVideo} />
+    <AdminVideoAnalyticsCard video={item} onPlay={setPlayingVideo} onShowRatings={setRatingsVideo} />
   ), []);
 
   const keyExtractor = useCallback((item, index) => {
@@ -249,6 +252,7 @@ export default function AdminVideoAnalyticsScreen() {
         }
       />
       <AdminVideoPlayerModal video={playingVideo} onClose={closePlayer} />
+      <AdminVideoRatingsModal video={ratingsVideo} onClose={closeRatings} />
     </View>
   );
 }
