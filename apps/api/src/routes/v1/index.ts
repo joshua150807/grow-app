@@ -17,6 +17,8 @@ import { communitySocialRoutes } from './communitySocial.js';
 import type { CommunitySocialService } from '../../modules/community/socialService.js';
 import { communityConversationRoutes } from './communityConversations.js';
 import type { ConversationService } from '../../modules/community/conversationService.js';
+import { communityVideoRoutes } from './communityVideos.js';
+import type { VideoShareService } from '../../modules/community/videoShareService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -27,6 +29,7 @@ export type V1RoutesOptions = {
   habitCollectionService?: HabitCollectionService;
   communitySocialService?: CommunitySocialService;
   conversationService?: ConversationService;
+  videoShareService?: VideoShareService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -51,5 +54,8 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(communityConversationRoutes, {
     conversationService: options.conversationService,
+  });
+  await app.register(communityVideoRoutes, {
+    videoShareService: options.videoShareService,
   });
 };

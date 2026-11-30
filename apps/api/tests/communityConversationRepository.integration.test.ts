@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createConversationRepository } from '../src/modules/community/conversationRepository.js';
+import { createVideoRepository } from '../src/modules/community/videoShareService.js';
 import {
   createPool,
   createUser,
@@ -157,5 +158,13 @@ describe('community conversation repository reads (PostgreSQL)', () => {
     expect(await repository.getMessage(userB, id)).toMatchObject({ kind: 'video_share', video_title: 'Clip', video_available: true, client_message_id: null });
     await pool.query('update public.videos set is_active = false');
     expect(await repository.getMessage(userB, id)).toMatchObject({ video_available: false });
+  });
+
+  it('finds only active videos for sharing and the single video view', async () => {
+    const videos = createVideoRepository(pool);
+    const active = await pool.query(`insert into public.videos (title, video_url, thumbnail_url, is_active) values ('Clip', 'https://v', 'https://t', true) returning id`);
+    const inactive = await pool.query(`insert into public.videos (title, is_active) values ('Old', false) returning id`);
+    expect(await videos.findActiveVideo(active.rows[0].id)).toEqual({ id: active.rows[0].id, title: 'Clip', video_url: 'https://v', thumbnail_url: 'https://t' });
+    expect(await videos.findActiveVideo(inactive.rows[0].id)).toBeNull();
   });
 });

@@ -19,6 +19,7 @@ import type { DeepWorkSessionService } from './modules/profileStats/deepWorkSess
 import type { HabitCollectionService } from './modules/habitCollections/habitCollectionService.js';
 import type { CommunitySocialService } from './modules/community/socialService.js';
 import type { ConversationService } from './modules/community/conversationService.js';
+import type { VideoShareService } from './modules/community/videoShareService.js';
 
 export type BuildAppOptions = {
   authTokenVerifier?: AuthTokenVerifier;
@@ -30,6 +31,7 @@ export type BuildAppOptions = {
   habitCollectionService?: HabitCollectionService;
   communitySocialService?: CommunitySocialService;
   conversationService?: ConversationService;
+  videoShareService?: VideoShareService;
   rateLimit?: RateLimitPluginOptions;
   /** Overrides COMMUNITY_ENABLED (server-side kill switch for community routes). */
   communityEnabled?: boolean;
@@ -59,6 +61,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     habitCollectionService: options.habitCollectionService,
     communitySocialService: options.communitySocialService,
     conversationService: options.conversationService,
+    videoShareService: options.videoShareService,
   });
 
   return app;
