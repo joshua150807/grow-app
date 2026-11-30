@@ -11,6 +11,7 @@ const authTokenVerifier: AuthTokenVerifier = async (token) => (token === 'valid-
 function createMockRepository(overrides: Partial<RecommendationRatingRepository> = {}): RecommendationRatingRepository {
   return {
     getRatingSummary: vi.fn(async () => []),
+    getRatingSummaryFor: vi.fn(async () => null),
     upsertRating: vi.fn(async () => undefined),
     deleteRating: vi.fn(async () => undefined),
     ...overrides,
@@ -71,9 +72,9 @@ describe('recommendation ratings routes', () => {
 
   it('upserts the rating for the token user and returns the fresh summary', async () => {
     const repository = createMockRepository({
-      getRatingSummary: vi.fn(async () => [
-        { recommendation_id: 'atomic-habits', average_rating: '4.50', rating_count: '2', my_rating: 4 },
-      ]),
+      getRatingSummaryFor: vi.fn(async () => (
+        { recommendation_id: 'atomic-habits', average_rating: 4.5, rating_count: 2, my_rating: 4 }
+      )),
     });
     const app = buildTestApp(repository);
 
@@ -89,6 +90,8 @@ describe('recommendation ratings routes', () => {
       rating: { recommendationId: 'atomic-habits', average: 4.5, count: 2, myRating: 4 },
     });
     expect(repository.upsertRating).toHaveBeenCalledWith('user-123', 'atomic-habits', 4);
+    expect(repository.getRatingSummaryFor).toHaveBeenCalledWith('user-123', 'atomic-habits');
+    expect(repository.getRatingSummary).not.toHaveBeenCalled();
 
     await app.close();
   });
