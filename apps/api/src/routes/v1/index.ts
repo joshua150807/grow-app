@@ -1,3 +1,4 @@
+import type { TrainingAnalyticsService } from '../../modules/trainingSessions/trainingAnalyticsService.js';
 import type { FastifyPluginAsync } from 'fastify';
 import type {
   BetaRegistrationCompletionService,
@@ -7,6 +8,12 @@ import type { ProfileService } from '../../modules/profiles/profileService.js';
 import type { ProfileStatsService } from '../../modules/profileStats/profileStatsService.js';
 import type { DeepWorkSessionService } from '../../modules/profileStats/deepWorkSessionService.js';
 import type { HabitCollectionService } from '../../modules/habitCollections/habitCollectionService.js';
+import type { TrainingPlanService } from '../../modules/trainingPlans/trainingPlanService.js';
+import type { TrainingExerciseService } from '../../modules/trainingExercises/trainingExerciseService.js';
+import type { TrainingTemplateService } from '../../modules/trainingTemplates/trainingTemplateService.js';
+import type { TrainingSessionService } from '../../modules/trainingSessions/trainingSessionService.js';
+import type { RecommendationRatingService } from '../../modules/recommendationRatings/recommendationRatingService.js';
+import type { AdminVideoRatingService } from '../../modules/adminVideoRatings/adminVideoRatingService.js';
 import { authRoutes } from './auth.js';
 import { creatorRoutes } from './creator.js';
 import { healthRoutes } from './health.js';
@@ -23,6 +30,9 @@ import { communityReportRoutes } from './communityReports.js';
 import type { ReportService } from '../../modules/community/reportService.js';
 import { communityPushRoutes } from './communityPush.js';
 import type { PushTokenService } from '../../modules/community/pushTokenService.js';
+import { trainingRoutes } from './training.js';
+import { recommendationRatingRoutes } from './recommendationRatings.js';
+import { adminVideoRatingRoutes } from './adminVideoRatings.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -36,6 +46,13 @@ export type V1RoutesOptions = {
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
+  trainingPlanService?: TrainingPlanService;
+  trainingExerciseService?: TrainingExerciseService;
+  trainingTemplateService?: TrainingTemplateService;
+  trainingSessionService?: TrainingSessionService;
+  trainingAnalyticsService?: TrainingAnalyticsService;
+  recommendationRatingService?: RecommendationRatingService;
+  adminVideoRatingService?: AdminVideoRatingService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -69,5 +86,18 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(communityPushRoutes, {
     pushTokenService: options.pushTokenService,
+  });
+  await app.register(trainingRoutes, {
+    trainingPlanService: options.trainingPlanService,
+    trainingExerciseService: options.trainingExerciseService,
+    trainingTemplateService: options.trainingTemplateService,
+    trainingSessionService: options.trainingSessionService,
+    trainingAnalyticsService: options.trainingAnalyticsService,
+  });
+  await app.register(recommendationRatingRoutes, {
+    recommendationRatingService: options.recommendationRatingService,
+  });
+  await app.register(adminVideoRatingRoutes, {
+    adminVideoRatingService: options.adminVideoRatingService,
   });
 };

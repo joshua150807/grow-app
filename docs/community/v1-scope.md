@@ -1,6 +1,6 @@
 # Community V1 – Scope & Entscheidungen
 
-Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` · Merge nach `main` erst nach Gesamt-QA (T9).
+Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` (enthält `release/training-v2-beta`) · Ziel-Branch für den Merge: `release/training-v2-beta` (nicht das veraltete `main`), erst nach Gesamt-QA (T9).
 
 ## Umfang V1
 - Freundschaftsanfragen über den Grow-Benutzernamen (Präfix-Suche ab 3 Zeichen, max. 20 Treffer)
@@ -109,7 +109,7 @@ Der Code ist fertig. Damit Pushes ankommen, braucht es einmalig:
 1. **iOS (APNs):** `eas credentials` → iOS → Push Notifications → von EAS einen APNs-Key erzeugen lassen (oder vorhandenen hochladen).
 2. **Android (FCM v1):** In Firebase ein Projekt für `app.joingrow.grow` anlegen, `google-services.json` herunterladen, in `apps/mobile/` ablegen und in `app.json` unter `android.googleServicesFile` eintragen; den FCM-v1-Service-Account-Key per `eas credentials` hochladen. Ohne das funktioniert Push nur auf iOS (die App läuft trotzdem, die Token-Registrierung schlägt auf Android dann leise fehl).
 3. **Optional:** In den Expo-Projekteinstellungen „Enhanced Security for Push“ aktivieren und den Access Token als `EXPO_ACCESS_TOKEN` auf Railway setzen.
-4. **Neuer nativer Build:** `app.json` steht auf **1.0.9** (wegen `runtimeVersion: appVersion` nötig). TestFlight-Build mit `EXPO_PUBLIC_COMMUNITY_ENABLED=true` bauen. OTA-Updates für 1.0.8 erreichen diesen Build nicht und umgekehrt.
+4. **Neuer nativer Build:** `app.json` steht auf **1.0.10** (1.0.9 ist bereits der Training-V2-Beta-Build; wegen `runtimeVersion: appVersion` braucht der neue native Code eine eigene Version). Test-Build: `eas build --profile community-testflight --platform ios --auto-submit`. OTA-Updates für 1.0.9 erreichen diesen Build nicht und umgekehrt.
 
 **Verhalten:** Kein Permission-Dialog beim App-Start – erst eine eigene Karte in der Community („Benachrichtigungen aktivieren“, 14 Tage Snooze bei „Später“), sobald man Freunde oder Chats hat. Pushes für: neue Nachricht (nicht bei Stummschaltung, Blockierung oder im gerade offenen Chat), Video geteilt, Freundschaftsanfrage, angenommene Anfrage, neue Meldung (nur Admin/CEO, ohne Inhalt). Beim Logout wird der Geräte-Token entfernt. Tippen auf eine Benachrichtigung öffnet den passenden Screen, auch aus dem kalten Start.
 

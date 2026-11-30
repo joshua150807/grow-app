@@ -49,7 +49,7 @@ test('size boundaries and unknown or malformed sizes are handled explicitly', ()
 function createHookHarness() {
   const slots = []; let cursor = 0; let permissionCalls = 0; let pickerCalls = 0;
   const picker = { permission: { granted: true }, result: { canceled: true }, deferred: null };
-  const send = { error: null, calls: [] };
+  const send = { error: null, calls: [], result: {} }; const alerts = [];
   const react = {
     useState(initial) { const index = cursor++; if (!(index in slots)) slots[index] = initial;
       return [slots[index], value => { slots[index] = typeof value === 'function' ? value(slots[index]) : value; }]; },
@@ -61,12 +61,12 @@ function createHookHarness() {
     launchImageLibraryAsync: async () => { pickerCalls += 1; return picker.deferred ? picker.deferred.promise : picker.result; },
   };
   const module = transform(path.resolve(__dirname, 'hooks/useFeedbackForm.js'), {
-    react, 'react-native': { Alert: { alert() {} } }, 'expo-image-picker': ImagePicker,
-    '../services/feedbackService': { sendFeedback: async payload => { send.calls.push(payload); if (send.error) throw send.error; return {}; } },
+    react, 'react-native': { Alert: { alert(...args) { alerts.push(args); } } }, 'expo-image-picker': ImagePicker,
+    '../services/feedbackService': { sendFeedback: async payload => { send.calls.push(payload); if (send.error) throw send.error; return send.result; } },
     '../../../services/supabaseClient': { supabase: { auth: { getUser: async () => ({ data: { user: { id: 'owner' } }, error: null }) } } },
     '../../../lib/logger': { logger: { debug() {} } },
   });
-  return { picker, send, render() { cursor = 0; return module.useFeedbackForm(); }, counts: () => ({ permissionCalls, pickerCalls }) };
+  return { picker, send, alerts, render() { cursor = 0; return module.useFeedbackForm(); }, counts: () => ({ permissionCalls, pickerCalls }) };
 }
 
 test('permission denial and cancellation preserve images; re-entrant picker is blocked', async () => {
@@ -87,6 +87,31 @@ test('failed submission keeps images and successful submission clears them', asy
   form = harness.render(); form.setText('Feedback'); form = harness.render();
   harness.send.error = new Error('failed'); await form.handleSend(); form = harness.render(); assert.equal(form.selectedImages.length, 1);
   harness.send.error = null; await form.handleSend(); form = harness.render(); assert.equal(form.selectedImages.length, 0);
+});
+
+test('successful submission opens the Grow success popup instead of a system alert', async () => {
+  const harness = createHookHarness(); let form = harness.render();
+  form.setText('Feedback'); form = harness.render();
+  harness.send.result = { pointsAwarded: true };
+  await form.handleSend(); form = harness.render();
+  assert.deepEqual(form.sentInfo, { pointsAwarded: true });
+  assert.equal(harness.alerts.length, 0);
+  form.dismissSentInfo(); form = harness.render();
+  assert.equal(form.sentInfo, null);
+
+  form.setText('Noch mehr'); form = harness.render();
+  harness.send.result = {};
+  await form.handleSend(); form = harness.render();
+  assert.deepEqual(form.sentInfo, { pointsAwarded: false });
+});
+
+test('failed submission shows the error and no success popup', async () => {
+  const harness = createHookHarness(); let form = harness.render();
+  form.setText('Feedback'); form = harness.render();
+  harness.send.error = new Error('failed');
+  await form.handleSend(); form = harness.render();
+  assert.equal(form.sentInfo, null);
+  assert.ok(form.sendError);
 });
 
 test('admin normalization parses JSON, deduplicates in order and safely falls back', () => {

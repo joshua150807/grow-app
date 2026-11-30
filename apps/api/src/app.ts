@@ -1,3 +1,6 @@
+import { usernameLoginRoutes } from './routes/v1/usernameLogin.js';
+import type { UsernameLoginService } from './modules/usernameLogin/usernameLoginService.js';
+import type { TrainingAnalyticsService } from './modules/trainingSessions/trainingAnalyticsService.js';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { config } from './config/index.js';
@@ -27,8 +30,16 @@ import {
   silentNotifier,
   type CommunityNotifier,
 } from './modules/community/communityNotifier.js';
+import type { TrainingPlanService } from './modules/trainingPlans/trainingPlanService.js';
+import type { TrainingExerciseService } from './modules/trainingExercises/trainingExerciseService.js';
+import type { TrainingTemplateService } from './modules/trainingTemplates/trainingTemplateService.js';
+import type { TrainingSessionService } from './modules/trainingSessions/trainingSessionService.js';
+import type { RecommendationRatingService } from './modules/recommendationRatings/recommendationRatingService.js';
+import type { AdminVideoRatingService } from './modules/adminVideoRatings/adminVideoRatingService.js';
 
 export type BuildAppOptions = {
+  usernameLoginEnabled?: boolean;
+  usernameLoginService?: UsernameLoginService;
   authTokenVerifier?: AuthTokenVerifier;
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
   creatorService?: CreatorService;
@@ -46,6 +57,13 @@ export type BuildAppOptions = {
   rateLimit?: RateLimitPluginOptions;
   /** Overrides COMMUNITY_ENABLED (server-side kill switch for community routes). */
   communityEnabled?: boolean;
+  trainingPlanService?: TrainingPlanService;
+  trainingExerciseService?: TrainingExerciseService;
+  trainingTemplateService?: TrainingTemplateService;
+  trainingSessionService?: TrainingSessionService;
+  trainingAnalyticsService?: TrainingAnalyticsService;
+  recommendationRatingService?: RecommendationRatingService;
+  adminVideoRatingService?: AdminVideoRatingService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -67,6 +85,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : createCommunityNotifier(undefined, undefined, (context, message) => app.log.warn(context, message))
   ));
   app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
+  app.register(usernameLoginRoutes, {
+    prefix: '/v1',
+    enabled: options.usernameLoginEnabled ?? config.USERNAME_LOGIN_V1_ENABLED === 'true',
+    service: options.usernameLoginService,
+  });
   app.register(v1Routes, {
     prefix: '/v1',
     betaRegistrationCompletionService: options.betaRegistrationCompletionService,
@@ -80,6 +103,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     videoShareService: options.videoShareService,
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,
+    trainingPlanService: options.trainingPlanService,
+    trainingExerciseService: options.trainingExerciseService,
+    trainingTemplateService: options.trainingTemplateService,
+    trainingSessionService: options.trainingSessionService,
+    trainingAnalyticsService: options.trainingAnalyticsService,
+    recommendationRatingService: options.recommendationRatingService,
+    adminVideoRatingService: options.adminVideoRatingService,
   });
 
   return app;

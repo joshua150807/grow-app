@@ -1,0 +1,45 @@
+// Produkte – kuratiert vom Grow-Team. Shop-Links folgen erst nach Release (siehe SHOW_SHOP_LINKS).
+const product = (item) => ({ type: 'product', featured: false, shop: null, ...item });
+
+export const PRODUCTS = [
+  product({
+    id: 'disziplin-notebook',
+    title: 'Disziplin-Notizbuch',
+    creator: 'Analoges Tool',
+    category: 'Planung',
+    level: 'Einfach',
+    duration: 'täglich 5 Min.',
+    tagline: 'Für Tagesziele, Reflexion und klare Prioritäten.',
+    why: 'Ein einfaches Notizbuch reicht oft, um Gedanken zu ordnen und den Tag bewusst zu starten.',
+    growScore: 8.5,
+    badge: 'Einfach',
+    featured: true,
+    coverTone: 'gold',
+  }),
+  product({
+    id: 'focus-timer',
+    title: 'Fokus-Timer',
+    creator: 'Deep Work Setup',
+    category: 'Produktivität',
+    level: 'Einfach',
+    duration: '25–90 Min.',
+    tagline: 'Ein physischer Timer als Startsignal für konzentrierte Arbeit.',
+    why: 'Ergänzt den Deep Work Timer, weil ein sichtbares Objekt am Schreibtisch den Fokus-Modus greifbarer macht.',
+    growScore: 8.2,
+    badge: 'Fokus',
+    coverTone: 'ink',
+  }),
+  product({
+    id: 'gym-bag-essentials',
+    title: 'Gym Bag Essentials',
+    creator: 'Training',
+    category: 'Fitness',
+    level: 'Einfach',
+    duration: 'dauerhaft',
+    tagline: 'Eine vorbereitete Tasche senkt die Hürde, wirklich zum Training zu gehen.',
+    why: 'Das Produkt selbst ist nicht magisch. Der Vorteil ist Vorbereitung: weniger Reibung, weniger Ausreden.',
+    growScore: 8.0,
+    badge: 'Weniger Reibung',
+    coverTone: 'forest',
+  }),
+];
