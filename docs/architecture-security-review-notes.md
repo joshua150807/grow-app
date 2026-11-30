@@ -58,6 +58,49 @@ Fuer jede Tabelle sollte geprueft werden:
 
 Clientseitige Admin-Pruefung ist nur UX. Echte Sicherheit muss in Supabase Policies oder in einem eigenen Backend liegen.
 
+### RLS-Audit 2026-11-30 (Produktion `wuilllpzdnnalavqkopx`)
+
+Ergebnis:
+
+- Keine Tabelle in `public` ohne RLS, auf die `anon`/`authenticated` Rechte haben. Keine Views.
+- Owner-Policies mit `roles=public` (affirmations, daily_planner_events, goals, habits,
+  habit_completions, journal_entries, notes, step_counts, todos, tool_usage_events,
+  training_sessions, training_session_exercises) pruefen alle `auth.uid() = user_id`. Ohne Login
+  ist `auth.uid()` null, also gibt es keine Treffer. Sicher. Optional spaeter auf `to authenticated`
+  umstellen.
+- `creator_applications`: eigene bzw. Admin-Policies, keine Policy fuer `anon`. Sicher. Die breiten
+  Tabellen-Grants sind Supabase-Standard, geschuetzt wird ueber RLS.
+- **Befund `videos`:** "Anyone can read videos" (`using true`) machte auch inaktive Videos samt
+  `video_url` ohne Login lesbar. Behoben mit Migration `20261130120000_restrict_videos_read_policy.sql`:
+  oeffentlich nur `is_active = true`, Admin/CEO lesen alles.
+
+Noch offen (naechste Pruefung): SECURITY-DEFINER-Funktionen, die `anon`/`authenticated` aufrufen
+duerfen (z. B. `award_video_watch_point`, `get_admin_video_analytics`), und Storage-Policies.
+
+Audit-Abfrage zum Wiederholen (read-only):
+
+```sql
+select 'NO_RLS' as befund, c.relname as tabelle,
+       string_agg(distinct g.grantee || ':' || g.privilege_type, ', ') as details
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+join information_schema.role_table_grants g
+  on g.table_schema = 'public' and g.table_name = c.relname and g.grantee in ('anon', 'authenticated')
+where c.relkind in ('r', 'p') and not c.relrowsecurity
+group by c.relname
+union all
+select 'POLICY', tablename, policyname || ' | ' || cmd || ' | roles=' || array_to_string(roles, ',')
+       || ' | using=' || coalesce(qual, '-') || ' | check=' || coalesce(with_check, '-')
+from pg_policies
+where schemaname = 'public'
+  and ('anon' = any(roles) or 'public' = any(roles) or qual = 'true' or with_check = 'true')
+union all
+select 'VIEW', c.relname, coalesce(array_to_string(c.reloptions, ','), 'security_invoker nicht gesetzt')
+from pg_class c join pg_namespace n on n.oid = c.relnamespace and n.nspname = 'public'
+where c.relkind = 'v'
+order by 1, 2;
+```
+
 ### Backend-only-Tabellen und die Supabase-API (PostgREST)
 
 Regeln fuer neue Tabellen:
