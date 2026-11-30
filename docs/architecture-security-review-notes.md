@@ -60,25 +60,27 @@ Clientseitige Admin-Pruefung ist nur UX. Echte Sicherheit muss in Supabase Polic
 
 ### Backend-only-Tabellen und die Supabase-API (PostgREST)
 
-PostgREST nimmt nur Tabellen, Views und Funktionen in seinen Schema-Cache auf, auf die die
-API-Rollen `anon`/`authenticated` mindestens ein Recht haben. Wird beiden Rollen alles entzogen,
-findet auch das Backend mit `service_role` (supabase-js) das Objekt nicht:
-`PGRST205` (Tabelle) bzw. `PGRST202` (Funktion), selbst nach `notify pgrst, 'reload schema'`.
-Die Reload-Trigger `pgrst_ddl_watch`/`pgrst_drop_watch` sind dabei aktiv, das Objekt wird
-schlicht ausgeblendet. Gelernt bei `recommendation_ratings` (Migration `20261130090000`).
+**Bekanntes Problem in Produktion (`wuilllpzdnnalavqkopx`, Stand 2026-11-30):** Der
+PostgREST-Schema-Cache uebernimmt keine neuen Tabellen oder Funktionen. Fuer
+`recommendation_ratings` lieferte die Supabase-API `PGRST202` bzw. `PGRST205` ("not found in the
+schema cache"), obwohl die Objekte existieren. Folgendes hat **nicht** geholfen:
+`notify pgrst, 'reload schema'` und `GRANT SELECT` an `anon`/`authenticated`
+(Migration `20261130090000`). Die Reload-Trigger `pgrst_ddl_watch`/`pgrst_drop_watch` sind aktiv.
+Die Ursache ist offen. Vermutung: Das Neuladen scheitert, z. B. am `statement_timeout=8s` der
+Rolle `authenticator`. Das muss in den Supabase-Logs (PostgREST) bzw. mit dem Supabase-Support
+geklaert werden. **Projekt nicht auf Verdacht neu starten:** Wenn das Laden scheitert, kann danach
+die gesamte Daten-API ausfallen.
 
-Regel fuer neue Tabellen, die nur das Backend schreiben soll:
+Regeln, bis das geklaert ist:
 
-- **Variante A – Backend nutzt supabase-js/PostgREST:** RLS aktivieren, **keine** Policy anlegen,
-  `revoke all ... from anon, authenticated` und danach nur `grant select ... to anon, authenticated`.
-  Ohne Policy sehen Clients trotz SELECT-Recht keine Zeile, PostgREST kennt die Tabelle aber.
-  Schreibrechte nur fuer `service_role`.
-- **Variante B – Backend nutzt direkt Postgres** (`getPgPool()`/Drizzle, wie Training V2, Habit
-  Collections): PostgREST-Sichtbarkeit ist egal, Zugriff komplett an der Supabase-API vorbei.
+- Neue Tabellen spricht das Backend **direkt ueber Postgres** an (`getPgPool()`/Drizzle, wie
+  Training V2, Habit Collections und Empfehlungs-Bewertungen), nicht ueber supabase-js/PostgREST.
+- Die App darf neue Tabellen nicht direkt per supabase-js nutzen. Der Zugriff laeuft ueber `/v1`
+  im Backend.
+- Backend-only-Tabellen: RLS aktivieren, keine Client-Policy, Schreibrechte nur fuers Backend.
 - Funktionen, die Daten mehrerer Nutzer liefern, nie per `grant execute` an Clients freigeben.
-  Lieber im Backend aggregieren (Variante B) oder auf Tabellen-Abfragen ausweichen.
-- Nach dem Ausfuehren einer Migration pruefen: Railway-Logs auf `PGRST20x` beobachten, wenn das
-  neue Feature das erste Mal aufgerufen wird.
+- Nach dem Ausfuehren einer Migration die Railway-Logs auf `PGRST20x` pruefen, wenn das neue
+  Feature das erste Mal aufgerufen wird.
 
 ## Lost Updates und Race Conditions
 

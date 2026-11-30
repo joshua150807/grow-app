@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
+import { createRecommendationRatingRepository } from '../src/modules/recommendationRatings/recommendationRatingRepository.js';
 
 function guardedUrl(): string {
   const value = process.env.TEST_DATABASE_URL;
@@ -155,5 +156,72 @@ describe('recommendation ratings API visibility migration', () => {
   it('removes the unused summary function', async () => {
     const { rows } = await pool.query("select to_regprocedure('public.get_recommendation_rating_summary(uuid)') as fn");
     expect(rows[0].fn).toBeNull();
+  });
+});
+
+describe('recommendation rating repository against PostgreSQL', () => {
+  let pool: Pool;
+  const userA = randomUUID();
+  const userB = randomUUID();
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: guardedUrl() });
+    await pool.query(`
+      create schema if not exists auth;
+      do $$ begin create role anon; exception when duplicate_object then null; end $$;
+      do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
+      do $$ begin create role service_role; exception when duplicate_object then null; end $$;
+      alter role service_role bypassrls;
+      drop function if exists public.get_recommendation_rating_summary(uuid);
+      drop table if exists public.recommendation_ratings cascade;
+      drop table if exists auth.users cascade;
+      create table auth.users (id uuid primary key);
+      grant usage on schema public to anon, authenticated, service_role;
+      insert into auth.users values ('${userA}'), ('${userB}');
+    `);
+    for (const file of [
+      '20261129120000_add_recommendation_ratings.sql',
+      '20261130090000_recommendation_ratings_api_visibility.sql',
+    ]) {
+      await pool.query(await readFile(new URL(`../../../supabase/migrations/${file}`, import.meta.url), 'utf8'));
+    }
+  });
+
+  afterAll(async () => {
+    await pool.query('drop table if exists public.recommendation_ratings cascade; drop table if exists auth.users cascade;');
+    await pool.end();
+  });
+
+  it('upserts, aggregates and deletes ratings with real SQL', async () => {
+    const repository = createRecommendationRatingRepository(pool);
+
+    await repository.upsertRating(userA, 'atomic-habits', 5);
+    await repository.upsertRating(userA, 'atomic-habits', 3);
+    await repository.upsertRating(userB, 'atomic-habits', 4);
+    await repository.upsertRating(userB, 'deep-work', 2);
+
+    const summary = await repository.getRatingSummary(userA);
+    const byId = Object.fromEntries(summary.map((row) => [row.recommendation_id, row]));
+    expect(byId['atomic-habits']).toEqual({
+      recommendation_id: 'atomic-habits', average_rating: '3.50', rating_count: '2', my_rating: 3,
+    });
+    expect(byId['deep-work']).toEqual({
+      recommendation_id: 'deep-work', average_rating: '2.00', rating_count: '1', my_rating: null,
+    });
+
+    await expect(repository.getRatingSummaryFor(userB, 'deep-work')).resolves.toEqual({
+      recommendation_id: 'deep-work', average_rating: '2.00', rating_count: '1', my_rating: 2,
+    });
+    await expect(repository.getRatingSummaryFor(userA, 'mastery')).resolves.toBeNull();
+
+    await repository.deleteRating(userA, 'atomic-habits');
+    await expect(repository.getRatingSummaryFor(userA, 'atomic-habits')).resolves.toEqual({
+      recommendation_id: 'atomic-habits', average_rating: '4.00', rating_count: '1', my_rating: null,
+    });
+  });
+
+  it('rejects invalid ratings at the database level', async () => {
+    const repository = createRecommendationRatingRepository(pool);
+    await expect(repository.upsertRating(userA, 'deep-work', 9)).rejects.toThrow(/rating_check/);
   });
 });
