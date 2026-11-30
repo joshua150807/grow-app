@@ -71,6 +71,7 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "community-testflight": {}
   }
 }
