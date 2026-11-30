@@ -98,6 +98,12 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 | T8 | Community-Tab & Feinschliff | offen |
 | T9 | Gesamt-QA & Merge | offen |
 
+## Migrationen einspielen (Prod, ohne Backup-Plan)
+Die fünf Community-Migrationen sind rein additiv: neue Tabellen, Funktionen, Policies, ein zusätzlicher Index auf `profiles` und `messages` in der Realtime-Publication. Bestehende Tabellen und Daten werden nicht verändert.
+- Im Supabase SQL Editor nacheinander ausführen, jede Datei zwischen `begin;` und `commit;` – schlägt etwas fehl, bleibt nichts halb angelegt.
+- Notfall-Rückbau: `docs/community/rollback_community_v1.sql` entfernt alles Neue wieder (inkl. Community-Daten), lokal getestet: bestehende Tabellen/Daten bleiben, Migrationen lassen sich danach erneut einspielen.
+- Kontrolle danach: 9 neue Tabellen, 31 Funktionen mit Präfix `community_`, `messages` in `supabase_realtime`.
+
 ## Push-Benachrichtigungen (T7) – was noch manuell zu tun ist
 Der Code ist fertig. Damit Pushes ankommen, braucht es einmalig:
 1. **iOS (APNs):** `eas credentials` → iOS → Push Notifications → von EAS einen APNs-Key erzeugen lassen (oder vorhandenen hochladen).
