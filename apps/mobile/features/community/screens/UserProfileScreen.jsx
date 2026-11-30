@@ -11,6 +11,7 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import CommunityTopBar from '../components/CommunityTopBar';
 import ErrorBanner from '../components/ErrorBanner';
 import PillButton from '../components/PillButton';
+import ReportSheet from '../components/ReportSheet';
 import UserAvatar from '../components/UserAvatar';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { useRelationshipActions } from '../hooks/useRelationshipActions';
@@ -37,6 +38,7 @@ export default function UserProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [openingChat, setOpeningChat] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null);
   const showLoading = useDelayedLoading(loading && !user, 300);
 
   const load = useCallback(async () => {
@@ -177,6 +179,20 @@ export default function UserProfileScreen() {
                     <Text style={styles.menuText}>Freund entfernen</Text>
                   </Pressable>
                 ) : null}
+                <Pressable
+                  onPress={() => setReportTarget({
+                    type: 'user',
+                    id: user.id,
+                    userId: user.id,
+                    username: user.username,
+                    canBlock: !user.blockedByMe,
+                  })}
+                  style={styles.menuRow}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="flag-outline" size={s(18)} color={COLORS.errorLight} />
+                  <Text style={[styles.menuText, styles.menuTextDanger]}>Melden</Text>
+                </Pressable>
                 <Pressable onPress={handleBlockToggle} style={styles.menuRow} accessibilityRole="button">
                   <Ionicons name="ban-outline" size={s(18)} color={COLORS.errorLight} />
                   <Text style={[styles.menuText, styles.menuTextDanger]}>
@@ -188,6 +204,11 @@ export default function UserProfileScreen() {
           </View>
         ) : null}
       </ScrollView>
+      <ReportSheet
+        target={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onBlocked={() => setUser((current) => (current ? { ...applyRelationshipResult(current, 'remove'), blockedByMe: true } : current))}
+      />
     </SafeAreaView>
   );
 }

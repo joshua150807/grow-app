@@ -21,6 +21,7 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatComposer from '../components/ChatComposer';
 import ErrorBanner from '../components/ErrorBanner';
 import MessageBubble from '../components/MessageBubble';
+import ReportSheet from '../components/ReportSheet';
 import UserAvatar from '../components/UserAvatar';
 import { useChat } from '../hooks/useChat';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
@@ -33,6 +34,7 @@ export default function ChatScreen() {
   const conversationId = Array.isArray(rawId) ? rawId[0] : rawId;
   const currentUserId = useCurrentUserId();
   const [focused, setFocused] = useState(true);
+  const [reportTarget, setReportTarget] = useState(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -59,10 +61,28 @@ export default function ChatScreen() {
   }, [conversation]);
 
   const handleLongPress = useCallback((message) => {
-    if (message.sender?.id !== currentUserId || message.deleted || message.status !== 'sent') return;
-    Alert.alert('Nachricht löschen?', 'Die Nachricht wird für alle im Chat entfernt.', [
+    if (message.deleted || message.status !== 'sent' || message.kind === 'system') return;
+
+    if (message.sender?.id === currentUserId) {
+      Alert.alert('Nachricht löschen?', 'Die Nachricht wird für alle im Chat entfernt.', [
+        { text: 'Abbrechen', style: 'cancel' },
+        { text: 'Löschen', style: 'destructive', onPress: () => chat.remove(message) },
+      ]);
+      return;
+    }
+
+    Alert.alert('Nachricht', undefined, [
       { text: 'Abbrechen', style: 'cancel' },
-      { text: 'Löschen', style: 'destructive', onPress: () => chat.remove(message) },
+      {
+        text: 'Melden',
+        style: 'destructive',
+        onPress: () => setReportTarget({
+          type: 'message',
+          id: message.id,
+          userId: message.sender?.id ?? null,
+          username: message.sender?.username ?? null,
+        }),
+      },
     ]);
   }, [chat, currentUserId]);
 
@@ -164,6 +184,7 @@ export default function ChatScreen() {
 
         {conversation ? <ChatComposer onSend={chat.send} disabledReason={disabledReason} /> : null}
       </KeyboardAvoidingView>
+      <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => chat.reload()} />
     </SafeAreaView>
   );
 }

@@ -12,6 +12,7 @@ import CommunityTopBar from '../components/CommunityTopBar';
 import ErrorBanner from '../components/ErrorBanner';
 import FriendPicker from '../components/FriendPicker';
 import PillButton from '../components/PillButton';
+import ReportSheet from '../components/ReportSheet';
 import UserRow from '../components/UserRow';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useMountedRef } from '../hooks/useMountedRef';
@@ -43,6 +44,7 @@ export default function GroupSettingsScreen() {
   const [friends, setFriends] = useState(null);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
+  const [reportTarget, setReportTarget] = useState(null);
 
   const isOwner = group?.myRole === 'owner';
   const memberIds = useMemo(() => (group?.members ?? []).map((member) => member.id), [group]);
@@ -274,6 +276,15 @@ export default function GroupSettingsScreen() {
               </View>
             ) : null}
 
+            <Pressable
+              onPress={() => setReportTarget({ type: 'conversation', id: conversationId })}
+              style={communityStyles.linkRow}
+              accessibilityRole="button"
+            >
+              <Ionicons name="flag-outline" size={s(15)} color={COLORS.errorLight} />
+              <Text style={[communityStyles.linkText, styles.reportText]}>Gruppe melden</Text>
+            </Pressable>
+
             <AppButton
               title={busy === 'leave' ? 'Wird verlassen …' : 'Gruppe verlassen'}
               onPress={handleLeave}
@@ -284,6 +295,7 @@ export default function GroupSettingsScreen() {
           </View>
         ) : null}
       </ScrollView>
+      <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} />
     </SafeAreaView>
   );
 }
@@ -307,6 +319,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     marginTop: sv(8),
+  },
+  reportText: {
+    color: COLORS.errorLight,
   },
   leaveButton: {
     marginTop: sv(24),

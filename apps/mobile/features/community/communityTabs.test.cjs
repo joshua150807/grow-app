@@ -10,6 +10,8 @@ const userRoute = fs.readFileSync(path.resolve(__dirname, '../../app/user/[userI
 const chatRoute = fs.readFileSync(path.resolve(__dirname, '../../app/chat/[conversationId].jsx'), 'utf8');
 const videoRoute = fs.readFileSync(path.resolve(__dirname, '../../app/video/[videoId].jsx'), 'utf8');
 const groupSettingsRoute = fs.readFileSync(path.resolve(__dirname, '../../app/group-settings/[conversationId].jsx'), 'utf8');
+const adminReportsRoute = fs.readFileSync(path.resolve(__dirname, '../../app/(admin)/admin-reports.jsx'), 'utf8');
+const adminDashboard = fs.readFileSync(path.resolve(__dirname, '../admin/screens/AdminDashboardScreen.jsx'), 'utf8');
 
 function screenBlock(name) {
   const start = tabsLayout.indexOf(`name="${name}"`);
@@ -43,6 +45,12 @@ test('community routes redirect away when the flag is off', () => {
   assert.match(chatRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
   assert.match(videoRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
   assert.match(groupSettingsRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
+  assert.match(adminReportsRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
+});
+
+test('admin reports are admin-protected and only shown on the dashboard with the flag', () => {
+  assert.match(adminReportsRoute, /<AdminProtectedRoute>\s*<AdminReportsScreen \/>\s*<\/AdminProtectedRoute>/);
+  assert.match(adminDashboard, /\{COMMUNITY_ENABLED \? \(\s*<AdminStatCard\s+icon="flag-outline"/);
 });
 
 test('only runs the inbox subscription when community is enabled', () => {
