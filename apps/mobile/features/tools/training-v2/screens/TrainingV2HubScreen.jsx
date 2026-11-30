@@ -8,25 +8,12 @@ import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
 import { styles } from '../styles/trainingV2Styles';
 
 export default function TrainingV2HubScreen() {
-  const { plans, initialLoading, error, retry, refreshing, refresh } = useTrainingV2Plans();
-  const hasPlans = plans.length > 0;
-
-  // useTrainingV2Plans refetches in the background on every focus (including returning from
-  // a card, e.g. via an interactive iOS swipe-back that can tear down and recreate this
-  // screen's own state). Its module-level cache means a fresh instance already starts with
-  // the last successful `plans`, so `initialLoading` is only ever true for a genuine first
-  // load with nothing cached yet — that is the one case allowed to replace the hub with the
-  // fullscreen state view. A background refetch failure while plans are already showing must
-  // not tear the hub down either; it only takes over fullscreen when there is truly nothing
-  // to show, so an error is never silently dropped.
-  if (initialLoading) {
-    return (
-      <View style={[styles.screen, styles.content]}>
-        <TrainingV2StateView loading={initialLoading} error={hasPlans ? null : error} onRetry={retry} />
-        <LegacyTrainingLink />
-      </View>
-    );
-  }
+  // The hub itself needs no plan data: its three cards are static. It still mounts
+  // useTrainingV2Plans so the plan list is fetched (and cached for "Mein Training" and
+  // "Trainingspläne") while the user looks at the hub — but it never blocks the cards on
+  // that request. Waiting for it here made the very first open of the tool feel slow.
+  // A failed fetch is shown inline above the cards and can be retried; it never hides them.
+  const { error, retry, refreshing, refresh } = useTrainingV2Plans();
 
   const openMyTraining = () => {
     router.push({ pathname: '/tools/training-v2-my-training' });

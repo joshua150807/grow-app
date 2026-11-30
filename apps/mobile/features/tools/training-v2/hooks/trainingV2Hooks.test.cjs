@@ -212,6 +212,49 @@ test('a response that resolves after the signed-in user changed mid-flight is ne
   assert.equal(cache.getCachedTrainingV2Plans('user-b'), null, 'a stale response must not be cached under the new user either');
 });
 
+test('a switch to another user mid-flight never leaves the first-load spinner stuck', async () => {
+  const cache = createTestPlansCache('user-a');
+  const pending = deferred();
+  const harness = createPlansHookHarness(() => pending.promise, cache);
+  assert.equal(harness.loading, true);
+
+  cache.__setOwner('user-b');
+  pending.resolve([{ id: 'plan-a' }]);
+  await flush();
+
+  assert.equal(harness.loading, false, 'the request finished, so its spinner must end even though its data is dropped');
+  assert.deepEqual(harness.plans, []);
+});
+
+test('the owner id arriving while the very first request is in flight (cold start) still applies and caches the response', async () => {
+  // Right after a cold start the auth listener can report the signed-in user only after the
+  // first request was sent. That response must show up instead of an endless spinner.
+  const cache = createTestPlansCache(null);
+  const pending = deferred();
+  const harness = createPlansHookHarness(() => pending.promise, cache);
+  assert.equal(harness.loading, true);
+
+  cache.__setOwner('user-a');
+  pending.resolve([{ id: 'plan-a' }]);
+  await flush();
+
+  assert.equal(harness.loading, false);
+  assert.deepEqual(harness.plans, [{ id: 'plan-a' }]);
+  assert.deepEqual(cache.getCachedTrainingV2Plans('user-a'), [{ id: 'plan-a' }]);
+});
+
+test('a failed request whose owner resolved in flight surfaces its error and ends the spinner', async () => {
+  const cache = createTestPlansCache(null);
+  const pending = deferred();
+  const harness = createPlansHookHarness(() => pending.promise, cache);
+  cache.__setOwner('user-a');
+  const failure = new Error('network');
+  pending.reject(failure);
+  await flush();
+  assert.equal(harness.loading, false);
+  assert.equal(harness.error, failure);
+});
+
 test('archive visibility is initially closed and toggles through the interaction callback', () => {
   const state = [];
   let stateIndex = 0;
