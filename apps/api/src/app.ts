@@ -28,6 +28,7 @@ import type { AdminVideoRatingService } from './modules/adminVideoRatings/adminV
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
   usernameLoginService?: UsernameLoginService;
+  clientIpHeader?: string;
   authTokenVerifier?: AuthTokenVerifier;
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
   creatorService?: CreatorService;
@@ -60,6 +61,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     prefix: '/v1',
     enabled: options.usernameLoginEnabled ?? config.USERNAME_LOGIN_V1_ENABLED === 'true',
     service: options.usernameLoginService,
+    clientIpHeader: options.clientIpHeader ?? (config.CLIENT_IP_HEADER || undefined),
   });
   app.register(v1Routes, {
     prefix: '/v1',
