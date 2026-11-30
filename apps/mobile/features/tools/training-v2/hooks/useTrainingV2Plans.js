@@ -36,23 +36,37 @@ export function useTrainingV2Plans() {
     try {
       const nextPlans = await listTrainingV2Plans();
       if (requestSequence !== requestSequenceRef.current) return;
+      const ownerNow = getTrainingV2PlansOwnerId();
       // The signed-in user must not have changed while this request was in flight (e.g. a
       // logout or a switch to a different user) — otherwise this response belongs to
       // whoever asked for it, not to whoever is signed in now, and must never be cached or
       // applied as theirs.
-      if (getTrainingV2PlansOwnerId() !== ownerAtStart) return;
-      setCachedTrainingV2Plans(ownerAtStart, nextPlans);
+      // Exception: no owner known at start (null) and one known now. Right after a cold app
+      // start the auth listener that feeds the owner id can report the session later than
+      // the session itself is usable, so the first request can start before the owner id
+      // is set. The API call itself already rejects a response whose session owner changed
+      // in flight, so that response belongs to the user signed in now.
+      const ownerResolvedInFlight = ownerAtStart === null && ownerNow !== null;
+      if (ownerNow !== ownerAtStart && !ownerResolvedInFlight) {
+        setPlans(getCachedTrainingV2Plans(ownerNow) ?? []);
+        return;
+      }
+      setCachedTrainingV2Plans(ownerNow, nextPlans);
       setPlans(nextPlans);
     } catch (nextError) {
       if (requestSequence !== requestSequenceRef.current) return;
-      if (getTrainingV2PlansOwnerId() !== ownerAtStart) return;
+      const ownerNow = getTrainingV2PlansOwnerId();
+      if (ownerNow !== ownerAtStart && !(ownerAtStart === null && ownerNow !== null)) return;
       setError(nextError);
     } finally {
-      if (requestSequence !== requestSequenceRef.current) return;
-      if (getTrainingV2PlansOwnerId() !== ownerAtStart) return;
-      setInitialLoading(false);
-      setFetching(false);
-      setRefreshing(false);
+      // Only a newer request may take over the loading flags. An owner change must never
+      // leave this one stuck: returning early here left "Trainingsdaten werden geladen …"
+      // on screen until the screen was opened again.
+      if (requestSequence === requestSequenceRef.current) {
+        setInitialLoading(false);
+        setFetching(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
