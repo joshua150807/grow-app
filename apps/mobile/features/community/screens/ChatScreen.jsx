@@ -25,6 +25,7 @@ import ReportSheet from '../components/ReportSheet';
 import UserAvatar from '../components/UserAvatar';
 import { useChat } from '../hooks/useChat';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
+import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
 import { formatSystemEvent } from '../utils/systemEvents';
@@ -39,8 +40,12 @@ export default function ChatScreen() {
   useFocusEffect(
     useCallback(() => {
       setFocused(true);
-      return () => setFocused(false);
-    }, [])
+      setActiveConversationId(conversationId);
+      return () => {
+        setFocused(false);
+        clearActiveConversationId(conversationId);
+      };
+    }, [conversationId])
   );
 
   const chat = useChat(conversationId, { currentUserId, active: focused });

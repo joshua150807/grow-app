@@ -12,6 +12,7 @@ import { isCommunityEnabled } from '../../features/community/communityFlags';
 import { useCommunityInbox } from '../../features/community/hooks/useCommunityInbox';
 import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserId';
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
+import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { getSavedDeepWorkSession } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
 
@@ -118,6 +119,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const currentUserId = useCurrentUserId();
   useCommunityInbox({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
+  useCommunityPush({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
   const communityUnread = useInboxUnread();
 
   const hasLargeAndroidNavigationInset =

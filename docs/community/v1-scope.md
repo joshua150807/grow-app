@@ -94,11 +94,19 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 | T4 | Videos teilen (Teilen-Button im Feed, Empfänger-Auswahl, Einzelvideo-Ansicht, Video-Vorschau im Chat) | fertig |
 | T5 | Gruppen (Migration, API, Gruppe erstellen, Einstellungen, System-Hinweise, Owner-Übergabe bei Account-Löschung) | fertig |
 | T6 | Melden & Moderation (Migration, API, Melde-Fenster, Admin-Queue mit Löschen/Sperren/Sperre aufheben) | fertig |
-| T7 | Push (Version 1.0.9) | offen |
+| T7 | Push (Migration, Token-API, Versand für Nachrichten/Anfragen/Meldungen, `expo-notifications`, Version 1.0.9) | Code fertig – Zugangsdaten & Build offen |
 | T8 | Community-Tab & Feinschliff | offen |
 | T9 | Gesamt-QA & Merge | offen |
 
+## Push-Benachrichtigungen (T7) – was noch manuell zu tun ist
+Der Code ist fertig. Damit Pushes ankommen, braucht es einmalig:
+1. **iOS (APNs):** `eas credentials` → iOS → Push Notifications → von EAS einen APNs-Key erzeugen lassen (oder vorhandenen hochladen).
+2. **Android (FCM v1):** In Firebase ein Projekt für `app.joingrow.grow` anlegen, `google-services.json` herunterladen, in `apps/mobile/` ablegen und in `app.json` unter `android.googleServicesFile` eintragen; den FCM-v1-Service-Account-Key per `eas credentials` hochladen. Ohne das funktioniert Push nur auf iOS (die App läuft trotzdem, die Token-Registrierung schlägt auf Android dann leise fehl).
+3. **Optional:** In den Expo-Projekteinstellungen „Enhanced Security for Push“ aktivieren und den Access Token als `EXPO_ACCESS_TOKEN` auf Railway setzen.
+4. **Neuer nativer Build:** `app.json` steht auf **1.0.9** (wegen `runtimeVersion: appVersion` nötig). TestFlight-Build mit `EXPO_PUBLIC_COMMUNITY_ENABLED=true` bauen. OTA-Updates für 1.0.8 erreichen diesen Build nicht und umgekehrt.
+
+**Verhalten:** Kein Permission-Dialog beim App-Start – erst eine eigene Karte in der Community („Benachrichtigungen aktivieren“, 14 Tage Snooze bei „Später“), sobald man Freunde oder Chats hat. Pushes für: neue Nachricht (nicht bei Stummschaltung, Blockierung oder im gerade offenen Chat), Video geteilt, Freundschaftsanfrage, angenommene Anfrage, neue Meldung (nur Admin/CEO, ohne Inhalt). Beim Logout wird der Geräte-Token entfernt. Tippen auf eine Benachrichtigung öffnet den passenden Screen, auch aus dem kalten Start.
+
 ## Offene Punkte
 - Eindeutiger Index auf `lower(username)` (Preflight: keine Duplikate, also unkritisch) und Angleichen der Username-Regeln (Registrierung erlaubt Punkte, API nicht) – eigenes Ticket nach T0.
-- Benachrichtigung für Admins bei neuen Meldungen (24-h-Moderation) – kommt mit Push in T7.
-- Später (V1.1): Push-Receipts, Wortfilter, Option „nicht auffindbar“, Realtime-Broadcast bei Skalierung.
+- Später (V1.1): Push-Receipts (Zustellbestätigungen von Expo auswerten), Wortfilter, Option „nicht auffindbar“, Realtime-Broadcast bei Skalierung.

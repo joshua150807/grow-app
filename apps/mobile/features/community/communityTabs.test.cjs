@@ -55,6 +55,7 @@ test('admin reports are admin-protected and only shown on the dashboard with the
 
 test('only runs the inbox subscription when community is enabled', () => {
   assert.match(tabsLayout, /useCommunityInbox\(\{ enabled: COMMUNITY_ENABLED, userId: currentUserId \}\);/);
+  assert.match(tabsLayout, /useCommunityPush\(\{ enabled: COMMUNITY_ENABLED, userId: currentUserId \}\);/);
   assert.match(screenBlock('community'), /badge=\{communityUnread > 0\}/);
 });
 

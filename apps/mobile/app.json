@@ -3,7 +3,7 @@
     "scheme": "growapp",
     "name": "Grow",
     "slug": "Grow",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -42,6 +42,12 @@
       "expo-asset",
       "expo-font",
       "expo-audio",
+      [
+        "expo-notifications",
+        {
+          "color": "#E7C98A"
+        }
+      ],
       [
         "expo-image-picker",
         {

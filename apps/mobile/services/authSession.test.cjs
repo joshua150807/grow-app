@@ -53,3 +53,27 @@ test('central logout is single-flight', async () => {
   resolveSignOut({ error: null });
   await first;
 });
+
+test('runs registered cleanup tasks before signing out', async () => {
+  const order = [];
+  const { service } = loadLogout({ signOut: async () => { order.push('signOut'); return { error: null }; } });
+  const unregister = service.registerBeforeSignOutTask(async () => { order.push('task'); });
+  await service.logoutCurrentUser();
+  assert.deepEqual(order, ['task', 'signOut']);
+  unregister();
+  order.length = 0;
+  await service.logoutCurrentUser();
+  assert.deepEqual(order, ['signOut']);
+});
+
+test('logout still completes when a cleanup task hangs or fails', async () => {
+  let signedOut = false;
+  const { service, routes } = loadLogout({ signOut: async () => { signedOut = true; return { error: null }; } });
+  service.registerBeforeSignOutTask(() => new Promise(() => {}));
+  service.registerBeforeSignOutTask(async () => { throw new Error('offline'); });
+  const started = Date.now();
+  await service.logoutCurrentUser({ taskTimeoutMs: 50 });
+  assert.equal(signedOut, true);
+  assert.deepEqual(routes, ['/login']);
+  assert.ok(Date.now() - started < 1000);
+});

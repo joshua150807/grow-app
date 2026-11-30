@@ -10,6 +10,7 @@ import { s } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import CommunityTermsGate from '../components/CommunityTermsGate';
 import ConversationRow from '../components/ConversationRow';
+import PushPromptCard from '../components/PushPromptCard';
 import SegmentedControl from '../components/SegmentedControl';
 import ErrorBanner from '../components/ErrorBanner';
 import UserRow from '../components/UserRow';
@@ -114,6 +115,8 @@ export default function CommunityHomeScreen() {
         {suspendedUntil ? (
           <ErrorBanner message={`Dein Community-Zugang ist bis ${suspendedUntil} gesperrt.`} />
         ) : null}
+
+        <PushPromptCard hasCommunityActivity={overview.friends.length > 0 || chats.conversations.length > 0} />
 
         <SegmentedControl
           value={segment}
