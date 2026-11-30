@@ -46,8 +46,7 @@ export function createRecommendationRatingService(
   repository: RecommendationRatingRepository = createRecommendationRatingRepository(),
 ): RecommendationRatingService {
   async function getSummaryFor(userId: string, recommendationId: string) {
-    const rows = await repository.getRatingSummary(userId);
-    const row = rows.find((item) => item.recommendation_id === recommendationId);
+    const row = await repository.getRatingSummaryFor(userId, recommendationId);
     return row ? mapSummaryRow(row) : emptySummary(recommendationId);
   }
 
