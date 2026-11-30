@@ -28,6 +28,7 @@ import FeedbackImportanceCircles from "../components/FeedbackImportanceCircles";
 import FeedbackImageUploadCard from "../components/FeedbackImageUploadCard";
 import FeedbackInfoCards from "../components/FeedbackInfoCards";
 import FeedbackSendButton from "../components/FeedbackSendButton";
+import FeedbackSentModal from "../components/FeedbackSentModal";
 import ImageLightboxModal from "../../../components/ImageLightboxModal";
 import { useFeedbackForm } from "../hooks/useFeedbackForm";
 import { COLORS } from "../../../constants/colors";
@@ -119,6 +120,8 @@ export default function FeedbackScreen() {
     selectedImages,
     sending,
     sendError,
+    sentInfo,
+    dismissSentInfo,
     handlePickImage,
     handleRemoveImage,
     handleSend,
@@ -226,6 +229,11 @@ export default function FeedbackScreen() {
         imageUrls={selectedImages.map((image) => image.uri)}
         initialIndex={lightboxIndex ?? 0}
         onClose={() => setLightboxIndex(null)}
+      />
+      <FeedbackSentModal
+        visible={!!sentInfo}
+        pointsAwarded={!!sentInfo?.pointsAwarded}
+        onClose={dismissSentInfo}
       />
     </SafeAreaView>
   );
