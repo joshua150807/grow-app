@@ -4,7 +4,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 
-export default function AdminVideoAnalyticsCard({ video, onPlay }) {
+export default function AdminVideoAnalyticsCard({ video, onPlay, onShowRatings }) {
   return (
     <View style={styles.card}>
       <View style={styles.topRow}>
@@ -49,6 +49,18 @@ export default function AdminVideoAnalyticsCard({ video, onPlay }) {
             >
               <Ionicons name="play-circle-outline" size={s(15)} color={COLORS.gold} />
               <Text style={styles.watchButtonText}>Video ansehen</Text>
+            </Pressable>
+          ) : null}
+
+          {onShowRatings ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onShowRatings(video)}
+              hitSlop={s(6)}
+              style={({ pressed }) => [styles.watchButton, pressed && styles.thumbnailPressed]}
+            >
+              <Ionicons name="people-outline" size={s(15)} color={COLORS.gold} />
+              <Text style={styles.watchButtonText}>Wer hat wie bewertet</Text>
             </Pressable>
           ) : null}
         </View>
