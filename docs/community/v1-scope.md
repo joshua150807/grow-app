@@ -68,19 +68,20 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 
 | Check | Ergebnis |
 |---|---|
-| `videos.id` Typ | _offen_ |
-| `video_bookmarks.video_id` Typ | _offen_ |
-| Doppelte Usernames (case-insensitive) | _offen_ |
-| `supabase_realtime` vorhanden | _offen_ |
-| Railway-Instanzen | _offen_ |
+| `videos.id` Typ | `uuid` (30.11.2026) |
+| `video_bookmarks.video_id` Typ | `uuid` |
+| Doppelte Usernames (case-insensitive) | keine |
+| `supabase_realtime` vorhanden | ja |
+| `profiles`-Spalten | id uuid, username text, grow_points int, created_at, updated_at, role text, recovery_email text, bio text, avatar_path text – passt zu den Test-Stubs |
+| Railway-Instanzen | ein Service `grow-api` (Standard: 1 Replica) |
 
 ## Tickets
 | Ticket | Inhalt | Status |
 |---|---|---|
-| T0 | Preflight & dieses Dokument | Doku fertig, SQL-Ergebnisse offen |
+| T0 | Preflight & dieses Dokument | fertig |
 | T1 | Fundament: Rate Limit, Cursor, Fehlercodes, Kill-Switch, Admin-Check über Profil, `apiClient.js`, Flag, `clientMessageId` | fertig |
 | T2 | Richtlinien, Freunde, Suche, Blockieren | offen |
-| T3 | 1:1-Chat + Realtime | offen (braucht T0-Ergebnis 1) |
+| T3 | 1:1-Chat + Realtime | offen |
 | T4 | Videos teilen | offen |
 | T5 | Gruppen | offen |
 | T6 | Melden & Moderation | offen |
@@ -89,7 +90,7 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 | T9 | Gesamt-QA & Merge | offen |
 
 ## Offene Punkte
-- Eindeutiger Index auf `lower(username)` und Angleichen der Username-Regeln (Registrierung erlaubt Punkte, API nicht) – eigenes Ticket nach T0.
+- Eindeutiger Index auf `lower(username)` (Preflight: keine Duplikate, also unkritisch) und Angleichen der Username-Regeln (Registrierung erlaubt Punkte, API nicht) – eigenes Ticket nach T0.
 - Account-Löschung eines Gruppen-Owners: Owner-Übergabe per Trigger oder dokumentiertes Verhalten (T5).
 - Benachrichtigung für Admins bei neuen Meldungen (24-h-Moderation, T6/T7).
 - Später (V1.1): Push-Receipts, Wortfilter, Option „nicht auffindbar“, Realtime-Broadcast bei Skalierung.

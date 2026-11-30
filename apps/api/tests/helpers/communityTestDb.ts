@@ -1,0 +1,133 @@
+import { readFile } from 'node:fs/promises';
+import { Pool, type PoolClient } from 'pg';
+
+const expectedDatabaseName = 'grow_api_integration_test';
+const expectedPort = '55432';
+
+/** Community migrations in deploy order. Tests apply the real files. */
+export const COMMUNITY_MIGRATIONS = [
+  '20261201120000_community_foundation.sql',
+] as const;
+
+export function guardedCommunityDatabaseUrl(): string {
+  const value = process.env.TEST_DATABASE_URL;
+  if (!value || process.env.ALLOW_INTEGRATION_DB_RESET !== 'true') {
+    throw new Error('Guarded local integration database configuration is required.');
+  }
+  const url = new URL(value);
+  const database = decodeURIComponent(url.pathname.slice(1));
+  if (url.hostname !== '127.0.0.1' || url.port !== expectedPort || database !== expectedDatabaseName) {
+    throw new Error('Community integration tests only allow the guarded local test database.');
+  }
+  if (process.env.DATABASE_URL && process.env.DATABASE_URL === value) {
+    throw new Error('TEST_DATABASE_URL must not equal DATABASE_URL.');
+  }
+  return value;
+}
+
+export async function inRole<T>(
+  pool: Pool,
+  role: 'anon' | 'authenticated' | 'service_role',
+  userId: string | null,
+  operation: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query(`set local role ${role}`);
+    await client.query(`select set_config('request.jwt.claim.sub', $1, true)`, [userId ?? '']);
+    const result = await operation(client);
+    await client.query('rollback');
+    return result;
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+const TEARDOWN_SQL = `
+  do $$
+  declare fn record;
+  begin
+    for fn in
+      select p.oid::regprocedure as signature
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname like 'community\\_%'
+    loop
+      execute 'drop function if exists ' || fn.signature || ' cascade';
+    end loop;
+  end $$;
+  drop table if exists public.user_blocks, public.friendships, public.community_suspensions,
+    public.community_consents cascade;
+  drop table if exists public.videos, public.profiles cascade;
+  drop table if exists auth.users cascade;
+`;
+
+/**
+ * Builds the minimal Supabase surface the community migrations need (auth schema, roles,
+ * auth.uid(), profiles and videos stubs matching the production columns from the T0 preflight)
+ * and applies the real community migrations.
+ */
+export async function setupCommunityDatabase(pool: Pool): Promise<void> {
+  await pool.query(TEARDOWN_SQL);
+  await pool.query(`
+    create schema if not exists auth;
+    do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+    do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
+    do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
+    create table auth.users (id uuid primary key);
+    create or replace function auth.uid() returns uuid language sql stable as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+    create table public.profiles (
+      id uuid primary key references auth.users(id) on delete cascade,
+      username text not null unique,
+      grow_points integer default 0,
+      created_at timestamptz default now(),
+      updated_at timestamptz default now(),
+      role text default 'user',
+      recovery_email text,
+      bio text not null default '',
+      avatar_path text
+    );
+    create table public.videos (
+      id uuid primary key default gen_random_uuid(),
+      title text,
+      video_url text,
+      thumbnail_url text,
+      is_active boolean not null default true
+    );
+    grant usage on schema auth, public to anon, authenticated, service_role;
+    grant execute on function auth.uid() to anon, authenticated, service_role;
+    grant select on public.profiles, public.videos to authenticated;
+    grant all on public.profiles, public.videos to service_role;
+  `);
+
+  for (const migration of COMMUNITY_MIGRATIONS) {
+    const sql = await readFile(new URL(`../../../../supabase/migrations/${migration}`, import.meta.url), 'utf8');
+    await pool.query(sql);
+  }
+}
+
+export async function teardownCommunityDatabase(pool: Pool): Promise<void> {
+  await pool.query(TEARDOWN_SQL);
+}
+
+export async function resetCommunityData(pool: Pool): Promise<void> {
+  await pool.query(`truncate public.user_blocks, public.friendships, public.community_suspensions,
+    public.community_consents, public.videos, public.profiles, auth.users cascade`);
+}
+
+export async function createUser(pool: Pool, id: string, username: string, options: { consent?: boolean } = {}): Promise<void> {
+  await pool.query('insert into auth.users (id) values ($1)', [id]);
+  await pool.query('insert into public.profiles (id, username) values ($1, $2)', [id, username]);
+  if (options.consent !== false) {
+    await pool.query(`insert into public.community_consents (user_id, terms_version) values ($1, '2026-12-v1')`, [id]);
+  }
+}
+
+export function createPool(): Pool {
+  return new Pool({ connectionString: guardedCommunityDatabaseUrl() });
+}
