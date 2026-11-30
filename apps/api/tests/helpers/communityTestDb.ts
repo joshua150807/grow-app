@@ -7,6 +7,7 @@ const expectedPort = '55432';
 /** Community migrations in deploy order. Tests apply the real files. */
 export const COMMUNITY_MIGRATIONS = [
   '20261201120000_community_foundation.sql',
+  '20261202120000_community_conversations.sql',
 ] as const;
 
 export function guardedCommunityDatabaseUrl(): string {
@@ -59,6 +60,8 @@ const TEARDOWN_SQL = `
       execute 'drop function if exists ' || fn.signature || ' cascade';
     end loop;
   end $$;
+  drop table if exists public.messages, public.conversation_members, public.conversations cascade;
+  drop function if exists public.set_community_conversation_updated_at() cascade;
   drop table if exists public.user_blocks, public.friendships, public.community_suspensions,
     public.community_consents cascade;
   drop table if exists public.videos, public.profiles cascade;
@@ -74,6 +77,11 @@ export async function setupCommunityDatabase(pool: Pool): Promise<void> {
   await pool.query(TEARDOWN_SQL);
   await pool.query(`
     create schema if not exists auth;
+    do $$ begin
+      if not exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+        create publication supabase_realtime;
+      end if;
+    end $$;
     do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
     do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
     do $$ begin create role service_role nologin bypassrls; exception when duplicate_object then null; end $$;
@@ -116,7 +124,7 @@ export async function teardownCommunityDatabase(pool: Pool): Promise<void> {
 }
 
 export async function resetCommunityData(pool: Pool): Promise<void> {
-  await pool.query(`truncate public.user_blocks, public.friendships, public.community_suspensions,
+  await pool.query(`truncate public.messages, public.conversation_members, public.conversations, public.user_blocks, public.friendships, public.community_suspensions,
     public.community_consents, public.videos, public.profiles, auth.users cascade`);
 }
 

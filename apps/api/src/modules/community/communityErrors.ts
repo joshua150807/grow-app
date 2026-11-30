@@ -12,6 +12,7 @@ export const COMMUNITY_SQLSTATE = {
   RATE_LIMITED: 'GRRLM',
   TERMS_REQUIRED: 'GRTOS',
   SUSPENDED: 'GRSUS',
+  VIDEO_UNAVAILABLE: 'GRVID',
 } as const;
 
 export type CommunityErrorContext = {
@@ -56,6 +57,8 @@ export function mapCommunityDbError(error: unknown, context: CommunityErrorConte
       return new AppError(403, 'COMMUNITY_TERMS_REQUIRED', 'The community guidelines must be accepted first.');
     case COMMUNITY_SQLSTATE.SUSPENDED:
       return new AppError(403, 'COMMUNITY_SUSPENDED', 'Your community access is currently suspended.');
+    case COMMUNITY_SQLSTATE.VIDEO_UNAVAILABLE:
+      return new AppError(404, 'VIDEO_NOT_FOUND', 'This video is no longer available.');
     case 'P0002':
       return new AppError(404, notFound.code, notFound.message);
     case '23505':

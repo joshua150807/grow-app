@@ -15,6 +15,8 @@ import { profileRoutes } from './profile.js';
 import { habitCollectionRoutes } from './habitCollections.js';
 import { communitySocialRoutes } from './communitySocial.js';
 import type { CommunitySocialService } from '../../modules/community/socialService.js';
+import { communityConversationRoutes } from './communityConversations.js';
+import type { ConversationService } from '../../modules/community/conversationService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -24,6 +26,7 @@ export type V1RoutesOptions = {
   deepWorkSessionService?: DeepWorkSessionService;
   habitCollectionService?: HabitCollectionService;
   communitySocialService?: CommunitySocialService;
+  conversationService?: ConversationService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -45,5 +48,8 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(communitySocialRoutes, {
     communitySocialService: options.communitySocialService,
+  });
+  await app.register(communityConversationRoutes, {
+    conversationService: options.conversationService,
   });
 };

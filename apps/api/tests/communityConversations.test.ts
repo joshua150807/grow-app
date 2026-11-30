@@ -1,0 +1,315 @@
+import { describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../src/app.js';
+import type { AuthTokenVerifier } from '../src/auth/types.js';
+import type { ConversationRepository, ConversationRow, MessageRow } from '../src/modules/community/conversationRepository.js';
+import { createConversationService } from '../src/modules/community/conversationService.js';
+import { decodeCursor, encodeCursor } from '../src/modules/community/cursor.js';
+
+const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
+const peerId = '22222222-2222-4222-8222-222222222222';
+const conversationId = '33333333-3333-4333-8333-333333333333';
+const messageId = '44444444-4444-4444-8444-444444444444';
+const videoId = '55555555-5555-4555-8555-555555555555';
+const verify: AuthTokenVerifier = async (token) => token === 'me' ? me : null;
+const headers = { authorization: 'Bearer me' };
+
+const conversationRow: ConversationRow = {
+  id: conversationId,
+  type: 'direct',
+  title: null,
+  created_at: '2026-12-01 10:00:00+00',
+  sort_at: '2026-12-01 10:05:00.123456+00',
+  my_role: 'member',
+  muted_until: null,
+  member_count: 2,
+  unread_count: 150,
+  can_send: true,
+  peer_id: peerId,
+  peer_username: 'bravo',
+  peer_avatar_path: 'p/a.png',
+  last_message: {
+    id: messageId, kind: 'text', body: 'Hi', sender_id: peerId, created_at: '2026-12-01 10:05:00.123456+00', deleted: false, system_event: null,
+  },
+};
+
+function messageRow(overrides: Partial<MessageRow> = {}): MessageRow {
+  return {
+    id: messageId,
+    conversation_id: conversationId,
+    sender_id: me.id,
+    sender_username: 'alpha',
+    kind: 'text',
+    body: 'Hallo',
+    video_id: null,
+    video_title: null,
+    video_thumbnail_url: null,
+    video_available: false,
+    system_event: null,
+    client_message_id: 'client-0001',
+    created_at: '2026-12-01 10:05:00.123456+00',
+    deleted: false,
+    ...overrides,
+  };
+}
+
+function repository(overrides: Partial<ConversationRepository> = {}): ConversationRepository {
+  return {
+    listConversations: vi.fn(async () => [conversationRow]),
+    getConversation: vi.fn(async () => conversationRow),
+    listMembers: vi.fn(async () => [
+      { id: me.id, username: 'alpha', avatar_path: null, role: 'member' as const, joined_at: 't' },
+      { id: peerId, username: 'bravo', avatar_path: 'p/a.png', role: 'member' as const, joined_at: 't' },
+    ]),
+    countUnread: vi.fn(async () => 5),
+    isActiveMember: vi.fn(async () => true),
+    listMessages: vi.fn(async () => [messageRow()]),
+    getMessage: vi.fn(async () => messageRow()),
+    getOrCreateDirect: vi.fn(async () => conversationId),
+    sendMessage: vi.fn(async () => ({ message_id: messageId, inserted: true })),
+    markRead: vi.fn(async () => undefined),
+    setMute: vi.fn(async () => undefined),
+    deleteMessage: vi.fn(async () => conversationId),
+    ...overrides,
+  };
+}
+
+const signAvatars = vi.fn(async (paths: Array<string | null | undefined>) => new Map(
+  paths.filter((path): path is string => Boolean(path)).map((path) => [path, `https://signed/${path}`]),
+));
+
+function app(repo: ConversationRepository, options: { communityEnabled?: boolean; rateLimitDisabled?: boolean } = {}) {
+  return buildApp({
+    authTokenVerifier: verify,
+    communityEnabled: options.communityEnabled ?? true,
+    rateLimit: { disabled: options.rateLimitDisabled ?? true },
+    conversationService: createConversationService(repo, signAvatars),
+  });
+}
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+const ROUTES: Array<[Method, string]> = [
+  ['GET', '/v1/conversations'],
+  ['GET', '/v1/conversations/unread-count'],
+  ['POST', '/v1/conversations/direct'],
+  ['GET', `/v1/conversations/${conversationId}`],
+  ['PATCH', `/v1/conversations/${conversationId}/membership`],
+  ['POST', `/v1/conversations/${conversationId}/read`],
+  ['GET', `/v1/conversations/${conversationId}/messages`],
+  ['POST', `/v1/conversations/${conversationId}/messages`],
+  ['DELETE', `/v1/conversations/${conversationId}/messages/${messageId}`],
+];
+
+describe('community conversations API', () => {
+  it.each(ROUTES)('requires auth for %s %s', async (method, url) => {
+    const server = app(repository());
+    expect((await server.inject({ method, url })).statusCode).toBe(401);
+    await server.close();
+  });
+
+  it.each(ROUTES)('is hidden behind the kill switch: %s %s', async (method, url) => {
+    const server = app(repository(), { communityEnabled: false });
+    expect((await server.inject({ method, url, headers })).statusCode).toBe(404);
+    await server.close();
+  });
+
+  it('lists conversations with capped unread counts, peers and a keyset cursor', async () => {
+    const repo = repository({ listConversations: vi.fn(async () => [conversationRow, { ...conversationRow, id: peerId }]) });
+    const server = app(repo);
+    const response = await server.inject({ method: 'GET', url: '/v1/conversations?limit=1', headers });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(repo.listConversations).toHaveBeenCalledWith(me.id, null, 2);
+    expect(body.conversations).toHaveLength(1);
+    expect(body.conversations[0]).toMatchObject({
+      id: conversationId,
+      unread_count: 99,
+      muted: false,
+      can_send: true,
+      peer: { id: peerId, username: 'bravo', avatar_url: 'https://signed/p/a.png' },
+      last_message: { body_preview: 'Hi', kind: 'text' },
+    });
+    expect(decodeCursor(body.next_cursor)).toEqual({ t: conversationRow.sort_at, id: conversationId });
+    await server.close();
+  });
+
+  it('passes a decoded cursor and rejects tampered ones', async () => {
+    const repo = repository();
+    const server = app(repo);
+    const cursor = encodeCursor({ t: conversationRow.sort_at, id: conversationId });
+    await server.inject({ method: 'GET', url: `/v1/conversations?cursor=${cursor}`, headers });
+    expect(repo.listConversations).toHaveBeenCalledWith(me.id, { t: conversationRow.sort_at, id: conversationId }, 21);
+    const bad = await server.inject({ method: 'GET', url: '/v1/conversations?cursor=abc', headers });
+    expect(bad.json().error.code).toBe('INVALID_CURSOR');
+    await server.close();
+  });
+
+  it('returns unread totals', async () => {
+    const server = app(repository({ countUnread: vi.fn(async () => 5000) }));
+    const response = await server.inject({ method: 'GET', url: '/v1/conversations/unread-count', headers });
+    expect(response.json()).toEqual({ unread_count: 999 });
+    await server.close();
+  });
+
+  it('opens a direct conversation with members', async () => {
+    const repo = repository();
+    const server = app(repo);
+    const response = await server.inject({ method: 'POST', url: '/v1/conversations/direct', headers, payload: { user_id: peerId } });
+    expect(response.statusCode).toBe(200);
+    expect(repo.getOrCreateDirect).toHaveBeenCalledWith(me.id, peerId);
+    expect(response.json().conversation.members).toHaveLength(2);
+    await server.close();
+  });
+
+  it.each([
+    ['GRNFR', 403, 'NOT_FRIENDS'],
+    ['GRBLK', 403, 'USER_BLOCKED'],
+    ['P0002', 404, 'USER_NOT_FOUND'],
+    ['GRTOS', 403, 'COMMUNITY_TERMS_REQUIRED'],
+  ])('maps direct conversation errors %s', async (code, status, appCode) => {
+    const server = app(repository({ getOrCreateDirect: vi.fn(async () => { throw { code }; }) }));
+    const response = await server.inject({ method: 'POST', url: '/v1/conversations/direct', headers, payload: { user_id: peerId } });
+    expect(response.statusCode).toBe(status);
+    expect(response.json().error.code).toBe(appCode);
+    await server.close();
+  });
+
+  it('returns 404 for conversations I am not a member of', async () => {
+    const repo = repository({ getConversation: vi.fn(async () => null), isActiveMember: vi.fn(async () => false) });
+    const server = app(repo);
+    expect((await server.inject({ method: 'GET', url: `/v1/conversations/${conversationId}`, headers })).json().error.code).toBe('CONVERSATION_NOT_FOUND');
+    const messages = await server.inject({ method: 'GET', url: `/v1/conversations/${conversationId}/messages`, headers });
+    expect(messages.statusCode).toBe(404);
+    expect(repo.listMessages).not.toHaveBeenCalled();
+    await server.close();
+  });
+
+  it('pages messages backwards and forwards with cursors', async () => {
+    const older = messageRow({ id: peerId, created_at: '2026-12-01 10:04:00+00' });
+    const repo = repository({ listMessages: vi.fn(async () => [messageRow(), older]) });
+    const server = app(repo);
+
+    const latest = await server.inject({ method: 'GET', url: `/v1/conversations/${conversationId}/messages?limit=1`, headers });
+    const body = latest.json();
+    expect(repo.listMessages).toHaveBeenLastCalledWith(me.id, conversationId, { direction: 'latest', cursor: null }, 2);
+    expect(body.messages).toHaveLength(1);
+    expect(body.next_cursor).toBe(body.messages[0].cursor);
+    expect(decodeCursor(body.messages[0].cursor)).toEqual({ t: '2026-12-01 10:05:00.123456+00', id: messageId });
+
+    await server.inject({ method: 'GET', url: `/v1/conversations/${conversationId}/messages?before=${body.next_cursor}`, headers });
+    expect(repo.listMessages).toHaveBeenLastCalledWith(me.id, conversationId, { direction: 'before', cursor: decodeCursor(body.next_cursor) }, 31);
+
+    await server.inject({ method: 'GET', url: `/v1/conversations/${conversationId}/messages?after=${body.next_cursor}`, headers });
+    expect(repo.listMessages).toHaveBeenLastCalledWith(me.id, conversationId, { direction: 'after', cursor: decodeCursor(body.next_cursor) }, 31);
+
+    const both = await server.inject({ method: 'GET', url: `/v1/conversations/${conversationId}/messages?before=${body.next_cursor}&after=${body.next_cursor}`, headers });
+    expect(both.statusCode).toBe(400);
+    await server.close();
+  });
+
+  it('maps deleted messages and unavailable videos without leaking content', async () => {
+    const repo = repository({
+      listMessages: vi.fn(async () => [
+        messageRow({ deleted: true, body: 'should not leak' }),
+        messageRow({ id: peerId, kind: 'video_share', body: null, video_id: videoId, video_title: 'Secret', video_available: false }),
+      ]),
+    });
+    const server = app(repo);
+    const response = await server.inject({ method: 'GET', url: `/v1/conversations/${conversationId}/messages`, headers });
+    const [deleted, video] = response.json().messages;
+    expect(deleted).toMatchObject({ body: null, deleted: true });
+    expect(video.video).toEqual({ id: videoId, title: null, thumbnail_url: null, available: false });
+    await server.close();
+  });
+
+  it('sends text messages: 201 on insert and 200 on idempotent replay', async () => {
+    const repo = repository();
+    const server = app(repo);
+    const payload = { client_message_id: 'client-0001', kind: 'text', body: '  Hallo  ' };
+    const created = await server.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/messages`, headers, payload });
+    expect(created.statusCode).toBe(201);
+    expect(repo.sendMessage).toHaveBeenCalledWith(me.id, conversationId, { client_message_id: 'client-0001', kind: 'text', body: 'Hallo' });
+    expect(created.json().message).toMatchObject({ id: messageId, body: 'Hallo', client_message_id: 'client-0001' });
+
+    const replayServer = app(repository({ sendMessage: vi.fn(async () => ({ message_id: messageId, inserted: false })) }));
+    const replay = await replayServer.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/messages`, headers, payload });
+    expect(replay.statusCode).toBe(200);
+    await server.close();
+    await replayServer.close();
+  });
+
+  it.each([
+    [{ client_message_id: 'client-0001', kind: 'text', body: '   ' }],
+    [{ client_message_id: 'client-0001', kind: 'text', body: 'x'.repeat(2001) }],
+    [{ client_message_id: 'short', kind: 'text', body: 'Hi' }],
+    [{ client_message_id: 'client-0001', kind: 'system', body: 'Hi' }],
+    [{ client_message_id: 'client-0001', kind: 'text', body: 'Hi', video_id: videoId }],
+    [{ client_message_id: 'client-0001', kind: 'video_share' }],
+  ])('rejects invalid message payloads %#', async (payload) => {
+    const repo = repository();
+    const server = app(repo);
+    const response = await server.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/messages`, headers, payload });
+    expect(response.statusCode).toBe(400);
+    expect(repo.sendMessage).not.toHaveBeenCalled();
+    await server.close();
+  });
+
+  it.each([
+    ['GRNFR', 403, 'NOT_FRIENDS'],
+    ['GRBLK', 403, 'USER_BLOCKED'],
+    ['GRRLM', 429, 'RATE_LIMITED'],
+    ['GRVID', 404, 'VIDEO_NOT_FOUND'],
+    ['GRSUS', 403, 'COMMUNITY_SUSPENDED'],
+    ['P0002', 404, 'CONVERSATION_NOT_FOUND'],
+    ['23505', 409, 'MESSAGE_CONFLICT'],
+  ])('maps send error %s', async (code, status, appCode) => {
+    const server = app(repository({ sendMessage: vi.fn(async () => { throw { code, message: 'internal' }; }) }));
+    const response = await server.inject({
+      method: 'POST',
+      url: `/v1/conversations/${conversationId}/messages`,
+      headers,
+      payload: { client_message_id: 'client-0001', kind: 'text', body: 'Hi' },
+    });
+    expect(response.statusCode).toBe(status);
+    expect(response.json().error.code).toBe(appCode);
+    expect(response.body).not.toContain('internal');
+    await server.close();
+  });
+
+  it('rate limits sending at 30 messages per minute', async () => {
+    const server = app(repository(), { rateLimitDisabled: false });
+    const send = () => server.inject({
+      method: 'POST',
+      url: `/v1/conversations/${conversationId}/messages`,
+      headers,
+      payload: { client_message_id: 'client-0001', kind: 'text', body: 'Hi' },
+    });
+    for (let index = 0; index < 30; index += 1) expect((await send()).statusCode).toBe(201);
+    expect((await send()).statusCode).toBe(429);
+    await server.close();
+  });
+
+  it('marks read, mutes and deletes', async () => {
+    const repo = repository();
+    const server = app(repo);
+    expect((await server.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/read`, headers, payload: { message_id: messageId } })).statusCode).toBe(204);
+    expect(repo.markRead).toHaveBeenCalledWith(me.id, conversationId, messageId);
+
+    const forever = await server.inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { muted_until: 'forever' } });
+    expect(forever.json()).toEqual({ membership: { muted_until: 'infinity' } });
+    expect(repo.setMute).toHaveBeenCalledWith(me.id, conversationId, 'infinity');
+    const unmute = await server.inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { muted_until: null } });
+    expect(unmute.statusCode).toBe(200);
+    expect((await server.inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { muted_until: 'tomorrow' } })).statusCode).toBe(400);
+
+    expect((await server.inject({ method: 'DELETE', url: `/v1/conversations/${conversationId}/messages/${messageId}`, headers })).statusCode).toBe(204);
+    expect(repo.deleteMessage).toHaveBeenCalledWith(me.id, messageId);
+    await server.close();
+  });
+
+  it('rejects deleting a message through another conversation id', async () => {
+    const server = app(repository({ deleteMessage: vi.fn(async () => peerId) }));
+    const response = await server.inject({ method: 'DELETE', url: `/v1/conversations/${conversationId}/messages/${messageId}`, headers });
+    expect(response.statusCode).toBe(404);
+    await server.close();
+  });
+});

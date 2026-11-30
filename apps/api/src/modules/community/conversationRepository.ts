@@ -1,0 +1,321 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type pg from 'pg';
+import { getPgPool } from '../../db/client.js';
+import { getSupabaseAdminClient } from '../../integrations/supabase/adminClient.js';
+import type { KeysetCursor } from './cursor.js';
+import type { SendMessageInput } from './conversationSchemas.js';
+
+export type LastMessagePayload = {
+  id: string;
+  kind: 'text' | 'video_share' | 'system';
+  body: string | null;
+  sender_id: string | null;
+  created_at: string;
+  deleted: boolean;
+  system_event: Record<string, unknown> | null;
+};
+
+export type ConversationRow = {
+  id: string;
+  type: 'direct' | 'group';
+  title: string | null;
+  created_at: string;
+  sort_at: string;
+  my_role: 'owner' | 'member';
+  muted_until: string | null;
+  member_count: number;
+  unread_count: number;
+  can_send: boolean;
+  peer_id: string | null;
+  peer_username: string | null;
+  peer_avatar_path: string | null;
+  last_message: LastMessagePayload | null;
+};
+
+export type MemberRow = {
+  id: string;
+  username: string;
+  avatar_path: string | null;
+  role: 'owner' | 'member';
+  joined_at: string;
+};
+
+export type MessageRow = {
+  id: string;
+  conversation_id: string;
+  sender_id: string | null;
+  sender_username: string | null;
+  kind: 'text' | 'video_share' | 'system';
+  body: string | null;
+  video_id: string | null;
+  video_title: string | null;
+  video_thumbnail_url: string | null;
+  video_available: boolean;
+  system_event: Record<string, unknown> | null;
+  client_message_id: string | null;
+  created_at: string;
+  deleted: boolean;
+};
+
+export type MessagePage = { direction: 'before' | 'after' | 'latest'; cursor: KeysetCursor | null };
+
+export type SendMessageResult = { message_id: string; inserted: boolean };
+
+export type ConversationRepository = {
+  listConversations(userId: string, cursor: KeysetCursor | null, limit: number): Promise<ConversationRow[]>;
+  getConversation(userId: string, conversationId: string): Promise<ConversationRow | null>;
+  listMembers(conversationId: string): Promise<MemberRow[]>;
+  countUnread(userId: string): Promise<number>;
+  isActiveMember(userId: string, conversationId: string): Promise<boolean>;
+  listMessages(userId: string, conversationId: string, page: MessagePage, limit: number): Promise<MessageRow[]>;
+  getMessage(userId: string, messageId: string): Promise<MessageRow | null>;
+  getOrCreateDirect(userId: string, otherUserId: string): Promise<string>;
+  sendMessage(userId: string, conversationId: string, input: SendMessageInput): Promise<SendMessageResult>;
+  markRead(userId: string, conversationId: string, messageId: string): Promise<void>;
+  setMute(userId: string, conversationId: string, mutedUntil: string | null): Promise<void>;
+  deleteMessage(userId: string, messageId: string): Promise<string>;
+};
+
+type Queryable = Pick<pg.Pool, 'query'>;
+
+const NOT_BLOCKED_BY_ME = (column: string) => `
+  (${column} is null or not exists (
+    select 1 from public.user_blocks as my_block
+    where my_block.blocker_id = $1 and my_block.blocked_id = ${column}
+  ))`;
+
+const CONVERSATION_SELECT = `
+  select
+    conversation.id,
+    conversation.type,
+    conversation.title,
+    conversation.created_at::text as created_at,
+    coalesce(conversation.last_message_at, conversation.created_at)::text as sort_at,
+    me.role as my_role,
+    me.muted_until::text as muted_until,
+    (
+      select count(*)::int from public.conversation_members as active
+      where active.conversation_id = conversation.id and active.left_at is null
+    ) as member_count,
+    (
+      select count(*)::int from public.messages as unread
+      where unread.conversation_id = conversation.id
+        and unread.deleted_at is null
+        and unread.sender_id is distinct from $1
+        and unread.created_at > coalesce(me.last_read_at, me.joined_at)
+        and ${NOT_BLOCKED_BY_ME('unread.sender_id')}
+    ) as unread_count,
+    case
+      when conversation.type = 'group' then true
+      else exists (
+        select 1 from public.friendships as friendship
+        where friendship.user_low = conversation.direct_user_low
+          and friendship.user_high = conversation.direct_user_high
+          and friendship.status = 'accepted'
+      ) and not exists (
+        select 1 from public.user_blocks as pair_block
+        where (pair_block.blocker_id = conversation.direct_user_low and pair_block.blocked_id = conversation.direct_user_high)
+           or (pair_block.blocker_id = conversation.direct_user_high and pair_block.blocked_id = conversation.direct_user_low)
+      )
+    end as can_send,
+    peer.id as peer_id,
+    peer.username as peer_username,
+    peer.avatar_path as peer_avatar_path,
+    last_message.payload as last_message
+  from public.conversation_members as me
+  join public.conversations as conversation on conversation.id = me.conversation_id
+  left join public.profiles as peer
+    on conversation.type = 'direct'
+   and peer.id = case when conversation.direct_user_low = $1
+     then conversation.direct_user_high else conversation.direct_user_low end
+  left join lateral (
+    select jsonb_build_object(
+      'id', message.id,
+      'kind', message.kind,
+      'body', case when message.deleted_at is null then left(message.body, 140) end,
+      'sender_id', message.sender_id,
+      'created_at', message.created_at::text,
+      'deleted', message.deleted_at is not null,
+      'system_event', message.system_event
+    ) as payload
+    from public.messages as message
+    where message.conversation_id = conversation.id
+      and ${NOT_BLOCKED_BY_ME('message.sender_id')}
+    order by message.created_at desc, message.id desc
+    limit 1
+  ) as last_message on true
+  where me.user_id = $1
+    and me.left_at is null`;
+
+const MESSAGE_SELECT = `
+  select
+    message.id,
+    message.conversation_id,
+    message.sender_id,
+    sender.username as sender_username,
+    message.kind,
+    message.body,
+    message.video_id,
+    video.title as video_title,
+    video.thumbnail_url as video_thumbnail_url,
+    (video.id is not null and video.is_active is true) as video_available,
+    message.system_event,
+    case when message.sender_id = $1 then message.client_message_id end as client_message_id,
+    message.created_at::text as created_at,
+    message.deleted_at is not null as deleted
+  from public.messages as message
+  left join public.profiles as sender on sender.id = message.sender_id
+  left join public.videos as video on video.id = message.video_id`;
+
+export function createConversationRepository(
+  db: Queryable | null = null,
+  supabase: SupabaseClient | null = null,
+): ConversationRepository {
+  const pool = () => db ?? getPgPool();
+  const admin = () => supabase ?? getSupabaseAdminClient();
+
+  async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
+    const { data, error } = await admin().rpc(name, params);
+    if (error) throw error;
+    return data as T;
+  }
+
+  return {
+    async listConversations(userId, cursor, limit) {
+      const params: unknown[] = [userId];
+      let cursorFilter = '';
+      if (cursor) {
+        params.push(cursor.t, cursor.id);
+        cursorFilter = 'and (coalesce(conversation.last_message_at, conversation.created_at), conversation.id) < ($2::timestamptz, $3::uuid)';
+      }
+      params.push(limit);
+      const result = await pool().query<ConversationRow>(`
+        ${CONVERSATION_SELECT}
+          and not (conversation.type = 'direct' and conversation.last_message_id is null)
+          and not (conversation.type = 'direct' and exists (
+            select 1 from public.user_blocks as hidden
+            where hidden.blocker_id = $1 and hidden.blocked_id = peer.id
+          ))
+          ${cursorFilter}
+        order by coalesce(conversation.last_message_at, conversation.created_at) desc, conversation.id desc
+        limit $${params.length}
+      `, params);
+      return result.rows;
+    },
+
+    async getConversation(userId, conversationId) {
+      const result = await pool().query<ConversationRow>(`
+        ${CONVERSATION_SELECT}
+          and conversation.id = $2
+      `, [userId, conversationId]);
+      return result.rows[0] ?? null;
+    },
+
+    async listMembers(conversationId) {
+      const result = await pool().query<MemberRow>(`
+        select profile.id, profile.username, profile.avatar_path, member.role, member.joined_at::text as joined_at
+        from public.conversation_members as member
+        join public.profiles as profile on profile.id = member.user_id
+        where member.conversation_id = $1 and member.left_at is null
+        order by (member.role = 'owner') desc, member.joined_at asc, profile.id asc
+      `, [conversationId]);
+      return result.rows;
+    },
+
+    async countUnread(userId) {
+      const result = await pool().query<{ count: number }>(`
+        select count(*)::int as count from (
+          select 1
+          from public.conversation_members as me
+          join public.conversations as conversation on conversation.id = me.conversation_id
+          join public.messages as unread on unread.conversation_id = me.conversation_id
+          where me.user_id = $1
+            and me.left_at is null
+            and unread.deleted_at is null
+            and unread.sender_id is distinct from $1
+            and unread.created_at > coalesce(me.last_read_at, me.joined_at)
+            and ${NOT_BLOCKED_BY_ME('unread.sender_id')}
+          limit 1000
+        ) as capped
+      `, [userId]);
+      return result.rows[0]?.count ?? 0;
+    },
+
+    async isActiveMember(userId, conversationId) {
+      const result = await pool().query(`
+        select 1 from public.conversation_members
+        where conversation_id = $2 and user_id = $1 and left_at is null
+      `, [userId, conversationId]);
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async listMessages(userId, conversationId, page, limit) {
+      const params: unknown[] = [userId, conversationId];
+      let filter = '';
+      let order = 'message.created_at desc, message.id desc';
+
+      if (page.cursor && page.direction === 'before') {
+        params.push(page.cursor.t, page.cursor.id);
+        filter = 'and (message.created_at, message.id) < ($3::timestamptz, $4::uuid)';
+      } else if (page.cursor && page.direction === 'after') {
+        params.push(page.cursor.t, page.cursor.id);
+        filter = 'and (message.created_at, message.id) > ($3::timestamptz, $4::uuid)';
+        order = 'message.created_at asc, message.id asc';
+      }
+      params.push(limit);
+
+      const result = await pool().query<MessageRow>(`
+        ${MESSAGE_SELECT}
+        where message.conversation_id = $2
+          and ${NOT_BLOCKED_BY_ME('message.sender_id')}
+          ${filter}
+        order by ${order}
+        limit $${params.length}
+      `, params);
+      return result.rows;
+    },
+
+    async getMessage(userId, messageId) {
+      const result = await pool().query<MessageRow>(`
+        ${MESSAGE_SELECT}
+        where message.id = $2
+      `, [userId, messageId]);
+      return result.rows[0] ?? null;
+    },
+
+    async getOrCreateDirect(userId, otherUserId) {
+      return rpc<string>('community_get_or_create_direct', { input_user_id: userId, input_other_id: otherUserId });
+    },
+
+    async sendMessage(userId, conversationId, input) {
+      return rpc<SendMessageResult>('community_send_message', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_client_message_id: input.client_message_id,
+        input_kind: input.kind,
+        input_body: input.body ?? null,
+        input_video_id: input.kind === 'video_share' ? input.video_id : null,
+      });
+    },
+
+    async markRead(userId, conversationId, messageId) {
+      await rpc('community_mark_read', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_message_id: messageId,
+      });
+    },
+
+    async setMute(userId, conversationId, mutedUntil) {
+      await rpc('community_set_mute', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_muted_until: mutedUntil,
+      });
+    },
+
+    async deleteMessage(userId, messageId) {
+      return rpc<string>('community_delete_message', { input_user_id: userId, input_message_id: messageId });
+    },
+  };
+}
