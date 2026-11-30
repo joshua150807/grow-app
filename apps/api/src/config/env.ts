@@ -12,6 +12,8 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().min(1).optional().or(z.literal('')),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional().or(z.literal('')),
   SUPABASE_JWT_SECRET: z.string().min(1).optional().or(z.literal('')),
+  COMMUNITY_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  EXPO_ACCESS_TOKEN: z.string().min(1).optional().or(z.literal('')),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

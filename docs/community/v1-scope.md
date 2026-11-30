@@ -1,0 +1,95 @@
+# Community V1 – Scope & Entscheidungen
+
+Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` · Merge nach `main` erst nach Gesamt-QA (T9).
+
+## Umfang V1
+- Freundschaftsanfragen über den Grow-Benutzernamen (Präfix-Suche ab 3 Zeichen, max. 20 Treffer)
+- Freundesliste, Anfragen annehmen/ablehnen/zurückziehen, Freund entfernen
+- 1:1-Chats (nur zwischen Freunden)
+- Gruppenchats: max. 20 Mitglieder, nur eigene Freunde einladbar, Ersteller = Owner (umbenennen, entfernen), jeder kann austreten
+- Feed-Videos in Chats teilen
+- Chat-Inhalte: nur Text (max. 2000 Zeichen) und geteilte Feed-Videos – keine eigenen Uploads
+- Melden & Blockieren (App Store Guideline 1.2), Community-Richtlinien mit Zustimmung vor der ersten Nutzung
+- Admin/CEO-Moderationsqueue (Nachricht löschen, Nutzer sperren)
+- Live-Nachrichten über Supabase Realtime, Push-Benachrichtigungen über Expo (neuer nativer Build 1.0.9)
+- Community-Tab ersetzt den Feedback-Tab; Feedback wandert in die Einstellungen
+
+**V2:** Gruppen-Challenges (z. B. 7 Tage alle Todos erledigt).
+
+## Grenzen & Limits
+| Was | Limit |
+|---|---|
+| Gruppengröße | 20 aktive Mitglieder |
+| Nachricht | 2000 Zeichen |
+| Offene ausgehende Anfragen | 50 (DB-Cap) |
+| Nachrichten pro Nutzer | 30/min (API), 60/min (DB-Cap) |
+| Nutzersuche | 30/min |
+| Video teilen | 10 Ziele pro Aktion, 10/min |
+| Richtlinien-Version | `2026-12-v1` |
+
+## Sicherheitsprinzipien
+- Neue Tabellen nur über additive Migrationen in `supabase/migrations` (Freigabe als Ausnahme zu `claude.md`).
+- Clients dürfen nur lesen (RLS, u. a. für Realtime). Alle Schreibzugriffe laufen über das Backend mit Service-Role-RPCs (`security definer`, `search_path = ''`, nur `service_role`).
+- Geschäftsregeln (Freund-Check, Blockierung, Limits, Sperren) stehen in den RPCs; das Backend validiert Eingaben mit Zod.
+- Moderations-Endpoints prüfen `profiles.role`, nicht die JWT-Rolle.
+- Feature-Flags: `EXPO_PUBLIC_COMMUNITY_ENABLED` (Client, pro Bundle) und `COMMUNITY_ENABLED` (API, Kill-Switch → 404).
+
+### Rate Limiting (Abweichung vom Plan)
+Statt `@fastify/rate-limit` gibt es einen kleinen eigenen Limiter (`apps/api/src/middleware/rateLimit.ts`, `app.rateLimit({ name, max, windowMs })`). Grund: Der Schlüssel muss die verifizierte User-ID sein, die erst nach `requireAuth` feststeht. Das ist mit einem preHandler direkt und ohne neue Abhängigkeit testbar. Der Limiter ist in-memory und pro Instanz; die DB-Caps in den RPCs sind die harte Grenze.
+
+## T0 Preflight – bitte in Supabase (Prod, nur lesend) ausführen
+Ergebnisse hier eintragen, bevor T3 (Konversationen) gebaut wird.
+
+```sql
+-- 1) Typ der Video-IDs (wird in der Konversations-Migration fest geprüft)
+select table_name, column_name, data_type
+from information_schema.columns
+where table_schema = 'public'
+  and ((table_name = 'videos' and column_name = 'id')
+    or (table_name = 'video_bookmarks' and column_name = 'video_id'));
+
+-- 2) Benutzernamen, die sich nur in Groß-/Kleinschreibung unterscheiden
+select lower(username) as username_lower, count(*)
+from public.profiles
+group by 1
+having count(*) > 1;
+
+-- 3) Gibt es die Realtime-Publication?
+select pubname from pg_publication where pubname = 'supabase_realtime';
+
+-- 4) Spalten von profiles (Abgleich mit Test-Stubs)
+select column_name, data_type, is_nullable
+from information_schema.columns
+where table_schema = 'public' and table_name = 'profiles'
+order by ordinal_position;
+```
+
+Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichtig für den In-Memory-Limiter.)
+
+| Check | Ergebnis |
+|---|---|
+| `videos.id` Typ | _offen_ |
+| `video_bookmarks.video_id` Typ | _offen_ |
+| Doppelte Usernames (case-insensitive) | _offen_ |
+| `supabase_realtime` vorhanden | _offen_ |
+| Railway-Instanzen | _offen_ |
+
+## Tickets
+| Ticket | Inhalt | Status |
+|---|---|---|
+| T0 | Preflight & dieses Dokument | Doku fertig, SQL-Ergebnisse offen |
+| T1 | Fundament: Rate Limit, Cursor, Fehlercodes, Kill-Switch, Admin-Check über Profil, `apiClient.js`, Flag, `clientMessageId` | fertig |
+| T2 | Richtlinien, Freunde, Suche, Blockieren | offen |
+| T3 | 1:1-Chat + Realtime | offen (braucht T0-Ergebnis 1) |
+| T4 | Videos teilen | offen |
+| T5 | Gruppen | offen |
+| T6 | Melden & Moderation | offen |
+| T7 | Push (Version 1.0.9) | offen |
+| T8 | Community-Tab & Feinschliff | offen |
+| T9 | Gesamt-QA & Merge | offen |
+
+## Offene Punkte
+- Eindeutiger Index auf `lower(username)` und Angleichen der Username-Regeln (Registrierung erlaubt Punkte, API nicht) – eigenes Ticket nach T0.
+- Account-Löschung eines Gruppen-Owners: Owner-Übergabe per Trigger oder dokumentiertes Verhalten (T5).
+- Benachrichtigung für Admins bei neuen Meldungen (24-h-Moderation, T6/T7).
+- Später (V1.1): Push-Receipts, Wortfilter, Option „nicht auffindbar“, Realtime-Broadcast bei Skalierung.

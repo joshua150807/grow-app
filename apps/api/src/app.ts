@@ -5,6 +5,8 @@ import { errorHandler } from './errors/errorHandler.js';
 import { notFoundHandler } from './errors/notFoundHandler.js';
 import { createLoggerOptions } from './logger/logger.js';
 import { authPlugin } from './middleware/auth.js';
+import { rateLimitPlugin, type RateLimitPluginOptions } from './middleware/rateLimit.js';
+import { createCommunityGate } from './modules/community/communityGate.js';
 import { v1Routes } from './routes/v1/index.js';
 import type { AuthTokenVerifier } from './auth/types.js';
 import type {
@@ -24,6 +26,9 @@ export type BuildAppOptions = {
   profileStatsService?: ProfileStatsService;
   deepWorkSessionService?: DeepWorkSessionService;
   habitCollectionService?: HabitCollectionService;
+  rateLimit?: RateLimitPluginOptions;
+  /** Overrides COMMUNITY_ENABLED (server-side kill switch for community routes). */
+  communityEnabled?: boolean;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -38,6 +43,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(authPlugin, {
     verifyToken: options.authTokenVerifier,
   });
+  app.register(rateLimitPlugin, options.rateLimit ?? {});
+  app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
   app.register(v1Routes, {
     prefix: '/v1',
     betaRegistrationCompletionService: options.betaRegistrationCompletionService,
