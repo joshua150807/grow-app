@@ -20,6 +20,7 @@ import type { HabitCollectionService } from './modules/habitCollections/habitCol
 import type { CommunitySocialService } from './modules/community/socialService.js';
 import type { ConversationService } from './modules/community/conversationService.js';
 import type { VideoShareService } from './modules/community/videoShareService.js';
+import type { ReportService } from './modules/community/reportService.js';
 
 export type BuildAppOptions = {
   authTokenVerifier?: AuthTokenVerifier;
@@ -32,6 +33,7 @@ export type BuildAppOptions = {
   communitySocialService?: CommunitySocialService;
   conversationService?: ConversationService;
   videoShareService?: VideoShareService;
+  reportService?: ReportService;
   rateLimit?: RateLimitPluginOptions;
   /** Overrides COMMUNITY_ENABLED (server-side kill switch for community routes). */
   communityEnabled?: boolean;
@@ -62,6 +64,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     communitySocialService: options.communitySocialService,
     conversationService: options.conversationService,
     videoShareService: options.videoShareService,
+    reportService: options.reportService,
   });
 
   return app;
