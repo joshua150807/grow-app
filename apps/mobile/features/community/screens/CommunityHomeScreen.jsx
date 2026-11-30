@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
@@ -9,9 +9,13 @@ import { COLORS } from '../../../constants/colors';
 import { s } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import CommunityTermsGate from '../components/CommunityTermsGate';
+import ConversationRow from '../components/ConversationRow';
+import SegmentedControl from '../components/SegmentedControl';
 import ErrorBanner from '../components/ErrorBanner';
 import UserRow from '../components/UserRow';
 import { useCommunityState } from '../hooks/useCommunityState';
+import { useConversations } from '../hooks/useConversations';
+import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useFriendsOverview } from '../hooks/useFriendsOverview';
 import { communityStyles as styles } from '../styles/communityStyles';
 
@@ -24,13 +28,19 @@ function formatSuspension(value) {
 export default function CommunityHomeScreen() {
   const community = useCommunityState();
   const overview = useFriendsOverview();
+  const currentUserId = useCurrentUserId();
+  const [segment, setSegment] = useState('chats');
   const termsAccepted = community.state?.termsAccepted === true;
+  const chats = useConversations({ enabled: termsAccepted });
   const showCommunityLoading = useDelayedLoading(community.loading && !community.state, 300);
   const showFriendsLoading = useDelayedLoading(overview.loading && !overview.loaded);
+  const showChatsLoading = useDelayedLoading(chats.loading && !chats.loaded);
 
   useFocusEffect(
     useCallback(() => {
-      if (termsAccepted) void overview.reload({ silent: overview.loaded });
+      if (!termsAccepted) return;
+      void overview.reload({ silent: overview.loaded });
+      void chats.reload({ silent: chats.loaded });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [termsAccepted])
   );
@@ -89,7 +99,7 @@ export default function CommunityHomeScreen() {
         <View style={[styles.header, styles.row]}>
           <View style={styles.rowText}>
             <Text style={styles.title}>COMMUNITY</Text>
-            <Text style={styles.subtitle}>Deine Freunde auf Grow</Text>
+            <Text style={styles.subtitle}>Chats und Freunde auf Grow</Text>
           </View>
           <Pressable
             onPress={() => router.push('/community/search')}
@@ -104,60 +114,103 @@ export default function CommunityHomeScreen() {
         {suspendedUntil ? (
           <ErrorBanner message={`Dein Community-Zugang ist bis ${suspendedUntil} gesperrt.`} />
         ) : null}
-        <ErrorBanner message={overview.error} onDismiss={() => overview.setError(null)} />
 
-        <Pressable
-          onPress={() => router.push('/community/requests')}
-          style={({ pressed }) => [styles.card, pressed && styles.pressed]}
-          accessibilityRole="button"
-        >
-          <View style={styles.row}>
-            <Ionicons name="mail-unread-outline" size={s(22)} color={COLORS.softGold} />
-            <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Freundschaftsanfragen</Text>
-              <Text style={styles.rowSubtitle}>
-                {incomingCount ? `${incomingCount} neu` : 'Keine neuen Anfragen'}
-                {outgoingCount ? ` · ${outgoingCount} gesendet` : ''}
-              </Text>
-            </View>
-            {incomingCount ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{incomingCount > 99 ? '99+' : incomingCount}</Text>
-              </View>
+        <SegmentedControl
+          value={segment}
+          onChange={setSegment}
+          segments={[
+            { key: 'chats', label: 'Chats', badge: chats.conversations.some((item) => item.unreadCount > 0) },
+            { key: 'friends', label: 'Freunde', badge: incomingCount > 0 },
+          ]}
+        />
+
+        {segment === 'chats' ? (
+          <View>
+            <ErrorBanner message={chats.error} onDismiss={() => chats.setError(null)} />
+            {showChatsLoading ? (
+              <ToolStateCard loading title="Chats werden geladen" />
+            ) : chats.loaded && chats.conversations.length === 0 ? (
+              <ToolStateCard
+                icon="chatbubbles-outline"
+                title="Noch keine Chats"
+                subtitle="Öffne das Profil eines Freundes und schreib ihm eine Nachricht."
+                actionLabel="Freunde ansehen"
+                onAction={() => setSegment('friends')}
+              />
+            ) : (
+              chats.conversations.map((conversation) => (
+                <ConversationRow
+                  key={conversation.id}
+                  conversation={conversation}
+                  currentUserId={currentUserId}
+                  onPress={() => router.push(`/chat/${conversation.id}`)}
+                />
+              ))
+            )}
+            {chats.hasMore ? (
+              <Pressable onPress={chats.loadMore} style={styles.linkRow} accessibilityRole="button">
+                <Text style={styles.linkText}>{chats.loadingMore ? 'Lädt …' : 'Ältere Chats laden'}</Text>
+              </Pressable>
             ) : null}
-            <Ionicons name="chevron-forward" size={s(18)} color={COLORS.textDim} />
           </View>
-        </Pressable>
-
-        <Text style={styles.sectionTitle}>
-          FREUNDE{overview.friends.length ? ` (${overview.friends.length})` : ''}
-        </Text>
-
-        {showFriendsLoading ? (
-          <ToolStateCard loading title="Freunde werden geladen" />
-        ) : overview.loaded && overview.friends.length === 0 ? (
-          <ToolStateCard
-            icon="people-outline"
-            title="Noch keine Freunde"
-            subtitle="Suche nach Grow-Benutzernamen und schick deine erste Anfrage."
-            actionLabel="Freunde finden"
-            onAction={() => router.push('/community/search')}
-          />
         ) : (
-          overview.friends.map((friend) => (
-            <UserRow
-              key={friend.id}
-              user={friend}
-              onPress={() => router.push(`/user/${friend.id}`)}
-              right={<Ionicons name="chevron-forward" size={s(18)} color={COLORS.textDim} />}
-            />
-          ))
-        )}
+          <View>
+            <ErrorBanner message={overview.error} onDismiss={() => overview.setError(null)} />
 
-        <Pressable onPress={() => router.push('/community/blocked')} style={styles.linkRow} accessibilityRole="button">
-          <Ionicons name="ban-outline" size={s(15)} color={COLORS.textDim} />
-          <Text style={styles.linkText}>Blockierte Nutzer</Text>
-        </Pressable>
+            <Pressable
+              onPress={() => router.push('/community/requests')}
+              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+              accessibilityRole="button"
+            >
+              <View style={styles.row}>
+                <Ionicons name="mail-unread-outline" size={s(22)} color={COLORS.softGold} />
+                <View style={styles.rowText}>
+                  <Text style={styles.rowTitle}>Freundschaftsanfragen</Text>
+                  <Text style={styles.rowSubtitle}>
+                    {incomingCount ? `${incomingCount} neu` : 'Keine neuen Anfragen'}
+                    {outgoingCount ? ` · ${outgoingCount} gesendet` : ''}
+                  </Text>
+                </View>
+                {incomingCount ? (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>{incomingCount > 99 ? '99+' : incomingCount}</Text>
+                  </View>
+                ) : null}
+                <Ionicons name="chevron-forward" size={s(18)} color={COLORS.textDim} />
+              </View>
+            </Pressable>
+
+            <Text style={styles.sectionTitle}>
+              FREUNDE{overview.friends.length ? ` (${overview.friends.length})` : ''}
+            </Text>
+
+            {showFriendsLoading ? (
+              <ToolStateCard loading title="Freunde werden geladen" />
+            ) : overview.loaded && overview.friends.length === 0 ? (
+              <ToolStateCard
+                icon="people-outline"
+                title="Noch keine Freunde"
+                subtitle="Suche nach Grow-Benutzernamen und schick deine erste Anfrage."
+                actionLabel="Freunde finden"
+                onAction={() => router.push('/community/search')}
+              />
+            ) : (
+              overview.friends.map((friend) => (
+                <UserRow
+                  key={friend.id}
+                  user={friend}
+                  onPress={() => router.push(`/user/${friend.id}`)}
+                  right={<Ionicons name="chevron-forward" size={s(18)} color={COLORS.textDim} />}
+                />
+              ))
+            )}
+
+            <Pressable onPress={() => router.push('/community/blocked')} style={styles.linkRow} accessibilityRole="button">
+              <Ionicons name="ban-outline" size={s(15)} color={COLORS.textDim} />
+              <Text style={styles.linkText}>Blockierte Nutzer</Text>
+            </Pressable>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

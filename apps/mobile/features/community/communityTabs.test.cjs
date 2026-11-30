@@ -7,6 +7,7 @@ const { loadModule } = require('./testUtils/loadModule.cjs');
 const tabsLayout = fs.readFileSync(path.resolve(__dirname, '../../app/(tabs)/_layout.jsx'), 'utf8');
 const communityLayout = fs.readFileSync(path.resolve(__dirname, '../../app/(tabs)/community/_layout.jsx'), 'utf8');
 const userRoute = fs.readFileSync(path.resolve(__dirname, '../../app/user/[userId].jsx'), 'utf8');
+const chatRoute = fs.readFileSync(path.resolve(__dirname, '../../app/chat/[conversationId].jsx'), 'utf8');
 
 function screenBlock(name) {
   const start = tabsLayout.indexOf(`name="${name}"`);
@@ -37,6 +38,12 @@ test('keeps four visible tabs in both states', () => {
 test('community routes redirect away when the flag is off', () => {
   assert.match(communityLayout, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
   assert.match(userRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
+  assert.match(chatRoute, /if \(!isCommunityEnabled\(\)\) \{\s*return <Redirect href="\/" \/>;/);
+});
+
+test('only runs the inbox subscription when community is enabled', () => {
+  assert.match(tabsLayout, /useCommunityInbox\(\{ enabled: COMMUNITY_ENABLED, userId: currentUserId \}\);/);
+  assert.match(screenBlock('community'), /badge=\{communityUnread > 0\}/);
 });
 
 test('reads the flag from EXPO_PUBLIC_COMMUNITY_ENABLED', () => {

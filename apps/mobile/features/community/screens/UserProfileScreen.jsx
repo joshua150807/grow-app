@@ -15,6 +15,7 @@ import UserAvatar from '../components/UserAvatar';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { useRelationshipActions } from '../hooks/useRelationshipActions';
 import { getCommunityUser } from '../services/communityApi';
+import { openDirectConversation } from '../services/conversationApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { applyRelationshipResult, getRelationshipAction } from '../utils/relationshipActions';
 import { communityStyles } from '../styles/communityStyles';
@@ -35,6 +36,7 @@ export default function UserProfileScreen() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [openingChat, setOpeningChat] = useState(false);
   const showLoading = useDelayedLoading(loading && !user, 300);
 
   const load = useCallback(async () => {
@@ -66,6 +68,20 @@ export default function UserProfileScreen() {
     const result = await actions.run(action.key, target);
     if (result && mountedRef.current) setUser((current) => applyRelationshipResult(current, action.key, result));
   }, [actions, mountedRef, user]);
+
+  const handleMessage = useCallback(async () => {
+    if (!user || openingChat) return;
+    setOpeningChat(true);
+    actions.setError(null);
+    try {
+      const conversation = await openDirectConversation(user.id);
+      if (mountedRef.current) router.push(`/chat/${conversation.id}`);
+    } catch (err) {
+      if (mountedRef.current) actions.setError(getCommunityErrorMessage(err, 'Chat konnte nicht geöffnet werden.'));
+    } finally {
+      if (mountedRef.current) setOpeningChat(false);
+    }
+  }, [actions, mountedRef, openingChat, user]);
 
   const handleRemoveFriend = useCallback(() => {
     if (!user) return;
@@ -138,6 +154,14 @@ export default function UserProfileScreen() {
                   variant={action.key === 'cancel' || action.disabled ? 'secondary' : 'primary'}
                   onPress={handleRelationship}
                 />
+                {user.relationship === 'friends' ? (
+                  <PillButton
+                    label="Nachricht"
+                    icon="chatbubble-ellipses-outline"
+                    busy={openingChat}
+                    onPress={handleMessage}
+                  />
+                ) : null}
               </View>
             ) : null}
 
