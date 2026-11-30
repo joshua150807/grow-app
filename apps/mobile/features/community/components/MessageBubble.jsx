@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
@@ -23,13 +23,24 @@ function MessageBubble({ message, mine, showSender, onLongPress, onPressFailed, 
   ) : message.kind === 'video_share' ? (
     <Pressable
       onPress={message.video?.available ? () => onPressVideo?.(message) : undefined}
-      style={styles.videoCard}
+      style={styles.videoBlock}
       accessibilityRole="button"
+      accessibilityLabel={message.video?.available ? 'Geteiltes Video ansehen' : 'Video nicht mehr verfügbar'}
     >
-      <Ionicons name={message.video?.available ? 'play-circle' : 'videocam-off-outline'} size={s(22)} color={COLORS.softGold} />
-      <Text style={styles.videoText} numberOfLines={2}>
-        {message.video?.available ? message.video.title || 'Video ansehen' : 'Video nicht mehr verfügbar'}
-      </Text>
+      {message.video?.available && message.video.thumbnailUrl ? (
+        <View style={styles.thumbnailWrap}>
+          <Image source={{ uri: message.video.thumbnailUrl }} style={styles.thumbnail} resizeMode="cover" />
+          <View style={styles.thumbnailPlay}>
+            <Ionicons name="play" size={s(22)} color={COLORS.white} />
+          </View>
+        </View>
+      ) : null}
+      <View style={styles.videoCard}>
+        <Ionicons name={message.video?.available ? 'play-circle' : 'videocam-off-outline'} size={s(22)} color={COLORS.softGold} />
+        <Text style={styles.videoText} numberOfLines={2}>
+          {message.video?.available ? message.video.title || 'Video ansehen' : 'Video nicht mehr verfügbar'}
+        </Text>
+      </View>
     </Pressable>
   ) : null;
 
@@ -108,6 +119,27 @@ const styles = StyleSheet.create({
   deleted: {
     color: COLORS.textDim,
     fontStyle: 'italic',
+  },
+  videoBlock: {
+    marginBottom: sv(2),
+  },
+  thumbnailWrap: {
+    width: s(180),
+    height: s(240),
+    borderRadius: s(12),
+    overflow: 'hidden',
+    backgroundColor: COLORS.darkCard2,
+    marginBottom: sv(6),
+  },
+  thumbnail: {
+    width: '100%',
+    height: '100%',
+  },
+  thumbnailPlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.25)',
   },
   videoCard: {
     flexDirection: 'row',
