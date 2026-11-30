@@ -16,6 +16,11 @@ Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` · Merge nach `main` e
 
 **V2:** Gruppen-Challenges (z. B. 7 Tage alle Todos erledigt).
 
+## Aufbau (Stand T2)
+- **Backend:** `apps/api/src/modules/community/` – `social*` (Freunde, Suche, Blockieren, Richtlinien) in einem Modul, Routen in `routes/v1/communitySocial.ts`. Abweichung vom Plan: ein gemeinsames Modul statt `userSearch`/`friends`/`blocks`, weil alle dieselben Tabellen und Beziehungsregeln teilen.
+- **App:** `apps/mobile/features/community/` (screens, hooks, components, services, utils), Routen unter `app/(tabs)/community/*` und `app/user/[userId].jsx`. Ohne `EXPO_PUBLIC_COMMUNITY_ENABLED=true` bleibt alles wie in 1.0.8 (Feedback-Tab sichtbar, Community-Routen leiten auf den Feed um).
+- **Tests lokal:** Integrationstests laufen gegen Postgres 16 auf `127.0.0.1:55432` (siehe `docker-compose.test.yml`).
+
 ## Grenzen & Limits
 | Was | Limit |
 |---|---|
@@ -80,7 +85,7 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 |---|---|---|
 | T0 | Preflight & dieses Dokument | fertig |
 | T1 | Fundament: Rate Limit, Cursor, Fehlercodes, Kill-Switch, Admin-Check über Profil, `apiClient.js`, Flag, `clientMessageId` | fertig |
-| T2 | Richtlinien, Freunde, Suche, Blockieren | offen |
+| T2 | Richtlinien, Freunde, Suche, Blockieren (Migration, API, Screens, Tab hinter Flag) | fertig |
 | T3 | 1:1-Chat + Realtime | offen |
 | T4 | Videos teilen | offen |
 | T5 | Gruppen | offen |

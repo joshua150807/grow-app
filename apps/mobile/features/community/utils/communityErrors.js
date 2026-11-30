@@ -1,0 +1,32 @@
+const MESSAGES = {
+  RATE_LIMITED: 'Zu viele Anfragen. Bitte warte kurz und versuch es erneut.',
+  USER_NOT_FOUND: 'Diese Person wurde nicht gefunden.',
+  USERNAME_AMBIGUOUS: 'Mehrere Personen passen zu diesem Namen. Bitte wähle sie in der Suche aus.',
+  FRIEND_REQUEST_NOT_FOUND: 'Diese Anfrage gibt es nicht mehr.',
+  FRIENDSHIP_CONFLICT: 'Ihr seid schon befreundet oder es gibt bereits eine Anfrage.',
+  NOT_FRIENDS: 'Das geht nur mit Freunden.',
+  USER_BLOCKED: 'Mit dieser Person kannst du gerade nicht interagieren.',
+  COMMUNITY_TERMS_REQUIRED: 'Bitte akzeptiere zuerst die Community-Richtlinien.',
+  COMMUNITY_SUSPENDED: 'Dein Community-Zugang ist vorübergehend gesperrt.',
+  NOT_FOUND: 'Die Community ist gerade nicht verfügbar.',
+  VALIDATION_ERROR: 'Bitte prüfe deine Eingabe.',
+  API_NETWORK_ERROR: 'Keine Verbindung. Bitte prüfe dein Internet.',
+  API_SESSION_MISSING: 'Bitte melde dich erneut an.',
+  API_URL_MISSING: 'Die Community ist in dieser Version nicht eingerichtet.',
+  API_URL_INVALID: 'Die Community ist in dieser Version nicht eingerichtet.',
+};
+
+const FALLBACK = 'Etwas ist schiefgelaufen. Bitte versuch es erneut.';
+
+export function getCommunityErrorMessage(error, fallback = FALLBACK) {
+  const code = error?.code;
+  if (typeof code === 'string' && MESSAGES[code]) {
+    return MESSAGES[code];
+  }
+  return fallback;
+}
+
+/** The API answers 404 NOT_FOUND on every community route while the kill switch is off. */
+export function isCommunityUnavailableError(error) {
+  return error?.status === 404 && error?.code === 'NOT_FOUND';
+}

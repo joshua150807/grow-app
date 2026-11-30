@@ -8,11 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/colors';
 import { s, sv } from '../../constants/layout';
 
+import { isCommunityEnabled } from '../../features/community/communityFlags';
 import { getSavedDeepWorkSession } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
 
 
 const SAMSUNG_LARGE_NAV_INSET_THRESHOLD = 32;
+// Community replaces the feedback tab when enabled; feedback stays reachable as a route.
+const COMMUNITY_ENABLED = isCommunityEnabled();
 const IS_SAMSUNG_ANDROID =
   Platform.OS === 'android' &&
   String(Platform.constants?.Manufacturer ?? '').toLowerCase() === 'samsung';
@@ -144,11 +147,19 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="feedback"
-        options={{
+        options={COMMUNITY_ENABLED ? { href: null } : {
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="mail-outline" color={color} size={s(18)} focused={focused} />
           ),
         }}
+      />
+      <Tabs.Screen
+        name="community"
+        options={COMMUNITY_ENABLED ? {
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="people-outline" color={color} size={s(24)} focused={focused} />
+          ),
+        } : { href: null }}
       />
       <Tabs.Screen
         name="index"
