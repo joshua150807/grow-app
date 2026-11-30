@@ -1,17 +1,11 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { getSupabaseAdminClient } from '../../integrations/supabase/adminClient.js';
+import type pg from 'pg';
+import { getPgPool } from '../../db/client.js';
 
 export type RecommendationRatingSummaryRow = {
   recommendation_id: string;
   average_rating: number | string | null;
   rating_count: number | string | null;
   my_rating: number | null;
-};
-
-export type RecommendationRatingRow = {
-  recommendation_id: string;
-  user_id: string;
-  rating: number;
 };
 
 export type RecommendationRatingRepository = {
@@ -24,106 +18,55 @@ export type RecommendationRatingRepository = {
   deleteRating(userId: string, recommendationId: string): Promise<void>;
 };
 
-// PostgREST liefert standardmäßig höchstens 1000 Zeilen pro Anfrage.
-export const RATINGS_PAGE_SIZE = 1000;
+type Queryable = Pick<pg.Pool, 'query'>;
 
-// Aggregat pro Empfehlung: Durchschnitt, Anzahl und die eigene Bewertung des Nutzers.
-// Bewusst im Backend statt per SQL-Funktion, damit kein PostgREST-RPC-Schema-Cache nötig ist.
-export function aggregateRatingRows(
-  rows: RecommendationRatingRow[],
-  userId: string,
-): RecommendationRatingSummaryRow[] {
-  const byId = new Map<string, { sum: number; count: number; myRating: number | null }>();
-
-  for (const row of rows) {
-    const entry = byId.get(row.recommendation_id) ?? { sum: 0, count: 0, myRating: null };
-    entry.sum += row.rating;
-    entry.count += 1;
-    if (row.user_id === userId) {
-      entry.myRating = row.rating;
-    }
-    byId.set(row.recommendation_id, entry);
-  }
-
-  return [...byId.entries()].map(([recommendationId, entry]) => ({
-    recommendation_id: recommendationId,
-    average_rating: Math.round((entry.sum / entry.count) * 100) / 100,
-    rating_count: entry.count,
-    my_rating: entry.myRating,
-  }));
-}
+// Direkter Postgres-Zugriff (wie Training V2 / Habit Collections) statt supabase-js/PostgREST:
+// Der PostgREST-Schema-Cache in Produktion übernimmt aktuell keine neuen Tabellen (PGRST205).
+const summarySelect = `
+  select
+    recommendation_id,
+    round(avg(rating)::numeric, 2) as average_rating,
+    count(*) as rating_count,
+    max(rating) filter (where user_id = $1::uuid) as my_rating
+  from public.recommendation_ratings
+`;
 
 export function createRecommendationRatingRepository(
-  supabase: SupabaseClient = getSupabaseAdminClient(),
+  db: Queryable = getPgPool(),
 ): RecommendationRatingRepository {
-  async function fetchRatingRows(recommendationId?: string): Promise<RecommendationRatingRow[]> {
-    const rows: RecommendationRatingRow[] = [];
-
-    for (let from = 0; ; from += RATINGS_PAGE_SIZE) {
-      let query = supabase
-        .from('recommendation_ratings')
-        .select('recommendation_id, user_id, rating')
-        .order('recommendation_id', { ascending: true })
-        .order('user_id', { ascending: true })
-        .range(from, from + RATINGS_PAGE_SIZE - 1);
-
-      if (recommendationId) {
-        query = query.eq('recommendation_id', recommendationId);
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
-        throw error;
-      }
-
-      const page = (data ?? []) as RecommendationRatingRow[];
-      rows.push(...page);
-
-      if (page.length < RATINGS_PAGE_SIZE) {
-        return rows;
-      }
-    }
-  }
-
   return {
     async getRatingSummary(userId) {
-      return aggregateRatingRows(await fetchRatingRows(), userId);
+      const result = await db.query<RecommendationRatingSummaryRow>(
+        `${summarySelect} group by recommendation_id`,
+        [userId],
+      );
+      return result.rows;
     },
 
     async getRatingSummaryFor(userId, recommendationId) {
-      const [summary] = aggregateRatingRows(await fetchRatingRows(recommendationId), userId);
-      return summary ?? null;
+      const result = await db.query<RecommendationRatingSummaryRow>(
+        `${summarySelect} where recommendation_id = $2 group by recommendation_id`,
+        [userId, recommendationId],
+      );
+      return result.rows[0] ?? null;
     },
 
     async upsertRating(userId, recommendationId, rating) {
-      const { error } = await supabase
-        .from('recommendation_ratings')
-        .upsert(
-          {
-            user_id: userId,
-            recommendation_id: recommendationId,
-            rating,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,recommendation_id' },
-        );
-
-      if (error) {
-        throw error;
-      }
+      await db.query(
+        `insert into public.recommendation_ratings (user_id, recommendation_id, rating)
+         values ($1::uuid, $2, $3)
+         on conflict (user_id, recommendation_id)
+         do update set rating = excluded.rating, updated_at = now()`,
+        [userId, recommendationId, rating],
+      );
     },
 
     async deleteRating(userId, recommendationId) {
-      const { error } = await supabase
-        .from('recommendation_ratings')
-        .delete()
-        .eq('user_id', userId)
-        .eq('recommendation_id', recommendationId);
-
-      if (error) {
-        throw error;
-      }
+      await db.query(
+        `delete from public.recommendation_ratings
+         where user_id = $1::uuid and recommendation_id = $2`,
+        [userId, recommendationId],
+      );
     },
   };
 }

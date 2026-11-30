@@ -25,6 +25,7 @@ Vor größeren Änderungen lesen:
 - EAS Updates beachten: API-Änderungen dürfen alte Builds nicht unnötig brechen.
 - Service Role Key nur im Backend verwenden und niemals im Client.
 - Wenn Service Role genutzt wird, muss das Backend Rollen, Ownership und Berechtigungen selbst prüfen.
+- Neue Tabellen im Backend direkt über Postgres ansprechen (`getPgPool()`/Drizzle), nicht über supabase-js/PostgREST. Die Supabase-API übernimmt in Produktion aktuell keine neuen Tabellen (PGRST205). Die App nutzt neue Tabellen nur über `/v1`. Details: docs/architecture-security-review-notes.md, Abschnitt „Backend-only-Tabellen und die Supabase-API“.
 - Neue Features brauchen sinnvolle Fehlerbehandlung.
 - Bei sicherheitskritischen Änderungen Tests oder zumindest klare Testanweisungen ergänzen.
 

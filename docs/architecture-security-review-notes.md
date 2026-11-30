@@ -58,6 +58,30 @@ Fuer jede Tabelle sollte geprueft werden:
 
 Clientseitige Admin-Pruefung ist nur UX. Echte Sicherheit muss in Supabase Policies oder in einem eigenen Backend liegen.
 
+### Backend-only-Tabellen und die Supabase-API (PostgREST)
+
+**Bekanntes Problem in Produktion (`wuilllpzdnnalavqkopx`, Stand 2026-11-30):** Der
+PostgREST-Schema-Cache uebernimmt keine neuen Tabellen oder Funktionen. Fuer
+`recommendation_ratings` lieferte die Supabase-API `PGRST202` bzw. `PGRST205` ("not found in the
+schema cache"), obwohl die Objekte existieren. Folgendes hat **nicht** geholfen:
+`notify pgrst, 'reload schema'` und `GRANT SELECT` an `anon`/`authenticated`
+(Migration `20261130090000`). Die Reload-Trigger `pgrst_ddl_watch`/`pgrst_drop_watch` sind aktiv.
+Die Ursache ist offen. Vermutung: Das Neuladen scheitert, z. B. am `statement_timeout=8s` der
+Rolle `authenticator`. Das muss in den Supabase-Logs (PostgREST) bzw. mit dem Supabase-Support
+geklaert werden. **Projekt nicht auf Verdacht neu starten:** Wenn das Laden scheitert, kann danach
+die gesamte Daten-API ausfallen.
+
+Regeln, bis das geklaert ist:
+
+- Neue Tabellen spricht das Backend **direkt ueber Postgres** an (`getPgPool()`/Drizzle, wie
+  Training V2, Habit Collections und Empfehlungs-Bewertungen), nicht ueber supabase-js/PostgREST.
+- Die App darf neue Tabellen nicht direkt per supabase-js nutzen. Der Zugriff laeuft ueber `/v1`
+  im Backend.
+- Backend-only-Tabellen: RLS aktivieren, keine Client-Policy, Schreibrechte nur fuers Backend.
+- Funktionen, die Daten mehrerer Nutzer liefern, nie per `grant execute` an Clients freigeben.
+- Nach dem Ausfuehren einer Migration die Railway-Logs auf `PGRST20x` pruefen, wenn das neue
+  Feature das erste Mal aufgerufen wird.
+
 ## Lost Updates und Race Conditions
 
 Blindes `update()` kann zu Lost Updates fuehren. Wenn zwei Geraete denselben Datensatz bearbeiten, gewinnt meistens der letzte Schreibvorgang.

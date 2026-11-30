@@ -48,3 +48,34 @@ describe('recommendation ratings migration', () => {
     expect(sql).toContain('grant execute on function public.get_recommendation_rating_summary(uuid) to service_role');
   });
 });
+
+describe('recommendation ratings API visibility migration', () => {
+  const visibilityUrl = new URL(
+    '../../../supabase/migrations/20261130090000_recommendation_ratings_api_visibility.sql',
+    import.meta.url,
+  );
+
+  async function visibilityMigration() {
+    return (await readFile(visibilityUrl, 'utf8')).toLowerCase();
+  }
+
+  it('grants only SELECT to API roles and adds no policy', async () => {
+    const sql = await visibilityMigration();
+    expect(sql).toContain('grant select on table public.recommendation_ratings to anon, authenticated');
+    expect(sql).not.toMatch(/grant[^;]*(insert|update|delete|truncate|all)[^;]*to[^;]*(anon|authenticated)/);
+    expect(sql).not.toContain('create policy');
+    expect(sql).not.toContain('disable row level security');
+  });
+
+  it('drops the unused summary function instead of exposing it and reloads the schema cache', async () => {
+    const sql = await visibilityMigration();
+    expect(sql).toContain('drop function if exists public.get_recommendation_rating_summary(uuid)');
+    expect(sql).not.toMatch(/grant execute[^;]*get_recommendation_rating_summary/);
+    expect(sql).toContain("notify pgrst, 'reload schema'");
+  });
+
+  it('touches no other table', async () => {
+    const sql = await visibilityMigration();
+    expect(sql).not.toMatch(/\b(table|on)\s+public\.(?!recommendation_ratings\b)/);
+  });
+});
