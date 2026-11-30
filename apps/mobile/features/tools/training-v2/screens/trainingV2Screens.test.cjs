@@ -57,6 +57,11 @@ test('V2 hub shows three tappable cards and never auto-redirects', () => {
   assert.match(hub, /pathname:\s*'\/tools\/training-v2-my-training'/);
   assert.match(hub, /pathname:\s*'\/tools\/training-v2-plans'/);
   assert.match(hub, /pathname:\s*'\/tools\/training-v2-library'/);
+  // Back control like the other tool screens: back to the tool overview.
+  assert.match(hub, /accessibilityLabel="Zurück zur Tool-Übersicht"/);
+  assert.match(hub, /onPress=\{goBackToTools\}/);
+  assert.match(hub, /router\.canGoBack\(\) \? |if \(router\.canGoBack\(\)\) router\.back\(\)/);
+  assert.match(hub, /router\.navigate\('\/tools'\)/);
 });
 
 test('the hub never blocks its cards on the plan list, but still prefetches it and surfaces a failure inline', () => {
