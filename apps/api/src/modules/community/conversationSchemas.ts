@@ -39,6 +39,25 @@ export const sendMessageSchema = z.discriminatedUnion('kind', [
   }).strict(),
 ]);
 
+export const GROUP_MAX_MEMBERS = 20;
+const groupTitleSchema = z.string().trim().min(1).max(50);
+const memberIdsSchema = z.array(uuidSchema).min(1).max(GROUP_MAX_MEMBERS - 1);
+
+export const createGroupSchema = z.object({
+  title: groupTitleSchema,
+  member_ids: memberIdsSchema,
+}).strict();
+
+export const renameGroupSchema = z.object({
+  title: groupTitleSchema,
+}).strict();
+
+export const addGroupMembersSchema = z.object({
+  user_ids: memberIdsSchema,
+}).strict();
+
+export const memberParamsSchema = z.object({ id: uuidSchema, userId: uuidSchema }).strict();
+
 export const markReadSchema = z.object({
   message_id: uuidSchema,
 }).strict();

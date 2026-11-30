@@ -69,6 +69,11 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     markRead: vi.fn(async () => undefined),
     setMute: vi.fn(async () => undefined),
     deleteMessage: vi.fn(async () => conversationId),
+    createGroup: vi.fn(async () => conversationId),
+    renameGroup: vi.fn(async () => undefined),
+    addGroupMembers: vi.fn(async () => 1),
+    removeGroupMember: vi.fn(async () => undefined),
+    leaveConversation: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -97,6 +102,11 @@ const ROUTES: Array<[Method, string]> = [
   ['GET', `/v1/conversations/${conversationId}/messages`],
   ['POST', `/v1/conversations/${conversationId}/messages`],
   ['DELETE', `/v1/conversations/${conversationId}/messages/${messageId}`],
+  ['POST', '/v1/conversations/group'],
+  ['PATCH', `/v1/conversations/${conversationId}`],
+  ['POST', `/v1/conversations/${conversationId}/members`],
+  ['DELETE', `/v1/conversations/${conversationId}/members/${peerId}`],
+  ['POST', `/v1/conversations/${conversationId}/leave`],
 ];
 
 describe('community conversations API', () => {
@@ -311,5 +321,92 @@ describe('community conversations API', () => {
     const response = await server.inject({ method: 'DELETE', url: `/v1/conversations/${conversationId}/messages/${messageId}`, headers });
     expect(response.statusCode).toBe(404);
     await server.close();
+  });
+
+  describe('groups', () => {
+    const groupRow = { ...conversationRow, type: 'group' as const, title: 'Gym Crew', peer_id: null, peer_username: null, peer_avatar_path: null, my_role: 'owner' as const };
+
+    it('creates a group and returns details with members', async () => {
+      const repo = repository({ getConversation: vi.fn(async () => groupRow) });
+      const server = app(repo);
+      const response = await server.inject({ method: 'POST', url: '/v1/conversations/group', headers, payload: { title: '  Gym Crew ', member_ids: [peerId] } });
+      expect(response.statusCode).toBe(201);
+      expect(repo.createGroup).toHaveBeenCalledWith(me.id, 'Gym Crew', [peerId]);
+      expect(response.json().conversation).toMatchObject({ type: 'group', title: 'Gym Crew', my_role: 'owner', peer: null });
+      await server.close();
+    });
+
+    it.each([
+      [{ title: '', member_ids: [peerId] }],
+      [{ title: 'x'.repeat(51), member_ids: [peerId] }],
+      [{ title: 'Gym', member_ids: [] }],
+      [{ title: 'Gym', member_ids: Array.from({ length: 20 }, () => peerId) }],
+      [{ title: 'Gym', member_ids: ['nope'] }],
+    ])('validates group creation input %#', async (payload) => {
+      const repo = repository();
+      const server = app(repo);
+      expect((await server.inject({ method: 'POST', url: '/v1/conversations/group', headers, payload })).statusCode).toBe(400);
+      expect(repo.createGroup).not.toHaveBeenCalled();
+      await server.close();
+    });
+
+    it.each([
+      ['GRNFR', 403, 'NOT_FRIENDS'],
+      ['GRBLK', 403, 'USER_BLOCKED'],
+      ['GRLIM', 409, 'GROUP_MEMBER_LIMIT'],
+      ['GRRLM', 429, 'RATE_LIMITED'],
+      ['P0002', 404, 'USER_NOT_FOUND'],
+    ])('maps group creation error %s', async (code, status, appCode) => {
+      const server = app(repository({ createGroup: vi.fn(async () => { throw { code }; }) }));
+      const response = await server.inject({ method: 'POST', url: '/v1/conversations/group', headers, payload: { title: 'Gym', member_ids: [peerId] } });
+      expect(response.statusCode).toBe(status);
+      expect(response.json().error.code).toBe(appCode);
+      await server.close();
+    });
+
+    it('renames, adds, removes and leaves', async () => {
+      const repo = repository({ getConversation: vi.fn(async () => groupRow) });
+      const server = app(repo);
+      expect((await server.inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}`, headers, payload: { title: 'Morning' } })).statusCode).toBe(200);
+      expect(repo.renameGroup).toHaveBeenCalledWith(me.id, conversationId, 'Morning');
+      expect((await server.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/members`, headers, payload: { user_ids: [peerId] } })).statusCode).toBe(200);
+      expect(repo.addGroupMembers).toHaveBeenCalledWith(me.id, conversationId, [peerId]);
+      expect((await server.inject({ method: 'DELETE', url: `/v1/conversations/${conversationId}/members/${peerId}`, headers })).statusCode).toBe(204);
+      expect(repo.removeGroupMember).toHaveBeenCalledWith(me.id, conversationId, peerId);
+      expect((await server.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/leave`, headers })).statusCode).toBe(204);
+      expect(repo.leaveConversation).toHaveBeenCalledWith(me.id, conversationId);
+      await server.close();
+    });
+
+    it.each([
+      ['GRFOR', 403, 'CONVERSATION_FORBIDDEN'],
+      ['P0002', 404, 'CONVERSATION_NOT_FOUND'],
+      ['22023', 400, 'BAD_REQUEST'],
+    ])('maps group change error %s', async (code, status, appCode) => {
+      const server = app(repository({ renameGroup: vi.fn(async () => { throw { code }; }), leaveConversation: vi.fn(async () => { throw { code }; }) }));
+      const rename = await server.inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}`, headers, payload: { title: 'X' } });
+      expect(rename.statusCode).toBe(status);
+      expect(rename.json().error.code).toBe(appCode);
+      const leave = await server.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/leave`, headers });
+      expect(leave.statusCode).toBe(status);
+      await server.close();
+    });
+
+    it('does not add members to conversations I am not part of', async () => {
+      const repo = repository({ isActiveMember: vi.fn(async () => false) });
+      const server = app(repo);
+      const response = await server.inject({ method: 'POST', url: `/v1/conversations/${conversationId}/members`, headers, payload: { user_ids: [peerId] } });
+      expect(response.statusCode).toBe(404);
+      expect(repo.addGroupMembers).not.toHaveBeenCalled();
+      await server.close();
+    });
+
+    it('rate limits group creation at 10 per day', async () => {
+      const server = app(repository({ getConversation: vi.fn(async () => groupRow) }), { rateLimitDisabled: false });
+      const create = () => server.inject({ method: 'POST', url: '/v1/conversations/group', headers, payload: { title: 'Gym', member_ids: [peerId] } });
+      for (let index = 0; index < 10; index += 1) expect((await create()).statusCode).toBe(201);
+      expect((await create()).statusCode).toBe(429);
+      await server.close();
+    });
   });
 });

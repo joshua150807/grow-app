@@ -8,6 +8,7 @@ const expectedPort = '55432';
 export const COMMUNITY_MIGRATIONS = [
   '20261201120000_community_foundation.sql',
   '20261202120000_community_conversations.sql',
+  '20261203120000_community_groups.sql',
 ] as const;
 
 export function guardedCommunityDatabaseUrl(): string {

@@ -10,7 +10,11 @@ import {
   type MessageRow,
 } from './conversationRepository.js';
 import {
+  addGroupMembersSchema,
   conversationParamsSchema,
+  createGroupSchema,
+  memberParamsSchema,
+  renameGroupSchema,
   createDirectConversationSchema,
   listConversationsQuerySchema,
   listMessagesQuerySchema,
@@ -72,6 +76,11 @@ export type ConversationService = {
   markRead(user: AuthUser, params: unknown, body: unknown): Promise<void>;
   setMute(user: AuthUser, params: unknown, body: unknown): Promise<{ muted_until: string | null }>;
   deleteMessage(user: AuthUser, params: unknown): Promise<void>;
+  createGroup(user: AuthUser, body: unknown): Promise<ConversationDetails>;
+  renameGroup(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
+  addGroupMembers(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
+  removeGroupMember(user: AuthUser, params: unknown): Promise<void>;
+  leaveConversation(user: AuthUser, params: unknown): Promise<void>;
 };
 
 export const UNREAD_CONVERSATION_CAP = 99;
@@ -82,6 +91,12 @@ const CONVERSATION_NOT_FOUND: CommunityErrorContext = {
 };
 const MESSAGE_NOT_FOUND: CommunityErrorContext = {
   notFound: { code: 'MESSAGE_NOT_FOUND', message: 'Message not found.' },
+};
+const GROUP_INVITE_CONTEXT: CommunityErrorContext = {
+  notFound: { code: 'USER_NOT_FOUND', message: 'User not found.' },
+};
+const GROUP_CHANGE_CONTEXT: CommunityErrorContext = {
+  notFound: { code: 'CONVERSATION_NOT_FOUND', message: 'Conversation not found.' },
 };
 const SEND_CONTEXT: CommunityErrorContext = {
   ...CONVERSATION_NOT_FOUND,
@@ -258,6 +273,37 @@ export function createConversationService(
       const mutedUntil = input.muted_until === 'forever' ? 'infinity' : input.muted_until;
       await guard(() => repository.setMute(user.id, id, mutedUntil), CONVERSATION_NOT_FOUND);
       return { muted_until: mutedUntil };
+    },
+
+    async createGroup(user, body) {
+      const input = createGroupSchema.parse(body);
+      const conversationId = await guard(() => repository.createGroup(user.id, input.title, input.member_ids), GROUP_INVITE_CONTEXT);
+      return details(user.id, conversationId);
+    },
+
+    async renameGroup(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = renameGroupSchema.parse(body);
+      await guard(() => repository.renameGroup(user.id, id, input.title), GROUP_CHANGE_CONTEXT);
+      return details(user.id, id);
+    },
+
+    async addGroupMembers(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = addGroupMembersSchema.parse(body);
+      await requireMember(user.id, id);
+      await guard(() => repository.addGroupMembers(user.id, id, input.user_ids), GROUP_INVITE_CONTEXT);
+      return details(user.id, id);
+    },
+
+    async removeGroupMember(user, params) {
+      const { id, userId } = memberParamsSchema.parse(params);
+      await guard(() => repository.removeGroupMember(user.id, id, userId), GROUP_CHANGE_CONTEXT);
+    },
+
+    async leaveConversation(user, params) {
+      const { id } = conversationParamsSchema.parse(params);
+      await guard(() => repository.leaveConversation(user.id, id), GROUP_CHANGE_CONTEXT);
     },
 
     async deleteMessage(user, params) {

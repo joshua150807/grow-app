@@ -74,6 +74,11 @@ export type ConversationRepository = {
   markRead(userId: string, conversationId: string, messageId: string): Promise<void>;
   setMute(userId: string, conversationId: string, mutedUntil: string | null): Promise<void>;
   deleteMessage(userId: string, messageId: string): Promise<string>;
+  createGroup(userId: string, title: string, memberIds: string[]): Promise<string>;
+  renameGroup(userId: string, conversationId: string, title: string): Promise<void>;
+  addGroupMembers(userId: string, conversationId: string, memberIds: string[]): Promise<number>;
+  removeGroupMember(userId: string, conversationId: string, memberId: string): Promise<void>;
+  leaveConversation(userId: string, conversationId: string): Promise<void>;
 };
 
 type Queryable = Pick<pg.Pool, 'query'>;
@@ -316,6 +321,34 @@ export function createConversationRepository(
 
     async deleteMessage(userId, messageId) {
       return rpc<string>('community_delete_message', { input_user_id: userId, input_message_id: messageId });
+    },
+
+    async createGroup(userId, title, memberIds) {
+      return rpc<string>('community_create_group', { input_user_id: userId, input_title: title, input_member_ids: memberIds });
+    },
+
+    async renameGroup(userId, conversationId, title) {
+      await rpc('community_rename_group', { input_user_id: userId, input_conversation_id: conversationId, input_title: title });
+    },
+
+    async addGroupMembers(userId, conversationId, memberIds) {
+      return rpc<number>('community_add_group_members', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_member_ids: memberIds,
+      });
+    },
+
+    async removeGroupMember(userId, conversationId, memberId) {
+      await rpc('community_remove_group_member', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_member_id: memberId,
+      });
+    },
+
+    async leaveConversation(userId, conversationId) {
+      await rpc('community_leave_conversation', { input_user_id: userId, input_conversation_id: conversationId });
     },
   };
 }

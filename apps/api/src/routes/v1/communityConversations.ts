@@ -31,6 +31,29 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     conversation: await getService().getOrCreateDirect(request.auth.user!, request.body),
   }));
 
+  app.post('/conversations/group', { preHandler: limited('community.groups.create', 10, 24 * HOUR) }, async (request, reply) => {
+    const conversation = await getService().createGroup(request.auth.user!, request.body);
+    return reply.code(201).send({ conversation });
+  });
+
+  app.patch('/conversations/:id', { preHandler: limited('community.groups.rename', 30, HOUR) }, async (request) => ({
+    conversation: await getService().renameGroup(request.auth.user!, request.params, request.body),
+  }));
+
+  app.post('/conversations/:id/members', { preHandler: limited('community.groups.members', 30, HOUR) }, async (request) => ({
+    conversation: await getService().addGroupMembers(request.auth.user!, request.params, request.body),
+  }));
+
+  app.delete('/conversations/:id/members/:userId', { preHandler: limited('community.groups.members', 30, HOUR) }, async (request, reply) => {
+    await getService().removeGroupMember(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  app.post('/conversations/:id/leave', { preHandler: limited('community.groups.leave', 30, HOUR) }, async (request, reply) => {
+    await getService().leaveConversation(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
   app.get('/conversations/:id', { preHandler: limited('community.conversations.read', 120, MINUTE) }, async (request) => ({
     conversation: await getService().getConversation(request.auth.user!, request.params),
   }));
