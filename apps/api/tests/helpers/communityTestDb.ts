@@ -10,6 +10,7 @@ export const COMMUNITY_MIGRATIONS = [
   '20261202120000_community_conversations.sql',
   '20261203120000_community_groups.sql',
   '20261204120000_community_reports.sql',
+  '20261205120000_community_push_tokens.sql',
 ] as const;
 
 export function guardedCommunityDatabaseUrl(): string {
@@ -62,7 +63,7 @@ const TEARDOWN_SQL = `
       execute 'drop function if exists ' || fn.signature || ' cascade';
     end loop;
   end $$;
-  drop table if exists public.content_reports cascade;
+  drop table if exists public.push_tokens, public.content_reports cascade;
   drop table if exists public.messages, public.conversation_members, public.conversations cascade;
   drop function if exists public.set_community_conversation_updated_at() cascade;
   drop table if exists public.user_blocks, public.friendships, public.community_suspensions,
@@ -127,7 +128,7 @@ export async function teardownCommunityDatabase(pool: Pool): Promise<void> {
 }
 
 export async function resetCommunityData(pool: Pool): Promise<void> {
-  await pool.query(`truncate public.content_reports, public.messages, public.conversation_members, public.conversations, public.user_blocks, public.friendships, public.community_suspensions,
+  await pool.query(`truncate public.push_tokens, public.content_reports, public.messages, public.conversation_members, public.conversations, public.user_blocks, public.friendships, public.community_suspensions,
     public.community_consents, public.videos, public.profiles, auth.users cascade`);
 }
 

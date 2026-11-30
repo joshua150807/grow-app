@@ -58,6 +58,8 @@ export type VideoShareResult = {
   conversation_id: string | null;
   message_id: string | null;
   error_code: AppErrorCode | null;
+  /** False for idempotent replays (no new message, no push). Not sent to clients. */
+  inserted: boolean;
 };
 
 export type VideoShareService = {
@@ -110,7 +112,14 @@ export function createVideoShareService(
             video_id: input.video_id,
             body: input.body || undefined,
           });
-          results.push({ target, status: 'sent', conversation_id: conversationId, message_id: sent.message_id, error_code: null });
+          results.push({
+            target,
+            status: 'sent',
+            conversation_id: conversationId,
+            message_id: sent.message_id,
+            error_code: null,
+            inserted: sent.inserted,
+          });
         } catch (error) {
           const mapped = mapCommunityDbError(error, {
             notFound: { code: 'CONVERSATION_NOT_FOUND', message: 'Conversation not found.' },
@@ -125,6 +134,7 @@ export function createVideoShareService(
             conversation_id: conversationId,
             message_id: null,
             error_code: mapped instanceof AppError ? mapped.code : 'INTERNAL_ERROR',
+            inserted: false,
           });
           // Account-level problems apply to every target; stop early.
           if (mapped instanceof AppError && ['COMMUNITY_SUSPENDED', 'COMMUNITY_TERMS_REQUIRED', 'RATE_LIMITED', 'VIDEO_NOT_FOUND'].includes(mapped.code)) {

@@ -73,6 +73,8 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
 
   app.post('/conversations/:id/messages', { preHandler: limited('community.messages.send', 30, MINUTE) }, async (request, reply) => {
     const result = await getService().sendMessage(request.auth.user!, request.params, request.body);
+    // Idempotent replays must not push twice.
+    if (result.inserted) void app.communityNotifier.notifyNewMessage(result.message.id);
     return reply.code(result.inserted ? 201 : 200).send({ message: result.message });
   });
 

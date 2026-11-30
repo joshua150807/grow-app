@@ -16,6 +16,7 @@ export const communityReportRoutes: FastifyPluginAsync<CommunityReportRoutesOpti
     preHandler: [app.requireCommunity, app.requireAuth, app.rateLimit({ name: 'community.reports.create', max: 10, windowMs: HOUR })],
   }, async (request, reply) => {
     const result = await getService().createReport(request.auth.user!, request.body);
+    if (result.created) void app.communityNotifier.notifyNewReport(result.report.id);
     return reply.code(result.created ? 201 : 200).send({ report: result.report });
   });
 

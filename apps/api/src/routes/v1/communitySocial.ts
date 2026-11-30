@@ -46,13 +46,22 @@ export const communitySocialRoutes: FastifyPluginAsync<CommunitySocialRoutesOpti
   ));
 
   app.post('/friend-requests', { preHandler: limited('community.friend_requests.create', 20, HOUR) }, async (request, reply) => {
-    const friendRequest = await getService().sendFriendRequest(request.auth.user!, request.body);
+    const user = request.auth.user!;
+    const friendRequest = await getService().sendFriendRequest(user, request.body);
+    if (friendRequest.status === 'accepted') {
+      void app.communityNotifier.notifyFriendRequestAccepted(user.id, friendRequest.user.id);
+    } else {
+      void app.communityNotifier.notifyFriendRequestReceived(user.id, friendRequest.user.id);
+    }
     return reply.code(201).send({ friend_request: friendRequest });
   });
 
-  app.post('/friend-requests/:id/accept', { preHandler: [...base, friendMutation] }, async (request) => ({
-    friend: await getService().acceptFriendRequest(request.auth.user!, request.params),
-  }));
+  app.post('/friend-requests/:id/accept', { preHandler: [...base, friendMutation] }, async (request) => {
+    const user = request.auth.user!;
+    const friend = await getService().acceptFriendRequest(user, request.params);
+    void app.communityNotifier.notifyFriendRequestAccepted(user.id, friend.id);
+    return { friend };
+  });
 
   app.post('/friend-requests/:id/decline', { preHandler: [...base, friendMutation] }, async (request, reply) => {
     await getService().declineFriendRequest(request.auth.user!, request.params);

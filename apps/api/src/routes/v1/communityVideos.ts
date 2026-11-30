@@ -19,7 +19,11 @@ export const communityVideoRoutes: FastifyPluginAsync<CommunityVideoRoutesOption
     video: await getService().getVideo(request.auth.user!, request.params),
   }));
 
-  app.post('/video-shares', { preHandler: [...base, app.rateLimit({ name: 'community.video_shares.create', max: 10, windowMs: MINUTE })] }, async (request) => (
-    getService().share(request.auth.user!, request.body)
-  ));
+  app.post('/video-shares', { preHandler: [...base, app.rateLimit({ name: 'community.video_shares.create', max: 10, windowMs: MINUTE })] }, async (request) => {
+    const result = await getService().share(request.auth.user!, request.body);
+    for (const item of result.results) {
+      if (item.status === 'sent' && item.message_id && item.inserted) void app.communityNotifier.notifyNewMessage(item.message_id);
+    }
+    return { results: result.results.map(({ inserted: _inserted, ...rest }) => rest), sent_count: result.sent_count };
+  });
 };

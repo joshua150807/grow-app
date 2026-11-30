@@ -21,6 +21,8 @@ import { communityVideoRoutes } from './communityVideos.js';
 import type { VideoShareService } from '../../modules/community/videoShareService.js';
 import { communityReportRoutes } from './communityReports.js';
 import type { ReportService } from '../../modules/community/reportService.js';
+import { communityPushRoutes } from './communityPush.js';
+import type { PushTokenService } from '../../modules/community/pushTokenService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -33,6 +35,7 @@ export type V1RoutesOptions = {
   conversationService?: ConversationService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
+  pushTokenService?: PushTokenService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -63,5 +66,8 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(communityReportRoutes, {
     reportService: options.reportService,
+  });
+  await app.register(communityPushRoutes, {
+    pushTokenService: options.pushTokenService,
   });
 };

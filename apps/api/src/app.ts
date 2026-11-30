@@ -21,6 +21,12 @@ import type { CommunitySocialService } from './modules/community/socialService.j
 import type { ConversationService } from './modules/community/conversationService.js';
 import type { VideoShareService } from './modules/community/videoShareService.js';
 import type { ReportService } from './modules/community/reportService.js';
+import type { PushTokenService } from './modules/community/pushTokenService.js';
+import {
+  createCommunityNotifier,
+  silentNotifier,
+  type CommunityNotifier,
+} from './modules/community/communityNotifier.js';
 
 export type BuildAppOptions = {
   authTokenVerifier?: AuthTokenVerifier;
@@ -34,6 +40,9 @@ export type BuildAppOptions = {
   conversationService?: ConversationService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
+  pushTokenService?: PushTokenService;
+  /** Push notifications for community events. Defaults to silent in tests. */
+  communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
   /** Overrides COMMUNITY_ENABLED (server-side kill switch for community routes). */
   communityEnabled?: boolean;
@@ -52,6 +61,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     verifyToken: options.authTokenVerifier,
   });
   app.register(rateLimitPlugin, options.rateLimit ?? {});
+  app.decorate('communityNotifier', options.communityNotifier ?? (
+    config.NODE_ENV === 'test'
+      ? silentNotifier
+      : createCommunityNotifier(undefined, undefined, (context, message) => app.log.warn(context, message))
+  ));
   app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
   app.register(v1Routes, {
     prefix: '/v1',
@@ -65,7 +79,14 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     conversationService: options.conversationService,
     videoShareService: options.videoShareService,
     reportService: options.reportService,
+    pushTokenService: options.pushTokenService,
   });
 
   return app;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    communityNotifier: CommunityNotifier;
+  }
 }
