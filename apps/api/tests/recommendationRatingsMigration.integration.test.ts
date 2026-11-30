@@ -84,3 +84,76 @@ describe('recommendation ratings PostgreSQL migration', () => {
     expect(rows[0].n).toBe(0);
   });
 });
+
+describe('recommendation ratings API visibility migration', () => {
+  let pool: Pool;
+  const owner = randomUUID();
+
+  beforeAll(async () => {
+    pool = new Pool({ connectionString: guardedUrl() });
+    await pool.query(`
+      create schema if not exists auth;
+      do $$ begin create role anon; exception when duplicate_object then null; end $$;
+      do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
+      do $$ begin create role service_role; exception when duplicate_object then null; end $$;
+      alter role service_role bypassrls;
+      drop function if exists public.get_recommendation_rating_summary(uuid);
+      drop table if exists public.recommendation_ratings cascade;
+      drop table if exists auth.users cascade;
+      create table auth.users (id uuid primary key);
+      grant usage on schema public to anon, authenticated, service_role;
+      insert into auth.users values ('${owner}');
+    `);
+    for (const file of [
+      '20261129120000_add_recommendation_ratings.sql',
+      '20261130090000_recommendation_ratings_api_visibility.sql',
+    ]) {
+      await pool.query(await readFile(new URL(`../../../supabase/migrations/${file}`, import.meta.url), 'utf8'));
+    }
+    await pool.query("insert into public.recommendation_ratings (user_id, recommendation_id, rating) values ($1, 'atomic-habits', 5)", [owner]);
+  });
+
+  afterAll(async () => {
+    await pool.query('drop table if exists public.recommendation_ratings cascade; drop table if exists auth.users cascade;');
+    await pool.end();
+  });
+
+  it('lets API roles see the table (for the schema cache) but no rows because RLS has no policy', async () => {
+    const client = await pool.connect();
+    try {
+      for (const role of ['anon', 'authenticated']) {
+        await client.query(`set role ${role}`);
+        const { rows } = await client.query('select * from public.recommendation_ratings');
+        expect(rows).toEqual([]);
+        await client.query('reset role');
+      }
+    } finally {
+      await client.query('reset role');
+      client.release();
+    }
+  });
+
+  it('still denies writes for API roles and keeps service_role access', async () => {
+    const client = await pool.connect();
+    try {
+      for (const role of ['anon', 'authenticated']) {
+        await client.query(`set role ${role}`);
+        await expect(client.query("insert into public.recommendation_ratings (user_id, recommendation_id, rating) values ($1, 'deep-work', 1)", [owner])).rejects.toThrow(/permission denied/);
+        await expect(client.query('update public.recommendation_ratings set rating = 1')).rejects.toThrow(/permission denied/);
+        await expect(client.query('delete from public.recommendation_ratings')).rejects.toThrow(/permission denied/);
+        await client.query('reset role');
+      }
+      await client.query('set role service_role');
+      const { rows } = await client.query('select count(*)::int as n from public.recommendation_ratings');
+      expect(rows[0].n).toBe(1);
+    } finally {
+      await client.query('reset role');
+      client.release();
+    }
+  });
+
+  it('removes the unused summary function', async () => {
+    const { rows } = await pool.query("select to_regprocedure('public.get_recommendation_rating_summary(uuid)') as fn");
+    expect(rows[0].fn).toBeNull();
+  });
+});
