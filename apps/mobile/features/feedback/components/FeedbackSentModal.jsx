@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import PressableScale from '../../../components/ui/PressableScale';
 import { COLORS } from '../../../constants/colors';
-import { GROW_COIN } from '../../../constants/toolAssets';
+import { GROW_POINTS_ICON } from '../../../constants/toolAssets';
 import { s, sv, sf } from '../../../constants/layout';
 import { triggerHaptic } from '../../../lib/haptics';
 
@@ -40,7 +40,7 @@ export default function FeedbackSentModal({ visible, pointsAwarded, onClose }) {
 
           {pointsAwarded ? (
             <View style={styles.pointsBadge}>
-              <Image source={GROW_COIN} style={styles.coin} resizeMode="contain" />
+              <Image source={GROW_POINTS_ICON} style={styles.coin} resizeMode="contain" />
               <Text style={styles.pointsText}>+5 Grow Points erhalten</Text>
             </View>
           ) : null}

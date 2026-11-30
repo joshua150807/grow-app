@@ -1,7 +1,9 @@
 import { Image, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../../constants/colors';
+import { s } from '../../../../constants/layout';
 import { TRAINING_V2_HUB_ICONS } from '../../../../constants/toolAssets';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
@@ -14,6 +16,14 @@ export default function TrainingV2HubScreen() {
   // that request. Waiting for it here made the very first open of the tool feel slow.
   // A failed fetch is shown inline above the cards and can be retried; it never hides them.
   const { error, retry, refreshing, refresh } = useTrainingV2Plans();
+
+  // Same back control as the other Training V2 screens. The hub is opened from the tool
+  // overview, so going back returns there; without history (e.g. a deep link) it goes to
+  // the tool overview directly.
+  const goBackToTools = () => {
+    if (router.canGoBack()) router.back();
+    else router.navigate('/tools');
+  };
 
   const openMyTraining = () => {
     router.push({ pathname: '/tools/training-v2-my-training' });
@@ -35,6 +45,15 @@ export default function TrainingV2HubScreen() {
       )}
       style={styles.screen}
     >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Zurück zur Tool-Übersicht"
+        onPress={goBackToTools}
+        style={styles.mtBackRow}
+      >
+        <Ionicons name="chevron-back" size={s(18)} color={COLORS.softGold} />
+        <Text style={styles.mtBackText}>Zurück</Text>
+      </Pressable>
       <Text style={styles.title}>Trainingsplan</Text>
       <Text style={styles.subtitle}>Wähle deinen Bereich.</Text>
       {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}

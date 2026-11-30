@@ -10,7 +10,9 @@ for (const initialLoading of [false, true]) test('V1 access remains usable when 
   const screen = loadJsxModule(__dirname, './TrainingV2HubScreen.jsx', {
     'react-native': Object.fromEntries(['Image', 'Pressable', 'RefreshControl', 'ScrollView', 'Text', 'View'].map(n => [n, n])),
     'expo-router': { router: { push: p => pushes.push(p) } },
+    '@expo/vector-icons': { Ionicons: 'Ionicons' },
     '../../../../constants/colors': { COLORS: {} },
+    '../../../../constants/layout': { s: (value) => value },
     '../../../../constants/toolAssets': { TRAINING_V2_HUB_ICONS: {} },
     '../components/TrainingV2StateView': { TrainingV2StateView: () => null },
     '../hooks/useTrainingV2Plans': { useTrainingV2Plans: () => ({ plans: [], initialLoading }) },
