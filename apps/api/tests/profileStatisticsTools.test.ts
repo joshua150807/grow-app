@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier } from '../src/auth/types.js';
+import { getPeriodRange } from '../src/modules/profileStatistics/periodRange.js';
 import { parseUserNumber } from '../src/modules/profileStatistics/queryHelpers.js';
+import { calculateGoals, type GoalRow } from '../src/modules/profileStatistics/tools/goalStatistics.js';
+import { calculateHabits } from '../src/modules/profileStatistics/tools/habitStatistics.js';
+import { calculateTodos } from '../src/modules/profileStatistics/tools/todoStatistics.js';
 import { createToolStatisticsService } from '../src/modules/profileStatistics/toolStatisticsService.js';
 import {
   calculateRunning,
@@ -208,5 +212,99 @@ describe('running statistics', () => {
   it('spreads kilometres over the elapsed weeks', () => {
     const { data } = calculateRunning([run('a', '2026-11-03', '28', '150')], 28, 'month');
     expect(data.km_per_week).toBe(7);
+  });
+});
+
+describe('todo statistics', () => {
+  const row = (id: string, completedDay: string, dueDay: string | null, title: string | null = 'Aufgabe') => ({
+    id,
+    title,
+    completed_at: `${completedDay}T18:00:00Z`,
+    completed_day: completedDay,
+    due_at: dueDay ? `${dueDay}T00:00:00Z` : null,
+    due_day: dueDay,
+  });
+
+  it('counts on-time completions by local day', () => {
+    const { data, daily } = calculateTodos(
+      [
+        row('a', '2026-11-24', '2026-11-24'),
+        row('b', '2026-11-25', '2026-11-24'),
+        row('c', '2026-11-25', null, null),
+        row('d', '2026-11-23', '2026-11-30'),
+      ],
+      { open_now: 4, overdue_now: 1 },
+    );
+    expect(data).toMatchObject({ completed: 4, completed_with_due: 3, on_time: 2, snapshot: { open_now: 4, overdue_now: 1 } });
+    expect(data.completed_items.map((item) => item.on_time)).toEqual([true, false, null, true]);
+    expect(data.completed_items[2].title).toBeNull();
+    expect(daily).toEqual(new Map([['2026-11-24', 1], ['2026-11-25', 2], ['2026-11-23', 1]]));
+  });
+});
+
+describe('habit statistics', () => {
+  const range = (period: 'week' | 'year', anchor?: string) => getPeriodRange(NOW, 'Europe/Berlin', period, anchor);
+  const habit = (id: string, days: number[], name = id, createdAt = '2026-11-01T08:00:00Z') => ({
+    id, name, days, created_at: createdAt, archived_at: null, is_active: true, disabled: false,
+  });
+  const done = (habitId: string, ...dates: string[]) => dates.map((completed_date) => ({ habit_id: habitId, completed_date }));
+
+  it('builds a weekly calendar, rate and streaks for a Mon/Wed/Fri habit', () => {
+    const { data, daily } = calculateHabits(
+      [habit('h1', [0, 2, 4], 'Lesen')],
+      done('h1', '2026-11-16', '2026-11-18', '2026-11-20', '2026-11-23', '2026-11-25', '2026-11-27'),
+      range('week', '2026-11-25'),
+      'Europe/Berlin',
+    );
+    expect(data).toMatchObject({ fulfilled: 3, due: 3, rate: 100 });
+    const lesen = data.habits[0];
+    expect(lesen.calendar?.map((day) => day.status)).toEqual(['done', 'not_due', 'done', 'not_due', 'done', 'not_due', 'not_due']);
+    // Mon 30 Nov was missed → current streak 0; 16.–27. Nov = 6 due days in a row.
+    expect(lesen).toMatchObject({ current_streak: 0, longest_streak: 6 });
+    expect(daily.get('2026-11-23')).toBe(1);
+  });
+
+  it('keeps the streak alive while today is still open', () => {
+    const { data } = calculateHabits(
+      [habit('h1', [0, 1, 2, 3, 4, 5, 6])],
+      done('h1', '2026-11-28', '2026-11-29', '2026-11-30'),
+      range('week'),
+      'Europe/Berlin',
+    );
+    expect(data.habits[0]).toMatchObject({ current_streak: 3, fulfilled: 1, due: 2 });
+    expect(data.habits[0].calendar?.slice(0, 3).map((day) => day.status)).toEqual(['done', 'open', 'future']);
+  });
+
+  it('marks days before creation and hides the calendar for long periods', () => {
+    const week = calculateHabits([habit('h1', [0, 1, 2, 3, 4, 5, 6], 'h1', '2026-11-26T10:00:00Z')], [], range('week', '2026-11-25'), 'Europe/Berlin');
+    expect(week.data.habits[0].calendar?.map((day) => day.status)).toEqual([
+      'before_start', 'before_start', 'before_start', 'missed', 'missed', 'missed', 'missed',
+    ]);
+    const year = calculateHabits([habit('h1', [0])], [], range('year'), 'Europe/Berlin');
+    expect(year.data.habits[0].calendar).toBeNull();
+    expect(calculateHabits([], [], range('year'), 'Europe/Berlin').data.rate).toBeNull();
+  });
+});
+
+describe('goal statistics', () => {
+  const goal = (id: string, extra: Partial<GoalRow>): GoalRow => ({
+    id, name: id, category: 'monthly', deadline: null, completed: false, completed_at: null, completed_day: null,
+    created_at: '2026-01-01T10:00:00Z', ...extra,
+  });
+
+  it('counts created and completed goals in the period and lists active goals by deadline', () => {
+    const start = new Date('2026-11-22T23:00:00Z');
+    const end = new Date('2026-11-29T23:00:00Z');
+    const { data, daily } = calculateGoals([
+      goal('a', { completed: true, completed_at: '2026-11-25T10:00:00Z', completed_day: '2026-11-25', created_at: '2026-11-24T10:00:00Z' }),
+      goal('b', { completed: true, completed_at: '2026-10-01T10:00:00Z', completed_day: '2026-10-01' }),
+      goal('c', { deadline: '2026-12-31' }),
+      goal('d', { deadline: '2026-12-05' }),
+      goal('e', {}),
+    ], start, end);
+    expect(data).toMatchObject({ created: 1, completed: 1, active_now: 3 });
+    expect(data.completed_items.map((item) => item.id)).toEqual(['a']);
+    expect(data.active_items.map((item) => item.id)).toEqual(['d', 'c', 'e']);
+    expect(daily).toEqual(new Map([['2026-11-25', 1]]));
   });
 });

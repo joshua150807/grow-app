@@ -92,7 +92,7 @@ export type StatisticsToolSummary = z.infer<typeof statisticsToolSummarySchema>;
 // ---------------------------------------------------------------------------------------------------------------
 // Tool detail endpoint
 
-export const STATISTICS_DETAIL_TOOL_IDS = ['training', 'running'] as const;
+export const STATISTICS_DETAIL_TOOL_IDS = ['training', 'running', 'todo', 'habits', 'goals'] as const;
 export type StatisticsDetailToolId = (typeof STATISTICS_DETAIL_TOOL_IDS)[number];
 
 export const statisticsToolParamsSchema = z.object({

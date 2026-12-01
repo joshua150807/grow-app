@@ -105,4 +105,59 @@ describe('profile statistics tool details PostgreSQL integration', () => {
       ['2026-10', 8], ['2026-11', 0], ['2026-12', 0],
     ]);
   });
+  it('lists completed to-dos with on-time flag and excludes re-opened and foreign ones', async () => {
+    const todos = await pool.query<{ id: string }>(`
+      insert into public.todos (user_id, title, completed, due_at) values
+        ($1, 'Steuer', true, '2026-11-24T23:00:00Z'),
+        ($1, 'Wieder offen', false, null),
+        ($1, 'Offen überfällig', false, '2026-11-20T10:00:00Z'),
+        ($2, 'Fremd', true, null)
+      returning id`, [userA, userB]);
+    const [tax, reopened, , foreign] = todos.rows.map((row) => row.id);
+    await pool.query(`
+      insert into public.todo_completion_events (user_id, todo_id, completed_at) values
+        ($1, $3, '2026-11-25T20:00:00Z'),
+        ($1, $4, '2026-11-25T10:00:00Z'),
+        ($1, gen_random_uuid(), '2026-11-26T10:00:00Z'),
+        ($2, $5, '2026-11-25T10:00:00Z')`, [userA, userB, tax, reopened, foreign]);
+
+    const result = await detail('todo');
+    // "Steuer" is due on 25 Nov local time (23:00 UTC on 24 Nov) and completed that evening → on time.
+    expect(result.data).toMatchObject({
+      completed: 2,
+      completed_with_due: 1,
+      on_time: 1,
+      snapshot: { open_now: 2, overdue_now: 1 },
+    });
+    expect((result.data.completed_items as Array<{ title: string | null }>).map((item) => item.title)).toEqual([null, 'Steuer']);
+  });
+
+  it('computes habit progress, calendar and streaks from the database', async () => {
+    const habits = await pool.query<{ id: string }>(`
+      insert into public.habits (user_id, name, days, created_at) values ($1, 'Lesen', '{0,2,4}', '2026-11-01T08:00:00Z') returning id`,
+      [userA]);
+    const habitId = habits.rows[0].id;
+    await pool.query(`
+      insert into public.habit_completions (habit_id, user_id, completed_date) values
+        ($2, $1, '2026-11-23'), ($2, $1, '2026-11-25'), ($2, $1, '2026-11-28')`, [userA, habitId]);
+    await pool.query(`insert into public.habit_completions (habit_id, user_id, completed_date) values ($2, $1, '2026-11-27')`,
+      [userB, habitId]);
+
+    const result = await detail('habits');
+    expect(result.data).toMatchObject({ fulfilled: 2, due: 3, rate: 67 });
+    const habit = (result.data.habits as Array<{ calendar: Array<{ status: string }> }>)[0];
+    expect(habit).toMatchObject({ name: 'Lesen', fulfilled: 2, due: 3 });
+    expect(habit.calendar.map((day) => day.status)).toEqual(['done', 'not_due', 'done', 'not_due', 'missed', 'done', 'not_due']);
+  });
+
+  it('reports created, completed and active goals', async () => {
+    await pool.query(`
+      insert into public.goals (user_id, name, completed, completed_at, created_at, deadline) values
+        ($1, 'Marathon', true, '2026-11-28T12:00:00Z', '2026-11-24T09:00:00Z', null),
+        ($1, '100 Bücher', false, null, '2026-03-02T09:00:00Z', '2026-12-31'),
+        ($2, 'Fremd', true, '2026-11-26T12:00:00Z', '2026-11-24T09:00:00Z', null)`, [userA, userB]);
+    const result = await detail('goals');
+    expect(result.data).toMatchObject({ created: 1, completed: 1, active_now: 1 });
+    expect(result.series.points.map((point) => point.value)).toEqual([0, 0, 0, 0, 0, 1, 0]);
+  });
 });

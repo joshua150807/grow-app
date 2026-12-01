@@ -11,12 +11,18 @@ import {
   type StatisticsDetailToolId,
   type StatisticsToolDetailResponse,
 } from './statisticsSchemas.js';
+import { goalsHandler } from './tools/goalStatistics.js';
+import { habitsHandler } from './tools/habitStatistics.js';
+import { todoHandler } from './tools/todoStatistics.js';
 import { runningHandler, trainingHandler } from './tools/trainingStatistics.js';
 import type { ToolHandler } from './tools/toolTypes.js';
 
 const HANDLERS: Record<StatisticsDetailToolId, ToolHandler> = {
   training: trainingHandler,
   running: runningHandler,
+  todo: todoHandler,
+  habits: habitsHandler,
+  goals: goalsHandler,
 };
 
 export type ToolStatisticsService = ReturnType<typeof createToolStatisticsService>;
