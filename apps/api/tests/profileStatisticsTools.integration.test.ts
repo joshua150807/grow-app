@@ -160,4 +160,55 @@ describe('profile statistics tool details PostgreSQL integration', () => {
     expect(result.data).toMatchObject({ created: 1, completed: 1, active_now: 1 });
     expect(result.series.points.map((point) => point.value)).toEqual([0, 0, 0, 0, 0, 1, 0]);
   });
+  it('aggregates steps, journal, planner, notes, leitfragen, activity and feed', async () => {
+    await pool.query(`
+      insert into public.step_counts (user_id, date, steps) values
+        ($1, '2026-11-23', 8000), ($1, '2026-11-24', 10000), ($1, '2026-11-25', 0), ($2, '2026-11-23', 50000)`, [userA, userB]);
+    await pool.query(`
+      insert into public.journal_entries (user_id, entry_date) values
+        ($1, '2026-11-24'), ($1, '2026-11-24'), ($1, '2026-11-26'), ($2, '2026-11-25')`, [userA, userB]);
+    await pool.query(`
+      insert into public.daily_planner_events (user_id, date, end_date, start_time, end_time) values
+        ($1, '2026-11-22', '2026-11-24', '09:00', '17:00'),
+        ($1, '2026-11-24', null, '09:00', '10:30'),
+        ($2, '2026-11-26', null, '08:00', '20:00')`, [userA, userB]);
+    await pool.query(`
+      insert into public.notes (user_id, body, created_at) values
+        ($1, 'Idee für das Projekt', '2026-11-26T09:00:00Z'), ($2, 'Fremd', '2026-11-26T09:00:00Z')`, [userA, userB]);
+    await pool.query(`
+      insert into public.leitfragen_answers (user_id, question_key, answer, updated_at) values
+        ($1, 'werte_1', 'Antwort', '2026-11-25T10:00:00Z'), ($1, 'werte_2', '  ', '2026-11-25T10:00:00Z'),
+        ($2, 'werte_3', 'Fremd', '2026-11-25T10:00:00Z')`, [userA, userB]);
+    await pool.query(`
+      insert into public.video_bookmarks (user_id, video_id, created_at) values
+        ($1, gen_random_uuid(), '2026-11-25T09:00:00Z'), ($2, gen_random_uuid(), '2026-11-25T09:00:00Z')`, [userA, userB]);
+    await pool.query(`insert into public.video_ratings (user_id, video_id, rating) values ($1, gen_random_uuid(), 3)`, [userA]);
+    await session(userA, '2026-11-28T17:00:00Z', 'gym');
+
+    const [steps, journal, planner, notes, leitfragen, activity, feed] = await Promise.all(
+      ['steps', 'journal', 'planner', 'notes', 'leitfragen', 'activity', 'feed'].map((tool) => detail(tool)),
+    );
+    expect(steps.data).toEqual({ total: 18000, average: 9000, days_with_data: 2, best_day: { date: '2026-11-24', steps: 10000 } });
+    expect(steps.series.points.map((point) => point.value)).toEqual([8000, 10000, null, null, null, null, null]);
+    expect(journal.data).toMatchObject({ entries: 3, journal_days: 2, entry_dates: ['2026-11-24', '2026-11-26'] });
+    expect(planner.data).toEqual({ planned_days: 2, events: 2, planned_minutes: 90 });
+    expect(notes.data).toMatchObject({ created: 1, items: [{ preview: 'Idee für das Projekt' }] });
+    expect(leitfragen.data).toMatchObject({ answered: 1, answered_in_period: 1, answered_keys: ['werte_1'] });
+    expect(activity.data).toMatchObject({
+      active_days: 3,
+      by_source: { training: 1, todo: 0, habits: 0, journal: 2, notes: 1, goals: 0 },
+    });
+    // Ratings without created_at → "Keine Daten".
+    expect(feed.data).toEqual({ saved: 1, rated: null });
+  });
+
+  it('answers every tool for every period, also without any data', async () => {
+    const tools = ['training', 'running', 'todo', 'habits', 'steps', 'journal', 'goals', 'planner', 'notes', 'leitfragen', 'activity', 'feed'];
+    for (const period of ['day', 'week', 'month', 'year', 'all']) {
+      for (const tool of tools) {
+        const result = await detail(tool, { timezone: TZ, period });
+        expect(result, `${tool}/${period}`).toMatchObject({ tool, period, available: true });
+      }
+    }
+  });
 });

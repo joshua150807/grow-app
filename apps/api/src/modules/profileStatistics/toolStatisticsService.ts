@@ -11,8 +11,15 @@ import {
   type StatisticsDetailToolId,
   type StatisticsToolDetailResponse,
 } from './statisticsSchemas.js';
+import { activityHandler } from './tools/activityStatistics.js';
+import { feedHandler } from './tools/feedStatistics.js';
 import { goalsHandler } from './tools/goalStatistics.js';
 import { habitsHandler } from './tools/habitStatistics.js';
+import { journalHandler } from './tools/journalStatistics.js';
+import { leitfragenHandler } from './tools/leitfragenStatistics.js';
+import { notesHandler } from './tools/notesStatistics.js';
+import { plannerHandler } from './tools/plannerStatistics.js';
+import { stepsHandler } from './tools/stepsStatistics.js';
 import { todoHandler } from './tools/todoStatistics.js';
 import { runningHandler, trainingHandler } from './tools/trainingStatistics.js';
 import type { ToolHandler } from './tools/toolTypes.js';
@@ -22,7 +29,14 @@ const HANDLERS: Record<StatisticsDetailToolId, ToolHandler> = {
   running: runningHandler,
   todo: todoHandler,
   habits: habitsHandler,
+  steps: stepsHandler,
+  journal: journalHandler,
   goals: goalsHandler,
+  planner: plannerHandler,
+  notes: notesHandler,
+  leitfragen: leitfragenHandler,
+  activity: activityHandler,
+  feed: feedHandler,
 };
 
 export type ToolStatisticsService = ReturnType<typeof createToolStatisticsService>;

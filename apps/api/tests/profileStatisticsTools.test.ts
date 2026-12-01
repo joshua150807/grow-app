@@ -3,8 +3,14 @@ import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier } from '../src/auth/types.js';
 import { getPeriodRange } from '../src/modules/profileStatistics/periodRange.js';
 import { parseUserNumber } from '../src/modules/profileStatistics/queryHelpers.js';
+import { calculateActivity } from '../src/modules/profileStatistics/tools/activityStatistics.js';
 import { calculateGoals, type GoalRow } from '../src/modules/profileStatistics/tools/goalStatistics.js';
 import { calculateHabits } from '../src/modules/profileStatistics/tools/habitStatistics.js';
+import { calculateJournal } from '../src/modules/profileStatistics/tools/journalStatistics.js';
+import { calculateLeitfragen } from '../src/modules/profileStatistics/tools/leitfragenStatistics.js';
+import { calculateNotes } from '../src/modules/profileStatistics/tools/notesStatistics.js';
+import { calculatePlanner } from '../src/modules/profileStatistics/tools/plannerStatistics.js';
+import { calculateSteps } from '../src/modules/profileStatistics/tools/stepsStatistics.js';
 import { calculateTodos } from '../src/modules/profileStatistics/tools/todoStatistics.js';
 import { createToolStatisticsService } from '../src/modules/profileStatistics/toolStatisticsService.js';
 import {
@@ -306,5 +312,106 @@ describe('goal statistics', () => {
     expect(data.completed_items.map((item) => item.id)).toEqual(['a']);
     expect(data.active_items.map((item) => item.id)).toEqual(['d', 'c', 'e']);
     expect(daily).toEqual(new Map([['2026-11-25', 1]]));
+  });
+});
+
+describe('steps statistics', () => {
+  it('averages measured days only and reports the best day', () => {
+    const { data, daily } = calculateSteps([
+      { date: '2026-11-23', steps: '8000' },
+      { date: '2026-11-24', steps: 10000 },
+      { date: '2026-11-25', steps: 0 },
+    ]);
+    expect(data).toEqual({ total: 18000, average: 9000, days_with_data: 2, best_day: { date: '2026-11-24', steps: 10000 } });
+    expect(daily.has('2026-11-25')).toBe(false);
+    expect(calculateSteps([]).data).toEqual({ total: 0, average: null, days_with_data: 0, best_day: null });
+  });
+
+  it('feeds an average series where unmeasured days stay null', async () => {
+    const { value } = service({
+      'from public.step_counts': [{ date: '2026-11-30', steps: 7000 }],
+    });
+    const result = await value.getToolDetail(user, { toolId: 'steps' }, { timezone: 'Europe/Berlin', period: 'week' });
+    expect(result.series.points.map((point) => point.value)).toEqual([7000, null, null, null, null, null, null]);
+  });
+});
+
+describe('journal statistics', () => {
+  it('counts entries, journal days and writing streaks', () => {
+    const range = getPeriodRange(NOW, 'Europe/Berlin', 'week', '2026-11-25');
+    const { data } = calculateJournal(
+      [
+        { id: 'a', entry_date: '2026-11-24' },
+        { id: 'b', entry_date: '2026-11-24' },
+        { id: 'c', entry_date: '2026-11-26' },
+      ],
+      ['2026-11-24', '2026-11-26', '2026-11-29', '2026-11-30'],
+      range,
+    );
+    expect(data).toMatchObject({ entries: 3, journal_days: 2, current_streak: 2, longest_streak: 2, entry_dates: ['2026-11-24', '2026-11-26'] });
+    expect(data.entries_list[0].id).toBe('c');
+  });
+});
+
+describe('planner statistics', () => {
+  it('counts each planned day once and sums planned minutes of single-day events', () => {
+    const range = getPeriodRange(NOW, 'Europe/Berlin', 'week', '2026-11-25');
+    const { data, daily } = calculatePlanner([
+      { id: 'a', date: '2026-11-21', end_date: '2026-11-24', start_time: '09:00', end_time: '17:00' },
+      { id: 'b', date: '2026-11-24', end_date: null, start_time: '09:00', end_time: '10:30' },
+      { id: 'c', date: '2026-11-26', end_date: '2026-11-26', start_time: '14:00:00', end_time: '15:00:00' },
+      { id: 'd', date: '2026-11-27', end_date: null, start_time: '18:00', end_time: '17:00' },
+      { id: 'e', date: '2026-11-29', end_date: null, start_time: null, end_time: null },
+    ], range);
+    // Multi-day event a covers 23 + 24 within the week (the minutes are not counted).
+    expect(data).toEqual({ planned_days: 5, events: 5, planned_minutes: 150 });
+    expect(daily.get('2026-11-23')).toBe(1);
+    expect(daily.has('2026-11-22')).toBe(false);
+  });
+});
+
+describe('notes, leitfragen and activity statistics', () => {
+  it('builds note previews without line breaks', () => {
+    const { data } = calculateNotes([
+      { id: 'n1', created_at: '2026-11-26T09:00:00Z', day: '2026-11-26', preview: 'Erste Zeile\nZweite   Zeile' },
+      { id: 'n2', created_at: '2026-11-25T09:00:00Z', day: '2026-11-25', preview: null },
+    ]);
+    expect(data).toEqual({
+      created: 2,
+      days_with_notes: 2,
+      items: [
+        { id: 'n1', created_at: '2026-11-26T09:00:00Z', preview: 'Erste Zeile Zweite Zeile' },
+        { id: 'n2', created_at: '2026-11-25T09:00:00Z', preview: '' },
+      ],
+    });
+  });
+
+  it('reports answered questions, edits in the period and the last edited question', () => {
+    const { data } = calculateLeitfragen([
+      { question_key: 'werte_1', edited_at: '2026-11-25T10:00:00Z', edited_day: '2026-11-25' },
+      { question_key: 'ziele_2', edited_at: '2026-10-01T10:00:00Z', edited_day: '2026-10-01' },
+    ], '2026-11-23', '2026-11-29');
+    expect(data).toEqual({
+      answered: 2,
+      answered_in_period: 1,
+      answered_keys: ['werte_1', 'ziele_2'],
+      last_edited: { question_key: 'werte_1', updated_at: '2026-11-25T10:00:00Z' },
+    });
+  });
+
+  it('counts active days per source and the streak at the end of a past week', () => {
+    const range = getPeriodRange(NOW, 'Europe/Berlin', 'week', '2026-11-25');
+    const { data, daily } = calculateActivity([
+      { source: 'training', day: '2026-11-28' },
+      { source: 'habits', day: '2026-11-28' },
+      { source: 'journal', day: '2026-11-29' },
+      { source: 'todo', day: '2026-11-20' },
+    ], range);
+    expect(data).toMatchObject({
+      active_days: 2,
+      streak_at_period_end: 2,
+      by_source: { training: 1, todo: 0, habits: 1, journal: 1, notes: 0, goals: 0 },
+    });
+    expect([...daily.keys()]).toEqual(['2026-11-28', '2026-11-29']);
   });
 });
