@@ -153,7 +153,6 @@ export default function ShareVideoSheet({ video, onClose }) {
               <Ionicons name="close" size={s(22)} color={COLORS.textDim} />
             </Pressable>
           </View>
-          {video?.title ? <Text style={styles.videoTitle} numberOfLines={1}>{video.title}</Text> : null}
 
           <View style={styles.searchWrap}>
             <Ionicons name="search" size={s(16)} color={COLORS.textDim} />
@@ -259,11 +258,6 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: sf(18),
     fontWeight: '900',
-  },
-  videoTitle: {
-    color: COLORS.textDim,
-    fontSize: sf(13),
-    marginTop: sv(2),
   },
   searchWrap: {
     flexDirection: 'row',

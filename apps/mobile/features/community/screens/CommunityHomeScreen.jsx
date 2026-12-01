@@ -116,7 +116,8 @@ export default function CommunityHomeScreen() {
           <ErrorBanner message={`Dein Community-Zugang ist bis ${suspendedUntil} gesperrt.`} />
         ) : null}
 
-        <PushPromptCard hasCommunityActivity={overview.friends.length > 0 || chats.conversations.length > 0} />
+        {/* Shown right after accepting the guidelines: friend requests already benefit from pushes. */}
+        <PushPromptCard hasCommunityActivity />
 
         <SegmentedControl
           value={segment}
