@@ -369,20 +369,6 @@ export const styles = StyleSheet.create({
     fontSize: sf(16),
     lineHeight: sf(23),
   },
-  readMoreButton: {
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(6),
-    marginTop: sv(16),
-    paddingVertical: sv(8),
-    paddingHorizontal: s(16),
-  },
-  readMoreText: {
-    color: COLORS.softGold,
-    fontSize: sf(16),
-    fontWeight: '700',
-  },
 
   // --- Leitfrage ---
   questionCounterRow: {
