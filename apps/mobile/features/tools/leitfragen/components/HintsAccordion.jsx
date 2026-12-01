@@ -12,6 +12,8 @@ export default function HintsAccordion({ hints }) {
 
   if (!hints?.length) return null;
 
+  const title = hints.length === 1 ? 'Gedankenanstoß' : 'Gedankenanstöße';
+
   return (
     <View style={[styles.goldCard, styles.hintsCard]}>
       <PressableScale
@@ -20,10 +22,10 @@ export default function HintsAccordion({ hints }) {
         activeScale={0.99}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel="Gedankenanstöße"
+        accessibilityLabel={title}
       >
         <MaterialCommunityIcons name="lightbulb-outline" size={s(26)} color={COLORS.warmGold} />
-        <Text style={styles.hintsHeaderText}>Gedankenanstöße</Text>
+        <Text style={styles.hintsHeaderText}>{title}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={s(22)} color={COLORS.paleGold} />
       </PressableScale>
 
