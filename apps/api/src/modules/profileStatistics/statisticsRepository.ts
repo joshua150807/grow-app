@@ -1,6 +1,6 @@
-import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 import type { PeriodRange } from './periodRange.js';
+import { createOptionalQuery, num, type OptionalQuery, type Queryable, type Warn } from './queryHelpers.js';
 
 /**
  * Raw per-user aggregates for the statistics overview.
@@ -50,42 +50,34 @@ export type StatisticsRepository = {
   load(userId: string, timeZone: string, range: PeriodRange): Promise<StatisticsSourceData>;
 };
 
-type Queryable = Pick<pg.Pool, 'query'>;
-type Warn = (context: Record<string, unknown>, message: string) => void;
-
-const SCHEMA_DRIFT_CODES = new Set(['42P01', '42703']);
-
-function num(value: unknown): number {
-  const parsed = Number(value ?? 0);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
 function countWithRecent(row: { value?: unknown; recent?: unknown } | undefined): CountWithRecent {
   return { value: num(row?.value), recent: num(row?.recent) };
+}
+
+/** Earliest local date with any tracked data, used for "Gesamt" and the back-navigation limit. */
+export function loadFirstEntryDate(optional: OptionalQuery, userId: string, timeZone: string): Promise<string | null> {
+  return optional<{ day: string | null }, string | null>(
+    'first_entry',
+    `select least(
+       (select min((performed_at at time zone $2::text)::date) from public.training_sessions where user_id = $1),
+       (select min((completed_at at time zone $2::text)::date) from public.todo_completion_events where user_id = $1),
+       (select min(completed_date) from public.habit_completions where user_id = $1),
+       (select min(entry_date) from public.journal_entries where user_id = $1),
+       (select min((created_at at time zone $2::text)::date) from public.notes where user_id = $1),
+       (select min(((to_jsonb(g)->>'created_at')::timestamptz at time zone $2::text)::date) from public.goals g where g.user_id = $1),
+       (select min(date) from public.daily_planner_events where user_id = $1),
+       (select min(date) from public.step_counts where user_id = $1 and steps > 0)
+     )::text as day`,
+    [userId, timeZone],
+    (rows) => rows[0]?.day ?? null,
+  );
 }
 
 export function createStatisticsRepository(
   db: Queryable = getPgPool(),
   warn: Warn = () => {},
 ): StatisticsRepository {
-  async function optional<T extends pg.QueryResultRow, R>(
-    section: string,
-    sql: string,
-    params: unknown[],
-    map: (rows: T[]) => R,
-  ): Promise<R | null> {
-    try {
-      const result = await db.query<T>(sql, params);
-      return map(result.rows);
-    } catch (error) {
-      const code = (error as { code?: string } | null)?.code;
-      if (code && SCHEMA_DRIFT_CODES.has(code)) {
-        warn({ section, code }, 'Statistics section unavailable because of a schema mismatch.');
-        return null;
-      }
-      throw error;
-    }
-  }
+  const optional = createOptionalQuery(db, warn);
 
   return {
     async load(userId, timeZone, range) {
@@ -276,21 +268,7 @@ export function createStatisticsRepository(
           [userId, timeZone, range.todayKey],
           (rows) => rows.map((row) => row.day),
         ),
-        optional<{ day: string | null }, string | null>(
-          'first_entry',
-          `select least(
-             (select min((performed_at at time zone $2::text)::date) from public.training_sessions where user_id = $1),
-             (select min((completed_at at time zone $2::text)::date) from public.todo_completion_events where user_id = $1),
-             (select min(completed_date) from public.habit_completions where user_id = $1),
-             (select min(entry_date) from public.journal_entries where user_id = $1),
-             (select min((created_at at time zone $2::text)::date) from public.notes where user_id = $1),
-             (select min(((to_jsonb(g)->>'created_at')::timestamptz at time zone $2::text)::date) from public.goals g where g.user_id = $1),
-             (select min(date) from public.daily_planner_events where user_id = $1),
-             (select min(date) from public.step_counts where user_id = $1 and steps > 0)
-           )::text as day`,
-          [userId, timeZone],
-          (rows) => rows[0]?.day ?? null,
-        ),
+        loadFirstEntryDate(optional, userId, timeZone),
         optional<{ grow_points: unknown }, number>(
           'points',
           `select grow_points from public.profiles where id = $1`,

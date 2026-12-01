@@ -5,12 +5,14 @@ import { createProfileStatsService, type ProfileStatsService } from '../../modul
 import { createDeepWorkSessionService, type DeepWorkSessionService } from '../../modules/profileStats/deepWorkSessionService.js';
 import { createStatisticsRepository } from '../../modules/profileStatistics/statisticsRepository.js';
 import { createStatisticsService, type StatisticsService } from '../../modules/profileStatistics/statisticsService.js';
+import { createToolStatisticsService, type ToolStatisticsService } from '../../modules/profileStatistics/toolStatisticsService.js';
 
 export type ProfileRoutesOptions = {
   profileService?: ProfileService;
   profileStatsService?: ProfileStatsService;
   deepWorkSessionService?: DeepWorkSessionService;
   statisticsService?: StatisticsService;
+  toolStatisticsService?: ToolStatisticsService;
 };
 
 export const profileRoutes: FastifyPluginAsync<ProfileRoutesOptions> = async (
@@ -21,6 +23,7 @@ export const profileRoutes: FastifyPluginAsync<ProfileRoutesOptions> = async (
   let runtimeProfileStatsService: ProfileStatsService | null = null;
   let runtimeDeepWorkSessionService: DeepWorkSessionService | null = null;
   let runtimeStatisticsService: StatisticsService | null = null;
+  let runtimeToolStatisticsService: ToolStatisticsService | null = null;
 
   function getProfileService(): ProfileService {
     if (options.profileService) {
@@ -50,6 +53,15 @@ export const profileRoutes: FastifyPluginAsync<ProfileRoutesOptions> = async (
 
   app.get('/profile/me/statistics', { preHandler: [app.requireAuth] }, async (request) => ({
     statistics: await getStatisticsService().getOverview(request.auth.user!, request.query),
+  }));
+
+  const getToolStatisticsService = () => options.toolStatisticsService
+    ?? (runtimeToolStatisticsService ??= createToolStatisticsService(undefined, (context, message) => {
+      app.log.warn(context, message);
+    }));
+
+  app.get('/profile/me/statistics/tools/:toolId', { preHandler: [app.requireAuth] }, async (request) => ({
+    statistics: await getToolStatisticsService().getToolDetail(request.auth.user!, request.params, request.query),
   }));
 
   app.post('/profile/me/deep-work/sessions', { preHandler: [app.requireAuth] }, async (request, reply) => {

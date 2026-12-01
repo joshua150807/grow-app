@@ -7,6 +7,7 @@ import type { ProfileService } from '../../modules/profiles/profileService.js';
 import type { ProfileStatsService } from '../../modules/profileStats/profileStatsService.js';
 import type { DeepWorkSessionService } from '../../modules/profileStats/deepWorkSessionService.js';
 import type { StatisticsService } from '../../modules/profileStatistics/statisticsService.js';
+import type { ToolStatisticsService } from '../../modules/profileStatistics/toolStatisticsService.js';
 import type { HabitCollectionService } from '../../modules/habitCollections/habitCollectionService.js';
 import { authRoutes } from './auth.js';
 import { creatorRoutes } from './creator.js';
@@ -22,6 +23,7 @@ export type V1RoutesOptions = {
   profileStatsService?: ProfileStatsService;
   deepWorkSessionService?: DeepWorkSessionService;
   statisticsService?: StatisticsService;
+  toolStatisticsService?: ToolStatisticsService;
   habitCollectionService?: HabitCollectionService;
 };
 
@@ -39,6 +41,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     profileStatsService: options.profileStatsService,
     deepWorkSessionService: options.deepWorkSessionService,
     statisticsService: options.statisticsService,
+    toolStatisticsService: options.toolStatisticsService,
   });
   await app.register(habitCollectionRoutes, {
     habitCollectionService: options.habitCollectionService,
