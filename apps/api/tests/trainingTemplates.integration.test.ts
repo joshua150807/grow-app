@@ -350,6 +350,12 @@ describe('training template save/unsave/activate PostgreSQL integration', () => 
       'utf8',
     );
     await pool.query(tombstonesMigration);
+    // Training V2 code writes training_plan_cycle_states_v2.last_completed_session_at (added 2026-11-26).
+    const cycleLastCompletedSessionMigration = await readFile(
+      new URL('../../../supabase/migrations/20261126120000_training_v2_cycle_last_completed_session.sql', import.meta.url),
+      'utf8',
+    );
+    await pool.query(cycleLastCompletedSessionMigration);
     server = buildApp({
       authTokenVerifier: verify,
       trainingTemplateService: createTrainingTemplateService(
