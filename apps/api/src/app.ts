@@ -1,3 +1,6 @@
+import { usernameLoginRoutes } from './routes/v1/usernameLogin.js';
+import type { UsernameLoginService } from './modules/usernameLogin/usernameLoginService.js';
+import type { TrainingAnalyticsService } from './modules/trainingSessions/trainingAnalyticsService.js';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { config } from './config/index.js';
@@ -17,8 +20,16 @@ import type { DeepWorkSessionService } from './modules/profileStats/deepWorkSess
 import type { StatisticsService } from './modules/profileStatistics/statisticsService.js';
 import type { ToolStatisticsService } from './modules/profileStatistics/toolStatisticsService.js';
 import type { HabitCollectionService } from './modules/habitCollections/habitCollectionService.js';
+import type { TrainingPlanService } from './modules/trainingPlans/trainingPlanService.js';
+import type { TrainingExerciseService } from './modules/trainingExercises/trainingExerciseService.js';
+import type { TrainingTemplateService } from './modules/trainingTemplates/trainingTemplateService.js';
+import type { TrainingSessionService } from './modules/trainingSessions/trainingSessionService.js';
+import type { RecommendationRatingService } from './modules/recommendationRatings/recommendationRatingService.js';
+import type { AdminVideoRatingService } from './modules/adminVideoRatings/adminVideoRatingService.js';
 
 export type BuildAppOptions = {
+  usernameLoginEnabled?: boolean;
+  usernameLoginService?: UsernameLoginService;
   authTokenVerifier?: AuthTokenVerifier;
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
   creatorService?: CreatorService;
@@ -28,6 +39,13 @@ export type BuildAppOptions = {
   statisticsService?: StatisticsService;
   toolStatisticsService?: ToolStatisticsService;
   habitCollectionService?: HabitCollectionService;
+  trainingPlanService?: TrainingPlanService;
+  trainingExerciseService?: TrainingExerciseService;
+  trainingTemplateService?: TrainingTemplateService;
+  trainingSessionService?: TrainingSessionService;
+  trainingAnalyticsService?: TrainingAnalyticsService;
+  recommendationRatingService?: RecommendationRatingService;
+  adminVideoRatingService?: AdminVideoRatingService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -42,6 +60,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.register(authPlugin, {
     verifyToken: options.authTokenVerifier,
   });
+  app.register(usernameLoginRoutes, {
+    prefix: '/v1',
+    enabled: options.usernameLoginEnabled ?? config.USERNAME_LOGIN_V1_ENABLED === 'true',
+    service: options.usernameLoginService,
+  });
   app.register(v1Routes, {
     prefix: '/v1',
     betaRegistrationCompletionService: options.betaRegistrationCompletionService,
@@ -52,6 +75,13 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     statisticsService: options.statisticsService,
     toolStatisticsService: options.toolStatisticsService,
     habitCollectionService: options.habitCollectionService,
+    trainingPlanService: options.trainingPlanService,
+    trainingExerciseService: options.trainingExerciseService,
+    trainingTemplateService: options.trainingTemplateService,
+    trainingSessionService: options.trainingSessionService,
+    trainingAnalyticsService: options.trainingAnalyticsService,
+    recommendationRatingService: options.recommendationRatingService,
+    adminVideoRatingService: options.adminVideoRatingService,
   });
 
   return app;

@@ -1,0 +1,64 @@
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+import { RECOMMENDATIONS_PAGE_BG } from '../../../../constants/toolAssets';
+import { REC_THEME } from '../styles/recommendationTheme';
+import { styles } from '../styles/recommendationsStyles';
+
+// Einfacher Verlauf ins Schwarz ohne zusätzliche Gradient-Library.
+const FADE_STEPS = StyleSheet.create({
+  s1: { opacity: 0.15 },
+  s2: { opacity: 0.35 },
+  s3: { opacity: 0.55 },
+  s4: { opacity: 0.75 },
+  s5: { opacity: 0.92 },
+});
+
+export default function RecommendationsHero({ savedCount, viewedCount, completedCount, onPressSaved }) {
+  return (
+    <View style={styles.hero}>
+      {/* Hintergrundbild so beschnitten, dass der Kompass rechts oben sitzt */}
+      <Image source={RECOMMENDATIONS_PAGE_BG} style={styles.heroImage} resizeMode="cover" />
+      <View style={styles.heroShade} />
+      <View style={styles.heroFade} pointerEvents="none">
+        {Object.entries(FADE_STEPS).map(([key, stepStyle]) => (
+          <View key={key} style={[styles.heroFadeStep, stepStyle]} />
+        ))}
+      </View>
+
+      <View style={styles.heroContent}>
+        <Text style={styles.kicker}>GROW EMPFEHLUNGEN</Text>
+        <Text style={styles.title}>{'Wissen.\nInspiration.\nWeiterkommen.'}</Text>
+        <Text style={styles.subtitle}>
+          Kuratierte Bücher, Podcasts, Videos, Dokus und Produkte für dein Wachstum.
+        </Text>
+
+        <View style={styles.statsRow}>
+          <Pressable onPress={onPressSaved} hitSlop={6} style={styles.statItem}>
+            <Ionicons name="bookmark-outline" size={17} color={REC_THEME.gold} />
+            <View>
+              <Text style={styles.statValue}>{savedCount}</Text>
+              <Text style={styles.statLabel}>Gespeichert</Text>
+            </View>
+          </Pressable>
+          <View style={styles.statDivider} />
+          <View style={styles.statItem}>
+            <Ionicons name="eye-outline" size={17} color={REC_THEME.gold} />
+            <View>
+              <Text style={styles.statValue}>{viewedCount}</Text>
+              <Text style={styles.statLabel}>Angesehen</Text>
+            </View>
+          </View>
+          <View style={styles.statDivider} />
+          <View style={styles.statItem}>
+            <Ionicons name="checkmark-circle-outline" size={17} color={REC_THEME.gold} />
+            <View>
+              <Text style={styles.statValue}>{completedCount}</Text>
+              <Text style={styles.statLabel}>Erledigt</Text>
+            </View>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
