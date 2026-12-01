@@ -177,7 +177,7 @@ describe('community reports PostgreSQL integration', () => {
   });
 
   it('lists reports for admins with reporter, target and open counts', async () => {
-    const repository = createReportRepository(pool, {} as never);
+    const repository = createReportRepository(pool);
     const first = await report(reporter, 'message', messageId);
     await report(outsider, 'user', offender, 'spam');
     await review(first.report_id, 'actioned', 'suspend_user', 3);

@@ -1,7 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
-import { getSupabaseAdminClient } from '../../integrations/supabase/adminClient.js';
+import { callCommunityFunction } from './dbFunctions.js';
 import type { KeysetCursor } from './cursor.js';
 import type { SendMessageInput } from './conversationSchemas.js';
 
@@ -172,17 +171,11 @@ const MESSAGE_SELECT = `
   left join public.profiles as sender on sender.id = message.sender_id
   left join public.videos as video on video.id = message.video_id`;
 
-export function createConversationRepository(
-  db: Queryable | null = null,
-  supabase: SupabaseClient | null = null,
-): ConversationRepository {
+export function createConversationRepository(db: Queryable | null = null): ConversationRepository {
   const pool = () => db ?? getPgPool();
-  const admin = () => supabase ?? getSupabaseAdminClient();
 
-  async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
-    const { data, error } = await admin().rpc(name, params);
-    if (error) throw error;
-    return data as T;
+  function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
+    return callCommunityFunction<T>(pool(), name, params);
   }
 
   return {

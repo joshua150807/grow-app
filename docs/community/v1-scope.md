@@ -36,6 +36,9 @@ Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` (enthält `release/tra
 | Video teilen | 10 Ziele pro Aktion, 10/min |
 | Richtlinien-Version | `2026-12-v1` |
 
+## Datenbankzugriff im Backend
+Alle Community-Schreibzugriffe rufen die `community_*`-Funktionen **direkt über Postgres** auf (`apps/api/src/modules/community/dbFunctions.ts`, benannte Parameter, Namens-Whitelist) – nicht über supabase-js/PostgREST. Grund: Nach dem Einspielen der Migrationen kannte der PostgREST-Schema-Cache die neuen Funktionen nicht (`PGRST202`), das Akzeptieren der Richtlinien schlug fehl. So ist die Community unabhängig vom Schema-Cache (siehe AGENTS.md und `docs/architecture-security-review-notes.md`). Voraussetzung: Die `DATABASE_URL` des Backends nutzt die Rolle, der die Funktionen gehören (Supabase: `postgres`).
+
 ## Sicherheitsprinzipien
 - Neue Tabellen nur über additive Migrationen in `supabase/migrations` (Freigabe als Ausnahme zu `claude.md`).
 - Clients dürfen nur lesen (RLS, u. a. für Realtime). Alle Schreibzugriffe laufen über das Backend mit Service-Role-RPCs (`security definer`, `search_path = ''`, nur `service_role`).

@@ -1,7 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
-import { getSupabaseAdminClient } from '../../integrations/supabase/adminClient.js';
+import { callCommunityFunction } from './dbFunctions.js';
 
 export type PushRecipient = { user_id: string; token: string };
 
@@ -43,13 +42,11 @@ const NOT_BLOCKED = (first: string, second: string) => `
        or (block.blocker_id = ${second} and block.blocked_id = ${first})
   )`;
 
-export function createPushRepository(db: Queryable | null = null, supabase: SupabaseClient | null = null): PushRepository {
+export function createPushRepository(db: Queryable | null = null): PushRepository {
   const pool = () => db ?? getPgPool();
-  const admin = () => supabase ?? getSupabaseAdminClient();
 
   async function rpc(name: string, params: Record<string, unknown>) {
-    const { error } = await admin().rpc(name, params);
-    if (error) throw error;
+    await callCommunityFunction(pool(), name, params);
   }
 
   return {

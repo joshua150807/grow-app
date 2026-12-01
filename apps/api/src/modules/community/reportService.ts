@@ -1,12 +1,11 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type pg from 'pg';
 import { z } from 'zod';
 import { requireAdminOrCeoFromProfile } from '../../auth/permissions.js';
 import { createProfileRoleLookup, type ProfileRoleLookup } from '../../auth/profileRoleRepository.js';
 import type { AuthUser } from '../../auth/types.js';
 import { getPgPool } from '../../db/client.js';
+import { callCommunityFunction } from './dbFunctions.js';
 import { AppError } from '../../errors/appError.js';
-import { getSupabaseAdminClient } from '../../integrations/supabase/adminClient.js';
 import { throwCommunityDbError, type CommunityErrorContext } from './communityErrors.js';
 import { uuidSchema } from './communitySchemas.js';
 
@@ -97,21 +96,18 @@ const REPORT_SELECT = `
   left join public.profiles as reporter on reporter.id = report.reporter_id
   left join public.profiles as target_user on target_user.id = report.target_user_id`;
 
-export function createReportRepository(db: Queryable | null = null, supabase: SupabaseClient | null = null): ReportRepository {
+export function createReportRepository(db: Queryable | null = null): ReportRepository {
   const pool = () => db ?? getPgPool();
-  const admin = () => supabase ?? getSupabaseAdminClient();
 
   return {
     async createReport(userId, input) {
-      const { data, error } = await admin().rpc('community_create_report', {
+      return callCommunityFunction<{ report_id: string; created: boolean }>(pool(), 'community_create_report', {
         input_reporter_id: userId,
         input_target_type: input.target_type,
         input_target_id: input.target_id,
         input_reason: input.reason,
         input_note: input.note ?? null,
       });
-      if (error) throw error;
-      return data as { report_id: string; created: boolean };
     },
 
     async listReports(status, limit, offset) {
@@ -135,7 +131,7 @@ export function createReportRepository(db: Queryable | null = null, supabase: Su
     },
 
     async reviewReport(adminId, reportId, input) {
-      const { error } = await admin().rpc('community_review_report', {
+      await callCommunityFunction(pool(), 'community_review_report', {
         input_admin_id: adminId,
         input_report_id: reportId,
         input_status: input.status,
@@ -143,7 +139,6 @@ export function createReportRepository(db: Queryable | null = null, supabase: Su
         input_action: input.action ?? null,
         input_suspend_days: input.suspend_days ?? null,
       });
-      if (error) throw error;
     },
   };
 }

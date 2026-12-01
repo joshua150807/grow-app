@@ -23,7 +23,7 @@ describe('community social repository reads (PostgreSQL)', () => {
   beforeAll(async () => {
     pool = createPool();
     await setupCommunityDatabase(pool);
-    repository = createSocialRepository(pool, {} as never);
+    repository = createSocialRepository(pool);
   });
 
   beforeEach(async () => {

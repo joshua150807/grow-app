@@ -1,7 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
-import { getSupabaseAdminClient } from '../../integrations/supabase/adminClient.js';
+import { callCommunityFunction } from './dbFunctions.js';
 import { escapeLikePattern } from './communitySchemas.js';
 
 export type UserRow = {
@@ -80,17 +79,11 @@ const RELATIONSHIP_JOIN = `
     on friendship.user_low = least($1::uuid, profile.id)
    and friendship.user_high = greatest($1::uuid, profile.id)`;
 
-export function createSocialRepository(
-  db: Queryable | null = null,
-  supabase: SupabaseClient | null = null,
-): SocialRepository {
+export function createSocialRepository(db: Queryable | null = null): SocialRepository {
   const pool = () => db ?? getPgPool();
-  const admin = () => supabase ?? getSupabaseAdminClient();
 
-  async function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
-    const { data, error } = await admin().rpc(name, params);
-    if (error) throw error;
-    return data as T;
+  function rpc<T>(name: string, params: Record<string, unknown>): Promise<T> {
+    return callCommunityFunction<T>(pool(), name, params);
   }
 
   return {

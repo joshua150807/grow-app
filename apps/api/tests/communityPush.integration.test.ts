@@ -28,7 +28,7 @@ describe('community push PostgreSQL integration', () => {
   beforeAll(async () => {
     pool = createPool();
     await setupCommunityDatabase(pool);
-    repository = createPushRepository(pool, {} as never);
+    repository = createPushRepository(pool);
   });
 
   beforeEach(async () => {

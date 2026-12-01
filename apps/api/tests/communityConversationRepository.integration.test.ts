@@ -21,7 +21,7 @@ describe('community conversation repository reads (PostgreSQL)', () => {
   beforeAll(async () => {
     pool = createPool();
     await setupCommunityDatabase(pool);
-    repository = createConversationRepository(pool, {} as never);
+    repository = createConversationRepository(pool);
   });
 
   beforeEach(async () => {
