@@ -14,6 +14,7 @@ import type { CreatorService } from './modules/creator/creatorService.js';
 import type { ProfileService } from './modules/profiles/profileService.js';
 import type { ProfileStatsService } from './modules/profileStats/profileStatsService.js';
 import type { DeepWorkSessionService } from './modules/profileStats/deepWorkSessionService.js';
+import type { StatisticsService } from './modules/profileStatistics/statisticsService.js';
 import type { HabitCollectionService } from './modules/habitCollections/habitCollectionService.js';
 
 export type BuildAppOptions = {
@@ -23,6 +24,7 @@ export type BuildAppOptions = {
   profileService?: ProfileService;
   profileStatsService?: ProfileStatsService;
   deepWorkSessionService?: DeepWorkSessionService;
+  statisticsService?: StatisticsService;
   habitCollectionService?: HabitCollectionService;
 };
 
@@ -45,6 +47,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     profileService: options.profileService,
     profileStatsService: options.profileStatsService,
     deepWorkSessionService: options.deepWorkSessionService,
+    statisticsService: options.statisticsService,
     habitCollectionService: options.habitCollectionService,
   });
 
