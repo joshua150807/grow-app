@@ -12,6 +12,7 @@
     "deps:check": "npx expo install --check",
     "expo:config": "npx expo config --type public",
     "quality": "npm run deps:check && npm run doctor",
+    "update:community": "node scripts/eas-update.cjs community-testflight",
     "test": "node --test \"**/*.test.cjs\"",
     "typecheck": "tsc --noEmit"
   },

@@ -2,6 +2,8 @@
 
 Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` (enthält `release/training-v2-beta`) · Ziel-Branch für den Merge: `release/training-v2-beta` (nicht das veraltete `main`), erst nach Gesamt-QA (T9).
 
+**Vor der Beta:** offene Pflichtpunkte und OTA-Anleitung in [`beta-readiness.md`](./beta-readiness.md).
+
 ## Umfang V1
 - Freundschaftsanfragen über den Grow-Benutzernamen (Präfix-Suche ab 3 Zeichen, max. 20 Treffer)
 - Freundesliste, Anfragen annehmen/ablehnen/zurückziehen, Freund entfernen
