@@ -18,6 +18,8 @@ import {
   calculateTraining,
   type TrainingExerciseRow,
   type TrainingSessionRow,
+  type V2SessionRow,
+  type V2SetRow,
 } from '../src/modules/profileStatistics/tools/trainingStatistics.js';
 
 const user = { id: '11111111-1111-4111-8111-111111111111', email: 'u@example.com', role: 'authenticated' };
@@ -148,7 +150,7 @@ describe('training statistics', () => {
     // Bodyweight and non-numeric weights are excluded from the volume: 90×3×8 + 95×3×8.
     expect(data.volume_kg).toBe(4440);
     expect(daily).toEqual(new Map([['2026-11-23', 2], ['2026-11-25', 1]]));
-    expect(data.recent_sessions[0]).toEqual({ id: 'c', date: '2026-11-25', exercise_count: 2 });
+    expect(data.recent_sessions[0]).toEqual({ id: 'c', date: '2026-11-25', name: null, exercise_count: 2, duration_minutes: null });
   });
 
   it('shows the progression per exercise and detects personal bests', () => {
@@ -192,6 +194,85 @@ describe('training statistics', () => {
   });
 });
 
+describe('training statistics with Training V2', () => {
+  const v1Gym = (id: string, day: string): TrainingSessionRow => ({
+    id, day, at: `${day}T17:00:00Z`, session_type: 'gym', run_distance_km: null, run_duration_minutes: null,
+  });
+  const v2Session = (id: string, day: string, unitType: string, durationSeconds: string | null = null, name = 'Push'): V2SessionRow => ({
+    id, day, at: `${day}T18:00:00Z`, unit_type: unitType, unit_name: name, duration_seconds: durationSeconds,
+  });
+  const v2Set = (sessionId: string, day: string, exercise: string, loadType: string, weight: string | null, reps: number, volume: string | null): V2SetRow => ({
+    session_id: sessionId, day, at: `${day}T18:00:00Z`, exercise_name: exercise, load_type: loadType, weight_kg: weight, reps, volume_kg: volume,
+  });
+
+  it('adds V2 trainings, ignores runs and rest, and uses load-type aware volume', () => {
+    const { data, daily } = calculateTraining(
+      [v1Gym('v1', '2026-11-23')],
+      [{ session_id: 'v1', day: '2026-11-23', at: '2026-11-23T17:00:00Z', exercise_name: 'Bankdrücken', weight: '90', sets: '3', reps: '8' }],
+      [],
+      {
+        sessions: [
+          v2Session('a', '2026-11-25', 'strength', '3600'),
+          v2Session('b', '2026-11-27', 'mobility', null, 'Mobility'),
+          v2Session('r', '2026-11-26', 'run', '1800', 'Lauf'),
+          v2Session('x', '2026-11-28', 'rest', null, 'Pause'),
+        ],
+        sets: [
+          v2Set('a', '2026-11-25', 'Bankdrücken', 'total_weight', '95', 8, '760'),
+          v2Set('a', '2026-11-25', 'Bankdrücken', 'total_weight', '100', 5, '500'),
+          v2Set('a', '2026-11-25', 'Kurzhantel Curls', 'per_hand', '15', 10, '300'),
+          v2Set('a', '2026-11-25', 'Klimmzüge', 'bodyweight_only', null, 8, null),
+          v2Set('r', '2026-11-26', 'Ignoriert', 'total_weight', '50', 10, '500'),
+        ],
+      },
+    );
+    // V1: 3 sets / 24 reps / 2160 kg; V2 strength session: 4 sets / 31 reps / 1560 kg.
+    expect(data).toMatchObject({ sessions: 3, training_days: 3, sets: 7, reps: 55, volume_kg: 3720 });
+    expect(data).toMatchObject({ duration_minutes: 60, measured_sessions: 1 });
+    expect(daily).toEqual(new Map([['2026-11-23', 1], ['2026-11-25', 1], ['2026-11-27', 1]]));
+    expect(data.recent_sessions[0]).toEqual({ id: 'b', date: '2026-11-27', name: 'Mobility', exercise_count: 0, duration_minutes: null });
+    expect(data.recent_sessions.find((session) => session.id === 'a')).toMatchObject({ exercise_count: 3, duration_minutes: 60 });
+  });
+
+  it('continues an exercise from V1 into V2 with the heaviest work set per session', () => {
+    const { data } = calculateTraining(
+      [v1Gym('v1', '2026-11-23')],
+      [{ session_id: 'v1', day: '2026-11-23', at: '2026-11-23T17:00:00Z', exercise_name: 'Bankdrücken', weight: '90', sets: '3', reps: '8' }],
+      [{ name_key: 'bankdrücken', best_weight: '92.5' }, { name_key: 'Bankdrücken', best_weight: '97.5' }],
+      {
+        sessions: [v2Session('a', '2026-11-25', 'strength')],
+        sets: [
+          v2Set('a', '2026-11-25', 'Bankdrücken ', 'total_weight', '95', 8, '760'),
+          v2Set('a', '2026-11-25', 'Bankdrücken', 'total_weight', '100', 5, '500'),
+          v2Set('a', '2026-11-25', 'Bankdrücken', 'total_weight', '100', 6, '600'),
+        ],
+      },
+    );
+    expect(data.exercises).toHaveLength(1);
+    expect(data.exercises[0]).toMatchObject({
+      name: 'Bankdrücken',
+      sessions: 2,
+      first: { date: '2026-11-23', weight: 90, sets: 3, reps: 8 },
+      last: { date: '2026-11-25', weight: 100, sets: 3, reps: 6 },
+      best_weight: 100,
+      previous_best_weight: 97.5,
+      is_personal_best: true,
+    });
+  });
+
+  it('shows bodyweight exercises with reps but without weight', () => {
+    const { data } = calculateTraining([], [], [], {
+      sessions: [v2Session('a', '2026-11-25', 'strength')],
+      sets: [
+        v2Set('a', '2026-11-25', 'Klimmzüge', 'bodyweight_only', null, 8, null),
+        v2Set('a', '2026-11-25', 'Klimmzüge', 'bodyweight_only', null, 10, null),
+      ],
+    });
+    expect(data.exercises[0]).toMatchObject({ last: { weight: null, sets: 2, reps: 10 }, best_weight: null, is_personal_best: false });
+    expect(data).toMatchObject({ volume_kg: 0, duration_minutes: null, measured_sessions: 0 });
+  });
+});
+
 describe('running statistics', () => {
   const run = (id: string, day: string, km: string | null, minutes: string | null): TrainingSessionRow => ({
     id, day, session_type: 'run', run_distance_km: km, run_duration_minutes: minutes,
@@ -208,6 +289,20 @@ describe('running statistics', () => {
     expect(data.avg_pace_seconds_per_km).toBe(320);
     expect(daily.get('2026-11-28')).toBe(3.5);
     expect(data.recent_runs[0]).toEqual({ id: 'c', date: '2026-11-28', distance_km: 3.5, duration_minutes: null });
+  });
+
+  it('counts Training V2 runs without distance and adds their measured time', () => {
+    const { data } = calculateRunning(
+      [run('a', '2026-11-24', '5', '25')],
+      7,
+      'week',
+      [
+        { id: 'v2', day: '2026-11-26', at: '2026-11-26T07:00:00Z', unit_type: 'run', unit_name: 'Lauf', duration_seconds: '1800' },
+        { id: 'gym', day: '2026-11-26', at: '2026-11-26T18:00:00Z', unit_type: 'strength', unit_name: 'Push', duration_seconds: '3600' },
+      ],
+    );
+    expect(data).toMatchObject({ runs: 2, runs_without_distance: 1, distance_km: 5, duration_minutes: 55, avg_pace_seconds_per_km: 300 });
+    expect(data.recent_runs[0]).toEqual({ id: 'v2', date: '2026-11-26', distance_km: null, duration_minutes: 30 });
   });
 
   it('returns null pace and longest run without usable data', () => {

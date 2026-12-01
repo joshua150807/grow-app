@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
 import { createToolStatisticsService } from '../src/modules/profileStatistics/toolStatisticsService.js';
+import { createStatisticsRepository } from '../src/modules/profileStatistics/statisticsRepository.js';
+import { createStatisticsService } from '../src/modules/profileStatistics/statisticsService.js';
 import {
+  STATISTICS_SCHEMA_V2_ONLY,
   STATISTICS_TABLES,
   createStatisticsTestPool,
   dropStatisticsTestTables,
@@ -209,6 +212,97 @@ describe('profile statistics tool details PostgreSQL integration', () => {
         const result = await detail(tool, { timezone: TZ, period });
         expect(result, `${tool}/${period}`).toMatchObject({ tool, period, available: true });
       }
+    }
+  });
+  async function v2Session(userId: string, unitType: string, status: string, endedAt: string, startedAt: string | null = null, paused = 0) {
+    const result = await pool.query<{ id: string }>(
+      `insert into public.training_sessions_v2 (user_id, unit_type, status, created_at, started_at, ended_at, paused_duration_seconds, unit_name)
+       values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [userId, unitType, status, endedAt, startedAt, startedAt ? endedAt : null, paused, unitType === 'run' ? 'Lauf' : 'Push'],
+    );
+    return result.rows[0].id;
+  }
+
+  async function v2Exercise(sessionId: string, userId: string, name: string, loadType: string, sets: Array<[string | null, number, string?]>) {
+    const catalog = await pool.query<{ id: string }>(`insert into public.training_exercises_v2 (load_type) values ($1) returning id`, [loadType]);
+    const exercise = await pool.query<{ id: string }>(
+      `insert into public.training_session_exercises_v2 (session_id, user_id, exercise_id, exercise_name) values ($1, $2, $3, $4) returning id`,
+      [sessionId, userId, catalog.rows[0].id, name],
+    );
+    for (const [index, [weight, reps, setType]] of sets.entries()) {
+      await pool.query(
+        `insert into public.training_session_sets_v2 (session_exercise_id, session_id, user_id, order_index, set_type, weight_kg, reps)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [exercise.rows[0].id, sessionId, userId, index, setType ?? 'work', weight, reps],
+      );
+    }
+  }
+
+  it('combines Training V1 and V2 in overview, details, activity and first entry', async () => {
+    const v1 = await session(userA, '2026-11-23T17:00:00Z', 'gym');
+    await exercise(v1, 'Bankdrücken', '90', 3, 8);
+    // Completed strength session on Wed 25 Nov: 60 min gross, 5 min pause → 55 min measured.
+    const strength = await v2Session(userA, 'strength', 'completed', '2026-11-25T18:00:00Z', '2026-11-25T17:00:00Z', 300);
+    await v2Exercise(strength, userA, 'Bankdrücken', 'total_weight', [['60', 10, 'warmup'], ['100', 5], ['100', 6]]);
+    await v2Exercise(strength, userA, 'Kurzhantel Curls', 'per_hand', [['15', 10]]);
+    await v2Exercise(strength, userA, 'Klimmzüge', 'bodyweight_only', [[null, 8]]);
+    // Not counted: incomplete session, rest unit, other user.
+    const incomplete = await v2Session(userA, 'strength', 'incomplete', '2026-11-26T18:00:00Z');
+    await v2Exercise(incomplete, userA, 'Bankdrücken', 'total_weight', [['200', 5]]);
+    await v2Session(userA, 'rest', 'completed', '2026-11-27T18:00:00Z');
+    const foreign = await v2Session(userB, 'strength', 'completed', '2026-11-25T18:00:00Z');
+    await v2Exercise(foreign, userB, 'Bankdrücken', 'total_weight', [['300', 5]]);
+    // V2 run on Sat 28 Nov (00:30 local) without distance.
+    await v2Session(userA, 'run', 'completed', '2026-11-27T23:30:00Z', '2026-11-27T23:00:00Z');
+    // Earliest data overall: a V2 session in October.
+    await v2Session(userA, 'strength', 'completed', '2026-10-03T10:00:00Z');
+
+    const training = await detail('training');
+    // Work sets only: V1 3×8 + V2 5 + 6 + 10 + 8 reps; volume V1 2160 + V2 500 + 600 + 2×15×10.
+    expect(training.data).toMatchObject({
+      sessions: 2,
+      training_days: 2,
+      sets: 7,
+      reps: 53,
+      volume_kg: 3560,
+      duration_minutes: 55,
+      measured_sessions: 1,
+    });
+    const bench = (training.data.exercises as Array<Record<string, unknown>>).find((entry) => entry.name === 'Bankdrücken');
+    expect(bench).toMatchObject({
+      sessions: 2,
+      first: { date: '2026-11-23', weight: 90 },
+      last: { date: '2026-11-25', weight: 100, sets: 2, reps: 6 },
+      best_weight: 100,
+      previous_best_weight: null,
+    });
+
+    const running = await detail('running');
+    expect(running.data).toMatchObject({ runs: 1, runs_without_distance: 1, distance_km: 0, duration_minutes: 30 });
+
+    const activity = await detail('activity');
+    expect(activity.data).toMatchObject({ active_days: 3, by_source: { training: 3 } });
+    expect(training.first_entry_date).toBe('2026-10-03');
+
+    const overview = await createStatisticsService(createStatisticsRepository(pool), () => now)
+      .getOverview(userAuth, pastWeek);
+    const byId = Object.fromEntries(overview.tools.map((entry) => [entry.id, entry]));
+    expect(byId.training).toMatchObject({ value: 2 });
+    expect(byId.running).toMatchObject({ value: 0, has_data: true });
+    expect(overview.first_entry_date).toBe('2026-10-03');
+    expect(overview.app.activity.active_days).toBe(3);
+  });
+
+  it('keeps V1 statistics working when the Training V2 tables are missing', async () => {
+    await session(userA, '2026-11-23T17:00:00Z', 'gym');
+    await pool.query('drop table public.training_session_sets_v2, public.training_session_exercises_v2, public.training_sessions_v2, public.training_exercises_v2');
+    try {
+      const training = await detail('training');
+      expect(training).toMatchObject({ available: true, data: { sessions: 1, measured_sessions: 0, duration_minutes: null } });
+      const activity = await detail('activity');
+      expect(activity.data).toMatchObject({ active_days: 1 });
+    } finally {
+      await pool.query(STATISTICS_SCHEMA_V2_ONLY);
     }
   });
 });

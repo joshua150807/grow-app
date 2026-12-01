@@ -1,6 +1,7 @@
 import { getPgPool } from '../../db/client.js';
 import type { PeriodRange } from './periodRange.js';
 import { createOptionalQuery, num, type OptionalQuery, type Queryable, type Warn } from './queryHelpers.js';
+import { earliestDate, loadV2ActivityDates, loadV2Counts, loadV2FirstDate, mergeDates } from './trainingV2Sources.js';
 
 /**
  * Raw per-user aggregates for the statistics overview.
@@ -55,7 +56,12 @@ function countWithRecent(row: { value?: unknown; recent?: unknown } | undefined)
 }
 
 /** Earliest local date with any tracked data, used for "Gesamt" and the back-navigation limit. */
-export function loadFirstEntryDate(optional: OptionalQuery, userId: string, timeZone: string): Promise<string | null> {
+export async function loadFirstEntryDate(optional: OptionalQuery, userId: string, timeZone: string): Promise<string | null> {
+  const [v1, v2] = await Promise.all([loadFirstEntryDateV1(optional, userId, timeZone), loadV2FirstDate(optional, userId, timeZone)]);
+  return earliestDate(v1, v2);
+}
+
+function loadFirstEntryDateV1(optional: OptionalQuery, userId: string, timeZone: string): Promise<string | null> {
   return optional<{ day: string | null }, string | null>(
     'first_entry',
     `select least(
@@ -100,6 +106,8 @@ export function createStatisticsRepository(
         points,
         feed,
         feedbackSubmitted,
+        v2Counts,
+        v2ActivityDates,
       ] = await Promise.all([
         optional<
           { gym: string; gym_recent: string; runs: string; km: string; run_recent: string },
@@ -309,11 +317,28 @@ export function createStatisticsRepository(
             return num(row?.submitted);
           },
         ),
+        loadV2Counts(optional, userId, range),
+        loadV2ActivityDates(optional, userId, timeZone, range.todayKey),
       ]);
 
+      // Training V1 and V2 are added up; V2 stores no distance, so kilometres come from V1 only.
+      const trainingSource = training || v2Counts
+        ? {
+          value: (training?.gym ?? 0) + (v2Counts?.trainings ?? 0),
+          recent: (training?.gymRecent ?? 0) + (v2Counts?.trainingsRecent ?? 0),
+        }
+        : null;
+      const runningSource = training || v2Counts
+        ? {
+          km: training?.km ?? 0,
+          runs: (training?.runs ?? 0) + (v2Counts?.runs ?? 0),
+          recent: (training?.recent ?? 0) + (v2Counts?.runsRecent ?? 0),
+        }
+        : null;
+
       return {
-        training: training ? { value: training.gym, recent: training.gymRecent } : null,
-        running: training ? { km: training.km, runs: training.runs, recent: training.recent } : null,
+        training: trainingSource,
+        running: runningSource,
         todo,
         habits: habitRows ? { rows: habitRows, completions: habitCompletions ?? [] } : null,
         steps,
@@ -322,7 +347,7 @@ export function createStatisticsRepository(
         planner,
         notes,
         leitfragen,
-        activityDates: activityDates ?? [],
+        activityDates: mergeDates(activityDates, v2ActivityDates),
         firstEntryDate,
         points: points ?? 0,
         feed,

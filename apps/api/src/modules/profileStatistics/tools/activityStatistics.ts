@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PeriodRange } from '../periodRange.js';
 import { calculateActivityStreaks } from '../statisticsService.js';
+import { loadV2ActivityDates } from '../trainingV2Sources.js';
 import type { ToolHandler } from './toolTypes.js';
 
 export const ACTIVITY_SOURCES = ['training', 'todo', 'habits', 'journal', 'notes', 'goals'] as const;
@@ -62,7 +63,12 @@ export const activityHandler: ToolHandler<typeof activityDataSchema> = {
       [userId, timeZone, range.todayKey],
       (result) => result,
     );
-    const { data, daily } = calculateActivity(rows ?? [], range);
+    // Training V2 runs as a separate query so that a missing V2 table never hides the other sources.
+    const v2Days = await loadV2ActivityDates(optional, userId, timeZone, range.todayKey);
+    const v2Rows: ActivityRow[] = (v2Days ?? []).map((day) => ({ source: 'training', day }));
+    const merged = [...(rows ?? []), ...v2Rows];
+    const unique = [...new Map(merged.map((row) => [`${row.source}|${row.day}`, row])).values()];
+    const { data, daily } = calculateActivity(unique, range);
     return { data, daily, aggregate: 'sum', available: rows !== null };
   },
 };
