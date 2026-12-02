@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { FastifyPluginAsync } from 'fastify';
+import { isIP } from 'node:net';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { AppError } from '../../errors/appError.js';
 import {
   createUsernameLoginService, usernameLoginInputSchema, type UsernameLoginService,
@@ -7,6 +8,20 @@ import {
 
 // Single-instance defence. A shared edge limit is a deployment prerequisite
 // before adding replicas. Never trust client-supplied forwarding headers.
+//
+// Behind Railway every request arrives from an internal proxy address, so request.ip is the
+// same for all users and the per-IP bucket was shared by everyone. Railway's edge overwrites
+// X-Real-IP with the real client address on every public request (client copies are
+// replaced, not appended), so CLIENT_IP_HEADER=x-real-ip gives a per-client bucket. Railway
+// advises against position-based trustProxy/X-Forwarded-For parsing, hence no trustProxy.
+// Anything that is not exactly one valid IP falls back to the socket address.
+export function resolveClientIp(request: Pick<FastifyRequest, 'headers' | 'ip'>, header?: string) {
+  if (!header) return request.ip;
+  const value = request.headers[header.toLowerCase()];
+  if (typeof value !== 'string') return request.ip;
+  const candidate = value.trim();
+  return isIP(candidate) ? candidate : request.ip;
+}
 export function createUsernameLoginLimiter(now = Date.now) {
   const buckets = new Map<string, { count: number; until: number }>();
   const windowMs = 5 * 60 * 1000;
@@ -29,7 +44,7 @@ export function createUsernameLoginLimiter(now = Date.now) {
 }
 
 export const usernameLoginRoutes: FastifyPluginAsync<{
-  enabled: boolean; service?: UsernameLoginService;
+  enabled: boolean; service?: UsernameLoginService; clientIpHeader?: string;
 }> = async (app, options) => {
   if (!options.enabled) return;
   let service: UsernameLoginService | undefined = options.service;
@@ -37,7 +52,7 @@ export const usernameLoginRoutes: FastifyPluginAsync<{
   app.post('/auth/username-login', { bodyLimit: 4096 }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const input = usernameLoginInputSchema.parse(request.body);
-    limit(request.ip, input.username);
+    limit(resolveClientIp(request, options.clientIpHeader), input.username);
     service ??= createUsernameLoginService();
     return service.login(input);
   });

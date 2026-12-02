@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { createUsernameLoginService } from '../src/modules/usernameLogin/usernameLoginService.js';
-import { createUsernameLoginLimiter } from '../src/routes/v1/usernameLogin.js';
+import { createUsernameLoginLimiter, resolveClientIp } from '../src/routes/v1/usernameLogin.js';
 
 describe('compatible username login', () => {
   it('is absent by default, preserving the existing API', async () => {
@@ -63,5 +63,36 @@ describe('compatible username login', () => {
     expect(() => limit('peer', 'another')).toThrow();
     time = 300_001;
     expect(() => limit('peer', 'another')).not.toThrow();
+  });
+  it('uses the configured edge header as client IP so users behind the same proxy get separate IP buckets', async () => {
+    let calls = 0;
+    const app = buildApp({
+      usernameLoginEnabled: true,
+      clientIpHeader: 'x-real-ip',
+      usernameLoginService: { login: async () => { calls++; return { access_token: 'a', refresh_token: 'r' }; } },
+    });
+    try {
+      // 60 attempts from one client exhaust that client's IP bucket ...
+      for (let i = 0; i < 60; i++) {
+        const response = await app.inject({ method: 'POST', url: '/v1/auth/username-login', headers: { 'x-real-ip': '198.51.100.1' }, payload: { username: `user-${i}`, password: 'x' } });
+        expect(response.statusCode).toBe(200);
+      }
+      const blocked = await app.inject({ method: 'POST', url: '/v1/auth/username-login', headers: { 'x-real-ip': '198.51.100.1' }, payload: { username: 'next', password: 'x' } });
+      expect(blocked.statusCode).toBe(429);
+      // ... but another client behind the same proxy can still log in.
+      const other = await app.inject({ method: 'POST', url: '/v1/auth/username-login', headers: { 'x-real-ip': '198.51.100.2' }, payload: { username: 'next', password: 'x' } });
+      expect(other.statusCode).toBe(200);
+      expect(calls).toBe(61);
+    } finally { await app.close(); }
+  });
+  it('resolves the client IP only from one valid address in the configured header', () => {
+    const request = (headers: Record<string, string | string[] | undefined>) => ({ ip: '100.64.0.15', headers });
+    expect(resolveClientIp(request({ 'x-real-ip': '203.0.113.7' }))).toBe('100.64.0.15');
+    expect(resolveClientIp(request({ 'x-real-ip': '203.0.113.7' }), 'x-real-ip')).toBe('203.0.113.7');
+    expect(resolveClientIp(request({ 'x-real-ip': ' 2001:db8::1 ' }), 'X-Real-IP')).toBe('2001:db8::1');
+    expect(resolveClientIp(request({ 'x-real-ip': '203.0.113.7, 10.0.0.1' }), 'x-real-ip')).toBe('100.64.0.15');
+    expect(resolveClientIp(request({ 'x-real-ip': ['203.0.113.7', '203.0.113.8'] }), 'x-real-ip')).toBe('100.64.0.15');
+    expect(resolveClientIp(request({ 'x-real-ip': 'not-an-ip' }), 'x-real-ip')).toBe('100.64.0.15');
+    expect(resolveClientIp(request({}), 'x-real-ip')).toBe('100.64.0.15');
   });
 });
