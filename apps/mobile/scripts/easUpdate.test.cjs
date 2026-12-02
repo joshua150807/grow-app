@@ -1,16 +1,19 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { buildUpdateCommand, readEasConfig } = require('./eas-update.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { buildUpdateCommand, findMissingLocalEnv, readEasConfig } = require('./eas-update.cjs');
 
 test('community OTA uses the channel and EXPO_PUBLIC values of its build profile', () => {
   const command = buildUpdateCommand(readEasConfig(), 'community-testflight', '  Fix share sheet  ');
   assert.equal(command.channel, 'community-testflight');
-  assert.deepEqual(command.env, {
-    EXPO_PUBLIC_API_URL: 'https://grow-api-community-test.up.railway.app',
-    EXPO_PUBLIC_PROFILE_API_V1_ENABLED: 'true',
-    EXPO_PUBLIC_COMMUNITY_ENABLED: 'true',
-  });
+  assert.equal(command.env.EXPO_PUBLIC_API_URL, 'https://grow-api-community-test.up.railway.app');
+  assert.equal(command.env.EXPO_PUBLIC_COMMUNITY_ENABLED, 'true');
+  assert.equal(command.env.EXPO_PUBLIC_TRAINING_V2_ENABLED, 'true');
+  assert.equal(command.env.EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED, 'true');
   assert.deepEqual(command.args, ['update', '--channel', 'community-testflight', '--message', 'Fix share sheet']);
 });
 
@@ -25,4 +28,16 @@ test('refuses unknown profiles, profiles without channel and empty messages', ()
   assert.throws(() => buildUpdateCommand(readEasConfig(), 'nope', 'msg'), /not found/);
   assert.throws(() => buildUpdateCommand({ build: { x: {} } }, 'x', 'msg'), /no channel/);
   assert.throws(() => buildUpdateCommand(readEasConfig(), 'community-testflight', '   '), /message/);
+});
+
+test('detects missing Supabase keys from process env and local .env files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eas-update-'));
+  try {
+    assert.deepEqual(findMissingLocalEnv(dir, {}), ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY']);
+    fs.writeFileSync(path.join(dir, '.env'), 'EXPO_PUBLIC_SUPABASE_URL=https://x.supabase.co\nEXPO_PUBLIC_SUPABASE_ANON_KEY=\n');
+    assert.deepEqual(findMissingLocalEnv(dir, {}), ['EXPO_PUBLIC_SUPABASE_ANON_KEY']);
+    assert.deepEqual(findMissingLocalEnv(dir, { EXPO_PUBLIC_SUPABASE_ANON_KEY: 'key' }), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

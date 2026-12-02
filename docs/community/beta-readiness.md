@@ -121,7 +121,7 @@ OTA funktioniert weiterhin. Wichtig ist nur: `eas update` baut das JS-Bundle **l
 cd apps/mobile
 npm run update:community -- "Kurze Beschreibung"
 ```
-Das Skript (`apps/mobile/scripts/eas-update.cjs`) nimmt Channel und `EXPO_PUBLIC_*`-Werte aus dem Profil `community-testflight` und startet `eas update`. Vorher zeigt es die verwendeten Werte an; mit `--dry-run` nur anzeigen, ohne zu veröffentlichen.
+Das Skript (`apps/mobile/scripts/eas-update.cjs`) nimmt Channel und alle `EXPO_PUBLIC_*`-Werte (API-Adresse, Community-, Training-V2-, Username-Login- und Empfehlungs-Flags) aus dem Profil `community-testflight` und startet `eas update`. Vorher zeigt es die verwendeten Werte an; mit `--dry-run` nur anzeigen, ohne zu veröffentlichen. Es bricht ab, wenn `EXPO_PUBLIC_SUPABASE_URL` oder `EXPO_PUBLIC_SUPABASE_ANON_KEY` weder in der Umgebung noch in `apps/mobile/.env` stehen – sonst würde ein Update ohne funktionierenden Login ausgeliefert.
 
 **Wann OTA, wann neuer Build:**
 - **OTA reicht:** reine JS-/Layout-/Text-Änderungen (Screens, Texte, Styles, Logik in der App).

@@ -22,6 +22,23 @@ function readEasConfig(mobileRoot = path.resolve(__dirname, '..')) {
   return JSON.parse(fs.readFileSync(path.join(mobileRoot, 'eas.json'), 'utf8'));
 }
 
+const REQUIRED_LOCAL_ENV = ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY'];
+const ENV_FILES = ['.env', '.env.local', '.env.production', '.env.production.local'];
+
+/** Keys that are neither in the process environment nor in a local .env file. */
+function findMissingLocalEnv(mobileRoot, processEnv = process.env, required = REQUIRED_LOCAL_ENV) {
+  const defined = new Set(Object.keys(processEnv).filter((key) => processEnv[key]));
+  for (const file of ENV_FILES) {
+    const fullPath = path.join(mobileRoot, file);
+    if (!fs.existsSync(fullPath)) continue;
+    for (const line of fs.readFileSync(fullPath, 'utf8').split(/\r?\n/)) {
+      const match = /^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.+?)\s*$/.exec(line);
+      if (match && match[2] && match[2] !== '""' && match[2] !== "''") defined.add(match[1]);
+    }
+  }
+  return required.filter((key) => !defined.has(key));
+}
+
 function buildUpdateCommand(easConfig, profileName, message, extraArgs = []) {
   const profile = easConfig?.build?.[profileName];
   if (!profile) throw new Error(`Build profile "${profileName}" not found in eas.json.`);
@@ -44,6 +61,12 @@ function main(argv = process.argv.slice(2)) {
   const rest = argv.filter((arg) => arg !== '--dry-run');
   const [profileName, message, ...extraArgs] = rest;
   const command = buildUpdateCommand(readEasConfig(), profileName, message, extraArgs);
+  const missing = findMissingLocalEnv(path.resolve(__dirname, '..'), { ...process.env, ...command.env });
+  if (missing.length) {
+    // Without these the update would ship an app that cannot log in.
+    console.error(`Abbruch: ${missing.join(', ')} fehlt in apps/mobile/.env – dort eintragen und erneut starten.`);
+    return 1;
+  }
 
   console.log(`OTA update for build profile "${profileName}" → channel "${command.channel}"`);
   for (const [key, value] of Object.entries(command.env)) console.log(`  ${key}=${value}`);
@@ -73,4 +96,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildUpdateCommand, readEasConfig };
+module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig };

@@ -44,7 +44,11 @@
         "disabled": true
       },
       "channel": "community-testflight",
+      "environment": "production",
       "env": {
+        "EXPO_PUBLIC_TRAINING_V2_ENABLED": "true",
+        "EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED": "true",
+        "EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED": "true",
         "EXPO_PUBLIC_API_URL": "https://grow-api-community-test.up.railway.app",
         "EXPO_PUBLIC_PROFILE_API_V1_ENABLED": "true",
         "EXPO_PUBLIC_COMMUNITY_ENABLED": "true"

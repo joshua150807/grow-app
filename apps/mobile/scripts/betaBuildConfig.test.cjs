@@ -32,3 +32,16 @@ test('community test builds point at the separate test API with the community fl
     assert.equal(easConfig.build?.[name]?.env?.EXPO_PUBLIC_COMMUNITY_ENABLED, undefined, `${name} must not enable community`);
   }
 });
+
+test('community test builds include every feature flag of the training V2 build', () => {
+  const community = easConfig.build?.['community-testflight'];
+  const training = easConfig.build?.['training-v2-internal'];
+
+  assert.ok(training, 'build.training-v2-internal must exist');
+  assert.equal(community.environment, training.environment);
+  for (const [key, value] of Object.entries(training.env ?? {})) {
+    if (key.startsWith('EXPO_PUBLIC_') && key.endsWith('_ENABLED')) {
+      assert.equal(community.env?.[key], value, `${key} must match the training V2 build`);
+    }
+  }
+});

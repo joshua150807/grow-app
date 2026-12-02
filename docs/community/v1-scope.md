@@ -2,6 +2,8 @@
 
 Stand: 30.11.2026 · Branch: `claude/keen-ptolemy-c0pa89` (enthält `release/training-v2-beta`) · Ziel-Branch für den Merge: `release/training-v2-beta` (nicht das veraltete `main`), erst nach Gesamt-QA (T9).
 
+**Test-Build:** EAS-Profil `community-testflight` = alle Flags von `training-v2-internal` (Training V2, Username-Login, Empfehlungen) + Community-Flag + Test-API; ein Test in `scripts/betaBuildConfig.test.cjs` hält beide Profile synchron.
+
 **Vor der Beta:** offene Pflichtpunkte und OTA-Anleitung in [`beta-readiness.md`](./beta-readiness.md).
 
 ## Umfang V1
