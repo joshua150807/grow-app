@@ -1,22 +1,22 @@
-import { useCallback } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  ImageBackground,
-  ActivityIndicator,
-} from 'react-native';
-import { Stack, router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { useCallback, useMemo } from 'react';
+import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
+import { Stack, router, useFocusEffect } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../../constants/colors';
-import { LEITFRAGEN_PAGE_BG } from '../../../../constants/toolAssets';
-import { s, sv } from '../../../../constants/layout';
+import { s } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { useLeitfragenAnswers } from '../hooks/useLeitfragenAnswers';
+import { useLeitfragenProgress } from '../hooks/useLeitfragenProgress';
+import { LEITFRAGEN_AREAS } from '../data/leitfragenAreas';
+import { LEITFRAGEN_ARCHIVE_QUESTIONS } from '../data/leitfragenArchive';
+import { hasSeenLeitfragenIntro } from '../utils/leitfragenIntroFlag';
 import { styles } from '../styles/leitfragenStyles';
-import { LEITFRAGEN_PAGES } from '../utils/leitfragenUtils';
+import LeitfragenScreenFrame from '../components/LeitfragenScreenFrame';
+import LeitfragenStepper from '../components/LeitfragenStepper';
+import GoldButton from '../components/GoldButton';
+import ImageSlot from '../components/ImageSlot';
 
 export default function LeitfragenOverviewScreen() {
   const {
@@ -29,121 +29,133 @@ export default function LeitfragenOverviewScreen() {
   } = useLeitfragenAnswers();
 
   const showLoading = useDelayedLoading(loading);
+  const { completedKeys, nextArea, nextStep, hasStarted, allComplete } = useLeitfragenProgress(answersByKey);
 
-  const handleOpenQuestion = useCallback((page) => {
-    if (!page) return;
+  const hasArchivedAnswers = useMemo(() => (
+    LEITFRAGEN_ARCHIVE_QUESTIONS.some(question => answersByKey[question.key]?.answer?.trim())
+  ), [answersByKey]);
 
-    router.push({
-      pathname: '/tools/leitfragen/[questionKey]',
-      params: { questionKey: page.key },
-    });
+  // Beim Zurückkehren aus einem Bereich den Fortschritt aus dem Cache aktualisieren.
+  useFocusEffect(
+    useCallback(() => {
+      void loadAnswers({ silent: true });
+    }, [loadAnswers])
+  );
+
+  const openArea = useCallback(async (areaKey, step = 0) => {
+    const params = { areaKey, step: String(step) };
+
+    if (!(await hasSeenLeitfragenIntro())) {
+      router.push({ pathname: '/tools/leitfragen/intro', params });
+      return;
+    }
+
+    router.push({ pathname: '/tools/leitfragen/[areaKey]', params });
   }, []);
+
+  const handleStart = useCallback(() => {
+    if (nextArea) {
+      void openArea(nextArea.key, nextStep);
+    } else {
+      void openArea(LEITFRAGEN_AREAS[0].key, 0);
+    }
+  }, [nextArea, nextStep, openArea]);
+
+  const startLabel = allComplete
+    ? 'Reise erneut ansehen'
+    : hasStarted ? 'Reise fortsetzen' : 'Reise beginnen';
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          gestureEnabled: true,
-          fullScreenGestureEnabled: false,
-        }}
-      />
-      <View style={styles.screen}>
-        <ImageBackground
-          source={LEITFRAGEN_PAGE_BG}
-          style={styles.background}
-          imageStyle={styles.backgroundImage}
-          resizeMode="cover"
+      <Stack.Screen options={{ gestureEnabled: true }} />
+      <LeitfragenScreenFrame
+        title="Leitfragen"
+        subtitle="Reise durch dein Traumleben"
+        onBack={() => router.back()}
+      >
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
         >
-          <View style={styles.backgroundOverlay}>
-            <View style={styles.topBar}>
-              <PressableScale
-                onPress={() => router.back()}
-                style={styles.backButton}
-              >
-                <Ionicons name="chevron-back" size={s(24)} color={COLORS.softGold} />
-                <Text style={styles.backText}>Tools</Text>
+          <LeitfragenStepper
+            activeKey={nextArea?.key ?? null}
+            completedKeys={completedKeys}
+            onSelect={key => void openArea(key)}
+          />
+
+          {loadError ? (
+            <View style={[styles.goldCard, styles.errorCard]}>
+              <Text style={styles.errorText}>{loadError}</Text>
+              <PressableScale onPress={() => loadAnswers()}>
+                <Text style={styles.retryText}>Erneut versuchen</Text>
               </PressableScale>
             </View>
+          ) : null}
 
-            <View style={styles.gestureArea}>
-              <ScrollView
-                contentContainerStyle={styles.content}
-                showsVerticalScrollIndicator={false}
-                directionalLockEnabled
-                keyboardShouldPersistTaps="handled"
+          {actionError ? (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle-outline" size={s(16)} color={COLORS.errorLight} />
+              <Text style={styles.errorText}>{actionError}</Text>
+              <PressableScale onPress={() => setActionError(null)} hitSlop={s(8)} activeScale={0.94}>
+                <Ionicons name="close" size={s(16)} color={COLORS.textDim} />
+              </PressableScale>
+            </View>
+          ) : null}
+
+          <View style={[styles.goldCard, styles.banner]}>
+            <Text style={styles.bannerTitle}>Deine 6 Bereiche</Text>
+          </View>
+
+          <View style={styles.areaGrid}>
+            {LEITFRAGEN_AREAS.map(area => (
+              <View key={area.key} style={styles.areaCard}>
+              <PressableScale
+                style={styles.areaCardPressable}
+                onPress={() => void openArea(area.key)}
+                activeScale={0.97}
+                accessibilityRole="button"
+                accessibilityLabel={area.title}
               >
-                <View style={styles.header}>
-                  <Text style={styles.title}>LEITFRAGEN</Text>
-                  <Text style={styles.subtitle}>
-                    Große Fragen für Klarheit, Richtung und dein zukünftiges Ich.
-                  </Text>
-                </View>
-
-                {loadError && (
-                  <View style={styles.errorCard}>
-                    <Text style={styles.errorText}>{loadError}</Text>
-                    <PressableScale onPress={loadAnswers} style={styles.retryBtn}>
-                      <Text style={styles.retryText}>Erneut versuchen</Text>
-                    </PressableScale>
-                  </View>
-                )}
-
-                {actionError && (
-                  <View style={styles.errorBanner}>
-                    <Ionicons name="alert-circle-outline" size={s(16)} color={COLORS.errorLight} />
-                    <Text style={styles.errorText}>{actionError}</Text>
-                    <PressableScale onPress={() => setActionError(null)} hitSlop={s(8)} activeScale={0.94}>
-                      <Ionicons name="close" size={s(16)} color={COLORS.textDim} />
-                    </PressableScale>
-                  </View>
-                )}
-
-                <View style={styles.leitfragenListCard}>
-                  <Text style={styles.tocSectionLabel}>GRUNDLAGEN</Text>
-                  {LEITFRAGEN_PAGES.map((page, index) => {
-                    const hasAnswer = Boolean(answersByKey[page.key]?.answer);
-                    const showFutureDivider = index === 5;
-
-                    return (
-                      <View key={page.key}>
-                        {showFutureDivider ? (
-                          <View style={styles.tocSectionBreak}>
-                            <Text style={styles.tocSectionLabel}>ZIELSETZUNGS-FRAGEN</Text>
-                            <Text style={styles.tocSectionIntro}>
-                              Halte fest, wo du dich kurz-, mittel- und langfristig siehst.
-                            </Text>
-                          </View>
-                        ) : null}
-
-                        <PressableScale
-                          style={styles.tocItem}
-                          onPress={() => handleOpenQuestion(page)}
-                          activeScale={0.98}
-                        >
-                          <View style={styles.tocItemIcon}>
-                            <Text style={styles.tocItemNumber}>{String(index + 1).padStart(2, '0')}</Text>
-                          </View>
-                          <View style={styles.tocItemTextWrap}>
-                            <Text style={styles.tocItemTitle}>{page.title}</Text>
-                            <Text style={styles.tocItemSubtitle}>{hasAnswer ? 'ausgefüllt' : 'noch leer'}</Text>
-                          </View>
-                          <Ionicons name="chevron-forward" size={s(18)} color={COLORS.textDim} />
-                        </PressableScale>
-                      </View>
-                    );
-                  })}
-
-                  {showLoading ? (
-                    <View style={{ paddingVertical: sv(8) }}>
-                      <ActivityIndicator color={COLORS.gold} />
+                <ImageSlot
+                  source={area.cardImage}
+                  style={styles.areaCardInner}
+                  placeholderIcon={area.icon}
+                  iconSize={s(54)}
+                >
+                  <View style={styles.areaCardShade} />
+                  <Text style={styles.areaCardTitle}>{area.title}</Text>
+                  {completedKeys.has(area.key) ? (
+                    <View style={styles.areaCardCheck}>
+                      <MaterialCommunityIcons name="check" size={s(15)} color={COLORS.background} />
                     </View>
                   ) : null}
-                </View>
-              </ScrollView>
-            </View>
+                </ImageSlot>
+              </PressableScale>
+              </View>
+            ))}
           </View>
-        </ImageBackground>
-      </View>
+
+          {showLoading ? (
+            <ActivityIndicator color={COLORS.gold} style={styles.archiveLink} />
+          ) : null}
+
+          {hasArchivedAnswers ? (
+            <PressableScale
+              onPress={() => router.push('/tools/leitfragen/archiv')}
+              style={styles.archiveLink}
+              accessibilityRole="button"
+            >
+              <Ionicons name="archive-outline" size={s(16)} color={COLORS.textMuted} />
+              <Text style={styles.archiveLinkText}>Frühere Antworten</Text>
+            </PressableScale>
+          ) : null}
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <GoldButton label={startLabel} onPress={handleStart} />
+        </View>
+      </LeitfragenScreenFrame>
     </>
   );
 }
