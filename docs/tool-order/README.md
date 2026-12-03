@@ -26,7 +26,16 @@ Tabelle und Funktionen; bestehende Daten ändert nur ein einmaliges `UPDATE`, da
 
 Kein normales `supabase db push`: Das Prod-Journal hat Abweichungen (siehe
 `docs/training-v2-internal-release.md`), ein Push würde auch fremde Migrationen anfassen.
-Stattdessen die vier Dateien einzeln, jeweils in einer Transaktion:
+Stattdessen die vier Dateien einzeln, jeweils in einer Transaktion. Unter Windows erledigt das
+`docs/tool-order/apply-migrations.ps1` inklusive Vorab-Prüfung, Backup der betroffenen Tabellen und
+Kontrolle (braucht `psql`/`pg_dump`, PostgreSQL 17 „Command Line Tools“):
+
+```powershell
+$env:DATABASE_URL = "postgresql://USER:PASSWORT@HOST:5432/postgres"
+powershell -ExecutionPolicy Bypass -File docs\tool-order\apply-migrations.ps1
+```
+
+Ohne Windows dasselbe von Hand:
 
 ```bash
 for f in 20261206120000_add_tool_reordering_foundation \
