@@ -25,7 +25,7 @@ const empty: StatisticsSourceData = {
   habits: { rows: [], completions: [] },
   steps: { total: 0, days: 0, recent: 0 },
   journal: { value: 0, recent: 0 },
-  goals: { value: 0, recent: 0 },
+  goals: { value: 0, recent: 0, totalSet: 0 },
   planner: { value: 0, recent: 0 },
   notes: { value: 0, recent: 0 },
   leitfragen: { value: 0, recent: 0 },
@@ -157,6 +157,16 @@ describe('statistics overview values', () => {
     expect(result.app.points).toEqual({ balance: 416, earned_in_period: 0, spent_in_period: 0, by_source: [] });
     expect(result.app.feed).toEqual({ saved: 4, rated: null });
     expect(result.app.feedback).toEqual({ submitted: null });
+  });
+});
+
+describe('goals overview', () => {
+  it('reports the goals set so far as total next to the goals completed in the period', async () => {
+    const result = await setup({ goals: { value: 0, recent: 2, totalSet: 7 } }).service
+      .getOverview(user, { timezone: 'Europe/Berlin', period: 'month' });
+    expect(tool(result, 'goals')).toMatchObject({ value: 0, total: 7, has_data: true });
+    const none = await setup().service.getOverview(user, { timezone: 'Europe/Berlin', period: 'month' });
+    expect(tool(none, 'goals')).toMatchObject({ value: 0, total: 0, has_data: false });
   });
 });
 

@@ -224,6 +224,7 @@ function goalRow(goal) {
 function goals(data) {
   return {
     metrics: [
+      Number.isInteger(data.total_set) ? { label: 'Gesetzt', value: formatInteger(asCount(data.total_set)), note: 'gespeicherte Ziele' } : null,
       { label: 'Neue Ziele', value: formatInteger(asCount(data.created)) },
       { label: 'Erreicht', value: formatInteger(asCount(data.completed)) },
       { label: 'Aktiv', value: formatInteger(asCount(data.active_now)), note: 'aktueller Stand' },

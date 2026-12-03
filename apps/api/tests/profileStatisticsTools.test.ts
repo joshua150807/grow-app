@@ -403,7 +403,8 @@ describe('goal statistics', () => {
       goal('d', { deadline: '2026-12-05' }),
       goal('e', {}),
     ], start, end);
-    expect(data).toMatchObject({ created: 1, completed: 1, active_now: 3 });
+    // a–e were all created before the end of the period.
+    expect(data).toMatchObject({ total_set: 5, created: 1, completed: 1, active_now: 3 });
     expect(data.completed_items.map((item) => item.id)).toEqual(['a']);
     expect(data.active_items.map((item) => item.id)).toEqual(['d', 'c', 'e']);
     expect(daily).toEqual(new Map([['2026-11-25', 1]]));

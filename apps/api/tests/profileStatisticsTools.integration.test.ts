@@ -158,9 +158,11 @@ describe('profile statistics tool details PostgreSQL integration', () => {
       insert into public.goals (user_id, name, completed, completed_at, created_at, deadline) values
         ($1, 'Marathon', true, '2026-11-28T12:00:00Z', '2026-11-24T09:00:00Z', null),
         ($1, '100 Bücher', false, null, '2026-03-02T09:00:00Z', '2026-12-31'),
+        ($1, 'Später gesetzt', false, null, '2026-11-30T09:00:00Z', null),
         ($2, 'Fremd', true, '2026-11-26T12:00:00Z', '2026-11-24T09:00:00Z', null)`, [userA, userB]);
     const result = await detail('goals');
-    expect(result.data).toMatchObject({ created: 1, completed: 1, active_now: 1 });
+    // 'Später gesetzt' was created after the week: not part of total_set, but active now.
+    expect(result.data).toMatchObject({ total_set: 2, created: 1, completed: 1, active_now: 2 });
     expect(result.series.points.map((point) => point.value)).toEqual([0, 0, 0, 0, 0, 1, 0]);
   });
   it('aggregates steps, journal, planner, notes, leitfragen, activity and feed', async () => {

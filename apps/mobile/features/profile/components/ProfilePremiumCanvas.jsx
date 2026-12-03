@@ -56,6 +56,9 @@ function PeriodSelector({ canvasWidth, period, onPeriodChange }) {
   }, [position, selectedIndex]);
 
   const track = frameOf(canvasWidth, PROFILE_LAYOUT.periodTrack);
+  // The segments are exactly as tall as the painted track so that labels and the pill share one centre.
+  // The touch target still reaches 44 pt through hitSlop (a minHeight would push the labels down).
+  const verticalSlop = Math.max(0, Math.ceil((MIN_TOUCH_SIZE - track.height) / 2));
 
   return (
     <View style={[styles.absolute, track]} accessibilityRole="tablist">
@@ -78,8 +81,8 @@ function PeriodSelector({ canvasWidth, period, onPeriodChange }) {
                 triggerHaptic(HAPTIC_TYPE.selection);
                 onPeriodChange?.(segment.key);
               }}
-              style={({ pressed }) => [styles.periodSegment, { minHeight: Math.max(MIN_TOUCH_SIZE, track.height) }, pressed && styles.pressed]}
-              hitSlop={{ top: 8, bottom: 8 }}
+              style={({ pressed }) => [styles.periodSegment, pressed && styles.pressed]}
+              hitSlop={{ top: verticalSlop, bottom: verticalSlop }}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={segment.label}

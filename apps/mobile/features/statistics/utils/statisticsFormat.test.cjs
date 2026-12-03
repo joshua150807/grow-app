@@ -17,6 +17,9 @@ test('formats tool tiles with units, plurals and German numbers', () => {
   assert.equal(f.formatToolValue(tool('journal', 4)), '4 Journaltage');
   assert.equal(f.formatToolValue(tool('journal', 1)), '1 Journaltag');
   assert.equal(f.formatToolValue(tool('goals', 1)), '1 erreicht');
+  assert.equal(f.formatToolValue(tool('goals', 0, { total: 7 })), '7 Ziele gesetzt');
+  assert.equal(f.formatToolValue(tool('goals', 0, { total: 1 })), '1 Ziel gesetzt');
+  assert.equal(f.formatToolValue(tool('goals', null, { total: 0 })), '0 Ziele gesetzt');
   assert.equal(f.formatToolValue(tool('planner', 3)), '3 geplante Tage');
   assert.equal(f.formatToolValue(tool('notes', 1)), '1 neue Notiz');
   assert.equal(f.formatToolValue(tool('leitfragen', 3), { leitfragenTotal: 9 }), '3 von 9 beantwortet');

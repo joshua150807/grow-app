@@ -124,6 +124,9 @@ test('activity, points, feed, journal, goals, planner and notes build without er
   assert.equal(metric(buildToolDetail('feed', { saved: 4, rated: null }, week), 'Bewertete Videos').value, null);
   assert.equal(buildToolDetail('journal', { entries: 3, entry_dates: ['2026-11-24', '2026-11-26'] }, week).sections[0].rows[0].title, '26. November 2026');
   assert.equal(buildToolDetail('goals', { active_items: [{ id: 'g', name: 'Marathon', deadline: '2026-12-31' }] }, week).sections[1].rows[0].subtitle, 'Deadline 31. Dez.');
+  const goals = buildToolDetail('goals', { total_set: 7, created: 1, completed: 0, active_now: 6 }, week);
+  assert.deepEqual(goals.metrics[0], { label: 'Gesetzt', value: '7', note: 'gespeicherte Ziele' });
+  assert.equal(buildToolDetail('goals', { created: 1 }, week).metrics[0].label, 'Neue Ziele');
   assert.equal(metric(buildToolDetail('planner', { planned_minutes: 90 }, week), 'Geplante Zeit').value, '1 h 30 min');
   assert.equal(buildToolDetail('notes', { items: [{ id: 'n', created_at: '2026-11-26T09:00:00Z', preview: 'Idee' }] }, week).sections[0].rows[0].href, '/tools/notes');
 });

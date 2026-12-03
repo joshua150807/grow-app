@@ -179,7 +179,12 @@ function buildTools(source: StatisticsSourceData, range: PeriodRange, timeZone: 
       recent: source.steps?.recent ?? 0,
     },
     countTool('journal', 'days', source.journal),
-    countTool('goals', 'completed', source.goals),
+    {
+      // `value` = goals completed in the period (kept for older app builds), `total` = goals set so far.
+      ...countTool('goals', 'completed', source.goals),
+      total: source.goals ? source.goals.totalSet : null,
+      has_data: (source.goals?.totalSet ?? 0) > 0 || (source.goals?.value ?? 0) > 0,
+    },
     countTool('planner', 'days', source.planner),
     countTool('notes', 'notes', source.notes),
     countTool('leitfragen', 'answered', source.leitfragen),

@@ -19,6 +19,9 @@ function plural(count, singular, pluralForm) {
  * `null` values mean "Keine Daten" and are never shown as 0.
  */
 export function formatToolValue(summary, { leitfragenTotal = null } = {}) {
+  // Goals: the tile shows how many goals are set; `total` comes from newer backends, older ones only send
+  // the goals completed in the period (`value`).
+  if (summary?.id === 'goals' && Number.isInteger(summary.total)) return plural(summary.total, 'Ziel gesetzt', 'Ziele gesetzt');
   if (!summary || summary.value === null || summary.value === undefined) return NO_DATA_LABEL;
   const { id, value, total } = summary;
   switch (id) {
