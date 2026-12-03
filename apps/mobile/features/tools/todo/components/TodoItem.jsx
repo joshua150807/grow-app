@@ -10,7 +10,7 @@ import {
   isOverdue,
   formatDueLabel,
 } from '../utils/todoUtils';
-import { DragHandle } from '../../components/DragHandle';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, isDragging = false }) {
   // Holding the card, check or text starts moving an open todo in the sortable list.
@@ -34,6 +34,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, i
           todo.completed && styles.todoCardDone,
           urgent && styles.todoCardUrgent,
           overdue && styles.todoCardOverdue,
+          canDrag && isDragging && expandedCardStyle(s(16)),
         ]}
       >
         <View style={styles.todoLeft}>

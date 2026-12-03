@@ -55,6 +55,21 @@ test('Habit collection detail uses the same scroller with completed members in i
   assert.doesNotMatch(source, /react-native-draggable-flatlist|DraggableFlatList|Nestable/);
 });
 
+test('every sortable card grows outward only while its list is in drag mode', () => {
+  const items = [
+    ['../habits/components/HabitItem.jsx', 's(14)'],
+    ['../habits/components/HabitCollectionItem.jsx', 's(14)'],
+    ['../goals/components/GoalItem.jsx', 's(14)'],
+    ['../todo/components/TodoItem.jsx', 's(16)'],
+  ];
+  for (const [relativePath, padding] of items) {
+    const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
+    assert.ok(source.includes(`canDrag && isDragging && expandedCardStyle(${padding})`), relativePath);
+  }
+  const affirmations = fs.readFileSync(path.resolve(__dirname, screens[1]), 'utf8');
+  assert.match(affirmations, /isDragging && expandedCardStyle\(s\(13\)\)/);
+});
+
 test('Goals and Affirmations keep hold-and-release to edit next to hold-and-drag to move', () => {
   for (const relativePath of [screens[0], screens[1]]) {
     const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
@@ -82,4 +97,7 @@ test('Grow reorder primitive starts dragging from a long press on the whole row 
   assert.doesNotMatch(source, /Gesture\.Pan|activateAfterLongPress|LayoutAnimation/);
   assert.match(source, /autoscrollSpeedScale=\{AUTOSCROLL_SPEED_SCALE\}/);
   assert.match(source, /const CELL_ANIMATIONS = \{ opacity: 1 \};/);
+  // Room so expanded and scaled cards are not clipped at the list's sides.
+  assert.match(source, /const LIST_GUTTER = s\(18\);/);
+  assert.match(source, /style=\{LIST_STYLE\}\s+contentContainerStyle=\{LIST_CONTENT_STYLE\}/);
 });

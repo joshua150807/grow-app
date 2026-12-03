@@ -31,7 +31,7 @@ import {
 import { styles } from '../styles/affirmationsStyles';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
-import { DragHandle } from '../../components/DragHandle';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 const emptyForm = {
   text: '',
@@ -318,7 +318,7 @@ export default function AffirmationsScreen() {
         renderItem={({ item, dragProps, isDragging }) => {
           const repeatedToday = item.last_repeated_date === today;
           return (
-            <View style={styles.affirmationCard}>
+            <View style={[styles.affirmationCard, isDragging && expandedCardStyle(s(13))]}>
                 <Pressable
                   style={styles.affirmationMain}
                   onPress={() => toggleRepeatedToday(item)}

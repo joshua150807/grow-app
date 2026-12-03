@@ -25,3 +25,8 @@ test('the grip is purely visual, only rendered while dragging and takes no space
   assert.doesNotMatch(source, /minHeight|width: s\(30\)/);
   assert.doesNotMatch(source, /onLongPress|GestureDetector|useReorderableDrag|Pressable/);
 });
+
+test('cards grow outward in drag mode without moving or resizing their content', () => {
+  assert.match(source, /export const REORDER_EXPAND = s\(10\);/);
+  assert.match(source, /marginHorizontal: -REORDER_EXPAND,\s+paddingHorizontal: basePaddingHorizontal \+ REORDER_EXPAND,/);
+});

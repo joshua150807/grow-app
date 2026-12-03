@@ -5,7 +5,7 @@ import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
-import { DragHandle } from '../../components/DragHandle';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 export function HabitItem({
   habit,
@@ -34,6 +34,7 @@ export function HabitItem({
         styles.habitCard,
         hasLinkedTool ? styles.habitCardWithLinkedTool : styles.habitCardWithoutLinkedTool,
         done && styles.habitCardDone,
+        canDrag && isDragging && expandedCardStyle(s(14)),
       ]}
     >
       <Pressable

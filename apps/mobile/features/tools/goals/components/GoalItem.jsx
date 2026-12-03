@@ -5,7 +5,7 @@ import { COLORS } from '../../../../constants/colors';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
 import { s, sv, sf } from '../../../../constants/layout';
-import { DragHandle } from '../../components/DragHandle';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, isDragging = false }) {
   // Open goals in a sortable list: hold to move, hold and release to edit (handled by the list).
@@ -18,7 +18,11 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, i
 
   return (
     <Pressable
-      style={[styles.goalCard, goal.completed && styles.goalCardDone]}
+      style={[
+        styles.goalCard,
+        goal.completed && styles.goalCardDone,
+        canDrag && isDragging && expandedCardStyle(s(14)),
+      ]}
       onPress={handleToggle}
       {...(canDrag ? dragProps : { onLongPress: () => onEdit?.(goal), delayLongPress: 280 })}
       pressRetentionOffset={{

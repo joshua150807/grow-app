@@ -5,7 +5,7 @@ import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
-import { DragHandle } from '../../components/DragHandle';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 export function HabitCollectionItem({
   collection,
@@ -25,7 +25,7 @@ export function HabitCollectionItem({
 
   return (
     <Pressable
-      style={[styles.card, isComplete && styles.cardDone]}
+      style={[styles.card, isComplete && styles.cardDone, canDrag && isDragging && expandedCardStyle(s(14))]}
       onPress={handlePress}
       {...(canDrag ? dragProps : null)}
       accessibilityRole="button"

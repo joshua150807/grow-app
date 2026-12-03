@@ -8,6 +8,7 @@ import {
 } from 'react-native-reorderable-list';
 
 import { triggerHaptic } from '../../../lib/haptics';
+import { s } from '../../../constants/layout';
 import { REORDER_HOLD_MS } from './DragHandle';
 
 // After the finger lifts from a held item, wait this long for the list to report a real drag
@@ -20,6 +21,13 @@ const AUTOSCROLL_SPEED_SCALE = 1.75;
 // The held item keeps the library's slight scale-up but stays fully opaque, so its gold border
 // stays visible (the default also fades the active item).
 const CELL_ANIMATIONS = { opacity: 1 };
+
+// The list clips what sticks out of it. Widen its box by this gutter (and pad it back) so the
+// expanded cards (see REORDER_EXPAND in DragHandle) and the scaled-up held card keep their side borders. Must not
+// exceed the screens' horizontal content padding (18-20), so the list never leaves the screen.
+const LIST_GUTTER = s(18);
+const LIST_STYLE = { marginHorizontal: -LIST_GUTTER };
+const LIST_CONTENT_STYLE = { paddingHorizontal: LIST_GUTTER };
 
 function ReorderableRow({ item, index, renderItem, isDragging, onHoldStart, onHoldEnd }) {
   // Starts the library drag: the held item sticks to the finger and follows it in the same touch.
@@ -160,6 +168,8 @@ export default function ReorderableToolScrollView({
         keyExtractor={keyExtractor}
         renderItem={renderRow}
         extraData={isDragging}
+        style={LIST_STYLE}
+        contentContainerStyle={LIST_CONTENT_STYLE}
         onReorder={handleReorder}
         onDragStart={handleDragStart}
         onIndexChange={handleIndexChange}
