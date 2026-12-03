@@ -24,5 +24,11 @@ ALTER TABLE public.goals DROP COLUMN IF EXISTS sort_position;
 ALTER TABLE public.todos DROP COLUMN IF EXISTS sort_position;
 
 -- Falls die Migrationen über die CLI eingespielt wurden: Journal-Einträge entfernen.
-DELETE FROM supabase_migrations.schema_migrations
-WHERE version IN ('20261206120000', '20261206130000', '20261206140000', '20261206150000');
+DO $$
+BEGIN
+  IF to_regclass('supabase_migrations.schema_migrations') IS NOT NULL THEN
+    DELETE FROM supabase_migrations.schema_migrations
+    WHERE version IN ('20261206120000', '20261206130000', '20261206140000', '20261206150000');
+  END IF;
+END
+$$;

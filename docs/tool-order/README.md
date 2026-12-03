@@ -26,7 +26,14 @@ Tabelle und Funktionen; bestehende Daten ändert nur ein einmaliges `UPDATE`, da
 
 Kein normales `supabase db push`: Das Prod-Journal hat Abweichungen (siehe
 `docs/training-v2-internal-release.md`), ein Push würde auch fremde Migrationen anfassen.
-Stattdessen die vier Dateien einzeln, jeweils in einer Transaktion. Unter Windows erledigt das
+Stattdessen eine der beiden Varianten:
+
+**Supabase SQL Editor (ohne Installation):** Den gesamten Inhalt von
+`docs/tool-order/sql-editor-apply.sql` einfügen und einmal ausführen. Die Datei enthält die vier
+Migrationen unverändert (ein Test prüft das), prüft vorher, dass nichts davon existiert, und läuft
+in einer Transaktion: alles oder nichts. Erfolg: `Fertig: Tool-Reihenfolge angelegt (6 von 6)`.
+
+**psql:** die vier Dateien einzeln, jeweils in einer Transaktion. Unter Windows erledigt das
 `docs/tool-order/apply-migrations.ps1` inklusive Vorab-Prüfung, Backup der betroffenen Tabellen und
 Kontrolle (braucht `psql`/`pg_dump`, PostgreSQL 17 „Command Line Tools“):
 
