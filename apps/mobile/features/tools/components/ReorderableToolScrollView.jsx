@@ -1,221 +1,165 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutAnimation, ScrollView, StyleSheet, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { runOnJS } from 'react-native-reanimated';
+import {
+  NestedReorderableList,
+  ScrollViewContainer,
+  reorderItems,
+  useReorderableDrag,
+} from 'react-native-reorderable-list';
 
+import { triggerHaptic } from '../../../lib/haptics';
 import { REORDER_HOLD_MS } from './DragHandle';
-import { moveItem, projectReorderIndex } from '../utils/reorderMath';
 
-const EDGE_SIZE = 64;
-const EDGE_STEP = 9;
+// After the finger lifts from a held item, wait this long for the list to report a real drag
+// before treating it as "held and released without moving".
+const HOLD_RELEASE_GRACE_MS = 250;
 
-function ReorderableRow({ index, item, itemKey, scrollGesture, fingerY, onActivate, onMove, onFinish, renderItem, active }) {
-  const gesture = useMemo(() => Gesture.Pan()
-    .activateAfterLongPress(REORDER_HOLD_MS)
-    .simultaneousWithExternalGesture(scrollGesture)
-    .onStart(event => {
-      fingerY.value = event.absoluteY;
-      runOnJS(onActivate)(index, event.absoluteY);
-    })
-    .onUpdate(event => {
-      fingerY.value = event.absoluteY;
-      runOnJS(onMove)(event.absoluteY);
-    })
-    .onFinalize(() => runOnJS(onFinish)(itemKey)), [fingerY, index, itemKey, onActivate, onFinish, onMove, scrollGesture]);
-
-  return (
-    <View style={active ? styles.hiddenRow : null}>
-      {renderItem({ item, index, drag: gesture, isActive: active })}
-    </View>
-  );
+function ReorderableRow({ item, index, renderItem, isDragging, onHoldStart, onHoldEnd }) {
+  // Starts the library drag: the held item sticks to the finger and follows it in the same touch.
+  const drag = useReorderableDrag();
+  const dragProps = useMemo(() => ({
+    delayLongPress: REORDER_HOLD_MS,
+    onLongPress: () => {
+      onHoldStart(index);
+      drag();
+    },
+    onPressOut: () => onHoldEnd(index),
+  }), [drag, index, onHoldEnd, onHoldStart]);
+  return renderItem({ item, index, dragProps, isDragging });
 }
 
-function DragOverlayRow({ item, index, renderItem }) {
-  const inertHandleGesture = useMemo(() => Gesture.Tap().enabled(false), []);
-  return renderItem({ item, index, drag: inertHandleGesture, isActive: true });
-}
-
+/**
+ * Scroll screen with a header, a reorderable list of items and a footer.
+ *
+ * renderItem receives { item, index, dragProps, isDragging }:
+ * - dragProps: spread onto the item's main Pressable(s); holding it starts the drag.
+ * - isDragging: true while an item of this list is held or moved (shows the grips).
+ *
+ * onReorder(newItems) is called once after an item is dropped at a new position.
+ * onHoldRelease(item) is called when an item was held and released without moving, so a
+ * screen can keep "hold to edit" next to "hold and drag to move".
+ */
 export default function ReorderableToolScrollView({
   data,
   keyExtractor,
   renderItem,
   onReorder,
+  onHoldRelease,
   ListHeaderComponent,
   ListFooterComponent,
   ItemSeparatorComponent,
   contentContainerStyle,
   showsVerticalScrollIndicator = false,
 }) {
-  const [displayData, setDisplayData] = useState(data);
-  const [activeKey, setActiveKey] = useState(null);
-  const [overlayFrame, setOverlayFrame] = useState({ left: 0, width: '100%' });
-  const overlayBaseTop = useSharedValue(0);
-  const dragStartY = useSharedValue(0);
-  const fingerY = useSharedValue(0);
-  const overlayStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: overlayBaseTop.value + fingerY.value - dragStartY.value }],
-  }));
-  const scrollRef = useRef(null);
-  const containerRef = useRef(null);
-  const displayRef = useRef(data);
-  const layoutsRef = useRef(new Map());
-  const scrollOffsetRef = useRef(0);
-  const pageYRef = useRef(0);
-  const viewportHeightRef = useRef(0);
-  const contentHeightRef = useRef(0);
-  const activeRef = useRef(null);
-  const latestFingerYRef = useRef(0);
-  const autoScrollRef = useRef(null);
-  const scrollGesture = useMemo(() => Gesture.Native(), []);
+  const [isDragging, setIsDragging] = useState(false);
+  // { index, dragReported, released } while an item is held or dragged.
+  const holdRef = useRef(null);
+  const movedRef = useRef(false);
+  const timerRef = useRef(null);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  const onReorderRef = useRef(onReorder);
+  onReorderRef.current = onReorder;
+  const onHoldReleaseRef = useRef(onHoldRelease);
+  onHoldReleaseRef.current = onHoldRelease;
 
-  useEffect(() => {
-    if (!activeRef.current) {
-      displayRef.current = data;
-      setDisplayData(data);
+  useEffect(() => () => clearTimeout(timerRef.current), []);
+
+  const finishHold = useCallback((from, to) => {
+    if (!holdRef.current) return;
+    holdRef.current = null;
+    clearTimeout(timerRef.current);
+    setIsDragging(false);
+    if (from === to && !movedRef.current) {
+      const item = dataRef.current?.[from];
+      if (item) onHoldReleaseRef.current?.(item);
     }
-  }, [data]);
-
-  const stopAutoScroll = useCallback(() => {
-    if (autoScrollRef.current) clearInterval(autoScrollRef.current.timer);
-    autoScrollRef.current = null;
   }, []);
 
-  const projectAt = useCallback((absoluteY) => {
-    const active = activeRef.current;
-    if (!active) return;
-    const contentY = absoluteY - pageYRef.current + scrollOffsetRef.current;
-    const layouts = displayRef.current.map(item => layoutsRef.current.get(keyExtractor(item)));
-    const nextIndex = projectReorderIndex(contentY, layouts, active.index);
-    if (nextIndex < 0 || nextIndex === active.index) return;
-    const next = moveItem(displayRef.current, active.index, nextIndex);
-    active.index = nextIndex;
-    displayRef.current = next;
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setDisplayData(next);
-  }, [keyExtractor]);
+  const handleHoldStart = useCallback((index) => {
+    clearTimeout(timerRef.current);
+    holdRef.current = { index, dragReported: false, released: false };
+    movedRef.current = false;
+    setIsDragging(true);
+    void triggerHaptic('medium');
+  }, []);
 
-  const updateAutoScroll = useCallback((absoluteY) => {
-    latestFingerYRef.current = absoluteY;
-    const localY = absoluteY - pageYRef.current;
-    const direction = localY < EDGE_SIZE ? -1 : localY > viewportHeightRef.current - EDGE_SIZE ? 1 : 0;
-    if (!direction) {
-      stopAutoScroll();
-      return;
+  const handleHoldEnd = useCallback((index) => {
+    const hold = holdRef.current;
+    if (!hold || hold.index !== index || hold.released) return;
+    hold.released = true;
+    // If the list reports a drag, its drag end finishes the hold. Otherwise the item was
+    // only held: finish here so the grips disappear and "hold to edit" still works.
+    timerRef.current = setTimeout(() => {
+      if (holdRef.current === hold && !hold.dragReported) finishHold(hold.index, hold.index);
+    }, HOLD_RELEASE_GRACE_MS);
+  }, [finishHold]);
+
+  const reportDragStart = useCallback((index) => {
+    if (holdRef.current) {
+      holdRef.current.dragReported = true;
+    } else {
+      holdRef.current = { index, dragReported: true, released: false };
+      movedRef.current = false;
+      setIsDragging(true);
     }
-    if (autoScrollRef.current?.direction === direction) return;
-    stopAutoScroll();
-    const timer = setInterval(() => {
-      if (!activeRef.current) return stopAutoScroll();
-      const maxOffset = Math.max(0, contentHeightRef.current - viewportHeightRef.current);
-      const nextOffset = Math.min(maxOffset, Math.max(0, scrollOffsetRef.current + direction * EDGE_STEP));
-      if (nextOffset === scrollOffsetRef.current) return;
-      scrollOffsetRef.current = nextOffset;
-      scrollRef.current?.scrollTo({ y: nextOffset, animated: false });
-      projectAt(latestFingerYRef.current);
-    }, 16);
-    autoScrollRef.current = { timer, direction };
-  }, [projectAt, stopAutoScroll]);
+  }, []);
 
-  const activate = useCallback((index, absoluteY) => {
-    const item = displayRef.current[index];
-    const layout = item ? layoutsRef.current.get(keyExtractor(item)) : null;
-    if (!item || !layout) return;
-    activeRef.current = { key: keyExtractor(item), index };
-    latestFingerYRef.current = absoluteY;
-    overlayBaseTop.value = layout.y - scrollOffsetRef.current;
-    dragStartY.value = absoluteY;
-    fingerY.value = absoluteY;
-    setOverlayFrame({ left: layout.x, width: layout.width });
-    setActiveKey(keyExtractor(item));
-  }, [dragStartY, fingerY, keyExtractor, overlayBaseTop]);
+  const reportMoved = useCallback(() => {
+    movedRef.current = true;
+  }, []);
 
-  const move = useCallback((absoluteY) => {
-    const active = activeRef.current;
-    if (!active) return;
-    latestFingerYRef.current = absoluteY;
-    projectAt(absoluteY);
-    updateAutoScroll(absoluteY);
-  }, [projectAt, updateAutoScroll]);
+  const handleReorder = useCallback(({ from, to }) => {
+    if (from === to) return;
+    onReorderRef.current?.(reorderItems(dataRef.current, from, to));
+  }, []);
 
-  const finish = useCallback((itemKey) => {
-    if (!activeRef.current || activeRef.current.key !== itemKey) return;
-    const finalData = displayRef.current;
-    stopAutoScroll();
-    activeRef.current = null;
-    setActiveKey(null);
-    onReorder?.(finalData);
-  }, [onReorder, stopAutoScroll]);
+  // Library callbacks run on the UI thread and must be worklets.
+  const handleDragStart = useCallback((event) => {
+    'worklet';
+    runOnJS(reportDragStart)(event.index);
+  }, [reportDragStart]);
 
-  useEffect(() => () => stopAutoScroll(), [stopAutoScroll]);
+  const handleIndexChange = useCallback(() => {
+    'worklet';
+    runOnJS(reportMoved)();
+  }, [reportMoved]);
 
-  const activeItem = activeKey
-    ? displayData.find(item => keyExtractor(item) === activeKey)
-    : null;
+  const handleDragEnd = useCallback((event) => {
+    'worklet';
+    runOnJS(finishHold)(event.from, event.to);
+  }, [finishHold]);
+
+  const renderRow = useCallback(({ item, index }) => (
+    <ReorderableRow
+      item={item}
+      index={index}
+      renderItem={renderItem}
+      isDragging={isDragging}
+      onHoldStart={handleHoldStart}
+      onHoldEnd={handleHoldEnd}
+    />
+  ), [handleHoldEnd, handleHoldStart, isDragging, renderItem]);
 
   return (
-    <View
-      ref={containerRef}
-      style={styles.container}
-      onLayout={event => {
-        viewportHeightRef.current = event.nativeEvent.layout.height;
-        containerRef.current?.measureInWindow((_x, y) => { pageYRef.current = y; });
-      }}
+    <ScrollViewContainer
+      contentContainerStyle={contentContainerStyle}
+      showsVerticalScrollIndicator={showsVerticalScrollIndicator}
+      keyboardShouldPersistTaps="handled"
     >
-      <GestureDetector gesture={scrollGesture}>
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={contentContainerStyle}
-          showsVerticalScrollIndicator={showsVerticalScrollIndicator}
-          scrollEventThrottle={16}
-          onContentSizeChange={(_width, height) => { contentHeightRef.current = height; }}
-          onScroll={event => { scrollOffsetRef.current = event.nativeEvent.contentOffset.y; }}
-        >
-          {ListHeaderComponent}
-          {displayData.map((item, index) => {
-            const key = keyExtractor(item, index);
-            return (
-              <View
-                key={key}
-                onLayout={event => layoutsRef.current.set(key, event.nativeEvent.layout)}
-              >
-                {index > 0 && ItemSeparatorComponent ? <ItemSeparatorComponent /> : null}
-                <ReorderableRow
-                  index={index}
-                  item={item}
-                  itemKey={key}
-                  scrollGesture={scrollGesture}
-                  fingerY={fingerY}
-                  onActivate={activate}
-                  onMove={move}
-                  onFinish={finish}
-                  renderItem={renderItem}
-                  active={activeKey === key}
-                />
-              </View>
-            );
-          })}
-          {ListFooterComponent}
-        </ScrollView>
-      </GestureDetector>
-      {activeItem ? (
-        <Animated.View pointerEvents="none" style={[styles.overlay, overlayFrame, overlayStyle]}> 
-          <DragOverlayRow
-            item={activeItem}
-            index={activeRef.current?.index ?? 0}
-            renderItem={renderItem}
-          />
-        </Animated.View>
-      ) : null}
-    </View>
+      {ListHeaderComponent}
+      <NestedReorderableList
+        data={data}
+        keyExtractor={keyExtractor}
+        renderItem={renderRow}
+        extraData={isDragging}
+        onReorder={handleReorder}
+        onDragStart={handleDragStart}
+        onIndexChange={handleIndexChange}
+        onDragEnd={handleDragEnd}
+        ItemSeparatorComponent={ItemSeparatorComponent}
+      />
+      {ListFooterComponent}
+    </ScrollViewContainer>
   );
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  hiddenRow: { opacity: 0 },
-  overlay: {
-    position: 'absolute',
-    zIndex: 100,
-    elevation: 20,
-  },
-});

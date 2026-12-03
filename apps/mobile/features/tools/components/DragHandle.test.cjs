@@ -5,17 +5,22 @@ const test = require('node:test');
 
 const source = fs.readFileSync(path.resolve(__dirname, './DragHandle.jsx'), 'utf8');
 
-test('uses one dedicated six-dot handle with an exact 200ms hold', () => {
-  assert.match(source, /REORDER_HOLD_MS = 200/);
-  assert.match(source, /delayLongPress=\{REORDER_HOLD_MS\}/);
-  assert.match(source, /accessibilityLabel=\{`Zum Sortieren \$\{REORDER_HOLD_MS\} Millisekunden halten`\}/);
-  assert.match(source, /Array\.from\(\{ length: 6 \}/);
-  assert.match(source, /flexWrap: 'wrap'/);
-  assert.match(source, /GestureDetector gesture=\{drag\}/);
-  assert.match(source, /onLongPress=\{typeof drag === 'function' \? drag : undefined\}/);
+test('the hold before an item sticks to the finger is 300ms', () => {
+  assert.match(source, /export const REORDER_HOLD_MS = 300;/);
 });
 
-test('handle events do not trigger the surrounding card action', () => {
-  assert.equal((source.match(/event\.stopPropagation\(\)/g) ?? []).length, 1);
-  assert.match(source, /onPress=\{event => event\.stopPropagation\(\)\}/);
+test('the grip is three rows of two dots', () => {
+  assert.match(source, /const ROWS = \[0, 1, 2\];/);
+  const row = source.slice(source.indexOf('ROWS.map'), source.indexOf('))}', source.indexOf('ROWS.map')));
+  assert.equal((row.match(/<View style=\{styles\.dot\} \/>/g) ?? []).length, 2);
+  assert.match(source, /row: \{\s+flexDirection: 'row'/);
+  assert.doesNotMatch(source, /flexWrap/);
+});
+
+test('the grip is purely visual and only visible while dragging, without changing its size', () => {
+  assert.match(source, /export function DragHandle\(\{ visible = false \}\)/);
+  assert.match(source, /pointerEvents="none"/);
+  assert.match(source, /!visible && styles\.hidden/);
+  assert.match(source, /hidden: \{\s+opacity: 0,/);
+  assert.doesNotMatch(source, /onLongPress|GestureDetector|useReorderableDrag|Pressable/);
 });

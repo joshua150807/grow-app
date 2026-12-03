@@ -1,47 +1,50 @@
-import { Pressable, StyleSheet, View } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
-import { useReorderableDrag } from 'react-native-reorderable-list';
+import { StyleSheet, View } from 'react-native';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv } from '../../../constants/layout';
 
-export const REORDER_HOLD_MS = 200;
+// How long an item has to be held before it sticks to the finger and can be moved.
+export const REORDER_HOLD_MS = 300;
 
-export function DragHandle({ drag, disabled = false }) {
-  if (disabled || !drag) return null;
+const ROWS = [0, 1, 2];
 
-  const handle = (
-    <Pressable
-      onPress={event => event.stopPropagation()}
-      onLongPress={typeof drag === 'function' ? drag : undefined}
-      delayLongPress={REORDER_HOLD_MS}
-      hitSlop={s(8)}
-      style={styles.handle}
-      accessibilityRole="button"
-      accessibilityLabel={`Zum Sortieren ${REORDER_HOLD_MS} Millisekunden halten`}
+/**
+ * Purely visual grip: three rows of two dots. It is only visible while a reorder drag is
+ * active; its space stays reserved so no row changes size in the middle of a drag (the list
+ * measures the rows when the drag starts). Dragging itself starts with a long press on the
+ * whole item, not on this grip.
+ */
+export function DragHandle({ visible = false }) {
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.handle, !visible && styles.hidden]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
     >
-      {Array.from({ length: 6 }, (_, index) => <View key={index} style={styles.dot} />)}
-    </Pressable>
+      {ROWS.map(row => (
+        <View key={row} style={styles.row}>
+          <View style={styles.dot} />
+          <View style={styles.dot} />
+        </View>
+      ))}
+    </View>
   );
-
-  return typeof drag === 'function'
-    ? handle
-    : <GestureDetector gesture={drag}>{handle}</GestureDetector>;
-}
-
-export function ReorderableListDragHandle({ disabled = false }) {
-  const drag = useReorderableDrag();
-  return <DragHandle drag={drag} disabled={disabled} />;
 }
 
 const styles = StyleSheet.create({
   handle: {
     width: s(30),
     minHeight: sv(42),
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignContent: 'center',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: s(4),
+  },
+  hidden: {
+    opacity: 0,
+  },
+  row: {
+    flexDirection: 'row',
     gap: s(4),
   },
   dot: {

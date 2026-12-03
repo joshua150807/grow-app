@@ -10,9 +10,12 @@ import {
   isOverdue,
   formatDueLabel,
 } from '../utils/todoUtils';
-import { DragHandle, ReorderableListDragHandle } from '../../components/DragHandle';
+import { DragHandle } from '../../components/DragHandle';
 
-export function TodoItem({ todo, onToggle, onDelete, onEdit, drag, reorderable = false }) {
+export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, isDragging = false }) {
+  // Holding the card, check or text starts moving an open todo in the sortable list.
+  const canDrag = !todo.completed && Boolean(dragProps);
+  const longPress = canDrag ? dragProps : null;
   const handleToggle = () => {
     void triggerHaptic(todo.completed ? 'selection' : 'light');
     onToggle(todo.id, todo.completed);
@@ -24,7 +27,8 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, drag, reorderable =
 
   return (
     <View style={styles.todoCardWrap}>
-      <View
+      <Pressable
+        {...longPress}
         style={[
           styles.todoCard,
           todo.completed && styles.todoCardDone,
@@ -38,6 +42,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, drag, reorderable =
             activeScale={0.92}
             activeOpacity={0.86}
             onPress={handleToggle}
+            {...longPress}
             hitSlop={{ top: s(8), bottom: s(8), left: s(8), right: s(8) }}
             pressRetentionOffset={{ top: s(24), bottom: s(24), left: s(24), right: s(24) }}
             accessibilityRole="checkbox"
@@ -64,6 +69,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, drag, reorderable =
               pressed && styles.todoTextPressed,
             ]}
             onPress={handleToggle}
+            {...longPress}
           >
             <Text
               style={[
@@ -114,11 +120,9 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, drag, reorderable =
               <Ionicons name="trash-outline" size={s(21)} color={COLORS.white} />
             </PressableScale>
           )}
-          {reorderable
-            ? <ReorderableListDragHandle disabled={todo.completed} />
-            : <DragHandle drag={drag} disabled={todo.completed || !drag} />}
+          {canDrag && <DragHandle visible={isDragging} />}
         </View>
-      </View>
+      </Pressable>
     </View>
   );
 }

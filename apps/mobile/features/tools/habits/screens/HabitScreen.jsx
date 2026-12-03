@@ -365,12 +365,12 @@ export default function HabitsScreen() {
           />
         ) : null}
         </>}
-        renderItem={({ item, drag }) => item.type === 'collection' ? (
+        renderItem={({ item, dragProps, isDragging }) => item.type === 'collection' ? (
           <HabitCollectionItem collection={item} completedCount={item.progress_completed}
-            total={item.progress_total} drag={drag}
+            total={item.progress_total} dragProps={dragProps} isDragging={isDragging}
             onPress={() => router.push({ pathname: '/tools/habits-collection-detail', params: { collectionId: item.id } })} />
         ) : (
-          <HabitItem habit={item} selectedDay={selectedDay} done={false} drag={drag}
+          <HabitItem habit={item} selectedDay={selectedDay} done={false} dragProps={dragProps} isDragging={isDragging}
             onToggle={handleToggleHabit} onDelete={remove} onEdit={openEditModal}
             onOpenLinkedTool={handleOpenLinkedTool} />
         )}

@@ -10,6 +10,10 @@
   Habit-Tabelle nur über die API. Schreiben läuft immer über die API.
 - **Todos ohne Position** (nie verschoben) stehen nach Fälligkeit; die Migration belegt Todos
   bewusst nicht vor.
+- **Bedienung:** Eintrag 300 ms halten → er klebt am Finger und lässt sich hoch/runter ziehen; nur
+  währenddessen erscheinen die Griffe (3 × 2 Punkte). Bei Zielen und Affirmationen öffnet Halten
+  und Loslassen ohne Bewegen wie bisher „Bearbeiten“. Alle Listen nutzen dafür
+  `ReorderableToolScrollView` (auf `react-native-reorderable-list`).
 
 ## Reihenfolge beim Ausrollen
 1. Migrationen in die Prod-DB einspielen (unten).

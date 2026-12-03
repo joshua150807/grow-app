@@ -7,6 +7,7 @@ const screens = [
   '../goals/screens/GoalsScreen.jsx',
   '../affirmations/screens/AffirmationsScreen.jsx',
   '../habits/screens/HabitScreen.jsx',
+  '../todo/screen/TodoScreen.jsx',
 ];
 const todoScreen = '../todo/screen/TodoScreen.jsx';
 const collectionScreen = '../habits/screens/HabitCollectionScreen.jsx';
@@ -45,7 +46,7 @@ test('Affirmations has no outer page ScrollView but keeps modal-local ScrollView
   assert.match(source, /<ScrollView[\s\S]*contentContainerStyle=\{styles\.helpContent\}/);
 });
 
-test('Habit collection detail uses the same handle-only scroller with completed members in its footer', () => {
+test('Habit collection detail uses the same scroller with completed members in its footer', () => {
   const source = fs.readFileSync(path.resolve(__dirname, collectionScreen), 'utf8');
   assert.match(source, /<ReorderableToolScrollView/);
   assert.match(source, /data=\{!collectionLoading \? openMemberHabits : \[\]\}/);
@@ -54,14 +55,29 @@ test('Habit collection detail uses the same handle-only scroller with completed 
   assert.doesNotMatch(source, /react-native-draggable-flatlist|DraggableFlatList|Nestable/);
 });
 
-test('Grow reorder primitive uses a handle-scoped delayed Pan and releases before persistence', () => {
+test('Goals and Affirmations keep hold-and-release to edit next to hold-and-drag to move', () => {
+  for (const relativePath of [screens[0], screens[1]]) {
+    const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
+    assert.match(source, /onHoldRelease=\{openEditModal\}/);
+  }
+});
+
+test('Grow reorder primitive starts dragging from a long press on the whole row via the library', () => {
   const source = fs.readFileSync(path.resolve(__dirname, './ReorderableToolScrollView.jsx'), 'utf8');
-  assert.match(source, /import \{ REORDER_HOLD_MS \} from '\.\/DragHandle'/);
-  assert.match(source, /Gesture\.Pan\(\)/);
-  assert.match(source, /\.activateAfterLongPress\(REORDER_HOLD_MS\)/);
-  assert.match(source, /\.onUpdate\(event =>/);
-  assert.doesNotMatch(source, /Gesture\.LongPress\(\)/);
-  assert.match(source, /\.simultaneousWithExternalGesture\(scrollGesture\)/);
-  assert.match(source, /activeRef\.current = null;[\s\S]*setActiveKey\(null\);[\s\S]*onReorder\?\.\(finalData\)/);
-  assert.doesNotMatch(source, /setTimeout|pointerEvents="none"[^\n]*container/);
+  assert.match(source, /ScrollViewContainer/);
+  assert.match(source, /<NestedReorderableList/);
+  assert.match(source, /const drag = useReorderableDrag\(\);/);
+  assert.match(source, /delayLongPress: REORDER_HOLD_MS,\s+onLongPress: \(\) => \{\s+onHoldStart\(index\);\s+drag\(\);/);
+  assert.match(source, /onPressOut: \(\) => onHoldEnd\(index\)/);
+  assert.match(source, /renderItem\(\{ item, index, dragProps, isDragging \}\)/);
+  assert.match(source, /extraData=\{isDragging\}/);
+  // Library callbacks run on the UI thread and must be worklets.
+  for (const name of ['handleDragStart', 'handleIndexChange', 'handleDragEnd']) {
+    assert.match(source, new RegExp(`const ${name} = useCallback\\([^)]*\\) => \\{\\s+'worklet';`));
+  }
+  assert.match(source, /if \(from === to\) return;\s+onReorderRef\.current\?\.\(reorderItems\(dataRef\.current, from, to\)\)/);
+  assert.match(source, /if \(from === to && !movedRef\.current\)/);
+  // A hold without a reported drag ends after the finger lifts, so the grips never get stuck.
+  assert.match(source, /if \(holdRef\.current === hold && !hold\.dragReported\) finishHold\(hold\.index, hold\.index\)/);
+  assert.doesNotMatch(source, /Gesture\.Pan|activateAfterLongPress|LayoutAnimation/);
 });

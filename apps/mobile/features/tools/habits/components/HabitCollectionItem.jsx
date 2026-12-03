@@ -12,9 +12,11 @@ export function HabitCollectionItem({
   completedCount,
   total,
   onPress,
-  drag,
+  dragProps = null,
+  isDragging = false,
 }) {
   const isComplete = total > 0 && completedCount === total;
+  const canDrag = !isComplete && Boolean(dragProps);
 
   const handlePress = () => {
     void triggerHaptic('light');
@@ -25,6 +27,7 @@ export function HabitCollectionItem({
     <Pressable
       style={[styles.card, isComplete && styles.cardDone]}
       onPress={handlePress}
+      {...(canDrag ? dragProps : null)}
       accessibilityRole="button"
       accessibilityLabel={`${collection.name}, ${completedCount} von ${total} erledigt`}
     >
@@ -55,7 +58,7 @@ export function HabitCollectionItem({
           <Text style={styles.progress}>
             {completedCount}/{total}
           </Text>
-          <DragHandle drag={drag} disabled={isComplete || !drag} />
+          {canDrag && <DragHandle visible={isDragging} />}
         </View>
       </View>
     </Pressable>

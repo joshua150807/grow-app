@@ -7,8 +7,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Gesture } from 'react-native-gesture-handler';
-import ReorderableList from 'react-native-reorderable-list';
+import ReorderableToolScrollView from '../../components/ReorderableToolScrollView';
 
 import PressableScale from '../../../../components/ui/PressableScale';
 import ToolStateCard from '../../../../components/ui/ToolStateCard';
@@ -20,21 +19,6 @@ import { TodoItem } from '../components/TodoItem';
 import { AddTodoModal } from '../components/AddTodoModal';
 import { TODO_PAGE_BG } from '../../../../constants/toolAssets';
 import { styles } from '../styles/todoStyles';
-import { moveItem } from '../../utils/reorderMath';
-
-const TODO_PAN_ACTIVATION_MS = 220;
-
-function ReorderableTodoRow({ todo, onToggle, onDelete, onEdit }) {
-  return (
-    <TodoItem
-      todo={todo}
-      onToggle={onToggle}
-      onDelete={onDelete}
-      onEdit={onEdit}
-      reorderable
-    />
-  );
-}
 
 export default function TodoScreen() {
   const {
@@ -70,14 +54,9 @@ export default function TodoScreen() {
     () => todos.filter(todo => todo.completed),
     [todos]
   );
-  const panGesture = useMemo(
-    () => Gesture.Pan().activateAfterLongPress(TODO_PAN_ACTIVATION_MS),
-    []
-  );
-  const handleReorder = useCallback(({ from, to }) => {
-    const reorderedOpen = moveItem(openTodos, from, to);
+  const handleReorder = useCallback((reorderedOpen) => {
     reorder(reorderedOpen);
-  }, [openTodos, reorder]);
+  }, [reorder]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -202,14 +181,12 @@ export default function TodoScreen() {
         </PressableScale>
       </View>
 
-      <ReorderableList
+      <ReorderableToolScrollView
         data={openTodos}
         keyExtractor={todo => todo.id}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         onReorder={handleReorder}
-        panGesture={panGesture}
-        animationDuration={0}
         ItemSeparatorComponent={() => <View style={{ height: s(10) }} />}
         ListHeaderComponent={(
           <>
@@ -234,12 +211,14 @@ export default function TodoScreen() {
             ) : null}
           </>
         )}
-        renderItem={({ item: todo }) => (
-          <ReorderableTodoRow
+        renderItem={({ item: todo, dragProps, isDragging }) => (
+          <TodoItem
             todo={todo}
             onToggle={toggle}
             onDelete={remove}
             onEdit={openEditModal}
+            dragProps={dragProps}
+            isDragging={isDragging}
           />
         )}
         ListFooterComponent={(

@@ -239,6 +239,7 @@ export default function AffirmationsScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         onReorder={reorder}
+        onHoldRelease={openEditModal}
         ItemSeparatorComponent={() => <View style={{ height: s(10) }} />}
         ListHeaderComponent={<>
           <View style={styles.header}>
@@ -314,15 +315,14 @@ export default function AffirmationsScreen() {
           </View>
         ) : null}
         </>}
-        renderItem={({ item, drag }) => {
+        renderItem={({ item, dragProps, isDragging }) => {
           const repeatedToday = item.last_repeated_date === today;
           return (
             <View style={styles.affirmationCard}>
                 <Pressable
                   style={styles.affirmationMain}
                   onPress={() => toggleRepeatedToday(item)}
-                  onLongPress={() => openEditModal(item)}
-                  delayLongPress={300}
+                  {...dragProps}
                 >
                   <View style={[styles.checkCircle, repeatedToday && styles.checkCircleActive]}>
                     {repeatedToday ? (
@@ -349,7 +349,7 @@ export default function AffirmationsScreen() {
                 <PressableScale style={styles.cardActionButton} onPress={() => confirmDelete(item)} hitSlop={8} activeScale={0.94}>
                   <Ionicons name="trash-outline" size={s(18)} color="rgba(255,241,210,0.38)" />
                 </PressableScale>
-                <DragHandle drag={drag} />
+                <DragHandle visible={isDragging} />
             </View>
           );
         }}

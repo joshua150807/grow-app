@@ -166,12 +166,13 @@ export default function HabitCollectionScreen() {
             ) : null}
           </>
         ) : null}
-        renderItem={({ item: habit, drag }) => (
+        renderItem={({ item: habit, dragProps, isDragging }) => (
           <HabitItem
             habit={habit}
             selectedDay={selectedDay}
             done={false}
-            drag={drag}
+            dragProps={dragProps}
+            isDragging={isDragging}
             onToggle={handleToggleMember}
             showActions={false}
             onOpenLinkedTool={() => {

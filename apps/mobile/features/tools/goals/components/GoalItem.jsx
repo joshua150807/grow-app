@@ -7,7 +7,10 @@ import { triggerHaptic } from '../../../../lib/haptics';
 import { s, sv, sf } from '../../../../constants/layout';
 import { DragHandle } from '../../components/DragHandle';
 
-export function GoalItem({ goal, onToggle, onDelete, onEdit, drag }) {
+export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, isDragging = false }) {
+  // Open goals in a sortable list: hold to move, hold and release to edit (handled by the list).
+  // Completed goals keep the plain hold-to-edit.
+  const canDrag = !goal.completed && Boolean(dragProps);
   const handleToggle = () => {
     void triggerHaptic(goal.completed ? 'selection' : 'success');
     onToggle(goal.id, goal.completed);
@@ -17,8 +20,7 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit, drag }) {
     <Pressable
       style={[styles.goalCard, goal.completed && styles.goalCardDone]}
       onPress={handleToggle}
-      onLongPress={() => onEdit?.(goal)}
-      delayLongPress={280}
+      {...(canDrag ? dragProps : { onLongPress: () => onEdit?.(goal), delayLongPress: 280 })}
       pressRetentionOffset={{
         top: s(28),
         bottom: s(28),
@@ -70,7 +72,7 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit, drag }) {
           <Ionicons name="trash-outline" size={s(16)} color={COLORS.white} />
         </PressableScale>
       )}
-      <DragHandle drag={drag} disabled={goal.completed || !drag} />
+      {canDrag && <DragHandle visible={isDragging} />}
     </Pressable>
   );
 }
