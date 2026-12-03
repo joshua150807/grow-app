@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { COLORS } from '../../../../constants/colors';
+import { useTrainingV2PlanDetail } from '../hooks/useTrainingV2PlanDetail';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
 import { useTrainingV2TemplateActions } from '../hooks/useTrainingV2TemplateActions';
 import { useTrainingV2TemplateDetail } from '../hooks/useTrainingV2TemplateDetail';
@@ -21,15 +22,22 @@ function actionErrorMessage(error) {
 // touched by this user yet) and from a saved/active Grow entry in the Saved list. Either way
 // this always reads by templateId, never planId: Save/Unsave/Activate are template-keyed
 // server actions (see trainingTemplateSaveRepository.ts) that transparently create the
-// user's own plan copy on first use — there is nothing to branch on here. No edit flow: Grow
-// content is immutable; editing only ever applies to a user's own plans.
+// user's own plan copy on first use.
+//
+// Once that copy exists (after saving or activating), the user may edit it like an own plan
+// ("Bearbeiten" opens the editor with the copy's planId). Edits only ever change the copy; the
+// Grow template stays unchanged for everyone. When the copy has been edited, this view shows the
+// user's version by default and can switch back to the original template content.
 export default function TrainingV2GrowPlanDetail({ templateId, planId }) {
   const contentStyle = useTrainingV2ContentStyle();
   const {
     template, loading, refreshing, error, retry, refresh,
   } = useTrainingV2TemplateDetail(templateId);
+  // The user's own copy (exists after saving or activating). Without a copy the hook does not fetch.
+  const { plan: copy } = useTrainingV2PlanDetail(template?.userPlanId ?? null);
   const actions = useTrainingV2TemplateActions(templateId, () => refresh());
   const { plans: allPlans } = useTrainingV2Plans();
+  const [showOriginal, setShowOriginal] = useState(false);
 
   const handleReload = useCallback(() => {
     actions.clearError();
@@ -66,6 +74,13 @@ export default function TrainingV2GrowPlanDetail({ templateId, planId }) {
   }
   if (!template) return null;
 
+  const copyEdited = Boolean(copy && template.userPlanId && copy.id === template.userPlanId && copy.revision?.revisionNumber > 1);
+  const showCopy = copyEdited && !showOriginal;
+  const shown = showCopy
+    ? { name: copy.name, units: copy.units ?? [] }
+    : { name: template.name, units: template.units };
+  const openEditor = () => router.push({ pathname: '/tools/training-v2-plan-editor', params: { planId: template.userPlanId } });
+
   return (
     <ScrollView
       contentContainerStyle={contentStyle}
@@ -77,6 +92,9 @@ export default function TrainingV2GrowPlanDetail({ templateId, planId }) {
       <View style={styles.topRow}>
         <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
         <Text style={styles.title}>Plandetail</Text>
+        {template.userPlanId ? (
+          <Text onPress={openEditor} style={styles.editorLink} accessibilityRole="button">Bearbeiten</Text>
+        ) : null}
       </View>
 
       {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}
@@ -97,9 +115,23 @@ export default function TrainingV2GrowPlanDetail({ templateId, planId }) {
             </View>
           </View>
         ) : null}
-        <Text style={styles.detailName}>{template.name}</Text>
-        <Text style={styles.detailMeta}>Revision {template.revision.revisionNumber}</Text>
-        {template.description ? <Text style={styles.detailMeta}>{template.description}</Text> : null}
+        <Text style={styles.detailName}>{shown.name}</Text>
+        {showCopy
+          ? <Text style={styles.detailMeta}>Deine angepasste Version</Text>
+          : <Text style={styles.detailMeta}>Revision {template.revision.revisionNumber}</Text>}
+        {!showCopy && template.description ? <Text style={styles.detailMeta}>{template.description}</Text> : null}
+        {copyEdited ? (
+          <Text
+            onPress={() => setShowOriginal((value) => !value)}
+            style={styles.editorLink}
+            accessibilityRole="button"
+          >
+            {showOriginal ? 'Deine Version anzeigen' : 'Original anzeigen'}
+          </Text>
+        ) : null}
+        {!template.userPlanId ? (
+          <Text style={styles.detailMeta}>Speichere den Plan, um ihn für dich anzupassen.</Text>
+        ) : null}
       </View>
 
       <View style={styles.actionsPanel}>
@@ -125,7 +157,7 @@ export default function TrainingV2GrowPlanDetail({ templateId, planId }) {
         </Pressable>
       </View>
 
-      {template.units.map((unit) => (
+      {shown.units.map((unit) => (
         <View key={unit.id} style={styles.unitCard}>
           <Text style={styles.unitName}>{unit.name}</Text>
           <Text style={styles.unitType}>{unit.unitTypeLabel}</Text>

@@ -48,6 +48,7 @@ export default function TrainingV2PlanEditorScreen() {
     conflict,
     save,
     reloadAfterConflict,
+    sourceTemplateId,
   } = useTrainingV2PlanEditor(planId);
   const draft = useTrainingV2PlanDraft({
     mode, planId, loading, state, dispatch, initialState, expectedVersion, dirty,
@@ -129,7 +130,12 @@ export default function TrainingV2PlanEditorScreen() {
       await draft.clearDraft();
       if (!mountedRef.current) return;
       allowLeaveRef.current = true;
-      router.replace({ pathname: '/tools/training-v2-plan-detail', params: { planId: outcome.plan.id } });
+      // A Grow copy returns to the template-keyed Grow view (save/activate stay available there).
+      const growTemplateId = outcome.plan.sourceTemplateId ?? null;
+      router.replace({
+        pathname: '/tools/training-v2-plan-detail',
+        params: growTemplateId ? { templateId: growTemplateId, planId: outcome.plan.id } : { planId: outcome.plan.id },
+      });
     } catch (error) {
       Alert.alert('Entwurf konnte nicht bereinigt werden', error.message ?? 'Bitte versuche es erneut.');
     } finally {
@@ -154,6 +160,7 @@ export default function TrainingV2PlanEditorScreen() {
         <Text style={styles.title}>{mode === 'create' ? 'Neuer Plan' : 'Plan bearbeiten'}</Text>
       </View>
       {draft.persistenceError ? <Text style={styles.formErrorText}>{draft.persistenceError.message}</Text> : null}
+      {sourceTemplateId ? <Text style={styles.formHint}>Du bearbeitest deine eigene Version. Der Grow-Plan bleibt für alle anderen unverändert.</Text> : null}
       {createPending ? <Text style={styles.formHint}>Die Planerstellung ist noch nicht abgeschlossen. Erneutes Speichern prüft denselben Vorgang; deine Eingaben bleiben dafür unverändert.</Text> : null}
 
       {draft.draftRestored && !draft.draftConflict ? (

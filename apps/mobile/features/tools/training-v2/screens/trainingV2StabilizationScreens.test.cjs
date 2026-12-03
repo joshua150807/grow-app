@@ -116,7 +116,7 @@ test('B05: dashboard opens a Grow instance by template identity', async () => {
   assert.deepEqual(screen.pushes[0].params, { templateId: 'template', planId: 'plan' });
 });
 
-test('B05: direct instance details never offer editing/deletion for Grow content', () => {
+test('Grow copies can be edited like own plans, but only own plans can be deleted', () => {
   for (const sourceTemplateId of ['template', null]) {
     const harness = createHookHarness((react) => {
       const screen = loadJsxModule(__dirname, './TrainingV2OwnPlanDetail.jsx', {
@@ -133,7 +133,7 @@ test('B05: direct instance details never offer editing/deletion for Grow content
     });
     harness.render();
     const text = nodes(harness.result).map((node) => node.props?.children).filter((value) => typeof value === 'string');
-    assert.equal(text.includes('Bearbeiten'), sourceTemplateId === null);
+    assert.equal(text.includes('Bearbeiten'), true);
     assert.equal(text.includes('Plan löschen'), sourceTemplateId === null);
   }
 });
@@ -145,6 +145,7 @@ test('B05: withdrawn template falls back only to its owner-scoped instance detai
       react, 'react-native': {}, 'expo-router': { router: {} },
       '../../../../constants/colors': { COLORS: {} }, '../styles/trainingV2Styles': { styles: {} },
       '../hooks/useTrainingV2TemplateDetail': { useTrainingV2TemplateDetail: () => ({ loading: false, error: { status: 404 } }) },
+      '../hooks/useTrainingV2PlanDetail': { useTrainingV2PlanDetail: () => ({ plan: null }) },
       '../hooks/useTrainingV2TemplateActions': { useTrainingV2TemplateActions: () => ({}) },
       '../hooks/useTrainingV2ContentStyle': { useTrainingV2ContentStyle: () => [] },
       '../hooks/useTrainingV2Plans': { useTrainingV2Plans: () => ({ plans: [] }) },
@@ -156,4 +157,70 @@ test('B05: withdrawn template falls back only to its owner-scoped instance detai
   harness.render();
   assert.equal(harness.result.type, ownDetail);
   assert.equal(harness.result.props.planId, 'owned-plan');
+});
+
+function growDetail({ template, copy }) {
+  const pushes = [];
+  const harness = createHookHarness((react) => {
+    const screen = loadJsxModule(__dirname, './TrainingV2GrowPlanDetail.jsx', {
+      react, 'react-native': { Alert: { alert() {} } }, 'expo-router': { router: { push: (route) => pushes.push(route), back() {} } },
+      '../../../../constants/colors': { COLORS: {} }, '../styles/trainingV2Styles': { styles: {} },
+      '../hooks/useTrainingV2TemplateDetail': { useTrainingV2TemplateDetail: () => ({ template, loading: false, refreshing: false, error: null, retry() {}, refresh() {} }) },
+      '../hooks/useTrainingV2PlanDetail': { useTrainingV2PlanDetail: () => ({ plan: copy }) },
+      '../hooks/useTrainingV2TemplateActions': { useTrainingV2TemplateActions: () => ({ pending: null, error: null, clearError() {} }) },
+      '../hooks/useTrainingV2Plans': { useTrainingV2Plans: () => ({ plans: [] }) },
+      '../hooks/useTrainingV2ContentStyle': { useTrainingV2ContentStyle: () => [] },
+      '../models/trainingV2ViewModel': { targetSetLabel: () => '' }, '../components/TrainingV2StateView': {},
+      './TrainingV2OwnPlanDetail': () => null,
+    }).default;
+    return () => screen({ templateId: 'template', planId: 'plan' });
+  });
+  harness.render();
+  const texts = () => nodes(harness.result).map((node) => node.props?.children).flat().filter((value) => typeof value === 'string');
+  return { harness, pushes, texts };
+}
+
+const baseTemplate = {
+  id: 'template', name: 'Grow Push', description: null, isSaved: true, isActive: false, userPlanId: 'copy',
+  revision: { revisionNumber: 3 }, units: [{ id: 'u1', name: 'Original Day', unitTypeLabel: 'Kraft', exercises: [] }],
+};
+
+test('a saved Grow plan offers editing its own copy and shows the edited copy with a switch to the original', () => {
+  const copy = { id: 'copy', name: 'Meine Version', revision: { revisionNumber: 2 }, units: [{ id: 'c1', name: 'Edited Day', unitTypeLabel: 'Kraft', exercises: [] }] };
+  const screen = growDetail({ template: baseTemplate, copy });
+  assert.ok(screen.texts().includes('Meine Version'));
+  assert.ok(screen.texts().includes('Deine angepasste Version'));
+  assert.ok(screen.texts().includes('Edited Day'));
+
+  const edit = nodes(screen.harness.result).find((node) => node.props?.children === 'Bearbeiten');
+  edit.props.onPress();
+  assert.deepEqual(screen.pushes[0], { pathname: '/tools/training-v2-plan-editor', params: { planId: 'copy' } });
+
+  const toggle = nodes(screen.harness.result).find((node) => node.props?.children === 'Original anzeigen');
+  toggle.props.onPress();
+  screen.harness.render();
+  assert.ok(screen.texts().includes('Grow Push'));
+  assert.ok(screen.texts().includes('Original Day'));
+  assert.ok(screen.texts().includes('Deine Version anzeigen'));
+});
+
+test('an unedited copy shows the template; without a copy there is no edit button', () => {
+  const unedited = growDetail({ template: baseTemplate, copy: { id: 'copy', name: 'Grow Push', revision: { revisionNumber: 1 }, units: [] } });
+  assert.ok(unedited.texts().includes('Original Day'));
+  assert.ok(!unedited.texts().includes('Original anzeigen'));
+  assert.ok(unedited.texts().includes('Bearbeiten'));
+
+  const notSaved = growDetail({ template: { ...baseTemplate, isSaved: false, userPlanId: null }, copy: null });
+  assert.ok(!notSaved.texts().includes('Bearbeiten'));
+  assert.ok(notSaved.texts().includes('Speichere den Plan, um ihn für dich anzupassen.'));
+});
+
+test('the editor no longer refuses Grow copies and points out that the original stays unchanged', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const hook = fs.readFileSync(path.resolve(__dirname, '../hooks/useTrainingV2PlanEditor.js'), 'utf8');
+  const screen = fs.readFileSync(path.resolve(__dirname, './TrainingV2PlanEditorScreen.jsx'), 'utf8');
+  assert.doesNotMatch(hook, /Grow-Pläne können nicht bearbeitet werden/);
+  assert.match(screen, /Der Grow-Plan bleibt für alle anderen unverändert/);
+  assert.match(screen, /templateId: growTemplateId, planId: outcome\.plan\.id/);
 });
