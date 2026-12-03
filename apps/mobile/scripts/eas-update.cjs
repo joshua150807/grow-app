@@ -56,6 +56,16 @@ function buildUpdateCommand(easConfig, profileName, message, extraArgs = []) {
   };
 }
 
+/**
+ * On Windows `eas` is a .cmd shim and has to run through the shell, which joins the arguments
+ * without quoting: a message like "Fix share sheet" or "Drag & Drop" would be split into several
+ * arguments or commands. Quote every argument for cmd.exe there; elsewhere pass them unchanged.
+ */
+function shellArgs(args, platform = process.platform) {
+  if (platform !== 'win32') return args;
+  return args.map((arg) => `"${String(arg).replace(/"/g, '\\"')}"`);
+}
+
 function main(argv = process.argv.slice(2)) {
   const dryRun = argv.includes('--dry-run');
   const rest = argv.filter((arg) => arg !== '--dry-run');
@@ -75,7 +85,7 @@ function main(argv = process.argv.slice(2)) {
     return 0;
   }
 
-  const result = spawnSync('eas', command.args, {
+  const result = spawnSync('eas', shellArgs(command.args), {
     stdio: 'inherit',
     shell: process.platform === 'win32',
     env: { ...process.env, ...command.env },
@@ -96,4 +106,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig };
+module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig, shellArgs };

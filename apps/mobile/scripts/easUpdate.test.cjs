@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { buildUpdateCommand, findMissingLocalEnv, readEasConfig } = require('./eas-update.cjs');
+const { buildUpdateCommand, findMissingLocalEnv, readEasConfig, shellArgs } = require('./eas-update.cjs');
 
 test('community OTA uses the channel and EXPO_PUBLIC values of its build profile', () => {
   const command = buildUpdateCommand(readEasConfig(), 'community-testflight', '  Fix share sheet  ');
@@ -40,4 +40,11 @@ test('detects missing Supabase keys from process env and local .env files', () =
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('quotes every eas argument for cmd.exe on Windows so messages stay one argument', () => {
+  const args = ['update', '--message', 'Drag & Drop "neu" fuer Todos'];
+  assert.deepEqual(shellArgs(args, 'win32'), ['"update"', '"--message"', '"Drag & Drop \\"neu\\" fuer Todos"']);
+  assert.deepEqual(shellArgs(args, 'darwin'), args);
+  assert.deepEqual(shellArgs(args, 'linux'), args);
 });
