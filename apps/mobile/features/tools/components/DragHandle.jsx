@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { COLORS } from '../../../constants/colors';
-import { s, sv } from '../../../constants/layout';
+import { s } from '../../../constants/layout';
 
 // How long an item has to be held before it sticks to the finger and can be moved.
 export const REORDER_HOLD_MS = 300;
@@ -9,16 +9,17 @@ export const REORDER_HOLD_MS = 300;
 const ROWS = [0, 1, 2];
 
 /**
- * Purely visual grip: three rows of two dots. It is only visible while a reorder drag is
- * active; its space stays reserved so no row changes size in the middle of a drag (the list
- * measures the rows when the drag starts). Dragging itself starts with a long press on the
- * whole item, not on this grip.
+ * Purely visual grip: three rows of two dots, shown only while an item of the list is held or
+ * moved. It floats over the card's right padding (absolute), so it never takes space: the card
+ * keeps its normal size with or without the grip, and nothing changes size during a drag.
+ * Dragging itself starts with a long press on the whole item, not on this grip.
  */
 export function DragHandle({ visible = false }) {
+  if (!visible) return null;
   return (
     <View
       pointerEvents="none"
-      style={[styles.handle, !visible && styles.hidden]}
+      style={styles.handle}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -34,23 +35,21 @@ export function DragHandle({ visible = false }) {
 
 const styles = StyleSheet.create({
   handle: {
-    width: s(30),
-    minHeight: sv(42),
-    alignItems: 'center',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: s(3),
     justifyContent: 'center',
-    gap: s(4),
-  },
-  hidden: {
-    opacity: 0,
+    gap: s(3),
   },
   row: {
     flexDirection: 'row',
-    gap: s(4),
+    gap: s(3),
   },
   dot: {
-    width: s(4),
-    height: s(4),
-    borderRadius: s(2),
+    width: s(3),
+    height: s(3),
+    borderRadius: s(1.5),
     backgroundColor: COLORS.softGold,
   },
 });

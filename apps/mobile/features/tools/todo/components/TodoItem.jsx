@@ -120,8 +120,8 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, i
               <Ionicons name="trash-outline" size={s(21)} color={COLORS.white} />
             </PressableScale>
           )}
-          {canDrag && <DragHandle visible={isDragging} />}
         </View>
+        {canDrag && <DragHandle visible={isDragging} />}
       </Pressable>
     </View>
   );

@@ -80,4 +80,6 @@ test('Grow reorder primitive starts dragging from a long press on the whole row 
   // A hold without a reported drag ends after the finger lifts, so the grips never get stuck.
   assert.match(source, /if \(holdRef\.current === hold && !hold\.dragReported\) finishHold\(hold\.index, hold\.index\)/);
   assert.doesNotMatch(source, /Gesture\.Pan|activateAfterLongPress|LayoutAnimation/);
+  assert.match(source, /autoscrollSpeedScale=\{AUTOSCROLL_SPEED_SCALE\}/);
+  assert.match(source, /const CELL_ANIMATIONS = \{ opacity: 1 \};/);
 });

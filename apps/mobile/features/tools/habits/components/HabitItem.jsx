@@ -103,7 +103,6 @@ export function HabitItem({
         </View>
 
         <View pointerEvents="box-none" style={styles.habitRight}>
-          {canDrag && <DragHandle visible={isDragging} />}
           <View pointerEvents="none" style={styles.habitDayDots}>
             {habit.days.map((day) => (
               <View
@@ -144,6 +143,7 @@ export function HabitItem({
           </View>}
         </View>
       </View>
+      {canDrag && <DragHandle visible={isDragging} />}
     </View>
   );
 }

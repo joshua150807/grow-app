@@ -17,10 +17,11 @@ test('the grip is three rows of two dots', () => {
   assert.doesNotMatch(source, /flexWrap/);
 });
 
-test('the grip is purely visual and only visible while dragging, without changing its size', () => {
+test('the grip is purely visual, only rendered while dragging and takes no space in the card', () => {
   assert.match(source, /export function DragHandle\(\{ visible = false \}\)/);
+  assert.match(source, /if \(!visible\) return null;/);
   assert.match(source, /pointerEvents="none"/);
-  assert.match(source, /!visible && styles\.hidden/);
-  assert.match(source, /hidden: \{\s+opacity: 0,/);
+  assert.match(source, /handle: \{\s+position: 'absolute',/);
+  assert.doesNotMatch(source, /minHeight|width: s\(30\)/);
   assert.doesNotMatch(source, /onLongPress|GestureDetector|useReorderableDrag|Pressable/);
 });

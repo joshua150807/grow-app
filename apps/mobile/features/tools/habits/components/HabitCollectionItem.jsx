@@ -58,9 +58,9 @@ export function HabitCollectionItem({
           <Text style={styles.progress}>
             {completedCount}/{total}
           </Text>
-          {canDrag && <DragHandle visible={isDragging} />}
         </View>
       </View>
+      {canDrag && <DragHandle visible={isDragging} />}
     </Pressable>
   );
 }

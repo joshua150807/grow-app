@@ -14,6 +14,13 @@ import { REORDER_HOLD_MS } from './DragHandle';
 // before treating it as "held and released without moving".
 const HOLD_RELEASE_GRACE_MS = 250;
 
+// Edge auto-scroll while dragging; the library default (1) felt too slow on long lists.
+const AUTOSCROLL_SPEED_SCALE = 1.75;
+
+// The held item keeps the library's slight scale-up but stays fully opaque, so its gold border
+// stays visible (the default also fades the active item).
+const CELL_ANIMATIONS = { opacity: 1 };
+
 function ReorderableRow({ item, index, renderItem, isDragging, onHoldStart, onHoldEnd }) {
   // Starts the library drag: the held item sticks to the finger and follows it in the same touch.
   const drag = useReorderableDrag();
@@ -157,6 +164,8 @@ export default function ReorderableToolScrollView({
         onDragStart={handleDragStart}
         onIndexChange={handleIndexChange}
         onDragEnd={handleDragEnd}
+        autoscrollSpeedScale={AUTOSCROLL_SPEED_SCALE}
+        cellAnimations={CELL_ANIMATIONS}
         ItemSeparatorComponent={ItemSeparatorComponent}
       />
       {ListFooterComponent}
