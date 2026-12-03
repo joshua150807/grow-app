@@ -1,0 +1,41 @@
+import { readFile } from 'node:fs/promises';
+import { describe, expect, it } from 'vitest';
+
+const migrationUrl = new URL(
+  '../../../supabase/migrations/20261203120000_add_run_activities.sql',
+  import.meta.url,
+);
+
+async function migration() {
+  return (await readFile(migrationUrl, 'utf8')).toLowerCase();
+}
+
+describe('run activities migration', () => {
+  it('is additive and does not touch existing training tables', async () => {
+    const sql = await migration();
+    expect(sql).not.toMatch(/\bdrop\s+(table|column|constraint|policy)\b/);
+    expect(sql).not.toMatch(/\btruncate\b/);
+    expect(sql).not.toMatch(/\bdelete\s+from\b/);
+    expect(sql).not.toMatch(/\balter\s+table\s+public\.training_/);
+  });
+
+  it('binds rows to their owner and enforces idempotency per source', async () => {
+    const sql = await migration();
+    expect(sql).toContain('create table public.run_activities');
+    expect(sql).toContain('references auth.users(id) on delete cascade');
+    expect(sql).toContain('unique (user_id, source, external_id)');
+    expect(sql).toContain("source in ('apple_health', 'health_connect')");
+    expect(sql).toContain('ended_at > started_at');
+    expect(sql).toContain('duration_seconds > 0 and duration_seconds <= 172800');
+  });
+
+  it('allows clients only to read their own rows', async () => {
+    const sql = await migration();
+    expect(sql).toContain('alter table public.run_activities enable row level security');
+    expect(sql).toContain('revoke all on table public.run_activities from anon, authenticated');
+    expect(sql).toContain('grant select on table public.run_activities to authenticated');
+    expect(sql).toContain('using ((select auth.uid()) = user_id)');
+    expect(sql.match(/create policy/g)).toHaveLength(1);
+    expect(sql).not.toMatch(/create policy[\s\S]{0,200}for (insert|update|delete|all)/);
+  });
+});
