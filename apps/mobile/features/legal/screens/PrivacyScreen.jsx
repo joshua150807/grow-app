@@ -37,13 +37,45 @@ export default function PrivacyScreen() {
         <Text style={styles.subheading}>Bei Nutzung der App:{'\n'}</Text>
         • Angesehene Videos{'\n'}
         • Interaktionen (z. B. Likes){'\n'}
-        • Nutzungsdauer (zur Verbesserung der App){'\n\n'}
+        • Nutzungsdauer (zur Verbesserung der App){'\n'}
+        • Laufdaten aus Apple Health / Health Connect, nur nach deiner Freigabe (siehe 3a){'\n\n'}
         <Text style={styles.subheading}>Technische Daten:{'\n'}</Text>
         • Gerätetyp{'\n'}
         • Betriebssystem{'\n'}
         • IP-Adresse (gekürzt/anonymisiert, soweit möglich)
       </Text>
  
+      <Text style={styles.heading}>3a. Gesundheits- und Fitnessdaten (Lauf-Tool)</Text>
+      <Text style={styles.text}>
+        <Text style={styles.subheading}>Welche Daten:{'\n'}</Text>
+        Nur wenn du im Lauf-Tool „Verbinden" wählst und im Systemdialog von Apple Health (iOS)
+        bzw. Health Connect (Android) zustimmst, liest Grow deine Läufe der letzten 30 Tage und
+        alle neuen Läufe. Dabei werden ausschließlich gespeichert:{'\n'}
+        • Start- und Endzeit{'\n'}
+        • Dauer und Distanz{'\n'}
+        • Name bzw. Kennung der App, die den Lauf aufgezeichnet hat (z. B. Strava){'\n\n'}
+        Grow liest keine GPS-Strecken, keine Herzfrequenz und keine anderen Gesundheitsdaten.
+        Grow schreibt keine Daten in Apple Health oder Health Connect.{'\n\n'}
+        <Text style={styles.subheading}>Zweck:{'\n'}</Text>
+        Anzeige deiner Läufe im Lauf-Tool, Wochenübersicht, Eintragen eines Laufs in deinen
+        Trainingsplan und deine Statistiken in der App.{'\n\n'}
+        <Text style={styles.subheading}>Rechtsgrundlage:{'\n'}</Text>
+        Deine ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a i. V. m. Art. 6 Abs. 1 lit. a
+        DSGVO).{'\n\n'}
+        <Text style={styles.subheading}>Keine Weitergabe, keine Werbung:{'\n'}</Text>
+        Deine Laufdaten werden nicht verkauft, nicht an Dritte weitergegeben, nicht für Werbung
+        oder Tracking genutzt und nicht zum Trainieren von KI-Modellen verwendet. Die Daten
+        werden nur bei unserem Hosting-Dienstleister gespeichert, der sie in unserem Auftrag
+        verarbeitet. Die Nutzung von Daten aus Health Connect entspricht den
+        Health-Connect-Berechtigungsrichtlinien einschließlich der Anforderungen an die
+        eingeschränkte Nutzung (Limited Use).{'\n\n'}
+        <Text style={styles.subheading}>Widerruf und Löschung:{'\n'}</Text>
+        Du kannst die Freigabe jederzeit widerrufen: unter iOS in der Health-App (Profil → Apps
+        → Grow), unter Android in den Health-Connect-Einstellungen oder im Lauf-Tool über
+        „Verbindung verwalten". Danach liest Grow keine neuen Läufe mehr. Bereits übernommene
+        Läufe bleiben gespeichert, bis du deinen Account löschst oder uns um Löschung bittest.
+      </Text>
+
       <Text style={styles.heading}>4. Zweck der Datenverarbeitung</Text>
       <Text style={styles.text}>
         • Bereitstellung und Betrieb der App{'\n'}

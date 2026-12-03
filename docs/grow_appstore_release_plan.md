@@ -361,11 +361,13 @@ Status: Muss vor Release (iOS und Android).
 
 ### Tickets
 
-1. **Backend + DB:** Tabelle `run_activities` (Owner-gebunden, RLS nur Lesen, Schreiben nur über Backend), `POST /v1/runs/import` (Batch, idempotent über Quelle + externe ID), `GET /v1/runs`. Zod-Validation und Tests.
-2. **Native Health-Anbindung:** Expo Config Plugins für HealthKit und Health Connect, Berechtigungstexte, neuer Dev-Build. Kein EAS-Update möglich, neuer Store-Build nötig.
-3. **Lauf-Tool Screen:** Läufe holen, ans Backend senden, Liste und Detail, Leer- und Fehlerzustände, Berechtigung abgelehnt.
-4. **Trainingsplan-Verknüpfung:** Lauf-Einheit starten → Lauf-Tool. Importierten Lauf der geplanten Einheit zuordnen (Ownership-Prüfung im Backend). Button für Tracker-App per Deep Link.
-5. **Store-Pflicht:** Datenschutzerklärung (Gesundheitsdaten), App Privacy Labels (Health & Fitness), Health-Connect-Deklaration in der Play Console, Review-Notizen.
+1. ✅ **Backend + DB:** Tabelle `run_activities` (Owner-gebunden, RLS nur Lesen, Schreiben nur über Backend), `POST /v1/runs/import` (Batch, idempotent über Quelle + externe ID), `GET /v1/runs`. Zod-Validation und Tests.
+2. ✅ (Code) **Native Health-Anbindung:** Expo Config Plugins für HealthKit und Health Connect, Berechtigungstexte, neuer Dev-Build. Kein EAS-Update möglich, neuer Store-Build nötig.
+3. ✅ (Code) **Lauf-Tool Screen:** Läufe holen, ans Backend senden, Liste und Detail, Leer- und Fehlerzustände, Berechtigung abgelehnt.
+4. ✅ (Code) **Trainingsplan-Verknüpfung:** Lauf-Einheit starten → Lauf-Tool. Importierten Lauf der geplanten Einheit zuordnen (Ownership-Prüfung im Backend). Button für Tracker-App per Deep Link.
+5. 🟡 **Store-Pflicht:** Texte und Datenschutz-Abschnitt in der App fertig (`docs/store-health-declarations.md`), Einreichen offen. Datenschutzerklärung (Gesundheitsdaten), App Privacy Labels (Health & Fitness), Health-Connect-Deklaration in der Play Console, Review-Notizen.
+
+Status-Hinweis: „(Code)“ heißt umgesetzt und getestet ohne Gerät. Abnahme auf echtem iPhone/Android steht aus (`docs/running-health-integration.md`).
 
 ### Wichtig
 

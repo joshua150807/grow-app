@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { AppState, Image, View } from 'react-native';
 import { Stack, router } from 'expo-router';
+import HealthPrivacyIntentHandler from '../features/legal/components/HealthPrivacyIntentHandler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
@@ -377,6 +378,7 @@ export default function RootLayout() {
                 }}
               />
               <OnboardingLayer />
+              <HealthPrivacyIntentHandler />
             </RootErrorBoundary>
           </OnboardingProvider>
         </StartupProfileContext.Provider>
