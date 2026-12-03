@@ -53,7 +53,14 @@
         {
           "photosPermission": "Grow benötigt Zugriff auf deine Fotos, damit du Profil- oder Feedback-Bilder auswählen kannst.",
           "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du ein Profilbild aufnehmen kannst.",
-          "microphonePermission": false
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du deine Antworten in den Leitfragen einsprechen kannst."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du deine Antworten in den Leitfragen einsprechen kannst.",
+          "speechRecognitionPermission": "Grow nutzt die Spracherkennung, um deine eingesprochenen Antworten in den Leitfragen in Text umzuwandeln."
         }
       ]
     ],
