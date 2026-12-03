@@ -1,0 +1,15 @@
+# Keep LF in checked-out text files on every OS. Without this, Windows checkouts get
+# CRLF and tests that match exact SQL/text (e.g. todoCompletionMigration) fail there.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.mp3 binary
+*.mp4 binary
+*.pdf binary

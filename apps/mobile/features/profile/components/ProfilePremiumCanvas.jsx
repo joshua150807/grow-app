@@ -85,6 +85,29 @@ function PremiumStat({ canvasWidth, item, index }) {
   );
 }
 
+// The action buttons are painted into the background art. A third button (shown when the
+// feedback tab is replaced by Community) re-uses the exact art strip of the last button,
+// one row lower, so all three look identical.
+const ACTION_ROW_STEP = 131;
+const ACTION_STRIP_TOP = 1658;
+const ACTION_STRIP_HEIGHT = ART_HEIGHT - ACTION_STRIP_TOP;
+
+function ActionArtClone({ canvasWidth, canvasHeight, targetTop }) {
+  const scale = canvasWidth / ART_WIDTH;
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.artClone, { top: targetTop * scale, width: canvasWidth, height: ACTION_STRIP_HEIGHT * scale }]}
+    >
+      <Image
+        source={PROFILE_BACKGROUND}
+        style={{ width: canvasWidth, height: canvasHeight, marginTop: -ACTION_STRIP_TOP * scale }}
+        resizeMode="contain"
+      />
+    </View>
+  );
+}
+
 function ActionContent({ canvasWidth, top, icon, label, disabled, onPress }) {
   const box = frame(canvasWidth, 48, top, 757, 104);
   const scale = canvasWidth / ART_WIDTH;
@@ -128,9 +151,12 @@ export default function ProfilePremiumCanvas({
   stats,
   onEditProfile,
   onSettingsPress,
+  onFeedbackPress,
 }) {
   const canvasWidth = Math.min(availableWidth, 430);
   const canvasHeight = canvasWidth / ART_ASPECT_RATIO;
+  const showFeedback = typeof onFeedbackPress === 'function';
+  const extraHeight = showFeedback ? ACTION_ROW_STEP * (canvasWidth / ART_WIDTH) : 0;
   const scale = canvasWidth / ART_WIDTH;
   const avatarFrame = frame(canvasWidth, 305, 116, 245, 245);
   const rawCameraFrame = frame(canvasWidth, 381, 339, 91, 91);
@@ -150,6 +176,7 @@ export default function ProfilePremiumCanvas({
         contentContainerStyle={{ paddingTop: topPadding, paddingBottom: bottomPadding, alignItems: 'center' }}
         showsVerticalScrollIndicator={false}
       >
+        <View style={{ width: canvasWidth, height: canvasHeight + extraHeight }}>
         <ImageBackground
           source={PROFILE_BACKGROUND}
           style={{ width: canvasWidth, height: canvasHeight }}
@@ -222,8 +249,19 @@ export default function ProfilePremiumCanvas({
           ))}
 
           <ActionContent canvasWidth={canvasWidth} top={1539} icon="person-outline" label="Profil bearbeiten" onPress={onEditProfile} />
-          <ActionContent canvasWidth={canvasWidth} top={1670} icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} disabled={!onSettingsPress} />
+          {showFeedback ? (
+            <ActionContent canvasWidth={canvasWidth} top={1670} icon="mail-outline" label="Feedback senden" onPress={onFeedbackPress} />
+          ) : null}
         </ImageBackground>
+        {showFeedback ? (
+          <ActionArtClone
+            canvasWidth={canvasWidth}
+            canvasHeight={canvasHeight}
+            targetTop={ACTION_STRIP_TOP + ACTION_ROW_STEP}
+          />
+        ) : null}
+        <ActionContent canvasWidth={canvasWidth} top={showFeedback ? 1670 + ACTION_ROW_STEP : 1670} icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} disabled={!onSettingsPress} />
+        </View>
       </ScrollView>
     </View>
   );
@@ -233,6 +271,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   scroll: { flex: 1 },
   absoluteCenter: { position: 'absolute' },
+  artClone: { position: 'absolute', left: 0, overflow: 'hidden' },
   avatarLayer: { position: 'absolute', overflow: 'visible', zIndex: 10, elevation: 10 },
   avatarClip: { width: '100%', height: '100%', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   remoteAvatar: { width: '100%', height: '100%' },

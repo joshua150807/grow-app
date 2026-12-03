@@ -3,7 +3,7 @@
     "scheme": "growapp",
     "name": "Grow",
     "slug": "Grow",
-    "version": "1.0.8",
+    "version": "1.0.10",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -43,11 +43,24 @@
       "expo-font",
       "expo-audio",
       [
+        "expo-notifications",
+        {
+          "color": "#E7C98A"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Grow benötigt Zugriff auf deine Fotos, damit du Profil- oder Feedback-Bilder auswählen kannst.",
           "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du ein Profilbild aufnehmen kannst.",
-          "microphonePermission": false
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du deine Antworten in den Leitfragen einsprechen kannst."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du deine Antworten in den Leitfragen einsprechen kannst.",
+          "speechRecognitionPermission": "Grow nutzt die Spracherkennung, um deine eingesprochenen Antworten in den Leitfragen in Text umzuwandeln."
         }
       ]
     ],

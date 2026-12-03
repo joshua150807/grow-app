@@ -18,6 +18,7 @@ import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { useToolsTrackerData } from '../../tools/overview/hooks/useToolsTrackerData';
 import ProfilePremiumCanvas from '../components/ProfilePremiumCanvas';
+import { isCommunityEnabled } from '../../community/communityFlags';
 import { useProfile } from '../hooks/useProfile';
 import { useProfileAvatar } from '../hooks/useProfileAvatar';
 import { useProfileStats } from '../hooks/useProfileStats';
@@ -301,6 +302,7 @@ export default function ProfileScreen() {
         stats={statItems}
         onEditProfile={() => { setProfileSaveError(''); setEditVisible(true); }}
         onSettingsPress={() => router.push('/profile-settings')}
+        onFeedbackPress={isCommunityEnabled() ? () => router.push('/feedback') : undefined}
       />
       <ProfileEditModal
         visible={editVisible}
