@@ -37,7 +37,8 @@ export type StatisticsSourceData = {
   habits: { rows: StatisticsHabitRow[]; completions: StatisticsHabitCompletionRow[] } | null;
   steps: { total: number; days: number; recent: number } | null;
   journal: CountWithRecent | null;
-  goals: CountWithRecent | null;
+  /** `totalSet`: goals saved until the end of the period (all goals for the current period). */
+  goals: (CountWithRecent & { totalSet: number }) | null;
   planner: CountWithRecent | null;
   notes: CountWithRecent | null;
   leitfragen: CountWithRecent | null;
@@ -195,7 +196,7 @@ export function createStatisticsRepository(
           [userId, ...periodKeys, range.recentStartKey, range.todayKey],
           (rows) => countWithRecent(rows[0]),
         ),
-        optional<{ value: string; recent: string }, CountWithRecent>(
+        optional<{ value: string; recent: string; total_set: string }, CountWithRecent & { totalSet: number }>(
           'goals',
           `with goal_rows as (
              select (to_jsonb(g)->>'completed_at')::timestamptz as completed_at,
@@ -208,10 +209,11 @@ export function createStatisticsRepository(
              count(*) filter (
                where (created_at >= $4 and created_at < $5)
                  or (completed = true and completed_at >= $4 and completed_at < $5)
-             )::text as recent
+             )::text as recent,
+             count(*) filter (where created_at is null or created_at < $3)::text as total_set
            from goal_rows`,
           [userId, ...periodUtc, range.recentStartUtc, range.tomorrowStartUtc],
-          (rows) => countWithRecent(rows[0]),
+          (rows) => ({ ...countWithRecent(rows[0]), totalSet: num(rows[0]?.total_set) }),
         ),
         // Multi-day events count every covered day once. Planned future days of the current period are included.
         optional<{ value: string; recent: string }, CountWithRecent>(

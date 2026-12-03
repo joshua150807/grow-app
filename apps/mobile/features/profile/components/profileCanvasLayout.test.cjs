@@ -74,3 +74,16 @@ test('offers touch targets of at least 44 pt on a 320 pt wide phone', () => {
   for (const action of PROFILE_LAYOUT.actions) assert.ok(toPoints(action).height >= 34);
   assert.ok(toPoints(PROFILE_LAYOUT.overviewRow).width >= 44);
 });
+
+test('period labels share the centre of the painted track; the touch target grows through hitSlop', () => {
+  const fs = require('node:fs');
+  const canvasSource = fs.readFileSync(path.resolve(__dirname, './ProfilePremiumCanvas.jsx'), 'utf8');
+  // A minHeight above the track height pushed the labels below the pill (device feedback, 2026-12).
+  assert.doesNotMatch(canvasSource, /minHeight: Math\.max\(MIN_TOUCH_SIZE, track\.height\)/);
+  assert.match(canvasSource, /hitSlop=\{\{ top: verticalSlop, bottom: verticalSlop \}\}/);
+  for (const width of [320, 390, 430]) {
+    const trackHeight = frame(width, 0, 0, 1, PROFILE_LAYOUT.periodTrack.height).height;
+    const slop = Math.max(0, Math.ceil((44 - trackHeight) / 2));
+    assert.ok(trackHeight + 2 * slop >= 44, `width ${width}`);
+  }
+});

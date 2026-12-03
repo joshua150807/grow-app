@@ -117,7 +117,8 @@ describe('profile statistics PostgreSQL integration', () => {
     // 0-step day is not a measurement: (8000 + 10000) / 2.
     expect(byId.steps).toMatchObject({ value: 9000, unit: 'steps_per_day', sample_days: 2 });
     expect(byId.journal).toMatchObject({ value: 2, unit: 'days' });
-    expect(byId.goals).toMatchObject({ value: 1 });
+    // Both goals were created before the end of the week (one on 2 March, one on 1 November).
+    expect(byId.goals).toMatchObject({ value: 1, total: 2, has_data: true });
     // 23 + 24 (multi-day event starting on 22 Nov) and 29 → 3 planned days, each counted once.
     expect(byId.planner).toMatchObject({ value: 3 });
     expect(byId.notes).toMatchObject({ value: 1 });

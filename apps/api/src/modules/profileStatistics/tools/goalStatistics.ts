@@ -23,6 +23,8 @@ const goalItemSchema = z.object({
 });
 
 export const goalsDataSchema = z.object({
+  /** Goals saved until the end of the period (all goals for the current period). */
+  total_set: z.number().int().nonnegative(),
   created: z.number().int().nonnegative(),
   completed: z.number().int().nonnegative(),
   /** Current state, independent of the selected period. */
@@ -63,6 +65,7 @@ export function calculateGoals(goals: GoalRow[], start: Date, endExclusive: Date
 
   return {
     data: {
+      total_set: goals.filter((goal) => !goal.created_at || new Date(goal.created_at).getTime() < endExclusive.getTime()).length,
       created: goals.filter((goal) => inRange(goal.created_at, start, endExclusive)).length,
       completed: completed.length,
       active_now: active.length,
