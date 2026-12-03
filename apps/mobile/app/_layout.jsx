@@ -13,7 +13,27 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
 
-import { supabase } from '../services/supabaseClient';
+import {
+  supabase,
+  supabaseHealthUrl,
+  supabasePublicHeaders,
+} from '../services/supabaseClient';
+import { readStoredSession } from '../services/offlineSession';
+import {
+  reportNetworkFailure,
+  startConnectivityMonitoring,
+  subscribeConnectivity,
+} from '../lib/offline/connectivity';
+import { isNetworkError } from '../lib/offline/networkErrors';
+import {
+  activatePreloadedToolOwner,
+  flushPreloadedToolPersistence,
+  getActivePreloadedToolOwner,
+  getPreloadedToolData,
+  purgePersistedToolCache,
+  setPreloadedToolData,
+} from '../lib/preloadedTools';
+import OfflineBanner from '../components/system/OfflineBanner';
 import { COLORS } from '../constants/colors';
 import { loadProfileData } from '../features/profile/services/profiles';
 import {
@@ -33,6 +53,8 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const AuthContext = createContext(null);
 const STARTUP_LOGO = require('../assets/images/grow-loading.png');
+const STARTUP_PROFILE_CACHE_KEY = 'startupProfile';
+const STARTUP_SESSION_TIMEOUT_MS = 3_500;
 
 function getAuthParamsFromUrl(url) {
   if (!url) return null;
@@ -177,35 +199,126 @@ export default function RootLayout() {
 
   useEffect(() => {
     let mounted = true;
+    let applySequence = 0;
+
+    // Der Tool-Cache des Nutzers wird geladen, bevor die Session gesetzt wird,
+    // damit Tool-Screens sofort (auch offline) den letzten Stand sehen.
+    async function applySession(nextSession) {
+      const sequence = ++applySequence;
+      const nextUserId = nextSession?.user?.id ?? null;
+      activeSessionUserIdRef.current = nextUserId;
+      await activatePreloadedToolOwner(nextUserId);
+      if (mounted && sequence === applySequence) {
+        setSession(nextSession ?? null);
+      }
+    }
 
     // Nur die Session-Prüfung darf das native Startsymbol kurz halten.
+    //
+    // Offline mit abgelaufenem Access Token versucht Supabase den Refresh bis
+    // zu ~30 s erneut. Damit der Start nicht so lange hängt, wird nach
+    // STARTUP_SESSION_TIMEOUT_MS mit der lokal gespeicherten Session gestartet.
+    // Supabase behält die Session bei Netzwerkfehlern und erneuert sie, sobald
+    // das Netz zurück ist (TOKEN_REFRESHED → applySession).
+    let startupSettled = false;
+    let startedWithStoredSession = false;
+
+    async function startWithStoredSession({ offline }) {
+      const storedSession = await readStoredSession();
+      if (!storedSession || startupSettled || startedWithStoredSession) return false;
+      startedWithStoredSession = true;
+      if (offline) reportNetworkFailure();
+      await applySession(storedSession);
+      return true;
+    }
+
+    const startupTimeoutId = setTimeout(() => {
+      startWithStoredSession({ offline: false }).catch(() => {});
+    }, STARTUP_SESSION_TIMEOUT_MS);
+
     supabase.auth
       .getSession()
-      .then(({ data }) => {
-        activeSessionUserIdRef.current = data.session?.user?.id ?? null;
-        if (mounted) {
-          setSession(data.session ?? null);
+      .then(async ({ data, error }) => {
+        const nextSession = data?.session ?? null;
+
+        if (!nextSession && error && isNetworkError(error)) {
+          if (startedWithStoredSession) return;
+          const started = await startWithStoredSession({ offline: true });
+          if (started) return;
         }
+
+        startupSettled = true;
+        await applySession(nextSession);
       })
       .catch((err) => {
         logger.debug('Session konnte beim Start nicht geladen werden:', err);
-        if (mounted) {
-          setSession(null);
-        }
+        if (startedWithStoredSession) return;
+        startupSettled = true;
+        applySession(null).catch(() => {});
+      })
+      .finally(() => {
+        clearTimeout(startupTimeoutId);
       });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      activeSessionUserIdRef.current = newSession?.user?.id ?? null;
-      if (mounted) {
-        setSession(newSession ?? null);
+    } = supabase.auth.onAuthStateChange((event, newSession) => {
+      // Offline liefert INITIAL_SESSION bei abgelaufenem Token null, obwohl die
+      // Session noch gespeichert ist. Das entscheidet der getSession-Pfad oben.
+      if (event === 'INITIAL_SESSION' && !newSession) return;
+
+      if (event === 'SIGNED_OUT') {
+        const previousOwnerId = getActivePreloadedToolOwner();
+        applySession(null)
+          .then(() => purgePersistedToolCache(previousOwnerId))
+          .catch(() => {});
+        return;
       }
+
+      applySession(newSession ?? null).catch(() => {});
     });
 
     return () => {
       mounted = false;
+      clearTimeout(startupTimeoutId);
       subscription?.unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    const stopMonitoring = startConnectivityMonitoring({
+      appState: AppState,
+      fetchImpl: (...args) => fetch(...args),
+      healthUrl: supabaseHealthUrl,
+      headers: supabasePublicHeaders,
+    });
+
+    let wasOffline = false;
+    const unsubscribe = subscribeConnectivity(({ isOffline }) => {
+      const cameOnline = wasOffline && !isOffline;
+      wasOffline = isOffline;
+      if (!cameOnline) return;
+
+      // Netz ist zurück: Token ggf. sofort erneuern (statt auf den nächsten
+      // Auto-Refresh-Tick zu warten) und ausstehende Syncs anstoßen.
+      supabase.auth.getSession().catch(() => {});
+      if (isDeepWorkSyncEnabled()) {
+        triggerDeepWorkSyncForCurrentUser().catch((error) => {
+          logger.debug('[DeepWorkSync] Reconnect sync failed:', error?.code ?? 'UNKNOWN');
+        });
+      }
+    });
+
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        flushPreloadedToolPersistence();
+      }
+    });
+
+    return () => {
+      stopMonitoring();
+      unsubscribe();
+      appStateSubscription?.remove?.();
     };
   }, []);
 
@@ -291,6 +404,13 @@ export default function RootLayout() {
           return;
         }
 
+        const cachedProfile = getPreloadedToolData(STARTUP_PROFILE_CACHE_KEY);
+        if (cachedProfile?.id && cachedProfile.id === session.user.id) {
+          setStartupProfile((currentProfile) => (
+            currentProfile?.id === session.user.id ? currentProfile : cachedProfile
+          ));
+        }
+
         setStartupProfileLoading(true);
         setStartupProfileError(null);
         const profile = await loadProfileData(session.user.id);
@@ -299,9 +419,19 @@ export default function RootLayout() {
           setStartupProfile(profile);
         }
       } catch (err) {
-        logger.error('Profil konnte im Hintergrund nicht geladen werden:', err);
-        if (!cancelled) {
-          setStartupProfileError(err);
+        const cachedProfile = getPreloadedToolData(STARTUP_PROFILE_CACHE_KEY);
+        const canUseCachedProfile = isNetworkError(err)
+          && cachedProfile?.id
+          && cachedProfile.id === session?.user?.id;
+
+        if (canUseCachedProfile) {
+          // Offline: gecachtes Profil anzeigen statt Fehlerzustand.
+          logger.debug('Profil offline: zeige gespeicherten Stand.');
+        } else {
+          logger.error('Profil konnte im Hintergrund nicht geladen werden:', err);
+          if (!cancelled) {
+            setStartupProfileError(err);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -318,6 +448,13 @@ export default function RootLayout() {
       cancelled = true;
     };
   }, [session]);
+
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId || !startupProfile?.id || startupProfile.id !== userId) return;
+    if (getActivePreloadedToolOwner() !== userId) return;
+    setPreloadedToolData(STARTUP_PROFILE_CACHE_KEY, startupProfile);
+  }, [startupProfile, session?.user?.id]);
 
   const startupProfileValue = useMemo(
     () => ({
@@ -377,6 +514,7 @@ export default function RootLayout() {
                 }}
               />
               <OnboardingLayer />
+              <OfflineBanner />
             </RootErrorBoundary>
           </OnboardingProvider>
         </StartupProfileContext.Provider>

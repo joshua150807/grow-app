@@ -4,7 +4,7 @@ const test = require('node:test');
 const { transformFileSync } = require('@babel/core');
 const transformModulesCommonJs = require('@babel/plugin-transform-modules-commonjs');
 
-function loadLogout({ signOut }) {
+function loadLogout({ signOut, removeSession }) {
   const filename = path.resolve(__dirname, 'authSession.js');
   const code = transformFileSync(filename, {
     babelrc: false,
@@ -15,7 +15,10 @@ function loadLogout({ signOut }) {
   const routes = [];
   const localRequire = (request) => {
     if (request === 'expo-router') return { router: { replace: (route) => routes.push(route) } };
-    if (request === './supabaseClient') return { supabase: { auth: { signOut } } };
+    if (request === './supabaseClient') return { supabase: { auth: { signOut, _removeSession: removeSession } } };
+    if (request === '../lib/offline/networkErrors') {
+      return { isNetworkError: (error) => error?.code === 'TEST_OFFLINE' };
+    }
     return require(request);
   };
   new Function('require', 'module', 'exports', code)(localRequire, module, module.exports);
@@ -52,4 +55,27 @@ test('central logout is single-flight', async () => {
   assert.equal(calls, 1);
   resolveSignOut({ error: null });
   await first;
+});
+
+test('offline logout removes the local session and still navigates to login', async () => {
+  let removed = 0;
+  const { service, routes } = loadLogout({
+    signOut: async () => ({ error: { code: 'TEST_OFFLINE' } }),
+    removeSession: async () => { removed += 1; },
+  });
+  await service.logoutCurrentUser();
+  assert.equal(removed, 1);
+  assert.deepEqual(routes, ['/login']);
+});
+
+test('non-network sign-out errors do not remove the session locally', async () => {
+  let removed = 0;
+  const expected = { code: 'SERVER' };
+  const { service, routes } = loadLogout({
+    signOut: async () => ({ error: expected }),
+    removeSession: async () => { removed += 1; },
+  });
+  await assert.rejects(service.logoutCurrentUser(), (error) => error === expected);
+  assert.equal(removed, 0);
+  assert.deepEqual(routes, []);
 });

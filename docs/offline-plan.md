@@ -1,0 +1,73 @@
+# Offline-Plan Grow (vor Public Release)
+
+Stand: 2026-12-03
+
+## Ziel
+
+Grow soll ohne Netz nicht kaputt wirken. Konkret:
+
+- Die App startet offline, auch wenn das Access Token abgelaufen ist (kein Rauswurf auf den Login).
+- Ein Offline-Hinweis zeigt, dass gerade der zuletzt gespeicherte Stand angezeigt wird.
+- **Alle Tools sind offline lesbar** (letzter synchronisierter Stand pro Nutzer).
+- **Training ist offline auch schreibbar**: Trainingseinheiten können offline geloggt werden und werden später synchronisiert.
+- Alles andere (Feed, Mentor, Upload, Creator, Ratings, Grow Points, Admin, Auth) bleibt online-only mit sauberer Fehlermeldung.
+
+## Grundsatzentscheidungen
+
+| Entscheidung | Begründung |
+|---|---|
+| **Keine neue native Dependency** (kein NetInfo) | `runtimeVersion.policy = appVersion`: Ein natives Modul würde OTA-Updates auf bestehende 1.0.x-Builds crashen lassen. Erkennung erfolgt rein in JS (fehlgeschlagene Requests + Health-Probe). |
+| **Ein zentraler, persistenter Cache** statt Cache pro Tool | Fast alle Tools nutzen schon `lib/preloadedTools.js` als In-Memory-Cache. Wird dieser pro Nutzer in AsyncStorage persistiert, bekommen alle Tools den Offline-Lesestand ohne Umbau. |
+| Cache ist **strikt pro userId** getrennt | Datenschutz und Korrektheit. Beim Abmelden wird der Cache des Nutzers gelöscht. Behebt nebenbei, dass ungescopte Keys (`todos`, `notes`, …) bisher im Speicher einen Nutzerwechsel überlebt haben. |
+| Offline-Schreiben **nur für Training-Sessions** | Größter Nutzen (Gym ohne Netz), klar abgegrenzt, einzelner Datensatz pro Vorgang. Planbearbeitung bleibt online-only (mehrere Tabellen, Server-IDs). |
+| Training-Sync zunächst über den bestehenden Supabase-Pfad (RLS) | Kein neuer Backend-Deploy vor Release nötig. Folgeticket: `/v1/training/sessions` im Backend (siehe unten). |
+| Idempotenz über **clientseitige UUID** als Session-ID | Ein erneuter Versuch nach Netzabbruch erzeugt keine Duplikate (`23505` → Session existiert schon). |
+
+## Tickets
+
+### OFF-1 – Offline-Fundament *(umgesetzt)*
+
+- `lib/offline/networkErrors.js`: einheitliche Erkennung von Netzwerkfehlern (fetch, PostgREST, Auth, Profile-API).
+- `lib/offline/connectivity.js`: Online/Offline-Zustand, rein JS. Wird durch einen zentralen `trackedFetch` im Supabase-Client und in der Profile-API gespeist. Ist die App offline, prüft eine Health-Probe (Supabase `/auth/v1/health`) mit Backoff, ob das Netz zurück ist, außerdem bei App-Fokus.
+- `components/system/OfflineBanner.jsx`: globaler Hinweis „Offline · Zuletzt gespeicherter Stand“.
+- Offline-Start: Schlägt `getSession()` wegen Netzwerkfehler fehl (abgelaufenes Token, Refresh nicht möglich), wird die lokal gespeicherte Session verwendet. Weil Supabase den Refresh offline bis zu ~30 s erneut versucht, startet die App spätestens nach 3,5 s mit der gespeicherten Session. Supabase erneuert das Token automatisch, sobald das Netz zurück ist (`TOKEN_REFRESHED`). Ein widerrufener Refresh-Token führt dann regulär zum `SIGNED_OUT`.
+- `services/authUser.js`: `getCurrentUserId()` fällt bei Netzwerkfehlern auf die lokal gespeicherte Session zurück, damit nutzergebundene Caches offline auffindbar bleiben. RLS bleibt die Sicherheitsgrenze, offline erreicht ohnehin kein Request die DB.
+- `lib/preloadedTools.js`: persistent pro Nutzer (`grow.toolCache.v1:<userId>:<key>`, ein Eintrag pro Key wegen des 2-MB-Limits pro Eintrag unter Android). Wird vor dem Rendern geladen und beim Abmelden gelöscht.
+- Startup-Profil wird gecacht und offline angezeigt.
+- Logout offline: Entfernt die Session lokal (`signOut` braucht auch mit `scope: 'local'` Netz). Der Refresh-Token bleibt serverseitig gültig, bis er abläuft.
+
+### OFF-2 – Alle Tools offline lesbar
+
+> Hinweis aus OFF-1: Requests warten offline wegen des Supabase-Refresh-Retries bis zu ~30 s, bevor sie fehlschlagen. Schreibaktionen müssen deshalb **vorab** über `isOfflineNow()` abgefangen werden, nicht erst im Fehlerfall. Lesend zeigen die Tools den Cache schon jetzt sofort (verifiziert am Todo-Tool).
+
+Pro Tool: Wenn das Laden offline fehlschlägt und gecachte Daten existieren, werden die Daten angezeigt und ein kleiner Offline-Hinweis statt Fehlerkarte. Schreibaktionen werden offline abgefangen und melden: „Du bist offline. Änderungen sind wieder möglich, sobald du online bist.“ Optimistische Updates werden dabei nicht angewendet.
+
+Betroffen: Todo, Habits (+ Sammlungen), Affirmationen, Journal, Notes, Goals, Daily Planner (eigener Cache → auf persistenten Cache umstellen), Leitfragen, Steps, Empfehlungen, Profil + Profil-Statistiken, Tools-Übersicht, gespeicherte Videos (nur Liste).
+
+### OFF-3 – Training offline (lesen + Sessions loggen)
+
+- Plan und Verlauf offline lesbar (über OFF-1/OFF-2).
+- Session loggen offline: lokale Queue pro Nutzer (Muster wie `deepWorkSyncWorker`): Client-UUID, `performed_at` vom Gerät, Retry mit Backoff, Auth-/Owner-Prüfung, terminal vs. retry.
+- Sync: Insert mit explizitem `id` und `performed_at`. Bei `23505` prüfen, ob die Übungen vollständig sind, und sie sonst nachtragen.
+- Ausstehende Sessions erscheinen im Verlauf mit Status „Wird synchronisiert“.
+- Trainingsplan bearbeiten bleibt online-only (Hinweis im UI).
+- **Vorab prüfen (DB):** `training_sessions.id` akzeptiert eine explizite UUID, `performed_at` ist beim Insert setzbar, und die RLS-Insert-Policy prüft `user_id = auth.uid()`. Die Training-Tabellen sind nicht in `supabase/migrations` versioniert. Deshalb im Supabase-Dashboard verifizieren und eine Migration nachziehen.
+
+### OFF-4 – QA und Release-Check
+
+Manuelle Testmatrix (Flugmodus) auf iOS und Android, siehe unten. Dazu gehört ein Release-Build mit erhöhter App-Version, falls andere Tickets native Änderungen bringen.
+
+### Nach dem Release (nicht Teil dieses Plans)
+
+- `/v1/training/sessions` im Backend (Zod, Ownership, Idempotenz über `client_session_id`), dann Sync-Worker umstellen.
+- Offline-Schreiben für weitere Tools nach demselben Muster.
+- Video-Downloads: bewusst nicht vorgesehen.
+
+## Testanleitung (manuell)
+
+1. Eingeloggt, alle Tools einmal online öffnen.
+2. Flugmodus an, App komplett schließen, **> 1 Stunde warten** (oder die Gerätezeit vorstellen) und neu öffnen. Erwartung: kein Login-Screen, der Offline-Hinweis erscheint, die Tools zeigen den letzten Stand.
+3. Flugmodus aus. Erwartung: Der Hinweis verschwindet innerhalb von ca. 5–30 s bzw. beim nächsten App-Fokus, und die Daten aktualisieren sich.
+4. Abmelden, mit einem anderen Account anmelden. Erwartung: keine Daten des vorherigen Nutzers sichtbar.
+5. Offline abmelden. Erwartung: Der Login-Screen erscheint, und nach dem erneuten Anmelden ist der Cache leer.
+6. (OFF-3) Offline eine Trainingseinheit loggen, App schließen, online öffnen. Erwartung: Die Einheit erscheint genau einmal in Supabase.
