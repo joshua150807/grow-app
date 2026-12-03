@@ -1,5 +1,9 @@
+// Every entry carries the complete target order for its scope, so only the
+// newest pending entry matters. While one write is in flight, later drags
+// replace each other instead of queueing one request per drag.
 export function createReorderQueue({ persist, reload, isOwnerCurrent }) {
   let pending = [];
+  let inFlight = null;
   let running = false;
   let generation = 0;
 
@@ -10,6 +14,7 @@ export function createReorderQueue({ persist, reload, isOwnerCurrent }) {
     try {
       while (pending.length > 0 && workerGeneration === generation) {
         const entry = pending[0];
+        inFlight = entry;
         try {
           await persist(entry);
           if (workerGeneration !== generation) return;
@@ -20,6 +25,8 @@ export function createReorderQueue({ persist, reload, isOwnerCurrent }) {
           generation += 1;
           if (isOwnerCurrent(entry.ownerId)) await reload(error, entry);
           return;
+        } finally {
+          if (inFlight === entry) inFlight = null;
         }
       }
     } finally {
@@ -30,6 +37,7 @@ export function createReorderQueue({ persist, reload, isOwnerCurrent }) {
 
   return {
     enqueue(entry) {
+      pending = pending.filter(queued => queued === inFlight);
       pending.push(entry);
       void drain();
     },

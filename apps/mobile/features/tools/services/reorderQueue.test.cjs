@@ -11,7 +11,7 @@ new Function('require', 'module', 'exports', code)(require, moduleUnderTest, mod
 const { createReorderQueue } = moduleUnderTest.exports;
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('persists rapid drags FIFO with no parallel writes', async () => {
+test('coalesces rapid drags to the newest order with no parallel writes', async () => {
   const calls = [];
   let active = 0;
   let maxActive = 0;
@@ -27,8 +27,43 @@ test('persists rapid drags FIFO with no parallel writes', async () => {
   queue.enqueue({ ownerId: 'a', payload: 2 });
   queue.enqueue({ ownerId: 'a', payload: 3 });
   while (queue.size) await tick();
-  assert.deepEqual(calls, [1, 2, 3]);
+  // 1 is already in flight; 2 is superseded by 3 before it is sent.
+  assert.deepEqual(calls, [1, 3]);
   assert.equal(maxActive, 1);
+});
+
+test('drags after a finished write are sent again', async () => {
+  const calls = [];
+  const queue = createReorderQueue({
+    persist: async entry => { calls.push(entry.payload); await tick(); },
+    reload: async () => {},
+    isOwnerCurrent: () => true,
+  });
+  queue.enqueue({ ownerId: 'a', payload: 1 });
+  while (queue.size) await tick();
+  queue.enqueue({ ownerId: 'a', payload: 2 });
+  while (queue.size) await tick();
+  assert.deepEqual(calls, [1, 2]);
+});
+
+test('drags enqueued after cancel are still persisted', async () => {
+  let release;
+  const calls = [];
+  const queue = createReorderQueue({
+    persist: entry => {
+      calls.push(entry.payload);
+      return entry.payload === 'old' ? new Promise(resolve => { release = resolve; }) : Promise.resolve();
+    },
+    reload: async () => {},
+    isOwnerCurrent: () => true,
+  });
+  queue.enqueue({ ownerId: 'a', payload: 'old' });
+  await tick();
+  queue.cancel();
+  queue.enqueue({ ownerId: 'a', payload: 'new' });
+  release();
+  while (queue.size) await tick();
+  assert.deepEqual(calls, ['old', 'new']);
 });
 
 test('scope or network failure discards dependent writes and reloads once', async () => {

@@ -1,3 +1,5 @@
+import { sortOpenThenCompleted } from '../../utils/manualOrder';
+
 export function isUrgent(dueAt, completed) {
   if (!dueAt || completed) return false;
 
@@ -48,4 +50,3 @@ export function formatDueLabel(dueAt, completed) {
 export function sortTodos(todos) {
   return sortOpenThenCompleted(todos);
 }
-import { sortOpenThenCompleted } from '../../utils/manualOrder';
