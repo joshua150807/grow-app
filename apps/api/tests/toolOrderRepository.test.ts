@@ -17,6 +17,7 @@ describe('tool order repository', () => {
       local_date: '2026-08-10',
       ordered_items: [{ type: 'habit', id: itemId }],
     });
+    await repository.reorderHabitCollection(userId, itemId, [itemId]);
 
     expect(rpc.mock.calls).toEqual([
       ['reorder_open_todos', { input_user_id: userId, input_ordered_ids: [itemId] }],
@@ -27,6 +28,11 @@ describe('tool order repository', () => {
         input_weekday: 0,
         input_local_date: '2026-08-10',
         input_ordered_items: [{ type: 'habit', id: itemId }],
+      }],
+      ['reorder_habit_collection_members', {
+        input_user_id: userId,
+        input_collection_id: itemId,
+        input_ordered_habit_ids: [itemId],
       }],
     ]);
   });

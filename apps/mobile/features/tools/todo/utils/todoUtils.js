@@ -46,17 +46,6 @@ export function formatDueLabel(dueAt, completed) {
 }
 
 export function sortTodos(todos) {
-  const incompleteTodos = todos
-    .filter((todo) => !todo.completed)
-    .sort((a, b) => {
-      if (!a.due_at && !b.due_at) return 0;
-      if (!a.due_at) return 1;
-      if (!b.due_at) return -1;
-
-      return new Date(a.due_at) - new Date(b.due_at);
-    });
-
-  const completedTodos = todos.filter((todo) => todo.completed);
-
-  return [...incompleteTodos, ...completedTodos];
+  return sortOpenThenCompleted(todos);
 }
+import { sortOpenThenCompleted } from '../../utils/manualOrder';

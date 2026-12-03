@@ -13,6 +13,10 @@ export const orderedIdsRequestSchema = z.object({
   ordered_ids: uniqueIds,
 }).strict();
 
+export const habitCollectionParamsSchema = z.object({
+  collectionId: uuidSchema,
+}).strict();
+
 export const goalCategoryParamsSchema = z.object({
   category: z.enum(['monthly', 'yearly', 'lifetime']),
 }).strict();

@@ -10,8 +10,9 @@ import {
   isOverdue,
   formatDueLabel,
 } from '../utils/todoUtils';
+import { DragHandle, ReorderableListDragHandle } from '../../components/DragHandle';
 
-export function TodoItem({ todo, onToggle, onDelete, onEdit }) {
+export function TodoItem({ todo, onToggle, onDelete, onEdit, drag, reorderable = false }) {
   const handleToggle = () => {
     void triggerHaptic(todo.completed ? 'selection' : 'light');
     onToggle(todo.id, todo.completed);
@@ -113,6 +114,9 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }) {
               <Ionicons name="trash-outline" size={s(21)} color={COLORS.white} />
             </PressableScale>
           )}
+          {reorderable
+            ? <ReorderableListDragHandle disabled={todo.completed} />
+            : <DragHandle drag={drag} disabled={todo.completed || !drag} />}
         </View>
       </View>
     </View>

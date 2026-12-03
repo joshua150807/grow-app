@@ -152,3 +152,14 @@ export async function reorderHabitTopLevel(weekday, localDate, orderedItems, opt
     options,
   );
 }
+
+export async function reorderHabitCollection(collectionId, orderedHabitIds, options) {
+  if (typeof collectionId !== 'string' || !UUID_PATTERN.test(collectionId)) {
+    throw validationError('A valid collection id is required.');
+  }
+  return requestToolOrder(
+    `/v1/tool-order/habit-collections/${collectionId}`,
+    { ordered_ids: validateOrderedIds(orderedHabitIds) },
+    options,
+  );
+}

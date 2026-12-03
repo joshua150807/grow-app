@@ -5,6 +5,7 @@ import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
+import { DragHandle } from '../../components/DragHandle';
 
 export function HabitItem({
   habit,
@@ -15,6 +16,7 @@ export function HabitItem({
   onEdit,
   onOpenLinkedTool,
   showActions = true,
+  drag,
 }) {
   const hasLinkedTool = Boolean(habit.linked_tool_route && habit.linked_tool_title);
 
@@ -96,6 +98,7 @@ export function HabitItem({
         </View>
 
         <View pointerEvents="box-none" style={styles.habitRight}>
+          <DragHandle drag={drag} disabled={done || !drag} />
           <View pointerEvents="none" style={styles.habitDayDots}>
             {habit.days.map((day) => (
               <View

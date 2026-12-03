@@ -1,14 +1,14 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   Pressable,
   ImageBackground,
   LayoutAnimation,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import ReorderableToolScrollView from '../../components/ReorderableToolScrollView';
 
 import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
@@ -17,7 +17,7 @@ import {
   DAYS,
   getTodayIndex,
   getAllDayIndexes,
-  groupHabitOverviewItems,
+  getDateForDayIndex,
 } from '../utils/habitUtils';
 
 import { useHabits } from '../hooks/useHabits';
@@ -30,6 +30,10 @@ import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { HABITS_PAGE_BG } from '../../../../constants/toolAssets';
 import { tools } from '../../../../data/tools';
+import { getHabitTopLevelOrder } from '../services/habits';
+import { reorderHabitTopLevel } from '../../services/toolOrder';
+import { useSerialReorder } from '../../hooks/useSerialReorder';
+import { mergeHabitTopLevel } from '../../utils/manualOrder';
 
 function getLinkedToolFromHabit(habit) {
   return habit?.linked_tool_id && habit?.linked_tool_title && habit?.linked_tool_route
@@ -43,7 +47,9 @@ function getLinkedToolFromHabit(habit) {
 
 export default function HabitsScreen() {
   const [selectedDay, setSelectedDay] = useState(getTodayIndex());
+  const [storedOrders, setStoredOrders] = useState({});
   const {
+    ownerUserId,
     visibleHabits,
     completedIds,
     loading,
@@ -62,10 +68,29 @@ export default function HabitsScreen() {
     loadCollections,
   } = useHabitCollections();
 
+  const orderOwnerRef = useRef(ownerUserId);
+  orderOwnerRef.current = ownerUserId;
+  useEffect(() => setStoredOrders({}), [ownerUserId]);
+
+  const loadTopLevelOrder = useCallback(async (weekday = selectedDay, expectedOwnerId = ownerUserId) => {
+    if (!expectedOwnerId) return;
+    try {
+      const rows = await getHabitTopLevelOrder(weekday, expectedOwnerId);
+      if (orderOwnerRef.current !== expectedOwnerId) return;
+      setStoredOrders(current => ({ ...current, [weekday]: rows }));
+    } catch (error) {
+      if (orderOwnerRef.current === expectedOwnerId) {
+        setActionError('Reihenfolge konnte nicht geladen werden.');
+      }
+      throw error;
+    }
+  }, [ownerUserId, selectedDay, setActionError]);
+
   useFocusEffect(
     useCallback(() => {
       void loadCollections({ silent: true });
-    }, [loadCollections])
+      void loadTopLevelOrder().catch(() => {});
+    }, [loadCollections, loadTopLevelOrder])
   );
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -108,14 +133,50 @@ export default function HabitsScreen() {
       }));
   }, [collections, selectedDay, completedIds]);
 
-  const overviewGroups = useMemo(
-    () => groupHabitOverviewItems(
-      visibleFreeHabits,
-      visibleDueCollections,
-      completedIds
-    ),
-    [visibleFreeHabits, visibleDueCollections, completedIds]
+  const topLevelItems = useMemo(() => mergeHabitTopLevel([
+    ...visibleFreeHabits.map(habit => ({
+      ...habit, type: 'habit', completed: completedIds.has(habit.id),
+    })),
+    ...visibleDueCollections.map(collection => ({
+      ...collection,
+      type: 'collection',
+      completed: collection.progress_total > 0
+        && collection.progress_completed === collection.progress_total,
+    })),
+  ], storedOrders[selectedDay] ?? []), [
+    visibleFreeHabits, visibleDueCollections, completedIds, storedOrders, selectedDay,
+  ]);
+
+  const openTopLevel = useMemo(
+    () => topLevelItems.filter(item => !item.completed), [topLevelItems]
   );
+  const completedTopLevel = useMemo(
+    () => topLevelItems.filter(item => item.completed), [topLevelItems]
+  );
+
+  const enqueueReorder = useSerialReorder({
+    persist: (payload, ownerId) => reorderHabitTopLevel(
+      payload.weekday, payload.localDate, payload.items, { expectedUserId: ownerId }
+    ),
+    reload: (ownerId, payload) => Promise.all([
+      loadTopLevelOrder(payload.weekday, ownerId), loadHabits(), loadCollections({ silent: true }),
+    ]),
+    onError: () => setActionError('Reihenfolge konnte nicht gespeichert werden.'),
+  });
+
+  const handleReorder = useCallback((items) => {
+    let openIndex = 0;
+    const woven = topLevelItems.map(slot => slot.completed ? slot : items[openIndex++]);
+    const rows = woven.map((item, position) => ({
+      item_type: item.type, item_id: item.id, position,
+    }));
+    setStoredOrders(current => ({ ...current, [selectedDay]: rows }));
+    void enqueueReorder(`habits:${selectedDay}`, {
+      weekday: selectedDay,
+      localDate: getDateForDayIndex(selectedDay),
+      items: items.map(item => ({ type: item.type, id: item.id })),
+    });
+  }, [enqueueReorder, selectedDay, topLevelItems]);
 
   const visualProgress = useMemo(() => {
     const completedHabits = visibleFreeHabits.filter(habit => completedIds.has(habit.id)).length;
@@ -238,8 +299,15 @@ export default function HabitsScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
+      <ReorderableToolScrollView
+        data={!loading ? openTopLevel : []}
+        keyExtractor={item => `${item.type}:${item.id}`}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        onReorder={handleReorder}
+        ItemSeparatorComponent={() => <View style={{ height: s(10) }} />}
+        ListHeaderComponent={<>
+          <View style={styles.header}>
           <Text style={styles.title}>GEWOHNHEITEN</Text>
           <Text style={styles.subtitle}>Build life-changing habits</Text>
         </View>
@@ -296,73 +364,39 @@ export default function HabitsScreen() {
             title="Noch keine Gewohnheiten."
             subtitle="Füge deine erste Gewohnheit hinzu und baue Momentum auf."
           />
-        ) : !loading ? (
-          <View style={styles.list}>
-            {overviewGroups.openCollections.map((collection) => (
-              <HabitCollectionItem
-                key={collection.id}
-                collection={collection}
-                completedCount={collection.progress_completed}
-                total={collection.progress_total}
-                onPress={() => {
-                  router.push({
-                    pathname: '/tools/habits-collection-detail',
-                    params: { collectionId: collection.id },
-                  });
-                }}
-              />
-            ))}
-            {overviewGroups.openHabits.map((habit) => (
-              <HabitItem
-                key={habit.id}
-                habit={habit}
-                selectedDay={selectedDay}
-                done={completedIds.has(habit.id)}
-                onToggle={handleToggleHabit}
-                onDelete={remove}
-                onEdit={openEditModal}
-                onOpenLinkedTool={handleOpenLinkedTool}
-              />
-            ))}
-            {overviewGroups.completedCollections.map((collection) => (
-              <HabitCollectionItem
-                key={collection.id}
-                collection={collection}
-                completedCount={collection.progress_completed}
-                total={collection.progress_total}
-                onPress={() => {
-                  router.push({
-                    pathname: '/tools/habits-collection-detail',
-                    params: { collectionId: collection.id },
-                  });
-                }}
-              />
-            ))}
-            {overviewGroups.completedHabits.map((habit) => (
-              <HabitItem
-                key={habit.id}
-                habit={habit}
-                selectedDay={selectedDay}
-                done={completedIds.has(habit.id)}
-                onToggle={handleToggleHabit}
-                onDelete={remove}
-                onEdit={openEditModal}
-                onOpenLinkedTool={handleOpenLinkedTool}
-              />
-            ))}
-          </View>
         ) : null}
-
-        <Pressable style={styles.addButton} onPress={handleOpenCollections}>
-          <Ionicons name="albums-outline" size={s(22)} color={COLORS.gold} />
-          <Text style={styles.addText}>Sammlungen verwalten</Text>
-        </Pressable>
-
-        <Pressable style={styles.addButton} onPress={openAddModal}>
-          <Ionicons name="add-circle-outline" size={s(22)} color={COLORS.gold} />
-          <Text style={styles.addText}>Neue Gewohnheit hinzufügen</Text>
-        </Pressable>
-      </ScrollView>
+        </>}
+        renderItem={({ item, drag }) => item.type === 'collection' ? (
+          <HabitCollectionItem collection={item} completedCount={item.progress_completed}
+            total={item.progress_total} drag={drag}
+            onPress={() => router.push({ pathname: '/tools/habits-collection-detail', params: { collectionId: item.id } })} />
+        ) : (
+          <HabitItem habit={item} selectedDay={selectedDay} done={false} drag={drag}
+            onToggle={handleToggleHabit} onDelete={remove} onEdit={openEditModal}
+            onOpenLinkedTool={handleOpenLinkedTool} />
+        )}
+        ListFooterComponent={<>
+          {completedTopLevel.map(item => (
+              <View key={`${item.type}:${item.id}`} style={{ marginTop: s(10) }}>
+                {item.type === 'collection' ? (
+                  <HabitCollectionItem collection={item} completedCount={item.progress_completed} total={item.progress_total}
+                    onPress={() => router.push({ pathname: '/tools/habits-collection-detail', params: { collectionId: item.id } })} />
+                ) : (
+                  <HabitItem habit={item} selectedDay={selectedDay} done onToggle={handleToggleHabit}
+                    onDelete={remove} onEdit={openEditModal} onOpenLinkedTool={handleOpenLinkedTool} />
+                )}
+              </View>
+          ))}
+          <Pressable style={styles.addButton} onPress={handleOpenCollections}>
+            <Ionicons name="albums-outline" size={s(22)} color={COLORS.gold} />
+            <Text style={styles.addText}>Sammlungen verwalten</Text>
+          </Pressable>
+          <Pressable style={styles.addButton} onPress={openAddModal}>
+            <Ionicons name="add-circle-outline" size={s(22)} color={COLORS.gold} />
+            <Text style={styles.addText}>Neue Gewohnheit hinzufügen</Text>
+          </Pressable>
+        </>}
+      />
 
       <AddHabitModal
         visible={modalVisible}

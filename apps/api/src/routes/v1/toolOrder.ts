@@ -23,4 +23,8 @@ export const toolOrderRoutes: FastifyPluginAsync<ToolOrderRoutesOptions> = async
     await service().reorderHabits(request.auth.user!, request.params, request.body);
     return reply.code(204).send();
   });
+  app.put('/tool-order/habit-collections/:collectionId', { preHandler: [app.requireAuth] }, async (request, reply) => {
+    await service().reorderHabitCollection(request.auth.user!, request.params, request.body);
+    return reply.code(204).send();
+  });
 };

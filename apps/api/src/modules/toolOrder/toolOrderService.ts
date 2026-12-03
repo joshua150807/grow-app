@@ -3,6 +3,7 @@ import type { AuthUser } from '../../auth/types.js';
 import { AppError } from '../../errors/appError.js';
 import {
   goalCategoryParamsSchema,
+  habitCollectionParamsSchema,
   habitOrderRequestSchema,
   habitWeekdayParamsSchema,
   orderedIdsRequestSchema,
@@ -75,6 +76,11 @@ export function createToolOrderService(
         throw new AppError(400, 'VALIDATION_ERROR', 'local_date does not match weekday.');
       }
       await reorder(() => repository.reorderHabits(user.id, weekday, input));
+    },
+    async reorderHabitCollection(user: AuthUser, paramsValue: unknown, body: unknown) {
+      const { collectionId } = parse(habitCollectionParamsSchema, paramsValue);
+      const { ordered_ids: orderedIds } = parse(orderedIdsRequestSchema, body);
+      await reorder(() => repository.reorderHabitCollection(user.id, collectionId, orderedIds));
     },
   };
 }

@@ -94,6 +94,7 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
       '../../../supabase/migrations/20260807120000_add_tool_reordering_foundation.sql',
       '../../../supabase/migrations/20260809120000_add_tool_reorder_functions.sql',
       '../../../supabase/migrations/20260810120000_reset_sort_position_on_state_change.sql',
+      '../../../supabase/migrations/20260811120000_add_habit_collection_reorder.sql',
     ]) {
       const migration = await readFile(new URL(migrationPath, import.meta.url), 'utf8');
       await pool.query(migration);
@@ -119,6 +120,7 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
         drop function if exists public.reorder_open_goals(uuid,text,uuid[]);
         drop function if exists public.reorder_affirmations(uuid,uuid[]);
         drop function if exists public.reorder_habit_top_level_open_items(uuid,integer,date,jsonb);
+        drop function if exists public.reorder_habit_collection_members(uuid,uuid,uuid[]);
         drop function if exists public.create_habit_collection(uuid,text,integer[],jsonb);
         drop function if exists public.update_habit_collection(uuid,uuid,integer,text,integer[],jsonb);
         drop function if exists public.delete_habit_collection(uuid,uuid,integer);
@@ -359,12 +361,58 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
     expect(await habitOrder()).toEqual([{ id: member, position: 0 }]);
   });
 
+  it('atomically reorders one owner collection and leaves another collection independent', async () => {
+    const [a, b, c] = await Promise.all([
+      habit(userA, 'A'), habit(userA, 'B'), habit(userA, 'C'),
+    ]);
+    const collectionA = String((await pool.query(
+      `insert into public.habit_collections (user_id,name,days) values ($1,'A','{0}') returning id`, [userA],
+    )).rows[0].id);
+    const collectionB = String((await pool.query(
+      `insert into public.habit_collections (user_id,name,days) values ($1,'B','{0}') returning id`, [userA],
+    )).rows[0].id);
+    await pool.query(`insert into public.habit_collection_memberships
+      (user_id,collection_id,habit_id,fallback_days,position) values
+      ($1,$2,$3,'{0}',0),($1,$2,$4,'{0}',1),($1,$5,$6,'{0}',0)`,
+    [userA, collectionA, a, b, collectionB, c]);
+
+    await pool.query('select public.reorder_habit_collection_members($1,$2,$3::uuid[])',
+      [userA, collectionA, [b, a]]);
+    const rows = (await pool.query(`select collection_id,habit_id,position
+      from public.habit_collection_memberships where user_id=$1 order by collection_id,position`, [userA])).rows;
+    expect(rows.filter(row => row.collection_id === collectionA).map(row => row.habit_id)).toEqual([b, a]);
+    expect(rows.filter(row => row.collection_id === collectionB).map(row => row.habit_id)).toEqual([c]);
+  });
+
+  it('rejects missing, duplicate, foreign-owner and soft-deleted collection scopes without writes', async () => {
+    const [a, b, foreign] = await Promise.all([
+      habit(userA, 'A'), habit(userA, 'B'), habit(userB, 'Foreign'),
+    ]);
+    const collection = String((await pool.query(
+      `insert into public.habit_collections (user_id,name,days) values ($1,'A','{0}') returning id`, [userA],
+    )).rows[0].id);
+    await pool.query(`insert into public.habit_collection_memberships
+      (user_id,collection_id,habit_id,fallback_days,position) values
+      ($1,$2,$3,'{0}',0),($1,$2,$4,'{0}',1)`, [userA, collection, a, b]);
+
+    for (const ids of [[a], [a, a], [a, foreign]]) {
+      await expect(pool.query('select public.reorder_habit_collection_members($1,$2,$3::uuid[])',
+        [userA, collection, ids])).rejects.toMatchObject({ code: ids[0] === ids[1] ? '22023' : 'P0001' });
+    }
+    await expect(pool.query('select public.reorder_habit_collection_members($1,$2,$3::uuid[])',
+      [userB, collection, [a, b]])).rejects.toMatchObject({ code: 'P0001' });
+    await pool.query('update public.habit_collections set deleted_at=now() where id=$1', [collection]);
+    await expect(pool.query('select public.reorder_habit_collection_members($1,$2,$3::uuid[])',
+      [userA, collection, [a, b]])).rejects.toMatchObject({ code: 'P0001' });
+  });
+
   it('keeps reorder RPC execution service-only, including PUBLIC', async () => {
     for (const signature of [
       'public.reorder_open_todos(uuid,uuid[])',
       'public.reorder_open_goals(uuid,text,uuid[])',
       'public.reorder_affirmations(uuid,uuid[])',
       'public.reorder_habit_top_level_open_items(uuid,integer,date,jsonb)',
+      'public.reorder_habit_collection_members(uuid,uuid,uuid[])',
     ]) {
       const result = await pool.query(`
         select

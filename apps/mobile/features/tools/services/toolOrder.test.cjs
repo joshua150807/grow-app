@@ -48,6 +48,7 @@ test('sends exact authenticated PUT contracts without owner ids', async () => {
     { type: 'collection', id: secondId },
     { type: 'habit', id: firstId },
   ], options);
+  await service.reorderHabitCollection(firstId, [secondId, firstId], options);
 
   assert.deepEqual(calls.map(([requestPath, requestOptions, _normalize, owner]) => ({
     requestPath,
@@ -76,6 +77,10 @@ test('sends exact authenticated PUT contracts without owner ids', async () => {
         ],
       },
       owner: { expectedUserId: ownerId },
+    },
+    {
+      requestPath: `/v1/tool-order/habit-collections/${firstId}`, method: 'PUT',
+      body: { ordered_ids: [secondId, firstId] }, owner: { expectedUserId: ownerId },
     },
   ]);
   for (const call of calls) {
@@ -110,6 +115,10 @@ test('defensively rejects invalid id arrays and duplicate ids', async () => {
   }
   await assert.rejects(
     service.reorderAffirmations([firstId, firstId], { expectedUserId: ownerId }),
+    error => error.code === 'TOOL_ORDER_VALIDATION_ERROR',
+  );
+  await assert.rejects(
+    service.reorderHabitCollection('not-a-uuid', [], { expectedUserId: ownerId }),
     error => error.code === 'TOOL_ORDER_VALIDATION_ERROR',
   );
   assert.equal(calls, 0);

@@ -5,8 +5,9 @@ import { COLORS } from '../../../../constants/colors';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
 import { s, sv, sf } from '../../../../constants/layout';
+import { DragHandle } from '../../components/DragHandle';
 
-export function GoalItem({ goal, onToggle, onDelete, onEdit }) {
+export function GoalItem({ goal, onToggle, onDelete, onEdit, drag }) {
   const handleToggle = () => {
     void triggerHaptic(goal.completed ? 'selection' : 'success');
     onToggle(goal.id, goal.completed);
@@ -69,6 +70,7 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit }) {
           <Ionicons name="trash-outline" size={s(16)} color={COLORS.white} />
         </PressableScale>
       )}
+      <DragHandle drag={drag} disabled={goal.completed || !drag} />
     </Pressable>
   );
 }

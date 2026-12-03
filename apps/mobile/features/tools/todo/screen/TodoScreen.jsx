@@ -1,13 +1,14 @@
 import { logger } from '../../../../lib/logger';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   ImageBackground,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { Gesture } from 'react-native-gesture-handler';
+import ReorderableList from 'react-native-reorderable-list';
 
 import PressableScale from '../../../../components/ui/PressableScale';
 import ToolStateCard from '../../../../components/ui/ToolStateCard';
@@ -19,6 +20,21 @@ import { TodoItem } from '../components/TodoItem';
 import { AddTodoModal } from '../components/AddTodoModal';
 import { TODO_PAGE_BG } from '../../../../constants/toolAssets';
 import { styles } from '../styles/todoStyles';
+import { moveItem } from '../../utils/reorderMath';
+
+const TODO_PAN_ACTIVATION_MS = 220;
+
+function ReorderableTodoRow({ todo, onToggle, onDelete, onEdit }) {
+  return (
+    <TodoItem
+      todo={todo}
+      onToggle={onToggle}
+      onDelete={onDelete}
+      onEdit={onEdit}
+      reorderable
+    />
+  );
+}
 
 export default function TodoScreen() {
   const {
@@ -33,6 +49,7 @@ export default function TodoScreen() {
     remove,
     add,
     update,
+    reorder,
   } = useTodos();
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -45,6 +62,22 @@ export default function TodoScreen() {
   const [saving, setSaving] = useState(false);
   const mountedRef = useRef(true);
   const showLoading = useDelayedLoading(loading);
+  const openTodos = useMemo(
+    () => (!loading ? todos.filter(todo => !todo.completed) : []),
+    [loading, todos]
+  );
+  const completedTodos = useMemo(
+    () => todos.filter(todo => todo.completed),
+    [todos]
+  );
+  const panGesture = useMemo(
+    () => Gesture.Pan().activateAfterLongPress(TODO_PAN_ACTIVATION_MS),
+    []
+  );
+  const handleReorder = useCallback(({ from, to }) => {
+    const reorderedOpen = moveItem(openTodos, from, to);
+    reorder(reorderedOpen);
+  }, [openTodos, reorder]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -169,58 +202,61 @@ export default function TodoScreen() {
         </PressableScale>
       </View>
 
-      <ScrollView
+      <ReorderableList
+        data={openTodos}
+        keyExtractor={todo => todo.id}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.header}>
-          <Text style={styles.title}>TO-DO</Text>
-          <Text style={styles.subtitle}>Erledige deine Aufgaben. Gewinne deinen Tag.</Text>
-        </View>
-
-        <View style={styles.progressRow}>
-          <Text style={styles.sectionTitle}>AUFGABEN</Text>
-          <Text style={styles.counter}>{completedCount}/{totalCount} erledigt</Text>
-        </View>
-
-        <View style={styles.progressCard}>
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-          </View>
-        </View>
-
-        {showLoading ? (
-          <ToolStateCard loading title="Aufgaben werden geladen" subtitle="Einen Moment, deine Liste wird vorbereitet." />
-        ) : !loading && todos.length === 0 ? (
-          <ToolStateCard
-            icon="checkmark-circle-outline"
-            title="Noch keine Aufgaben."
-            subtitle="Füge deine erste Aufgabe hinzu und starte sauber in den Tag."
+        onReorder={handleReorder}
+        panGesture={panGesture}
+        animationDuration={0}
+        ItemSeparatorComponent={() => <View style={{ height: s(10) }} />}
+        ListHeaderComponent={(
+          <>
+            <View style={styles.header}>
+              <Text style={styles.title}>TO-DO</Text>
+              <Text style={styles.subtitle}>Erledige deine Aufgaben. Gewinne deinen Tag.</Text>
+            </View>
+            <View style={styles.progressRow}>
+              <Text style={styles.sectionTitle}>AUFGABEN</Text>
+              <Text style={styles.counter}>{completedCount}/{totalCount} erledigt</Text>
+            </View>
+            <View style={styles.progressCard}>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+              </View>
+            </View>
+            {showLoading ? (
+              <ToolStateCard loading title="Aufgaben werden geladen" subtitle="Einen Moment, deine Liste wird vorbereitet." />
+            ) : !loading && todos.length === 0 ? (
+              <ToolStateCard icon="checkmark-circle-outline" title="Noch keine Aufgaben."
+                subtitle="Füge deine erste Aufgabe hinzu und starte sauber in den Tag." />
+            ) : null}
+          </>
+        )}
+        renderItem={({ item: todo }) => (
+          <ReorderableTodoRow
+            todo={todo}
+            onToggle={toggle}
+            onDelete={remove}
+            onEdit={openEditModal}
           />
-        ) : !loading ? (
-          <View style={styles.list}>
-            {todos.map((todo) => (
-              <TodoItem
-                key={todo.id}
-                todo={todo}
-                onToggle={toggle}
-                onDelete={remove}
-                onEdit={openEditModal}
-              />
+        )}
+        ListFooterComponent={(
+          <>
+            {completedTodos.map(todo => (
+              <View key={todo.id} style={{ marginTop: s(10) }}>
+                <TodoItem todo={todo} onToggle={toggle} onDelete={remove} onEdit={openEditModal} />
+              </View>
             ))}
-          </View>
-        ) : null}
-
-        <PressableScale
-          style={styles.addButton}
-          onPress={openAddModal}
-          activeScale={0.975}
-          activeOpacity={0.88}
-        >
-          <Ionicons name="add-circle-outline" size={s(22)} color={COLORS.gold} />
-          <Text style={styles.addText}>Neue Aufgabe hinzufügen</Text>
-        </PressableScale>
-      </ScrollView>
+            <PressableScale style={styles.addButton} onPress={openAddModal}
+              activeScale={0.975} activeOpacity={0.88}>
+              <Ionicons name="add-circle-outline" size={s(22)} color={COLORS.gold} />
+              <Text style={styles.addText}>Neue Aufgabe hinzufügen</Text>
+            </PressableScale>
+          </>
+        )}
+      />
 
       <AddTodoModal
         visible={modalVisible}

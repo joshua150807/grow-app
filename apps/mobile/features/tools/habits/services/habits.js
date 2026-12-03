@@ -123,6 +123,22 @@ export async function getHabits(expectedUserId = null) {
   return Array.isArray(data) ? data : [];
 }
 
+export async function getHabitTopLevelOrder(weekday, expectedUserId = null) {
+  const userId = await resolveUserId(expectedUserId);
+  const { data, error } = await supabase
+    .from('habit_top_level_order')
+    .select('habit_id, collection_id, position')
+    .eq('user_id', userId)
+    .eq('weekday', weekday)
+    .order('position', { ascending: true });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []).map(row => ({
+    item_type: row.habit_id ? 'habit' : 'collection',
+    item_id: row.habit_id ?? row.collection_id,
+    position: row.position,
+  })).filter(row => row.item_id);
+}
+
 export async function addHabit(name, days, linkedTool = null, expectedUserId = null) {
   const userId = await resolveUserId(expectedUserId);
 

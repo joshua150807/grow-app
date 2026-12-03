@@ -7,6 +7,7 @@ export type ToolOrderRepository = {
   reorderGoals(userId: string, category: GoalCategory, orderedIds: string[]): Promise<void>;
   reorderAffirmations(userId: string, orderedIds: string[]): Promise<void>;
   reorderHabits(userId: string, weekday: number, input: HabitOrderInput): Promise<void>;
+  reorderHabitCollection(userId: string, collectionId: string, orderedIds: string[]): Promise<void>;
 };
 
 async function rpc(supabase: SupabaseClient, name: string, args: Record<string, unknown>) {
@@ -43,6 +44,13 @@ export function createToolOrderRepository(
         input_weekday: weekday,
         input_local_date: input.local_date,
         input_ordered_items: input.ordered_items,
+      });
+    },
+    reorderHabitCollection(userId, collectionId, orderedIds) {
+      return rpc(supabase, 'reorder_habit_collection_members', {
+        input_user_id: userId,
+        input_collection_id: collectionId,
+        input_ordered_habit_ids: orderedIds,
       });
     },
   };

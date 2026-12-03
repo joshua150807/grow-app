@@ -16,6 +16,7 @@ function repository(overrides: Partial<ToolOrderRepository> = {}): ToolOrderRepo
     reorderGoals: vi.fn(async () => undefined),
     reorderAffirmations: vi.fn(async () => undefined),
     reorderHabits: vi.fn(async () => undefined),
+    reorderHabitCollection: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -33,6 +34,7 @@ describe('tool order API', () => {
     '/v1/tool-order/goals/monthly',
     '/v1/tool-order/affirmations',
     '/v1/tool-order/habits/0',
+    `/v1/tool-order/habit-collections/${firstId}`,
   ])('requires auth for PUT %s', async (url) => {
     const value = repository();
     const server = app(value);
@@ -42,6 +44,7 @@ describe('tool order API', () => {
     expect(value.reorderGoals).not.toHaveBeenCalled();
     expect(value.reorderAffirmations).not.toHaveBeenCalled();
     expect(value.reorderHabits).not.toHaveBeenCalled();
+    expect(value.reorderHabitCollection).not.toHaveBeenCalled();
     await server.close();
   });
 
@@ -53,10 +56,12 @@ describe('tool order API', () => {
     expect((await server.inject({ method: 'PUT', url: '/v1/tool-order/todos', headers, payload })).statusCode).toBe(204);
     expect((await server.inject({ method: 'PUT', url: '/v1/tool-order/goals/yearly', headers, payload })).statusCode).toBe(204);
     expect((await server.inject({ method: 'PUT', url: '/v1/tool-order/affirmations', headers, payload })).statusCode).toBe(204);
+    expect((await server.inject({ method: 'PUT', url: `/v1/tool-order/habit-collections/${firstId}`, headers, payload })).statusCode).toBe(204);
 
     expect(value.reorderTodos).toHaveBeenCalledWith(user.id, payload.ordered_ids);
     expect(value.reorderGoals).toHaveBeenCalledWith(user.id, 'yearly', payload.ordered_ids);
     expect(value.reorderAffirmations).toHaveBeenCalledWith(user.id, payload.ordered_ids);
+    expect(value.reorderHabitCollection).toHaveBeenCalledWith(user.id, firstId, payload.ordered_ids);
     await server.close();
   });
 
@@ -84,6 +89,7 @@ describe('tool order API', () => {
     ['/v1/tool-order/affirmations', { ordered_ids: [], user_id: user.id }],
     ['/v1/tool-order/habits/0', { local_date: '2026-02-30', ordered_items: [] }],
     ['/v1/tool-order/habits/7', { local_date: '2026-08-10', ordered_items: [] }],
+    ['/v1/tool-order/habit-collections/not-a-uuid', { ordered_ids: [] }],
   ])('rejects invalid strict input for %s', async (url, payload) => {
     const value = repository();
     const server = app(value);

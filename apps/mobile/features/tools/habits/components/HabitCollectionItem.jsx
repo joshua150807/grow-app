@@ -5,12 +5,14 @@ import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
+import { DragHandle } from '../../components/DragHandle';
 
 export function HabitCollectionItem({
   collection,
   completedCount,
   total,
   onPress,
+  drag,
 }) {
   const isComplete = total > 0 && completedCount === total;
 
@@ -53,6 +55,7 @@ export function HabitCollectionItem({
           <Text style={styles.progress}>
             {completedCount}/{total}
           </Text>
+          <DragHandle drag={drag} disabled={isComplete || !drag} />
         </View>
       </View>
     </Pressable>
