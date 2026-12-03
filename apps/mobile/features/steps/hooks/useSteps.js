@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Pedometer } from 'expo-sensors';
 import { upsertSteps } from '../services/steps';
+import { runStepBackfillOnce } from '../services/stepBackfillRunner';
 
 function getLocalStartOfDay() {
   const start = new Date();
@@ -76,6 +77,9 @@ export function useSteps() {
       saveTimeoutRef.current = setTimeout(() => {
         upsertSteps(count).catch(() => {});
       }, 3000);
+
+      // Complete the last finished days once per day (iOS), so days are not stuck at the last value seen.
+      runStepBackfillOnce(Pedometer).catch(() => {});
     } catch (err) {
       if (!mountedRef.current) return;
 
