@@ -31,16 +31,17 @@ describe('tool reordering foundation migration', () => {
     }
   });
 
-  it('uses null-safe open predicates and leaves completed todos and goals unpositioned', async () => {
+  it('uses null-safe open predicates and leaves completed goals unpositioned', async () => {
     const sql = await migration();
-    expect(sql.match(/where completed is not true/g)).toHaveLength(4);
-    expect(sql.match(/set sort_position = null\nwhere completed is true/g)).toHaveLength(2);
+    expect(sql.match(/where completed is not true/g)).toHaveLength(3);
+    expect(sql.match(/set sort_position = null\nwhere completed is true/g)).toHaveLength(1);
     expect(sql).not.toMatch(/where\s+(not\s+completed|completed\s*=\s*false)/);
   });
 
-  it('backfills todos in the exact legacy visible order with a UUID tiebreaker', async () => {
+  it('leaves todos unpositioned so the app keeps the due-date order until the user drags', async () => {
     const sql = await migration();
-    expect(sql).toMatch(/partition by user_id\s+order by\s+\(due_at is null\) asc,\s+due_at asc,\s+created_at desc,\s+id asc/);
+    expect(sql).not.toContain('ranked_todos');
+    expect(sql).not.toMatch(/update public\.todos/);
   });
 
   it('backfills goals per owner and category in creation order', async () => {

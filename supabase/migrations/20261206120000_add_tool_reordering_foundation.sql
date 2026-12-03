@@ -8,28 +8,10 @@ ALTER TABLE public.todos
   ADD CONSTRAINT todos_sort_position_check
   CHECK (sort_position IS NULL OR sort_position >= 0);
 
-WITH ranked_todos AS (
-  SELECT
-    id,
-    row_number() OVER (
-      PARTITION BY user_id
-      ORDER BY
-        (due_at IS NULL) ASC,
-        due_at ASC,
-        created_at DESC,
-        id ASC
-    ) - 1 AS position
-  FROM public.todos
-  WHERE completed IS NOT TRUE
-)
-UPDATE public.todos AS todo
-SET sort_position = ranked.position::integer
-FROM ranked_todos AS ranked
-WHERE todo.id = ranked.id;
-
-UPDATE public.todos
-SET sort_position = NULL
-WHERE completed IS TRUE;
+-- Todos are intentionally not backfilled: an unpositioned todo is shown by due date
+-- (see the mobile todo sort), so users who never reorder keep the legacy due-date
+-- order, including for todos created later. Positions are only written once the
+-- user drags a todo.
 
 CREATE INDEX todos_user_completed_sort_position_idx
   ON public.todos (user_id, completed, sort_position);
