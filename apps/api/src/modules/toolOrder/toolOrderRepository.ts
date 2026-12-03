@@ -1,5 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { getSupabaseAdminClient } from '../../integrations/supabase/adminClient.js';
+import type pg from 'pg';
+import { getPgPool } from '../../db/client.js';
 import type { GoalCategory, HabitOrderInput } from './toolOrderSchemas.js';
 
 export type ToolOrderRepository = {
@@ -10,48 +10,65 @@ export type ToolOrderRepository = {
   reorderHabitCollection(userId: string, collectionId: string, orderedIds: string[]): Promise<void>;
 };
 
-async function rpc(supabase: SupabaseClient, name: string, args: Record<string, unknown>) {
-  const { error } = await supabase.rpc(name, args);
-  if (error) throw error;
-}
+type Queryable = Pick<pg.Pool, 'query'>;
 
-export function createToolOrderRepository(
-  supabase: SupabaseClient = getSupabaseAdminClient(),
-): ToolOrderRepository {
+/**
+ * Calls the reorder SECURITY DEFINER functions directly over Postgres, independent of the
+ * Supabase/PostgREST schema cache (see AGENTS.md and the PGRST202 notes in
+ * docs/architecture-security-review-notes.md). Database errors (e.g. P0001
+ * REORDER_SCOPE_CHANGED) propagate unchanged for the service-level mapping.
+ */
+export function createToolOrderRepository(db: Queryable = getPgPool()): ToolOrderRepository {
   return {
-    reorderTodos(userId, orderedIds) {
-      return rpc(supabase, 'reorder_open_todos', {
-        input_user_id: userId,
-        input_ordered_ids: orderedIds,
-      });
+    async reorderTodos(userId, orderedIds) {
+      await db.query(
+        `select public.reorder_open_todos(
+           input_user_id => $1::uuid,
+           input_ordered_ids => $2::uuid[]
+         )`,
+        [userId, orderedIds],
+      );
     },
-    reorderGoals(userId, category, orderedIds) {
-      return rpc(supabase, 'reorder_open_goals', {
-        input_user_id: userId,
-        input_category: category,
-        input_ordered_ids: orderedIds,
-      });
+    async reorderGoals(userId, category, orderedIds) {
+      await db.query(
+        `select public.reorder_open_goals(
+           input_user_id => $1::uuid,
+           input_category => $2::text,
+           input_ordered_ids => $3::uuid[]
+         )`,
+        [userId, category, orderedIds],
+      );
     },
-    reorderAffirmations(userId, orderedIds) {
-      return rpc(supabase, 'reorder_affirmations', {
-        input_user_id: userId,
-        input_ordered_ids: orderedIds,
-      });
+    async reorderAffirmations(userId, orderedIds) {
+      await db.query(
+        `select public.reorder_affirmations(
+           input_user_id => $1::uuid,
+           input_ordered_ids => $2::uuid[]
+         )`,
+        [userId, orderedIds],
+      );
     },
-    reorderHabits(userId, weekday, input) {
-      return rpc(supabase, 'reorder_habit_top_level_open_items', {
-        input_user_id: userId,
-        input_weekday: weekday,
-        input_local_date: input.local_date,
-        input_ordered_items: input.ordered_items,
-      });
+    async reorderHabits(userId, weekday, input) {
+      await db.query(
+        `select public.reorder_habit_top_level_open_items(
+           input_user_id => $1::uuid,
+           input_weekday => $2::integer,
+           input_local_date => $3::date,
+           input_ordered_items => $4::jsonb
+         )`,
+        // node-postgres would turn a JS array into a Postgres array literal; jsonb needs JSON text.
+        [userId, weekday, input.local_date, JSON.stringify(input.ordered_items)],
+      );
     },
-    reorderHabitCollection(userId, collectionId, orderedIds) {
-      return rpc(supabase, 'reorder_habit_collection_members', {
-        input_user_id: userId,
-        input_collection_id: collectionId,
-        input_ordered_habit_ids: orderedIds,
-      });
+    async reorderHabitCollection(userId, collectionId, orderedIds) {
+      await db.query(
+        `select public.reorder_habit_collection_members(
+           input_user_id => $1::uuid,
+           input_collection_id => $2::uuid,
+           input_ordered_habit_ids => $3::uuid[]
+         )`,
+        [userId, collectionId, orderedIds],
+      );
     },
   };
 }

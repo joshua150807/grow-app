@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
+import { createToolOrderRepository } from '../src/modules/toolOrder/toolOrderRepository.js';
 
 const expectedDatabaseName = 'grow_api_integration_test';
 const expectedPort = '55432';
@@ -404,6 +405,46 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
     await pool.query('update public.habit_collections set deleted_at=now() where id=$1', [collection]);
     await expect(pool.query('select public.reorder_habit_collection_members($1,$2,$3::uuid[])',
       [userA, collection, [a, b]])).rejects.toMatchObject({ code: 'P0001' });
+  });
+
+  it('runs every repository call directly against Postgres, including jsonb habit items', async () => {
+    const repository = createToolOrderRepository(pool);
+    const sortPosition = async (table: 'todos' | 'goals' | 'affirmations', id: string) =>
+      (await positions(table)).find((row) => row.id === id)?.sort_position;
+
+    const [todoA, todoB] = [await insertSimple('todos', userA), await insertSimple('todos', userA)];
+    await repository.reorderTodos(userA, [todoB, todoA]);
+    expect([await sortPosition('todos', todoB), await sortPosition('todos', todoA)]).toEqual([0, 1]);
+
+    const [goalA, goalB] = [await insertSimple('goals', userA), await insertSimple('goals', userA)];
+    await repository.reorderGoals(userA, 'monthly', [goalB, goalA]);
+    expect([await sortPosition('goals', goalB), await sortPosition('goals', goalA)]).toEqual([0, 1]);
+
+    const [affA, affB] = [await insertSimple('affirmations', userA), await insertSimple('affirmations', userA)];
+    await repository.reorderAffirmations(userA, [affB, affA]);
+    expect([await sortPosition('affirmations', affB), await sortPosition('affirmations', affA)]).toEqual([0, 1]);
+
+    const [habitA, habitB] = [await habit(userA, 'A'), await habit(userA, 'B')];
+    await repository.reorderHabits(userA, 0, {
+      local_date: monday,
+      ordered_items: [{ type: 'habit', id: habitB }, { type: 'habit', id: habitA }],
+    });
+    expect(await habitOrder()).toEqual([{ id: habitB, position: 0 }, { id: habitA, position: 1 }]);
+
+    const collection = String((await pool.query(
+      `insert into public.habit_collections (user_id,name,days) values ($1,'C','{1}') returning id`, [userA],
+    )).rows[0].id);
+    const [memberA, memberB] = [await habit(userA, 'MA', [1]), await habit(userA, 'MB', [1])];
+    await pool.query(`insert into public.habit_collection_memberships
+      (user_id,collection_id,habit_id,fallback_days,position) values
+      ($1,$2,$3,'{1}',0),($1,$2,$4,'{1}',1)`, [userA, collection, memberA, memberB]);
+    await repository.reorderHabitCollection(userA, collection, [memberB, memberA]);
+    const members = (await pool.query(`select habit_id from public.habit_collection_memberships
+      where collection_id=$1 order by position`, [collection])).rows.map((row) => row.habit_id);
+    expect(members).toEqual([memberB, memberA]);
+
+    await expect(repository.reorderTodos(userA, [todoA]))
+      .rejects.toMatchObject({ code: 'P0001', message: 'REORDER_SCOPE_CHANGED' });
   });
 
   it('keeps reorder RPC execution service-only, including PUBLIC', async () => {
