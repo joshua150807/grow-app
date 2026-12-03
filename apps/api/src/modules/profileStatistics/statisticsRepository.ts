@@ -1,6 +1,7 @@
 import { getPgPool } from '../../db/client.js';
 import type { PeriodRange } from './periodRange.js';
 import { createOptionalQuery, num, type OptionalQuery, type Queryable, type Warn } from './queryHelpers.js';
+import { loadPointsBySource, type PointsSourceRow } from './tools/pointsStatistics.js';
 import { earliestDate, loadV2ActivityDates, loadV2Counts, loadV2FirstDate, mergeDates } from './trainingV2Sources.js';
 
 /**
@@ -43,6 +44,7 @@ export type StatisticsSourceData = {
   activityDates: string[];
   firstEntryDate: string | null;
   points: number;
+  pointsLog: PointsSourceRow[] | null;
   feed: { saved: number; rated: number | null } | null;
   feedbackSubmitted: number | null;
 };
@@ -108,6 +110,7 @@ export function createStatisticsRepository(
         feedbackSubmitted,
         v2Counts,
         v2ActivityDates,
+        pointsLog,
       ] = await Promise.all([
         optional<
           { gym: string; gym_recent: string; runs: string; km: string; run_recent: string },
@@ -319,6 +322,7 @@ export function createStatisticsRepository(
         ),
         loadV2Counts(optional, userId, range),
         loadV2ActivityDates(optional, userId, timeZone, range.todayKey),
+        loadPointsBySource(optional, userId, range),
       ]);
 
       // Training V1 and V2 are added up; V2 stores no distance, so kilometres come from V1 only.
@@ -350,6 +354,7 @@ export function createStatisticsRepository(
         activityDates: mergeDates(activityDates, v2ActivityDates),
         firstEntryDate,
         points: points ?? 0,
+        pointsLog,
         feed,
         feedbackSubmitted,
       };

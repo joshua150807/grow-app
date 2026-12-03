@@ -8,6 +8,7 @@ import {
   parseDateKey,
   type PeriodRange,
 } from './periodRange.js';
+import { summarizePoints } from './tools/pointsStatistics.js';
 import {
   createStatisticsRepository,
   type StatisticsHabitCompletionRow,
@@ -190,6 +191,12 @@ function buildTools(source: StatisticsSourceData, range: PeriodRange, timeZone: 
     .map(({ draft: { recent: _recent, ...tool } }, index) => ({ ...tool, rank: index + 1 }));
 }
 
+function pointsOverview(source: StatisticsSourceData) {
+  if (!source.pointsLog) return { balance: source.points, earned_in_period: null, spent_in_period: null, by_source: null };
+  const summary = summarizePoints(source.pointsLog);
+  return { balance: source.points, earned_in_period: summary.earned, spent_in_period: summary.spent, by_source: summary.by_source };
+}
+
 export type StatisticsService = ReturnType<typeof createStatisticsService>;
 
 export function createStatisticsService(
@@ -212,7 +219,7 @@ export function createStatisticsService(
         tools: buildTools(source, range, timezone),
         app: {
           activity: calculateActivityStreaks(source.activityDates, range),
-          points: { balance: source.points },
+          points: pointsOverview(source),
           feed: source.feed ?? { saved: 0, rated: null },
           feedback: { submitted: source.feedbackSubmitted },
         },

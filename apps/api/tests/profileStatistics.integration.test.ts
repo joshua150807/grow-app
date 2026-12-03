@@ -123,7 +123,7 @@ describe('profile statistics PostgreSQL integration', () => {
     expect(byId.notes).toMatchObject({ value: 1 });
     expect(byId.leitfragen).toMatchObject({ value: 1 });
 
-    expect(result.app.points).toEqual({ balance: 416 });
+    expect(result.app.points).toEqual({ balance: 416, earned_in_period: 0, spent_in_period: 0, by_source: [] });
     // Ratings table has no created_at → "Keine Daten" instead of a misleading 0.
     expect(result.app.feed).toEqual({ saved: 1, rated: null });
     expect(result.app.feedback).toEqual({ submitted: 1 });

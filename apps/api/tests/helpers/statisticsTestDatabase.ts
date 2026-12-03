@@ -24,7 +24,7 @@ export const STATISTICS_TABLES = `public.training_session_sets_v2, public.traini
   public.training_session_exercises, public.training_sessions,
   public.todo_completion_events, public.todos, public.habit_completions, public.habits, public.step_counts,
   public.journal_entries, public.goals, public.daily_planner_events, public.notes, public.leitfragen_answers,
-  public.profiles, public.video_bookmarks, public.video_ratings, public.feedback`;
+  public.profiles, public.video_bookmarks, public.video_ratings, public.feedback, public.grow_points_log`;
 
 /**
  * Minimal mirrors of the production columns the statistics read. The base tables live outside the repo
@@ -95,6 +95,11 @@ export const STATISTICS_SCHEMA = `
   create table public.video_bookmarks (user_id uuid not null, video_id uuid not null, created_at timestamptz default now());
   create table public.video_ratings (user_id uuid not null, video_id uuid not null, rating integer not null);
   create table public.feedback (id uuid primary key default gen_random_uuid(), user_id uuid not null, created_at timestamptz default now());
+  -- Confirmed production columns of grow_points_log (table created outside the repo migrations).
+  create table public.grow_points_log (
+    id uuid primary key default gen_random_uuid(), user_id uuid, points integer not null, reason text not null,
+    created_at timestamptz not null default now(), source text default 'unknown'
+  );
 `;
 
 /** Recreates only the Training V2 mirror tables (used after a test dropped them). */

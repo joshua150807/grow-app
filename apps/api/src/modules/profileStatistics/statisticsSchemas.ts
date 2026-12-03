@@ -80,7 +80,13 @@ export const statisticsResponseSchema = z.object({
       streak_at_period_end: nonNegativeInt,
       active_days: nonNegativeInt,
     }),
-    points: z.object({ balance: nonNegativeInt }),
+    points: z.object({
+      balance: nonNegativeInt,
+      /** From grow_points_log; null when the log is unavailable. */
+      earned_in_period: nonNegativeInt.nullable(),
+      spent_in_period: nonNegativeInt.nullable(),
+      by_source: z.array(z.object({ source: z.string(), points: nonNegativeInt })).nullable(),
+    }),
     feed: z.object({ saved: nonNegativeInt, rated: nonNegativeInt.nullable() }),
     feedback: z.object({ submitted: nonNegativeInt.nullable() }),
   }),
@@ -105,6 +111,7 @@ export const STATISTICS_DETAIL_TOOL_IDS = [
   'leitfragen',
   'activity',
   'feed',
+  'points',
 ] as const;
 export type StatisticsDetailToolId = (typeof STATISTICS_DETAIL_TOOL_IDS)[number];
 

@@ -32,6 +32,7 @@ const empty: StatisticsSourceData = {
   activityDates: [],
   firstEntryDate: null,
   points: 0,
+  pointsLog: [],
   feed: { saved: 0, rated: 0 },
   feedbackSubmitted: 0,
 };
@@ -93,7 +94,7 @@ describe('GET /v1/profile/me/statistics', () => {
     ]);
     expect(body.app).toEqual({
       activity: { current_streak: 0, longest_streak: 0, streak_at_period_end: 0, active_days: 0 },
-      points: { balance: 0 },
+      points: { balance: 0, earned_in_period: 0, spent_in_period: 0, by_source: [] },
       feed: { saved: 0, rated: 0 },
       feedback: { submitted: 0 },
     });
@@ -153,9 +154,36 @@ describe('statistics overview values', () => {
   it('passes through points and feed values', async () => {
     const result = await setup({ points: 416, feed: { saved: 4, rated: null }, feedbackSubmitted: null }).service
       .getOverview(user, { timezone: 'Europe/Berlin', period: 'month' });
-    expect(result.app.points).toEqual({ balance: 416 });
+    expect(result.app.points).toEqual({ balance: 416, earned_in_period: 0, spent_in_period: 0, by_source: [] });
     expect(result.app.feed).toEqual({ saved: 4, rated: null });
     expect(result.app.feedback).toEqual({ submitted: null });
+  });
+});
+
+describe('points overview', () => {
+  it('sums earned and spent points per period and groups origins with "other"', async () => {
+    const pointsLog = [
+      { source: 'video_watch', earned: 90, spent: 0 },
+      { source: 'feedback', earned: 30, spent: 0 },
+      ...Array.from({ length: 8 }, (_, index) => ({ source: `s${index}`, earned: 1, spent: 0 })),
+      { source: 'correction', earned: 0, spent: 5 },
+    ];
+    const result = await setup({ points: 416, pointsLog }).service
+      .getOverview(user, { timezone: 'Europe/Berlin', period: 'week' });
+    expect(result.app.points.balance).toBe(416);
+    expect(result.app.points.earned_in_period).toBe(128);
+    expect(result.app.points.spent_in_period).toBe(5);
+    expect(result.app.points.by_source).toHaveLength(9);
+    expect(result.app.points.by_source?.slice(0, 2)).toEqual([
+      { source: 'video_watch', points: 90 }, { source: 'feedback', points: 30 },
+    ]);
+    expect(result.app.points.by_source?.[8]).toEqual({ source: 'other', points: 2 });
+  });
+
+  it('keeps only the balance when the points log is unavailable', async () => {
+    const result = await setup({ points: 12, pointsLog: null }).service
+      .getOverview(user, { timezone: 'Europe/Berlin', period: 'day' });
+    expect(result.app.points).toEqual({ balance: 12, earned_in_period: null, spent_in_period: null, by_source: null });
   });
 });
 

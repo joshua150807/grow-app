@@ -206,7 +206,7 @@ describe('profile statistics tool details PostgreSQL integration', () => {
   });
 
   it('answers every tool for every period, also without any data', async () => {
-    const tools = ['training', 'running', 'todo', 'habits', 'steps', 'journal', 'goals', 'planner', 'notes', 'leitfragen', 'activity', 'feed'];
+    const tools = ['training', 'running', 'todo', 'habits', 'steps', 'journal', 'goals', 'planner', 'notes', 'leitfragen', 'activity', 'feed', 'points'];
     for (const period of ['day', 'week', 'month', 'year', 'all']) {
       for (const tool of tools) {
         const result = await detail(tool, { timezone: TZ, period });
@@ -303,6 +303,53 @@ describe('profile statistics tool details PostgreSQL integration', () => {
       expect(activity.data).toMatchObject({ active_days: 1 });
     } finally {
       await pool.query(STATISTICS_SCHEMA_V2_ONLY);
+    }
+  });
+  it('reports earned points per period and origin from grow_points_log', async () => {
+    await pool.query(`insert into public.profiles (id, grow_points) values ($1, 416), ($2, 9999)`, [userA, userB]);
+    await pool.query(`
+      insert into public.grow_points_log (user_id, points, reason, source, created_at) values
+        ($1, 1, 'video_watch', 'unknown', '2026-11-24T10:00:00Z'),
+        ($1, 1, 'video_watch', null, '2026-11-24T11:00:00Z'),
+        ($1, 25, 'feedback', 'feedback', '2026-11-26T10:00:00Z'),
+        ($1, -3, 'correction', 'admin', '2026-11-27T10:00:00Z'),
+        -- 23:30 UTC on Sunday is already Monday 00:30 in Berlin -> next week.
+        ($1, 50, 'feedback', 'feedback', '2026-11-29T23:30:00Z'),
+        ($2, 500, 'video_watch', 'unknown', '2026-11-24T10:00:00Z'),
+        (null, 700, 'video_watch', 'unknown', '2026-11-24T10:00:00Z')`, [userA, userB]);
+
+    const result = await detail('points');
+    expect(result.data).toMatchObject({
+      earned: 27,
+      spent: 3,
+      balance: 416,
+      by_source: [{ source: 'feedback', points: 25 }, { source: 'video_watch', points: 2 }],
+    });
+    expect((result.data.entries as unknown[])).toHaveLength(4);
+    expect(result.series.points.map((point) => point.value)).toEqual([0, 2, 0, 25, 0, 0, 0]);
+
+    const overview = await createStatisticsService(createStatisticsRepository(pool), () => now).getOverview(userAuth, pastWeek);
+    expect(overview.app.points).toEqual({
+      balance: 416,
+      earned_in_period: 27,
+      spent_in_period: 3,
+      by_source: [{ source: 'feedback', points: 25 }, { source: 'video_watch', points: 2 }],
+    });
+  });
+
+  it('keeps the points balance when grow_points_log is missing', async () => {
+    await pool.query(`insert into public.profiles (id, grow_points) values ($1, 7)`, [userA]);
+    await pool.query('drop table public.grow_points_log');
+    try {
+      const overview = await createStatisticsService(createStatisticsRepository(pool), () => now).getOverview(userAuth, pastWeek);
+      expect(overview.app.points).toEqual({ balance: 7, earned_in_period: null, spent_in_period: null, by_source: null });
+      const result = await detail('points');
+      expect(result).toMatchObject({ available: false, data: { balance: 7, earned: 0 } });
+    } finally {
+      await pool.query(`create table public.grow_points_log (
+        id uuid primary key default gen_random_uuid(), user_id uuid, points integer not null, reason text not null,
+        created_at timestamptz not null default now(), source text default 'unknown'
+      )`);
     }
   });
 });

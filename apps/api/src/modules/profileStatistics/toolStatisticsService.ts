@@ -19,6 +19,7 @@ import { journalHandler } from './tools/journalStatistics.js';
 import { leitfragenHandler } from './tools/leitfragenStatistics.js';
 import { notesHandler } from './tools/notesStatistics.js';
 import { plannerHandler } from './tools/plannerStatistics.js';
+import { pointsHandler } from './tools/pointsStatistics.js';
 import { stepsHandler } from './tools/stepsStatistics.js';
 import { todoHandler } from './tools/todoStatistics.js';
 import { runningHandler, trainingHandler } from './tools/trainingStatistics.js';
@@ -37,6 +38,7 @@ const HANDLERS: Record<StatisticsDetailToolId, ToolHandler> = {
   leitfragen: leitfragenHandler,
   activity: activityHandler,
   feed: feedHandler,
+  points: pointsHandler,
 };
 
 export type ToolStatisticsService = ReturnType<typeof createToolStatisticsService>;
