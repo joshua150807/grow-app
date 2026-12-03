@@ -430,6 +430,11 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
       ordered_items: [{ type: 'habit', id: habitB }, { type: 'habit', id: habitA }],
     });
     expect(await habitOrder()).toEqual([{ id: habitB, position: 0 }, { id: habitA, position: 1 }]);
+    expect(await repository.getHabitOrder(userA, 0)).toEqual([
+      { item_type: 'habit', item_id: habitB, position: 0 },
+      { item_type: 'habit', item_id: habitA, position: 1 },
+    ]);
+    expect(await repository.getHabitOrder(userB, 0)).toEqual([]);
 
     const collection = String((await pool.query(
       `insert into public.habit_collections (user_id,name,days) values ($1,'C','{1}') returning id`, [userA],

@@ -186,3 +186,43 @@ test('preserves structured error metadata and identifies only the exact scope co
     );
   }
 });
+
+test('reads the habit order through the authenticated API and drops malformed slots', async () => {
+  const calls = [];
+  const service = loadService(async (requestPath, requestOptions, normalize, owner) => {
+    calls.push({ requestPath, requestOptions, owner });
+    return normalize({
+      items: [
+        { item_type: 'collection', item_id: secondId, position: 0 },
+        { item_type: 'habit', item_id: firstId, position: 1 },
+        { item_type: 'group', item_id: firstId, position: 2 },
+        { item_type: 'habit', item_id: null, position: 3 },
+      ],
+    });
+  });
+
+  const rows = await service.getHabitTopLevelOrder(4, { expectedUserId: ownerId });
+
+  assert.deepEqual(rows, [
+    { item_type: 'collection', item_id: secondId, position: 0 },
+    { item_type: 'habit', item_id: firstId, position: 1 },
+  ]);
+  assert.deepEqual(calls, [{
+    requestPath: '/v1/tool-order/habits/4',
+    requestOptions: { method: 'GET' },
+    owner: { expectedUserId: ownerId },
+  }]);
+});
+
+test('rejects an invalid weekday or missing owner before reading the habit order', async () => {
+  let requests = 0;
+  const service = loadService(async () => { requests += 1; return []; });
+  for (const weekday of [-1, 7, 1.5, '1']) {
+    await assert.rejects(
+      () => service.getHabitTopLevelOrder(weekday, { expectedUserId: ownerId }),
+      { code: 'TOOL_ORDER_VALIDATION_ERROR' },
+    );
+  }
+  await assert.rejects(() => service.getHabitTopLevelOrder(0, {}), { code: 'TOOL_ORDER_VALIDATION_ERROR' });
+  assert.equal(requests, 0);
+});

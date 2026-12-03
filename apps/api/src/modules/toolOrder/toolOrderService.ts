@@ -56,6 +56,10 @@ export function createToolOrderService(
   repository: ToolOrderRepository = createToolOrderRepository(),
 ) {
   return {
+    async getHabitOrder(user: AuthUser, paramsValue: unknown) {
+      const { weekday } = parse(habitWeekdayParamsSchema, paramsValue);
+      return repository.getHabitOrder(user.id, weekday);
+    },
     async reorderTodos(user: AuthUser, body: unknown) {
       const { ordered_ids: orderedIds } = parse(orderedIdsRequestSchema, body);
       await reorder(() => repository.reorderTodos(user.id, orderedIds));

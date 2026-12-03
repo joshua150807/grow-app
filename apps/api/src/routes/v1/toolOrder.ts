@@ -7,6 +7,9 @@ export const toolOrderRoutes: FastifyPluginAsync<ToolOrderRoutesOptions> = async
   let runtimeService: ToolOrderService | null = null;
   const service = () => options.toolOrderService ?? (runtimeService ??= createToolOrderService());
 
+  app.get('/tool-order/habits/:weekday', { preHandler: [app.requireAuth] }, async (request) => ({
+    items: await service().getHabitOrder(request.auth.user!, request.params),
+  }));
   app.put('/tool-order/todos', { preHandler: [app.requireAuth] }, async (request, reply) => {
     await service().reorderTodos(request.auth.user!, request.body);
     return reply.code(204).send();

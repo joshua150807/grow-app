@@ -46,6 +46,24 @@ describe('tool order repository', () => {
     }
   });
 
+  it('reads the owner habit order for one weekday and maps slots', async () => {
+    const { db, query } = fakeDb(async () => ({
+      rows: [
+        { habit_id: null, collection_id: itemId, position: 0 },
+        { habit_id: userId, collection_id: null, position: 1 },
+      ],
+    }));
+    const repository = createToolOrderRepository(db);
+    await expect(repository.getHabitOrder(userId, 4)).resolves.toEqual([
+      { item_type: 'collection', item_id: itemId, position: 0 },
+      { item_type: 'habit', item_id: userId, position: 1 },
+    ]);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain('from public.habit_top_level_order');
+    expect(sql).toMatch(/where user_id = \$1::uuid and weekday = \$2::integer/);
+    expect(params).toEqual([userId, 4]);
+  });
+
   it('propagates the database error for service-level mapping', async () => {
     const error = Object.assign(new Error('REORDER_SCOPE_CHANGED'), { code: 'P0001' });
     const { db } = fakeDb(async () => { throw error; });

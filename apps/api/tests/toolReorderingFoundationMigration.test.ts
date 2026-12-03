@@ -113,13 +113,12 @@ describe('tool reordering foundation migration', () => {
     );
   });
 
-  it('allows owner reads while keeping direct client mutations unavailable', async () => {
+  it('keeps the habit order table backend-only without any client grant or policy', async () => {
     const sql = await migration();
     expect(sql).toContain('alter table public.habit_top_level_order enable row level security');
-    expect(sql).toContain('revoke all on table public.habit_top_level_order from anon, authenticated');
-    expect(sql).toContain('grant select on table public.habit_top_level_order to authenticated');
+    expect(sql).toContain('revoke all on table public.habit_top_level_order from public, anon, authenticated');
     expect(sql).toContain('grant all on table public.habit_top_level_order to service_role');
-    expect(sql).toContain('for select\n  to authenticated\n  using (auth.uid() = user_id)');
-    expect(sql).not.toMatch(/create policy[\s\S]{0,200}for (insert|update|delete)/);
+    expect(sql).not.toMatch(/grant\s+[a-z, ]+\s+on table public\.habit_top_level_order to (anon|authenticated)/);
+    expect(sql).not.toMatch(/create policy[^;]*habit_top_level_order/);
   });
 });

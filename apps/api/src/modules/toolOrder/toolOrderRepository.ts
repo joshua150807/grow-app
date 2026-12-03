@@ -2,7 +2,14 @@ import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 import type { GoalCategory, HabitOrderInput } from './toolOrderSchemas.js';
 
+export type HabitOrderSlot = {
+  item_type: 'habit' | 'collection';
+  item_id: string;
+  position: number;
+};
+
 export type ToolOrderRepository = {
+  getHabitOrder(userId: string, weekday: number): Promise<HabitOrderSlot[]>;
   reorderTodos(userId: string, orderedIds: string[]): Promise<void>;
   reorderGoals(userId: string, category: GoalCategory, orderedIds: string[]): Promise<void>;
   reorderAffirmations(userId: string, orderedIds: string[]): Promise<void>;
@@ -13,13 +20,27 @@ export type ToolOrderRepository = {
 type Queryable = Pick<pg.Pool, 'query'>;
 
 /**
- * Calls the reorder SECURITY DEFINER functions directly over Postgres, independent of the
+ * Reads the habit order table and calls the reorder SECURITY DEFINER functions directly over Postgres, independent of the
  * Supabase/PostgREST schema cache (see AGENTS.md and the PGRST202 notes in
  * docs/architecture-security-review-notes.md). Database errors (e.g. P0001
  * REORDER_SCOPE_CHANGED) propagate unchanged for the service-level mapping.
  */
 export function createToolOrderRepository(db: Queryable = getPgPool()): ToolOrderRepository {
   return {
+    async getHabitOrder(userId, weekday) {
+      const result = await db.query<{ habit_id: string | null; collection_id: string | null; position: number }>(
+        `select habit_id, collection_id, position
+         from public.habit_top_level_order
+         where user_id = $1::uuid and weekday = $2::integer
+         order by position asc`,
+        [userId, weekday],
+      );
+      return result.rows.map((row) => ({
+        item_type: row.habit_id ? 'habit' as const : 'collection' as const,
+        item_id: String(row.habit_id ?? row.collection_id),
+        position: Number(row.position),
+      }));
+    },
     async reorderTodos(userId, orderedIds) {
       await db.query(
         `select public.reorder_open_todos(

@@ -12,6 +12,7 @@ const headers = { authorization: 'Bearer user' };
 
 function repository(overrides: Partial<ToolOrderRepository> = {}): ToolOrderRepository {
   return {
+    getHabitOrder: vi.fn(async () => []),
     reorderTodos: vi.fn(async () => undefined),
     reorderGoals: vi.fn(async () => undefined),
     reorderAffirmations: vi.fn(async () => undefined),
@@ -47,6 +48,42 @@ describe('tool order API', () => {
     expect(value.reorderHabitCollection).not.toHaveBeenCalled();
     await server.close();
   });
+
+  it('requires auth for reading the habit order', async () => {
+    const value = repository();
+    const server = app(value);
+    const response = await server.inject({ method: 'GET', url: '/v1/tool-order/habits/0' });
+    expect(response.statusCode).toBe(401);
+    expect(value.getHabitOrder).not.toHaveBeenCalled();
+    await server.close();
+  });
+
+  it('returns only the authenticated owner habit order for the weekday', async () => {
+    const items = [
+      { item_type: 'collection' as const, item_id: secondId, position: 0 },
+      { item_type: 'habit' as const, item_id: firstId, position: 1 },
+    ];
+    const value = repository({ getHabitOrder: vi.fn(async () => items) });
+    const server = app(value);
+    const response = await server.inject({ method: 'GET', url: '/v1/tool-order/habits/3', headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ items });
+    expect(value.getHabitOrder).toHaveBeenCalledWith(user.id, 3);
+    await server.close();
+  });
+
+  it.each(['/v1/tool-order/habits/7', '/v1/tool-order/habits/x', '/v1/tool-order/habits/12'])(
+    'rejects an invalid weekday for GET %s',
+    async (url) => {
+      const value = repository();
+      const server = app(value);
+      const response = await server.inject({ method: 'GET', url, headers });
+      expect(response.statusCode).toBe(400);
+      expect(response.json().error.code).toBe('VALIDATION_ERROR');
+      expect(value.getHabitOrder).not.toHaveBeenCalled();
+      await server.close();
+    },
+  );
 
   it('reorders each simple owner-bound scope and returns 204', async () => {
     const value = repository();

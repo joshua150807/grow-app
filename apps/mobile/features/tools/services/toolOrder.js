@@ -81,18 +81,25 @@ function validateHabitItems(orderedItems) {
   return normalized;
 }
 
-async function requestToolOrder(path, body, { expectedUserId, signal } = {}) {
+async function requestToolOrder(
+  path,
+  body,
+  { expectedUserId, signal } = {},
+  { method = 'PUT', normalize = () => null } = {},
+) {
   const sessionUserId = requireExpectedUserId(expectedUserId);
   try {
     return await requestProfileV1(
       path,
       {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        method,
+        ...(body === undefined ? {} : {
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
         ...(signal ? { signal } : {}),
       },
-      () => null,
+      normalize,
       { expectedUserId: sessionUserId },
     );
   } catch (error) {
@@ -102,6 +109,31 @@ async function requestToolOrder(path, body, { expectedUserId, signal } = {}) {
       code: error.code,
     });
   }
+}
+
+function normalizeHabitOrder(payload) {
+  const items = Array.isArray(payload?.items) ? payload.items : [];
+  return items
+    .filter(item => HABIT_ITEM_TYPES.has(item?.item_type)
+      && typeof item?.item_id === 'string'
+      && Number.isInteger(item?.position))
+    .map(item => ({ item_type: item.item_type, item_id: item.item_id, position: item.position }));
+}
+
+function validateWeekday(weekday) {
+  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
+    throw validationError('weekday must be an integer from 0 through 6.');
+  }
+  return weekday;
+}
+
+export async function getHabitTopLevelOrder(weekday, options) {
+  return requestToolOrder(
+    `/v1/tool-order/habits/${validateWeekday(weekday)}`,
+    undefined,
+    options,
+    { method: 'GET', normalize: normalizeHabitOrder },
+  );
 }
 
 export function isReorderScopeChanged(error) {
@@ -136,9 +168,7 @@ export async function reorderAffirmations(orderedIds, options) {
 }
 
 export async function reorderHabitTopLevel(weekday, localDate, orderedItems, options) {
-  if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
-    throw validationError('weekday must be an integer from 0 through 6.');
-  }
+  validateWeekday(weekday);
   const validLocalDate = validateLocalDate(localDate);
   if (growWeekday(validLocalDate) !== weekday) {
     throw validationError('local_date does not match weekday.');

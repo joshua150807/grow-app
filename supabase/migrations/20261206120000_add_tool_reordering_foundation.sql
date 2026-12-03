@@ -191,14 +191,9 @@ SELECT
   position::integer
 FROM ranked_top_level_items;
 
+-- Backend-only table (AGENTS.md): the app reads and writes it only through /v1.
+-- RLS stays enabled without any client policy, so a stray client grant still sees nothing.
 ALTER TABLE public.habit_top_level_order ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON TABLE public.habit_top_level_order FROM anon, authenticated;
-GRANT SELECT ON TABLE public.habit_top_level_order TO authenticated;
+REVOKE ALL ON TABLE public.habit_top_level_order FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE public.habit_top_level_order TO service_role;
-
-CREATE POLICY "Grow habit top-level order select own"
-  ON public.habit_top_level_order
-  FOR SELECT
-  TO authenticated
-  USING (auth.uid() = user_id);

@@ -30,8 +30,7 @@ import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { HABITS_PAGE_BG } from '../../../../constants/toolAssets';
 import { tools } from '../../../../data/tools';
-import { getHabitTopLevelOrder } from '../services/habits';
-import { reorderHabitTopLevel } from '../../services/toolOrder';
+import { getHabitTopLevelOrder, reorderHabitTopLevel } from '../../services/toolOrder';
 import { useSerialReorder } from '../../hooks/useSerialReorder';
 import { mergeHabitTopLevel } from '../../utils/manualOrder';
 
@@ -75,7 +74,7 @@ export default function HabitsScreen() {
   const loadTopLevelOrder = useCallback(async (weekday = selectedDay, expectedOwnerId = ownerUserId) => {
     if (!expectedOwnerId) return;
     try {
-      const rows = await getHabitTopLevelOrder(weekday, expectedOwnerId);
+      const rows = await getHabitTopLevelOrder(weekday, { expectedUserId: expectedOwnerId });
       if (orderOwnerRef.current !== expectedOwnerId) return;
       setStoredOrders(current => ({ ...current, [weekday]: rows }));
     } catch (error) {
