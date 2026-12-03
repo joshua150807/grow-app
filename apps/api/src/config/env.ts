@@ -12,6 +12,9 @@ const envSchema = z.object({
   SUPABASE_ANON_KEY: z.string().min(1).optional().or(z.literal('')),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional().or(z.literal('')),
   USERNAME_LOGIN_V1_ENABLED: z.enum(['true', 'false']).optional(),
+  // Header that the hosting edge overwrites with the real client IP (Railway: x-real-ip).
+  // Unset = use the socket peer address. Never point this at a header clients can set.
+  CLIENT_IP_HEADER: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional().or(z.literal('')),
   SUPABASE_JWT_SECRET: z.string().min(1).optional().or(z.literal('')),
   COMMUNITY_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   EXPO_ACCESS_TOKEN: z.string().min(1).optional().or(z.literal('')),
