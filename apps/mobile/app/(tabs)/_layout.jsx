@@ -178,6 +178,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
+          // Leaving the tab returns the profile stack (statistics screens) to the profile itself.
+          popToTopOnBlur: true,
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="person-circle-outline" color={color} size={s(26)} focused={focused} />
           ),
