@@ -34,6 +34,12 @@ function isValidOwnerId(ownerId) {
   return typeof ownerId === 'string' && ownerId.length > 0 && ownerId.trim() === ownerId;
 }
 
+// Flüchtige Zwischenstände (z. B. laufende Habit-Toggles) nicht persistieren:
+// Nach einem App-Neustart wären sie veraltet und würden falsch angewendet.
+function isPersistableKey(key) {
+  return typeof key === 'string' && !key.endsWith(':pending');
+}
+
 function ownerPrefix(ownerId) {
   return `${STORAGE_PREFIX}:${ownerId}:`;
 }
@@ -86,7 +92,7 @@ export function setPreloadedToolData(key, data) {
   preloadedToolData.set(key, data);
   savedAtByKey.set(key, now());
 
-  if (activeOwnerId) {
+  if (activeOwnerId && isPersistableKey(key)) {
     removedKeys.delete(key);
     dirtyKeys.add(key);
     schedulePersist();
@@ -98,7 +104,7 @@ export function clearPreloadedToolData(key) {
   preloadedToolData.delete(key);
   savedAtByKey.delete(key);
 
-  if (activeOwnerId) {
+  if (activeOwnerId && isPersistableKey(key)) {
     dirtyKeys.delete(key);
     removedKeys.add(key);
     schedulePersist();

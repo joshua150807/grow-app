@@ -1,6 +1,7 @@
 import { logger } from '../../../../lib/logger';
 import { supabase } from "../../../../services/supabaseClient";
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 function normalizeSessionType(value) {
   return value === 'run' ? 'run' : 'gym';
@@ -144,6 +145,7 @@ export async function createTrainingSession({
   runDistanceKm = null,
   runPace = null,
 }) {
+  assertOnline();
   const cleanSessionType = normalizeSessionType(sessionType);
 
   if (cleanSessionType === 'gym') {
@@ -343,6 +345,7 @@ export async function fetchTrainingSessionDetail(sessionId) {
 }
 
 export async function deleteTrainingSession(sessionId) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt');
   if (!sessionId) throw new Error('Keine Trainingseinheit ausgewählt');

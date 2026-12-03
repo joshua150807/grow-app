@@ -6,13 +6,14 @@
 // - Health-Probe: solange offline, wird mit Backoff geprüft, ob das Netz zurück ist.
 // - App-Fokus: beim Wechsel auf "active" wird sofort geprüft, falls offline.
 
-import { isNetworkError } from './networkErrors';
+import { isNetworkError } from './networkErrors.js';
 
 const PROBE_DELAYS_MS = [3_000, 5_000, 10_000, 20_000, 30_000];
 const PROBE_TIMEOUT_MS = 5_000;
 
 let state = { isOffline: false, changedAt: 0 };
 const listeners = new Set();
+const writeBlockedListeners = new Set();
 
 const config = {
   fetchImpl: null,
@@ -73,6 +74,23 @@ export function subscribeConnectivity(listener) {
   if (typeof listener !== 'function') return () => {};
   listeners.add(listener);
   return () => listeners.delete(listener);
+}
+
+// Ein Tool hat offline eine Änderung abgelehnt → globaler Hinweis (OfflineBanner).
+export function reportOfflineWriteBlocked() {
+  writeBlockedListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // ignorieren
+    }
+  });
+}
+
+export function subscribeOfflineWriteBlocked(listener) {
+  if (typeof listener !== 'function') return () => {};
+  writeBlockedListeners.add(listener);
+  return () => writeBlockedListeners.delete(listener);
 }
 
 export function reportNetworkFailure() {
@@ -159,6 +177,7 @@ export function __resetConnectivityForTests(overrides = {}) {
   cancelProbe();
   probeInFlight = null;
   listeners.clear();
+  writeBlockedListeners.clear();
   state = { isOffline: false, changedAt: 0 };
   config.fetchImpl = null;
   config.healthUrl = null;

@@ -3,6 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { deleteTrainingSession, fetchLatestTrainingSessions } from '../services/trainingSessionService';
 import { getPreloadedToolData, setPreloadedToolData, clearPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  offlineAwareLoadMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 export function useLatestTrainingSessions() {
   const preloadedSessions = getPreloadedToolData('trainingSessions');
@@ -23,7 +27,10 @@ export function useLatestTrainingSessions() {
       setPreloadedToolData('trainingSessions', data);
     } catch (e) {
       logger.error('[Training Sessions] Load failed:', e);
-      setSessionsError('Trainingseinheiten konnten nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Verlauf stehen lassen.
+      if (!shouldKeepCachedDataOnError(e, getPreloadedToolData('trainingSessions') != null)) {
+        setSessionsError(offlineAwareLoadMessage(e, 'Trainingseinheiten konnten nicht geladen werden.'));
+      }
     } finally {
       if (!silent) {
         setLoadingSessions(false);
@@ -45,7 +52,7 @@ export function useLatestTrainingSessions() {
       return nextSessions;
     });
 
-    clearPreloadedToolData('trainingSessionDetail');
+    clearPreloadedToolData(`trainingSessionDetail:${sessionId}`);
   }, []);
 
   return {

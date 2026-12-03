@@ -8,6 +8,14 @@ import {
   updateGoal,
 } from '../services/goals';
 import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  blockIfOffline,
+  createOfflineError,
+  offlineAwareLoadMessage,
+  offlineAwareMessage,
+  OFFLINE_WRITE_MESSAGE,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 export function useGoals(selectedCategory) {
   const cacheKey = `goals:${selectedCategory}`;
@@ -28,7 +36,10 @@ export function useGoals(selectedCategory) {
       setGoals(data);
       setPreloadedToolData(cacheKey, data);
     } catch (e) {
-      setLoadError('Ziele konnten nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Ziele stehen lassen.
+      if (!shouldKeepCachedDataOnError(e, getPreloadedToolData(cacheKey) != null)) {
+        setLoadError(offlineAwareLoadMessage(e, 'Ziele konnten nicht geladen werden.'));
+      }
     } finally {
       if (!silent) {
         setLoading(false);
@@ -58,6 +69,10 @@ export function useGoals(selectedCategory) {
   const progress = total === 0 ? 0 : completedCount / total;
 
   const toggle = useCallback(async (id, currentCompleted) => {
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      return;
+    }
     const nextCompleted = !currentCompleted;
 
     setGoals(prev => {
@@ -84,6 +99,10 @@ export function useGoals(selectedCategory) {
   }, [cacheKey]);
 
   const remove = useCallback(async (id) => {
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      return;
+    }
     setGoals(prev => {
       const nextGoals = prev.filter(goal => goal.id !== id);
       setPreloadedToolData(cacheKey, nextGoals);
@@ -115,6 +134,11 @@ export function useGoals(selectedCategory) {
     const cleanName = name.trim();
     const cleanDeadline = deadline?.trim() || null;
 
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      throw createOfflineError();
+    }
+
     const previousGoals = goals;
 
     setGoals(prev => {
@@ -138,7 +162,7 @@ export function useGoals(selectedCategory) {
         return nextGoals;
       });
     } catch (e) {
-      setActionError('Ziel konnte nicht aktualisiert werden.');
+      setActionError(offlineAwareMessage(e, 'Ziel konnte nicht aktualisiert werden.'));
       setGoals(previousGoals);
       setPreloadedToolData(cacheKey, previousGoals);
       throw e;

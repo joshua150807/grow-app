@@ -7,6 +7,18 @@ import {
 } from '../services/habitCollections';
 import { getCurrentUserId } from '../../../../services/authUser';
 import { supabase } from '../../../../services/supabaseClient';
+import {
+  clearPreloadedToolData,
+  getPreloadedToolData,
+  setPreloadedToolData,
+} from '../../../../lib/preloadedTools';
+import {
+  blockIfOffline,
+  createOfflineError,
+  offlineAwareLoadMessage,
+  OFFLINE_WRITE_MESSAGE,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 function normalizeCollections(collections) {
   if (!Array.isArray(collections)) return [];
@@ -26,14 +38,14 @@ function getOwnerCacheKey(ownerId, suffix) {
   return `collections:${ownerId}:${suffix}`;
 }
 
-const ownerCaches = new Map();
-
+// Über den zentralen Tool-Cache: pro Nutzer persistiert, damit Sammlungen
+// offline lesbar sind. Der Nutzerwechsel wird zentral im Root-Layout behandelt.
 function getOwnerCache(key) {
-  return ownerCaches.get(key);
+  return getPreloadedToolData(key);
 }
 
 function setOwnerCache(key, value) {
-  ownerCaches.set(key, value);
+  setPreloadedToolData(key, value);
 }
 
 export function useHabitCollections() {
@@ -53,7 +65,7 @@ export function useHabitCollections() {
     const safeOwnerId = nextOwnerId || null;
     const previousOwnerId = ownerRef.current;
     if (previousOwnerId && previousOwnerId !== safeOwnerId) {
-      ownerCaches.delete(getOwnerCacheKey(previousOwnerId, 'list'));
+      clearPreloadedToolData(getOwnerCacheKey(previousOwnerId, 'list'));
     }
     ownerRef.current = safeOwnerId;
     listRequestRef.current += 1;
@@ -91,7 +103,11 @@ export function useHabitCollections() {
     };
 
     const { data: { subscription } = {} } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
+        // Offline mit abgelaufenem Token kommt INITIAL_SESSION ohne Session,
+        // obwohl der Nutzer eingeloggt bleibt. Den Startzustand ermittelt
+        // resolveInitialOwner().
+        if (event === 'INITIAL_SESSION' && !session) return;
         authSequence += 1;
         if (mountedRef.current) activateOwner(session?.user?.id ?? null);
       }
@@ -124,9 +140,13 @@ export function useHabitCollections() {
       collectionsRef.current = data;
       setCollections(data);
       setOwnerCache(getOwnerCacheKey(requestOwnerId, 'list'), data);
-    } catch (_error) {
+    } catch (error) {
       if (mountedRef.current && requestId === listRequestRef.current) {
-        setLoadError('Sammlungen konnten nicht geladen werden.');
+        // Offline mit gespeichertem Stand: Sammlungen stehen lassen.
+        const hasCached = getOwnerCache(getOwnerCacheKey(requestOwnerId, 'list')) != null;
+        if (!shouldKeepCachedDataOnError(error, hasCached)) {
+          setLoadError(offlineAwareLoadMessage(error, 'Sammlungen konnten nicht geladen werden.'));
+        }
       }
     } finally {
       if (mountedRef.current && !silent && requestId === listRequestRef.current) {
@@ -244,6 +264,10 @@ export function useHabitCollections() {
   const remove = useCallback(
     async (collectionId, expectedVersion) => {
       if (!collectionId) return false;
+      if (blockIfOffline()) {
+        if (mountedRef.current) setActionError(OFFLINE_WRITE_MESSAGE);
+        throw createOfflineError();
+      }
 
       let mutationOwnerId;
       try {

@@ -95,7 +95,11 @@ export function useDailyPlannerEvents(currentYear, currentMonth, selectedDate) {
     };
 
     const { data: { subscription } = {} } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
+        // Offline mit abgelaufenem Token kommt INITIAL_SESSION ohne Session,
+        // obwohl der Nutzer eingeloggt bleibt. Den Startzustand ermittelt
+        // resolveInitialOwner().
+        if (event === 'INITIAL_SESSION' && !session) return;
         authSequence += 1;
         if (mountedRef.current) activateOwner(session?.user?.id ?? null);
       }

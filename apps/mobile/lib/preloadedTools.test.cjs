@@ -111,3 +111,13 @@ test('storage failures never break in-memory reads', async () => {
   await cache.flushPreloadedToolPersistence();
   assert.deepEqual(cache.getPreloadedToolData('todos'), [{ id: 't1' }]);
 });
+
+test('transient pending keys stay in memory only', async () => {
+  const { cache, storage } = load();
+  await cache.activatePreloadedToolOwner('user-a');
+  cache.setPreloadedToolData('habitCompletions:user-a:2026-12-03:pending', { h1: true });
+  cache.setPreloadedToolData('habitCompletions:user-a:2026-12-03', ['h1']);
+  await cache.flushPreloadedToolPersistence();
+  assert.deepEqual([...storage.map.keys()], ['grow.toolCache.v1:user-a:habitCompletions%3Auser-a%3A2026-12-03']);
+  assert.deepEqual(cache.getPreloadedToolData('habitCompletions:user-a:2026-12-03:pending'), { h1: true });
+});

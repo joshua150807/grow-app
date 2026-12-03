@@ -16,30 +16,43 @@ import { styles } from '../styles/trainingStyles';
 import { fetchTrainingSessionDetail } from '../services/trainingSessionService';
 import { formatTrainingSessionDate } from '../utils/trainingDateUtils';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
+import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  offlineAwareLoadMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 export default function TrainingSessionDetailScreen() {
   const { sessionId } = useLocalSearchParams();
 
-  const [session, setSession] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = sessionId ? `trainingSessionDetail:${sessionId}` : null;
+  const [session, setSession] = useState(() => getPreloadedToolData(cacheKey));
+  const [loading, setLoading] = useState(() => getPreloadedToolData(cacheKey) == null);
   const [error, setError] = useState(null);
 
   const loadSession = useCallback(async () => {
     if (!sessionId) return;
 
-    setLoading(true);
+    const cached = getPreloadedToolData(cacheKey);
+    if (cached == null) setLoading(true);
     setError(null);
 
     try {
       const data = await fetchTrainingSessionDetail(sessionId);
       setSession(data);
+      setPreloadedToolData(cacheKey, data);
     } catch (e) {
       logger.error('[Training Session Detail] Load failed:', e);
-      setError('Trainingseinheit konnte nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Einheit aus dem Cache anzeigen.
+      if (shouldKeepCachedDataOnError(e, cached != null)) {
+        setSession(cached);
+      } else {
+        setError(offlineAwareLoadMessage(e, 'Trainingseinheit konnte nicht geladen werden.'));
+      }
     } finally {
       setLoading(false);
     }
-  }, [sessionId]);
+  }, [sessionId, cacheKey]);
 
   const showLoading = useDelayedLoading(loading);
 

@@ -1,8 +1,16 @@
 import { supabase } from './supabaseClient';
 import { isNetworkError } from '../lib/offline/networkErrors';
+import { isOfflineNow } from '../lib/offline/connectivity';
 import { readStoredSession } from './offlineSession';
 
 export async function getCurrentUser() {
+  // Bereits als offline erkannt: nicht erst ~30 s auf den Supabase-Refresh-
+  // Retry warten, sondern direkt die lokal gespeicherte Session nutzen.
+  if (isOfflineNow()) {
+    const storedSession = await readStoredSession();
+    if (storedSession?.user) return storedSession.user;
+  }
+
   let result;
 
   try {

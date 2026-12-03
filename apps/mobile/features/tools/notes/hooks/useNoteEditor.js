@@ -13,6 +13,11 @@ import {
   normalizeNoteBody,
 } from '../utils/noteTextUtils';
 import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  offlineAwareLoadMessage,
+  offlineAwareMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 const AUTOSAVE_DELAY_MS = 900;
 
@@ -86,8 +91,9 @@ export function useNoteEditor(noteId) {
       } catch (loadError) {
         logger.debug('[NoteEditor] Load failed:', loadError);
 
-        if (mounted) {
-          setError('Notiz konnte nicht geladen werden.');
+        // Offline mit gespeichertem Stand: Notiz aus dem Cache anzeigen.
+        if (mounted && !shouldKeepCachedDataOnError(loadError, Boolean(preloadedNote))) {
+          setError(offlineAwareLoadMessage(loadError, 'Notiz konnte nicht geladen werden.'));
         }
       } finally {
         if (mounted) {
@@ -162,7 +168,7 @@ export function useNoteEditor(noteId) {
         logger.debug('[NoteEditor] Save failed:', saveError);
 
         if (mountedRef.current) {
-          setError('Notiz konnte nicht gespeichert werden.');
+          setError(offlineAwareMessage(saveError, 'Notiz konnte nicht gespeichert werden.'));
         }
 
         throw saveError;

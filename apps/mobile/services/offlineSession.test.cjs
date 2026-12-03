@@ -12,7 +12,7 @@ const storedSession = {
   user: { id: 'user-a' },
 };
 
-function loadOfflineSession(storage, { getUser } = {}) {
+function loadOfflineSession(storage, { getUser, offline = false } = {}) {
   const supabase = {
     auth: {
       storageKey: STORAGE_KEY,
@@ -22,6 +22,7 @@ function loadOfflineSession(storage, { getUser } = {}) {
   const mocks = {
     '@react-native-async-storage/async-storage': storage,
     './supabaseClient': { supabase },
+    '../lib/offline/connectivity': { isOfflineNow: () => offline },
   };
   return {
     offlineSession: loadModule(path.resolve(__dirname, 'offlineSession.js'), mocks),
@@ -67,4 +68,15 @@ test('getCurrentUserId rethrows network errors when nothing is stored', async ()
     getUser: async () => ({ data: { user: null }, error: offlineError }),
   });
   await assert.rejects(authUser.getCurrentUserId(), (error) => error === offlineError);
+});
+
+test('getCurrentUserId skips the network entirely when the app is known to be offline', async () => {
+  const storage = createMemoryStorage({ [STORAGE_KEY]: JSON.stringify(storedSession) });
+  let networkCalls = 0;
+  const { authUser } = loadOfflineSession(storage, {
+    offline: true,
+    getUser: async () => { networkCalls += 1; return { data: { user: { id: 'user-a' } }, error: null }; },
+  });
+  assert.equal(await authUser.getCurrentUserId(), 'user-a');
+  assert.equal(networkCalls, 0);
 });
