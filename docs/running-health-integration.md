@@ -1,0 +1,76 @@
+# Lauf-Tool V1: Apple Health und Health Connect
+
+Stand: 03.12.2026. Gehört zu Abschnitt 13a in `grow_appstore_release_plan.md`.
+
+## Was eingebaut ist (Ticket 2)
+
+| Teil | Datei |
+|---|---|
+| iOS: Läufe aus Apple Health lesen | `apps/mobile/features/tools/running/services/healthRuns.ios.js` |
+| Android: Läufe aus Health Connect lesen | `apps/mobile/features/tools/running/services/healthRuns.android.js` |
+| Andere Plattformen (Web): „nicht verfügbar“ | `apps/mobile/features/tools/running/services/healthRuns.js` |
+| Umwandlung ins Backend-Format, Prüfung | `apps/mobile/features/tools/running/services/runImportMapper.js` |
+| Backend-Aufrufe `/v1/runs` | `apps/mobile/features/tools/running/services/runsApi.js` |
+| Lesen + Hochladen in einem Schritt | `apps/mobile/features/tools/running/services/runSync.js` |
+
+Bibliotheken (exakt gepinnt):
+- `@kingstinct/react-native-healthkit` 16.2.0 (+ `react-native-nitro-modules` 0.37.2)
+- `react-native-health-connect` 4.1.3 (enthält das Expo-Plugin, **nicht** zusätzlich `expo-health-connect` installieren)
+- `expo-build-properties` (Android `minSdkVersion` 26, Pflicht für Health Connect)
+
+Gelesen werden nur: Start, Ende, aktive Dauer, Distanz, Quell-App. Keine GPS-Route, keine Herzfrequenz, nichts wird in Health geschrieben. Import-Fenster: letzte 30 Tage.
+
+## Wichtig: neuer nativer Build
+
+- App-Version auf **1.1.0** erhöht. Wegen `runtimeVersion.policy = appVersion` bekommen alte Builds (1.0.x) dieses JS **nicht** per EAS Update. Das ist gewollt: ohne die nativen Module würden sie abstürzen.
+- Expo Go funktioniert hierfür nicht. Dev-Build nötig:
+
+```bash
+eas build --profile development --platform ios
+```
+
+```bash
+eas build --profile development --platform android
+```
+
+- iOS: Das HealthKit-Entitlement (`com.apple.developer.healthkit`) setzt das Plugin. EAS gleicht die Capability beim Build mit dem Apple-Developer-Konto ab. Falls nicht: im Apple Developer Portal beim App Identifier `app.joingrow.grow` HealthKit aktivieren.
+
+## Testanleitung
+
+Die UI kommt in Ticket 3. Bis dahin zum Testen temporär im Dev-Build einen Button einbauen oder in einer Debug-Konsole aufrufen:
+
+```js
+import { requestHealthAccess } from './features/tools/running/services/healthRuns';
+import { syncRunsFromHealth } from './features/tools/running/services/runSync';
+await requestHealthAccess();
+console.log(await syncRunsFromHealth());
+```
+
+### iOS (echtes iPhone oder Simulator)
+1. Im Simulator: Health-App öffnen → „Alle Daten“ ist leer. Testlauf anlegen geht am einfachsten mit einem echten Gerät, auf dem Strava/Apple Watch Läufe in Health schreiben.
+2. `requestHealthAccess()` → Apple-Dialog erscheint mit dem deutschen Text. „Workouts“ erlauben.
+3. `syncRunsFromHealth()` → `found` = Anzahl Läufe der letzten 30 Tage, `created` beim ersten Mal gleich `found`.
+4. Nochmal ausführen → `created: 0`, `unchanged` = `found` (keine Duplikate).
+5. In Supabase prüfen: `select * from run_activities order by started_at desc;` zeigt die Läufe mit `source = 'apple_health'` und richtiger Quell-App.
+6. Gegenprobe: In Health → Profil → Apps → Grow die Freigabe entziehen → Sync liefert `found: 0` (HealthKit meldet Ablehnung nicht als Fehler).
+
+### Android (Gerät mit Android 9+, besser 14+)
+1. Ab Android 14 ist Health Connect eingebaut, darunter die Health-Connect-App aus dem Play Store installieren.
+2. Strava/Garmin/Samsung Health mit Health Connect verbinden, einen Lauf synchronisieren lassen.
+3. `requestHealthAccess()` → Health-Connect-Dialog mit „Training“ und „Distanz“ → erlauben → Rückgabe `true`.
+4. Im Dialog auf den Datenschutz-Link tippen → Grow öffnet sich (Rationale-Intent ist konfiguriert).
+5. `syncRunsFromHealth()` → wie bei iOS, `source = 'health_connect'`.
+6. Laufband-Lauf ohne Distanz → wird mit `distance_meters = null` importiert.
+7. Health Connect deinstalliert/zu alt → Fehler mit `code = 'HEALTH_UNAVAILABLE'` bzw. `HEALTH_UPDATE_REQUIRED`.
+
+## Store-Pflichten (Ticket 5, früh anfangen)
+
+**Google Play**
+- Play Console → App-Inhalte → **Health Connect-Berechtigungen**: Formular ausfüllen, Nutzung von `READ_EXERCISE` und `READ_DISTANCE` begründen. Die Prüfung kann mehrere Wochen dauern.
+- Datensicherheit: Gesundheits- und Fitnessdaten angeben (erfasst, nicht geteilt, nicht für Werbung).
+- Datenschutzerklärung muss Gesundheitsdaten ausdrücklich nennen.
+
+**Apple**
+- App Privacy: „Gesundheit & Fitness“ → Fitness, verknüpft mit Nutzer, nicht für Tracking.
+- Review-Notiz: wo HealthKit in der App sichtbar genutzt wird (Lauf-Tool) und dass nur gelesen wird.
+- Gesundheitsdaten nicht in iCloud speichern, nicht für Werbung nutzen (App Review Guideline 5.1.3).
