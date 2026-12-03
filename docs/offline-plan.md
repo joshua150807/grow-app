@@ -36,13 +36,18 @@ Grow soll ohne Netz nicht kaputt wirken. Konkret:
 - Startup-Profil wird gecacht und offline angezeigt.
 - Logout offline: Entfernt die Session lokal (`signOut` braucht auch mit `scope: 'local'` Netz). Der Refresh-Token bleibt serverseitig gültig, bis er abläuft.
 
-### OFF-2 – Alle Tools offline lesbar
+### OFF-2 – Alle Tools offline lesbar *(umgesetzt)*
 
-> Hinweis aus OFF-1: Requests warten offline wegen des Supabase-Refresh-Retries bis zu ~30 s, bevor sie fehlschlagen. Schreibaktionen müssen deshalb **vorab** über `isOfflineNow()` abgefangen werden, nicht erst im Fehlerfall. Lesend zeigen die Tools den Cache schon jetzt sofort (verifiziert am Todo-Tool).
+- `lib/offline/offlineGuard.js`: `assertOnline()` in allen schreibenden Tool-Services, `blockIfOffline()` vor optimistischen Updates (sonst springt der Haken kurz um, weil Requests offline wegen des Supabase-Refresh-Retries bis zu ~30 s hängen). Blockierte Änderungen zeigt der Offline-Hinweis kurz als „Offline · Änderungen gerade nicht möglich“.
+- Laden scheitert offline und es gibt gespeicherte Daten → die Daten bleiben stehen, keine Fehlerkarte. Ohne gespeicherte Daten erscheint der Hinweis, das Tool einmal mit Internet zu öffnen.
+- Umgesetzt für Todo, Affirmationen, Journal, Notes (Editor offline schreibgeschützt), Goals, Training (Plan, Verlauf, Session-Details), Habits, Habit-Sammlungen (+ Detail aus der gespeicherten Liste), Daily Planner (Tage und Monate persistiert), Tools-Übersicht (Streak), Profil-Statistiken und gespeicherte Videos (nur die Liste, Abspielen braucht Netz). Leitfragen war schon local-first.
+- Hooks mit eigenem `onAuthStateChange` ignorieren `INITIAL_SESSION` ohne Session (offline mit abgelaufenem Token).
+- `getCurrentUserId()` liest bei bekannter Offline-Lage direkt die gespeicherte Session (kein 30-s-Warten).
+- Flüchtige `:pending`-Keys werden nie persistiert.
 
-Pro Tool: Wenn das Laden offline fehlschlägt und gecachte Daten existieren, werden die Daten angezeigt und ein kleiner Offline-Hinweis statt Fehlerkarte. Schreibaktionen werden offline abgefangen und melden: „Du bist offline. Änderungen sind wieder möglich, sobald du online bist.“ Optimistische Updates werden dabei nicht angewendet.
-
-Betroffen: Todo, Habits (+ Sammlungen), Affirmationen, Journal, Notes, Goals, Daily Planner (eigener Cache → auf persistenten Cache umstellen), Leitfragen, Steps, Empfehlungen, Profil + Profil-Statistiken, Tools-Übersicht, gespeicherte Videos (nur Liste).
+Behobene Datenschutz-Fehler (bestanden schon vor dem Offline-Umbau):
+- `trainingPlanStorage` speicherte den Trainingsplan ohne Nutzer-ID und zeigte ihn bei Ladefehlern an, auch einem anderen Account auf demselben Gerät. Der Speicher wird jetzt nur noch aufgeräumt; der Plan liegt im Tool-Cache pro Nutzer.
+- Leitfragen schrieb die Antworten zusätzlich in einen globalen Key und las ihn als Fallback. Der globale Key wird jetzt entfernt. Restrisiko: Noch nicht synchronisierte Antworten, die nur im globalen Key lagen, gehen verloren.
 
 ### OFF-3 – Training offline (lesen + Sessions loggen)
 
@@ -51,7 +56,7 @@ Betroffen: Todo, Habits (+ Sammlungen), Affirmationen, Journal, Notes, Goals, Da
 - Sync: Insert mit explizitem `id` und `performed_at`. Bei `23505` prüfen, ob die Übungen vollständig sind, und sie sonst nachtragen.
 - Ausstehende Sessions erscheinen im Verlauf mit Status „Wird synchronisiert“.
 - Trainingsplan bearbeiten bleibt online-only (Hinweis im UI).
-- **Vorab prüfen (DB):** `training_sessions.id` akzeptiert eine explizite UUID, `performed_at` ist beim Insert setzbar, und die RLS-Insert-Policy prüft `user_id = auth.uid()`. Die Training-Tabellen sind nicht in `supabase/migrations` versioniert. Deshalb im Supabase-Dashboard verifizieren und eine Migration nachziehen.
+- **Vorab prüfen (DB)** – Abfragen in `docs/sql/offline-training-checks.sql`: `training_sessions.id` akzeptiert eine explizite UUID, `performed_at` ist beim Insert setzbar, und die RLS-Insert-Policy prüft `user_id = auth.uid()`. Die Training-Tabellen sind nicht in `supabase/migrations` versioniert. Deshalb im Supabase-Dashboard verifizieren und eine Migration nachziehen.
 
 ### OFF-4 – QA und Release-Check
 
