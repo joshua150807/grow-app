@@ -13,7 +13,7 @@ export function HabitCollectionItem({
   total,
   onPress,
   dragProps = null,
-  isDragging = false,
+  isEditing = false,
 }) {
   const isComplete = total > 0 && completedCount === total;
   const canDrag = !isComplete && Boolean(dragProps);
@@ -25,7 +25,7 @@ export function HabitCollectionItem({
 
   return (
     <Pressable
-      style={[styles.card, isComplete && styles.cardDone, canDrag && isDragging && expandedCardStyle(s(14))]}
+      style={[styles.card, isComplete && styles.cardDone, canDrag && isEditing && expandedCardStyle(s(14))]}
       onPress={handlePress}
       {...(canDrag ? dragProps : null)}
       accessibilityRole="button"
@@ -60,7 +60,7 @@ export function HabitCollectionItem({
           </Text>
         </View>
       </View>
-      {canDrag && <DragHandle visible={isDragging} />}
+      {canDrag && <DragHandle visible={isEditing} />}
     </Pressable>
   );
 }

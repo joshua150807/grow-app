@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { runOnJS } from 'react-native-reanimated';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   NestedReorderableList,
   ScrollViewContainer,
@@ -11,10 +11,6 @@ import { triggerHaptic } from '../../../lib/haptics';
 import { s } from '../../../constants/layout';
 import { REORDER_HOLD_MS } from './DragHandle';
 
-// After the finger lifts from a held item, wait this long for the list to report a real drag
-// before treating it as "held and released without moving".
-const HOLD_RELEASE_GRACE_MS = 250;
-
 // Edge auto-scroll while dragging; the library default (1) felt too slow on long lists.
 const AUTOSCROLL_SPEED_SCALE = 1.75;
 
@@ -23,138 +19,86 @@ const AUTOSCROLL_SPEED_SCALE = 1.75;
 const CELL_ANIMATIONS = { opacity: 1 };
 
 // The list clips what sticks out of it. Widen its box by this gutter (and pad it back) so the
-// expanded cards (see REORDER_EXPAND in DragHandle) and the scaled-up held card keep their side borders. Must not
-// exceed the screens' horizontal content padding (18-20), so the list never leaves the screen.
+// expanded cards (see REORDER_EXPAND in DragHandle) and the scaled-up held card keep their side
+// borders. Must not exceed the screens' horizontal content padding (18-20).
 const LIST_GUTTER = s(18);
 const LIST_STYLE = { marginHorizontal: -LIST_GUTTER };
 const LIST_CONTENT_STYLE = { paddingHorizontal: LIST_GUTTER };
 
-function ReorderableRow({ item, index, renderItem, isDragging, onHoldStart, onHoldEnd }) {
+function ReorderableRow({ item, index, renderItem, isEditing, onStartEditing, onStopEditing }) {
   // Starts the library drag: the held item sticks to the finger and follows it in the same touch.
   const drag = useReorderableDrag();
   const dragProps = useMemo(() => ({
     delayLongPress: REORDER_HOLD_MS,
     onLongPress: () => {
-      onHoldStart(index);
+      onStartEditing();
       drag();
     },
-    onPressOut: () => onHoldEnd(index),
-  }), [drag, index, onHoldEnd, onHoldStart]);
-  return renderItem({ item, index, dragProps, isDragging });
+    // In edit mode a short tap only closes edit mode instead of the item's normal action
+    // (checking it off, opening it).
+    ...(isEditing ? { onPress: onStopEditing } : null),
+  }), [drag, isEditing, onStartEditing, onStopEditing]);
+  return renderItem({ item, index, dragProps, isEditing });
 }
 
 /**
- * Scroll screen with a header, a reorderable list of items and a footer.
+ * Scroll screen with a header, a sortable list of items and a footer.
  *
- * renderItem receives { item, index, dragProps, isDragging }:
- * - dragProps: spread onto the item's main Pressable(s); holding it starts the drag.
- * - isDragging: true while an item of this list is held or moved (shows the grips).
+ * Holding an item opens edit mode and lifts the item: dragging it moves it. Edit mode stays
+ * open after letting go (grips visible, cards slightly wider) until the user taps an item once,
+ * or leaves the screen.
+ *
+ * renderItem receives { item, index, dragProps, isEditing }:
+ * - dragProps: spread onto the item's main Pressable(s) after their own onPress.
+ * - isEditing: true while the list is in edit mode (shows the grips).
  *
  * onReorder(newItems) is called once after an item is dropped at a new position.
- * onHoldRelease(item) is called when an item was held and released without moving, so a
- * screen can keep "hold to edit" next to "hold and drag to move".
  */
 export default function ReorderableToolScrollView({
   data,
   keyExtractor,
   renderItem,
   onReorder,
-  onHoldRelease,
   ListHeaderComponent,
   ListFooterComponent,
   ItemSeparatorComponent,
   contentContainerStyle,
   showsVerticalScrollIndicator = false,
 }) {
-  const [isDragging, setIsDragging] = useState(false);
-  // { index, dragReported, released } while an item is held or dragged.
-  const holdRef = useRef(null);
-  const movedRef = useRef(false);
-  const timerRef = useRef(null);
+  const [isEditing, setIsEditing] = useState(false);
   const dataRef = useRef(data);
   dataRef.current = data;
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
-  const onHoldReleaseRef = useRef(onHoldRelease);
-  onHoldReleaseRef.current = onHoldRelease;
 
-  useEffect(() => () => clearTimeout(timerRef.current), []);
-
-  const finishHold = useCallback((from, to) => {
-    if (!holdRef.current) return;
-    holdRef.current = null;
-    clearTimeout(timerRef.current);
-    setIsDragging(false);
-    if (from === to && !movedRef.current) {
-      const item = dataRef.current?.[from];
-      if (item) onHoldReleaseRef.current?.(item);
-    }
-  }, []);
-
-  const handleHoldStart = useCallback((index) => {
-    clearTimeout(timerRef.current);
-    holdRef.current = { index, dragReported: false, released: false };
-    movedRef.current = false;
-    setIsDragging(true);
+  const startEditing = useCallback(() => {
     void triggerHaptic('medium');
+    setIsEditing(true);
   }, []);
 
-  const handleHoldEnd = useCallback((index) => {
-    const hold = holdRef.current;
-    if (!hold || hold.index !== index || hold.released) return;
-    hold.released = true;
-    // If the list reports a drag, its drag end finishes the hold. Otherwise the item was
-    // only held: finish here so the grips disappear and "hold to edit" still works.
-    timerRef.current = setTimeout(() => {
-      if (holdRef.current === hold && !hold.dragReported) finishHold(hold.index, hold.index);
-    }, HOLD_RELEASE_GRACE_MS);
-  }, [finishHold]);
-
-  const reportDragStart = useCallback((index) => {
-    if (holdRef.current) {
-      holdRef.current.dragReported = true;
-    } else {
-      holdRef.current = { index, dragReported: true, released: false };
-      movedRef.current = false;
-      setIsDragging(true);
-    }
+  const stopEditing = useCallback(() => {
+    void triggerHaptic('selection');
+    setIsEditing(false);
   }, []);
 
-  const reportMoved = useCallback(() => {
-    movedRef.current = true;
-  }, []);
+  // Leaving the screen closes edit mode.
+  useFocusEffect(useCallback(() => () => setIsEditing(false), []));
 
   const handleReorder = useCallback(({ from, to }) => {
     if (from === to) return;
     onReorderRef.current?.(reorderItems(dataRef.current, from, to));
   }, []);
 
-  // Library callbacks run on the UI thread and must be worklets.
-  const handleDragStart = useCallback((event) => {
-    'worklet';
-    runOnJS(reportDragStart)(event.index);
-  }, [reportDragStart]);
-
-  const handleIndexChange = useCallback(() => {
-    'worklet';
-    runOnJS(reportMoved)();
-  }, [reportMoved]);
-
-  const handleDragEnd = useCallback((event) => {
-    'worklet';
-    runOnJS(finishHold)(event.from, event.to);
-  }, [finishHold]);
-
   const renderRow = useCallback(({ item, index }) => (
     <ReorderableRow
       item={item}
       index={index}
       renderItem={renderItem}
-      isDragging={isDragging}
-      onHoldStart={handleHoldStart}
-      onHoldEnd={handleHoldEnd}
+      isEditing={isEditing}
+      onStartEditing={startEditing}
+      onStopEditing={stopEditing}
     />
-  ), [handleHoldEnd, handleHoldStart, isDragging, renderItem]);
+  ), [isEditing, renderItem, startEditing, stopEditing]);
 
   return (
     <ScrollViewContainer
@@ -167,13 +111,10 @@ export default function ReorderableToolScrollView({
         data={data}
         keyExtractor={keyExtractor}
         renderItem={renderRow}
-        extraData={isDragging}
+        extraData={isEditing}
         style={LIST_STYLE}
         contentContainerStyle={LIST_CONTENT_STYLE}
         onReorder={handleReorder}
-        onDragStart={handleDragStart}
-        onIndexChange={handleIndexChange}
-        onDragEnd={handleDragEnd}
         autoscrollSpeedScale={AUTOSCROLL_SPEED_SCALE}
         cellAnimations={CELL_ANIMATIONS}
         ItemSeparatorComponent={ItemSeparatorComponent}

@@ -16,11 +16,11 @@ test('Todo uses the shared reorder scroller like the other tools', () => {
 });
 
 test('open Todos get the drag function and drag state; holding the card starts the drag', () => {
-  assert.match(screenSource, /renderItem=\{\(\{ item: todo, dragProps, isDragging \}\) =>/);
-  assert.match(screenSource, /dragProps=\{dragProps\}\s+isDragging=\{isDragging\}/);
+  assert.match(screenSource, /renderItem=\{\(\{ item: todo, dragProps, isEditing \}\) =>/);
+  assert.match(screenSource, /dragProps=\{dragProps\}\s+isEditing=\{isEditing\}/);
   assert.match(itemSource, /const canDrag = !todo\.completed && Boolean\(dragProps\);/);
   assert.equal((itemSource.match(/\{\.\.\.longPress\}/g) ?? []).length, 3);
-  assert.match(itemSource, /\{canDrag && <DragHandle visible=\{isDragging\} \/>\}/);
+  assert.match(itemSource, /\{canDrag && <DragHandle visible=\{isEditing\} \/>\}/);
 });
 
 test('Todo persists the new order in the background', () => {

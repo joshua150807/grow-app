@@ -87,7 +87,7 @@ test('holding the card or the check starts the drag for open habits; the grip is
   assert.match(source, /const canDrag = !done && Boolean\(dragProps\);/);
   assert.match(cardControl, /\{\.\.\.\(canDrag \? dragProps : null\)\}/);
   assert.match(checkboxControl, /\{\.\.\.\(canDrag \? dragProps : null\)\}/);
-  assert.match(source, /\{canDrag && <DragHandle visible=\{isDragging\} \/>\}/);
+  assert.match(source, /\{canDrag && <DragHandle visible=\{isEditing\} \/>\}/);
 });
 
 test('collection detail can hide edit and delete controls without changing the default', () => {

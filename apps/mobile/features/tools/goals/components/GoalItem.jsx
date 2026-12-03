@@ -7,8 +7,8 @@ import { triggerHaptic } from '../../../../lib/haptics';
 import { s, sv, sf } from '../../../../constants/layout';
 import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
-export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, isDragging = false }) {
-  // Open goals in a sortable list: hold to move, hold and release to edit (handled by the list).
+export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, isEditing = false }) {
+  // Open goals in a sortable list: holding opens edit mode and moves the goal.
   // Completed goals keep the plain hold-to-edit.
   const canDrag = !goal.completed && Boolean(dragProps);
   const handleToggle = () => {
@@ -21,7 +21,7 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, i
       style={[
         styles.goalCard,
         goal.completed && styles.goalCardDone,
-        canDrag && isDragging && expandedCardStyle(s(14)),
+        canDrag && isEditing && expandedCardStyle(s(14)),
       ]}
       onPress={handleToggle}
       {...(canDrag ? dragProps : { onLongPress: () => onEdit?.(goal), delayLongPress: 280 })}
@@ -76,7 +76,7 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, i
           <Ionicons name="trash-outline" size={s(16)} color={COLORS.white} />
         </PressableScale>
       )}
-      {canDrag && <DragHandle visible={isDragging} />}
+      {canDrag && <DragHandle visible={isEditing} />}
     </Pressable>
   );
 }

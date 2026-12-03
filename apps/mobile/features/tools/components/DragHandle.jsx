@@ -8,7 +8,7 @@ export const REORDER_HOLD_MS = 300;
 
 const ROWS = [0, 1, 2];
 
-// While a list is in drag mode its cards grow outward by this much on each side, so the grip
+// While a list is in edit mode its cards grow outward by this much on each side, so the grip
 // fits next to the content. Margin and padding change together: the content keeps its exact
 // position and width, so no card changes height while the list is measuring it.
 export const REORDER_EXPAND = s(10);
@@ -21,8 +21,8 @@ export function expandedCardStyle(basePaddingHorizontal) {
 }
 
 /**
- * Purely visual grip: three rows of two dots, shown only while an item of the list is held or
- * moved. It sits in the right padding of the expanded card (absolute), so it takes no space.
+ * Purely visual grip: three rows of two dots, shown only while the list is in edit mode. It sits
+ * in the right padding of the expanded card (absolute), so it takes no space.
  * Dragging itself starts with a long press on the whole item, not on this grip.
  */
 export function DragHandle({ visible = false }) {

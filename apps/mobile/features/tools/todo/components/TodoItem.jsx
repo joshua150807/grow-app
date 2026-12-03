@@ -12,7 +12,7 @@ import {
 } from '../utils/todoUtils';
 import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
-export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, isDragging = false }) {
+export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, isEditing = false }) {
   // Holding the card, check or text starts moving an open todo in the sortable list.
   const canDrag = !todo.completed && Boolean(dragProps);
   const longPress = canDrag ? dragProps : null;
@@ -34,7 +34,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, i
           todo.completed && styles.todoCardDone,
           urgent && styles.todoCardUrgent,
           overdue && styles.todoCardOverdue,
-          canDrag && isDragging && expandedCardStyle(s(16)),
+          canDrag && isEditing && expandedCardStyle(s(16)),
         ]}
       >
         <View style={styles.todoLeft}>
@@ -122,7 +122,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, i
             </PressableScale>
           )}
         </View>
-        {canDrag && <DragHandle visible={isDragging} />}
+        {canDrag && <DragHandle visible={isEditing} />}
       </Pressable>
     </View>
   );

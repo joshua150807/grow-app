@@ -195,11 +195,10 @@ export default function GoalsScreen() {
           />
         ) : null}
         </>}
-        renderItem={({ item: goal, dragProps, isDragging }) => (
+        renderItem={({ item: goal, dragProps, isEditing }) => (
           <GoalItem goal={goal} onToggle={toggle} onDelete={remove} onEdit={openEditModal}
-            dragProps={dragProps} isDragging={isDragging} />
+            dragProps={dragProps} isEditing={isEditing} />
         )}
-        onHoldRelease={openEditModal}
         ListFooterComponent={<>
           {goals.filter(goal => goal.completed).map(goal => (
               <View key={goal.id} style={{ marginTop: s(10) }}>

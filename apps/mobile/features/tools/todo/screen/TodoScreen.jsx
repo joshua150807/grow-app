@@ -211,14 +211,14 @@ export default function TodoScreen() {
             ) : null}
           </>
         )}
-        renderItem={({ item: todo, dragProps, isDragging }) => (
+        renderItem={({ item: todo, dragProps, isEditing }) => (
           <TodoItem
             todo={todo}
             onToggle={toggle}
             onDelete={remove}
             onEdit={openEditModal}
             dragProps={dragProps}
-            isDragging={isDragging}
+            isEditing={isEditing}
           />
         )}
         ListFooterComponent={(

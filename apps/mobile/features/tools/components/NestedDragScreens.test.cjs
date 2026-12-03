@@ -64,40 +64,48 @@ test('every sortable card grows outward only while its list is in drag mode', ()
   ];
   for (const [relativePath, padding] of items) {
     const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
-    assert.ok(source.includes(`canDrag && isDragging && expandedCardStyle(${padding})`), relativePath);
+    assert.ok(source.includes(`canDrag && isEditing && expandedCardStyle(${padding})`), relativePath);
   }
   const affirmations = fs.readFileSync(path.resolve(__dirname, screens[1]), 'utf8');
-  assert.match(affirmations, /isDragging && expandedCardStyle\(s\(13\)\)/);
+  assert.match(affirmations, /isEditing && expandedCardStyle\(s\(13\)\)/);
 });
 
-test('Goals and Affirmations keep hold-and-release to edit next to hold-and-drag to move', () => {
-  for (const relativePath of [screens[0], screens[1]]) {
+test('no screen keeps the old hold-and-release edit shortcut', () => {
+  for (const relativePath of screens) {
     const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
-    assert.match(source, /onHoldRelease=\{openEditModal\}/);
+    assert.doesNotMatch(source, /onHoldRelease/);
   }
 });
 
-test('Grow reorder primitive starts dragging from a long press on the whole row via the library', () => {
+test('Grow reorder primitive: hold opens edit mode and drags, a tap in edit mode only closes it', () => {
   const source = fs.readFileSync(path.resolve(__dirname, './ReorderableToolScrollView.jsx'), 'utf8');
   assert.match(source, /ScrollViewContainer/);
   assert.match(source, /<NestedReorderableList/);
   assert.match(source, /const drag = useReorderableDrag\(\);/);
-  assert.match(source, /delayLongPress: REORDER_HOLD_MS,\s+onLongPress: \(\) => \{\s+onHoldStart\(index\);\s+drag\(\);/);
-  assert.match(source, /onPressOut: \(\) => onHoldEnd\(index\)/);
-  assert.match(source, /renderItem\(\{ item, index, dragProps, isDragging \}\)/);
-  assert.match(source, /extraData=\{isDragging\}/);
-  // Library callbacks run on the UI thread and must be worklets.
-  for (const name of ['handleDragStart', 'handleIndexChange', 'handleDragEnd']) {
-    assert.match(source, new RegExp(`const ${name} = useCallback\\([^)]*\\) => \\{\\s+'worklet';`));
-  }
+  assert.match(source, /delayLongPress: REORDER_HOLD_MS,\s+onLongPress: \(\) => \{\s+onStartEditing\(\);\s+drag\(\);/);
+  // The tap override replaces the item's own onPress (checking off / opening) while editing.
+  assert.match(source, /\.\.\.\(isEditing \? \{ onPress: onStopEditing \} : null\)/);
+  assert.match(source, /renderItem\(\{ item, index, dragProps, isEditing \}\)/);
+  assert.match(source, /extraData=\{isEditing\}/);
+  assert.match(source, /useFocusEffect\(useCallback\(\(\) => \(\) => setIsEditing\(false\), \[\]\)\)/);
   assert.match(source, /if \(from === to\) return;\s+onReorderRef\.current\?\.\(reorderItems\(dataRef\.current, from, to\)\)/);
-  assert.match(source, /if \(from === to && !movedRef\.current\)/);
-  // A hold without a reported drag ends after the finger lifts, so the grips never get stuck.
-  assert.match(source, /if \(holdRef\.current === hold && !hold\.dragReported\) finishHold\(hold\.index, hold\.index\)/);
-  assert.doesNotMatch(source, /Gesture\.Pan|activateAfterLongPress|LayoutAnimation/);
+  assert.doesNotMatch(source, /Gesture\.Pan|activateAfterLongPress|LayoutAnimation|setTimeout|onPressOut/);
   assert.match(source, /autoscrollSpeedScale=\{AUTOSCROLL_SPEED_SCALE\}/);
   assert.match(source, /const CELL_ANIMATIONS = \{ opacity: 1 \};/);
-  // Room so expanded and scaled cards are not clipped at the list's sides.
   assert.match(source, /const LIST_GUTTER = s\(18\);/);
   assert.match(source, /style=\{LIST_STYLE\}\s+contentContainerStyle=\{LIST_CONTENT_STYLE\}/);
+});
+
+test('every sortable item applies dragProps after its own onPress so the edit-mode tap wins', () => {
+  const checks = [
+    ['../habits/components/HabitItem.jsx', /onPress=\{handleToggle\}\s+\{\.\.\.\(canDrag \? dragProps : null\)\}/g, 2],
+    ['../habits/components/HabitCollectionItem.jsx', /onPress=\{handlePress\}\s+\{\.\.\.\(canDrag \? dragProps : null\)\}/g, 1],
+    ['../goals/components/GoalItem.jsx', /onPress=\{handleToggle\}\s+\{\.\.\.\(canDrag \? dragProps/g, 1],
+    ['../todo/components/TodoItem.jsx', /onPress=\{handleToggle\}\s+\{\.\.\.longPress\}/g, 2],
+    ['../affirmations/screens/AffirmationsScreen.jsx', /onPress=\{\(\) => toggleRepeatedToday\(item\)\}\s+\{\.\.\.dragProps\}/g, 1],
+  ];
+  for (const [relativePath, pattern, count] of checks) {
+    const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
+    assert.equal((source.match(pattern) ?? []).length, count, relativePath);
+  }
 });

@@ -17,7 +17,7 @@ export function HabitItem({
   onOpenLinkedTool,
   showActions = true,
   dragProps = null,
-  isDragging = false,
+  isEditing = false,
 }) {
   // Holding the card or the check starts moving the habit (only open habits in a sortable list).
   const canDrag = !done && Boolean(dragProps);
@@ -34,7 +34,7 @@ export function HabitItem({
         styles.habitCard,
         hasLinkedTool ? styles.habitCardWithLinkedTool : styles.habitCardWithoutLinkedTool,
         done && styles.habitCardDone,
-        canDrag && isDragging && expandedCardStyle(s(14)),
+        canDrag && isEditing && expandedCardStyle(s(14)),
       ]}
     >
       <Pressable
@@ -144,7 +144,7 @@ export function HabitItem({
           </View>}
         </View>
       </View>
-      {canDrag && <DragHandle visible={isDragging} />}
+      {canDrag && <DragHandle visible={isEditing} />}
     </View>
   );
 }
