@@ -10,7 +10,7 @@ import {
   isOverdue,
   formatDueLabel,
 } from '../utils/todoUtils';
-import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
+import { DragHandle, REORDER_EXPAND } from '../../components/DragHandle';
 
 export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, isEditing = false }) {
   // Holding the card, check or text starts moving an open todo in the sortable list.
@@ -26,7 +26,9 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, i
   const dueLabel = formatDueLabel(todo.due_at, todo.completed);
 
   return (
-    <View style={styles.todoCardWrap}>
+    // The wrap clips its card (rounded corners), so in edit mode the wrap grows outward and the
+    // card pads its content back to the same place.
+    <View style={[styles.todoCardWrap, canDrag && isEditing && { marginHorizontal: -REORDER_EXPAND }]}>
       <Pressable
         {...longPress}
         style={[
@@ -34,7 +36,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, i
           todo.completed && styles.todoCardDone,
           urgent && styles.todoCardUrgent,
           overdue && styles.todoCardOverdue,
-          canDrag && isEditing && expandedCardStyle(s(16)),
+          canDrag && isEditing && { paddingHorizontal: s(16) + REORDER_EXPAND },
         ]}
       >
         <View style={styles.todoLeft}>

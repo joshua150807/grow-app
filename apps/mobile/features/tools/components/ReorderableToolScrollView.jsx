@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
+import { Gesture } from 'react-native-gesture-handler';
 import {
   NestedReorderableList,
   ScrollViewContainer,
@@ -24,6 +25,11 @@ const CELL_ANIMATIONS = { opacity: 1 };
 const LIST_GUTTER = s(18);
 const LIST_STYLE = { marginHorizontal: -LIST_GUTTER };
 const LIST_CONTENT_STYLE = { paddingHorizontal: LIST_GUTTER };
+
+// The tools stack allows the iOS swipe-back from the whole left third of the screen, where the
+// list's drag gesture also listens. Let the drag gesture give up as soon as a touch moves
+// sideways before an item is lifted, so the swipe-back can take over.
+const SWIPE_BACK_FAIL_OFFSET = s(15);
 
 function ReorderableRow({ item, index, renderItem, isEditing, onStartEditing, onStopEditing }) {
   // Starts the library drag: the held item sticks to the finger and follows it in the same touch.
@@ -66,6 +72,10 @@ export default function ReorderableToolScrollView({
   showsVerticalScrollIndicator = false,
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const panGesture = useMemo(
+    () => Gesture.Pan().failOffsetX([-SWIPE_BACK_FAIL_OFFSET, SWIPE_BACK_FAIL_OFFSET]),
+    [],
+  );
   const dataRef = useRef(data);
   dataRef.current = data;
   const onReorderRef = useRef(onReorder);
@@ -115,6 +125,7 @@ export default function ReorderableToolScrollView({
         style={LIST_STYLE}
         contentContainerStyle={LIST_CONTENT_STYLE}
         onReorder={handleReorder}
+        panGesture={panGesture}
         autoscrollSpeedScale={AUTOSCROLL_SPEED_SCALE}
         cellAnimations={CELL_ANIMATIONS}
         ItemSeparatorComponent={ItemSeparatorComponent}

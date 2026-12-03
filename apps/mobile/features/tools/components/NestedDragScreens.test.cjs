@@ -60,12 +60,15 @@ test('every sortable card grows outward only while its list is in drag mode', ()
     ['../habits/components/HabitItem.jsx', 's(14)'],
     ['../habits/components/HabitCollectionItem.jsx', 's(14)'],
     ['../goals/components/GoalItem.jsx', 's(14)'],
-    ['../todo/components/TodoItem.jsx', 's(16)'],
   ];
   for (const [relativePath, padding] of items) {
     const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
     assert.ok(source.includes(`canDrag && isEditing && expandedCardStyle(${padding})`), relativePath);
   }
+  // Todo's wrap clips its card, so the wrap grows and the card pads back.
+  const todo = fs.readFileSync(path.resolve(__dirname, '../todo/components/TodoItem.jsx'), 'utf8');
+  assert.match(todo, /styles\.todoCardWrap, canDrag && isEditing && \{ marginHorizontal: -REORDER_EXPAND \}/);
+  assert.match(todo, /canDrag && isEditing && \{ paddingHorizontal: s\(16\) \+ REORDER_EXPAND \}/);
   const affirmations = fs.readFileSync(path.resolve(__dirname, screens[1]), 'utf8');
   assert.match(affirmations, /isEditing && expandedCardStyle\(s\(13\)\)/);
 });
@@ -89,7 +92,10 @@ test('Grow reorder primitive: hold opens edit mode and drags, a tap in edit mode
   assert.match(source, /extraData=\{isEditing\}/);
   assert.match(source, /useFocusEffect\(useCallback\(\(\) => \(\) => setIsEditing\(false\), \[\]\)\)/);
   assert.match(source, /if \(from === to\) return;\s+onReorderRef\.current\?\.\(reorderItems\(dataRef\.current, from, to\)\)/);
-  assert.doesNotMatch(source, /Gesture\.Pan|activateAfterLongPress|LayoutAnimation|setTimeout|onPressOut/);
+  assert.doesNotMatch(source, /activateAfterLongPress|LayoutAnimation|setTimeout|onPressOut/);
+  // Sideways movement before a lift lets the iOS swipe-back win.
+  assert.match(source, /Gesture\.Pan\(\)\.failOffsetX\(\[-SWIPE_BACK_FAIL_OFFSET, SWIPE_BACK_FAIL_OFFSET\]\)/);
+  assert.match(source, /panGesture=\{panGesture\}/);
   assert.match(source, /autoscrollSpeedScale=\{AUTOSCROLL_SPEED_SCALE\}/);
   assert.match(source, /const CELL_ANIMATIONS = \{ opacity: 1 \};/);
   assert.match(source, /const LIST_GUTTER = s\(18\);/);
