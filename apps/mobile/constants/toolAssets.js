@@ -17,6 +17,14 @@ export const TOOL_IMAGES = {
 
 export const MENTOR_BG = require('../assets/tool-icons/mentor-bg.webp');
 export const GROW_COIN = require('../assets/images/grow_coin.webp');
+
+// Profile statistics box (designer assets, 512 x 512 with transparency).
+export const PROFILE_STATS_ICONS = {
+  training: require('../assets/images/stats/stats_icon_training.webp'),
+  todo: require('../assets/images/stats/stats_icon_todo.webp'),
+  habits: require('../assets/images/stats/stats_icon_habits.webp'),
+};
+export const PROFILE_STATS_PERIOD_PILL = require('../assets/images/stats/stats_period_pill_active.webp');
 export const GROW_POINTS_ICON = require('../assets/images/grow_points_leaf.webp');
 export const GROW_AVATAR = require('../assets/images/grow_avatar.webp');
 export const TRACKER_BG = require('../assets/tool-icons/active-tracker-bg.webp');
@@ -92,6 +100,7 @@ let toolOverviewImagesPreloaded = false;
 let toolOverviewImagesPromise = null;
 let toolPageBackgroundsPreloaded = false;
 let feedbackImagesPreloaded = false;
+let profileStatsImagesPreloaded = false;
 
 export async function preloadToolOverviewImageAssets() {
   if (toolOverviewImagesPreloaded) return;
@@ -133,6 +142,19 @@ export async function preloadFeedbackImageAssets() {
     await Asset.loadAsync(FEEDBACK_IMAGE_ASSETS);
   } catch (err) {
     feedbackImagesPreloaded = false;
+    throw err;
+  }
+}
+
+export async function preloadProfileStatsImageAssets() {
+  if (profileStatsImagesPreloaded) return;
+
+  profileStatsImagesPreloaded = true;
+
+  try {
+    await Asset.loadAsync([...Object.values(PROFILE_STATS_ICONS), PROFILE_STATS_PERIOD_PILL]);
+  } catch (err) {
+    profileStatsImagesPreloaded = false;
     throw err;
   }
 }

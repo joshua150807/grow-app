@@ -113,7 +113,8 @@ export default function TrainingV2OwnPlanDetail({ planId }) {
   if (!plan) return null;
 
   const isActive = plan.status === 'active';
-  const canEdit = !plan.sourceTemplateId;
+  // Own plans and the user's copy of a Grow plan are editable; deleting stays limited to own plans.
+  const isGrowCopy = Boolean(plan.sourceTemplateId);
 
   return (
     <ScrollView
@@ -125,13 +126,13 @@ export default function TrainingV2OwnPlanDetail({ planId }) {
     >
       <View style={styles.topRow}>
         <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
-        <Text style={styles.title}>{canEdit ? 'Plandetail' : 'Grow-Plan'}</Text>
-        {canEdit ? <Text
+        <Text style={styles.title}>{isGrowCopy ? 'Grow-Plan' : 'Plandetail'}</Text>
+        <Text
           onPress={() => router.push({ pathname: '/tools/training-v2-plan-editor', params: { planId } })}
           style={styles.editorLink}
         >
           Bearbeiten
-        </Text> : null}
+        </Text>
       </View>
 
       {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}

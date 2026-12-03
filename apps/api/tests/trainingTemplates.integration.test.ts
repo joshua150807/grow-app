@@ -350,6 +350,12 @@ describe('training template save/unsave/activate PostgreSQL integration', () => 
       'utf8',
     );
     await pool.query(tombstonesMigration);
+    // Training V2 code writes training_plan_cycle_states_v2.last_completed_session_at (added 2026-11-26).
+    const cycleLastCompletedSessionMigration = await readFile(
+      new URL('../../../supabase/migrations/20261126120000_training_v2_cycle_last_completed_session.sql', import.meta.url),
+      'utf8',
+    );
+    await pool.query(cycleLastCompletedSessionMigration);
     server = buildApp({
       authTokenVerifier: verify,
       trainingTemplateService: createTrainingTemplateService(
@@ -681,6 +687,47 @@ describe('training template save/unsave/activate PostgreSQL integration', () => 
     expect(detailAfter.json().plan.revision.units).toHaveLength(2);
     expect(detailAfter.json().plan.revision.sourceTemplateRevisionId).toBe(sourceTemplateRevisionId);
     expect(await planCount()).toBe(1);
+  });
+
+  it('editing a saved Grow plan changes only the user\'s copy, never the template or other users', async () => {
+    const { templateId } = await createTemplate();
+    const saved = await server.inject({ method: 'PUT', url: `/v1/training/templates/${templateId}/save`, headers: headersA });
+    const { userPlanId } = saved.json().userPlan;
+    const copy = (await server.inject({ method: 'GET', url: `/v1/training/plans/${userPlanId}`, headers: headersA })).json().plan;
+    const templateBefore = (await server.inject({ method: 'GET', url: `/v1/training/templates/${templateId}`, headers: headersA })).json();
+
+    const patch = await server.inject({
+      method: 'PATCH', url: `/v1/training/plans/${userPlanId}`, headers: headersA,
+      payload: {
+        name: 'Meine Version',
+        expectedVersion: (await planRow(userPlanId)).version,
+        units: [
+          {
+            logicalUnitKey: copy.revision.units[0].logicalUnitKey, name: 'Nur Pause', unitType: 'rest', orderIndex: 0, exercises: [],
+          },
+        ],
+      },
+    });
+    expect(patch.statusCode, JSON.stringify(patch.json())).toBe(200);
+    expect(patch.json().plan.name).toBe('Meine Version');
+    expect(patch.json().plan.sourceTemplateId).toBe(templateId);
+    expect(patch.json().plan.revision.revisionNumber).toBe(2);
+
+    // The template itself is unchanged.
+    const templateAfter = (await server.inject({ method: 'GET', url: `/v1/training/templates/${templateId}`, headers: headersA })).json();
+    const { userPlan: _userPlanBefore, ...templateContentBefore } = templateBefore;
+    const { userPlan: _userPlanAfter, ...templateContentAfter } = templateAfter;
+    expect(templateContentAfter).toEqual(templateContentBefore);
+
+    // Another user saving the same template gets the original content.
+    const savedB = await server.inject({ method: 'PUT', url: `/v1/training/templates/${templateId}/save`, headers: headersB });
+    const copyB = (await server.inject({
+      method: 'GET', url: `/v1/training/plans/${savedB.json().userPlan.userPlanId}`, headers: headersB,
+    })).json().plan;
+    expect(copyB.name).toBe(copy.name);
+    expect(copyB.revision.revisionNumber).toBe(1);
+    expect(copyB.revision.units.map((unit: { name: string; unitType: string }) => [unit.name, unit.unitType]))
+      .toEqual(copy.revision.units.map((unit: { name: string; unitType: string }) => [unit.name, unit.unitType]));
   });
 
   it('two parallel first-time saves create exactly one complete instance', async () => {

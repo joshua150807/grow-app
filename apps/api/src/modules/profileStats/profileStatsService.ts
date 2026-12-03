@@ -3,7 +3,7 @@ import { addLocalDays, dateKey, getCalendarBounds, localDayOfWeek } from './time
 import { profileStatsQuerySchema } from './profileStatsSchemas.js';
 import { createProfileStatsRepository, type CompletionRow, type HabitRow, type ProfileStatsRepository } from './profileStatsRepository.js';
 
-function normalizedDays(value: unknown): number[] {
+export function normalizedDays(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))];
 }

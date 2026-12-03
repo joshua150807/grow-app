@@ -6,16 +6,19 @@ const test = require('node:test');
 const canvas = fs.readFileSync(path.resolve(__dirname, './ProfilePremiumCanvas.jsx'), 'utf8');
 const screen = fs.readFileSync(path.resolve(__dirname, '../screens/ProfileScreen.jsx'), 'utf8');
 
-test('feedback button only exists when community replaces the feedback tab', () => {
-  assert.match(screen, /onFeedbackPress=\{isCommunityEnabled\(\) \? \(\) => router\.push\('\/feedback'\) : undefined\}/);
-  assert.match(canvas, /const showFeedback = typeof onFeedbackPress === 'function';/);
+// The statistics background (designer asset, 2026-12) paints three action boxes. Feedback always uses
+// the third one, so it stays reachable when Community replaces the feedback tab (the /feedback route
+// stays available as a hidden route).
+test('feedback button always opens the feedback route', () => {
+  assert.match(screen, /onFeedbackPress=\{\(\) => router\.push\('\/feedback'\)\}/);
+  assert.match(canvas, /label="Feedback senden"/);
 });
 
-test('feedback sits between edit profile and settings, settings moves one row down', () => {
+test('feedback sits in the third painted box below edit profile and settings', () => {
   const edit = canvas.indexOf('label="Profil bearbeiten"');
-  const feedback = canvas.indexOf('label="Feedback senden"');
   const settings = canvas.indexOf('label="Einstellungen"');
-  assert.ok(edit > -1 && feedback > edit && settings > feedback);
-  assert.match(canvas, /top=\{showFeedback \? 1670 \+ ACTION_ROW_STEP : 1670\}/);
-  assert.match(canvas, /<ActionArtClone[\s\S]*targetTop=\{ACTION_STRIP_TOP \+ ACTION_ROW_STEP\}/);
+  const feedback = canvas.indexOf('label="Feedback senden"');
+  assert.ok(edit > -1 && settings > edit && feedback > settings);
+  assert.match(canvas, /const \[editAction, settingsAction, feedbackAction\] = PROFILE_LAYOUT\.actions;/);
+  assert.doesNotMatch(canvas, /ActionArtClone/);
 });

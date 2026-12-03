@@ -259,7 +259,8 @@ test('detail exposes revision/units/unit type/exercises/sets read-only, with no 
   assert.doesNotMatch(ownDetail, /session|workout|logSet|completeSet/i);
 
   const growDetail = read('./TrainingV2GrowPlanDetail.jsx');
-  assert.match(growDetail, /template\.units\.map/);
+  assert.match(growDetail, /shown\.units\.map/);
+  assert.match(growDetail, /units: template\.units \}/);
   assert.match(growDetail, /unit\.unitTypeLabel/);
   assert.match(growDetail, /exercise\.exerciseName/);
   assert.match(growDetail, /exercise\.targetSets\.map/);
@@ -344,15 +345,16 @@ test('finishDelete (draft clear, cache update, navigation) only ever runs when t
   assert.match(detail, /\{actionErrorMessage\(actions\.error\)\}/);
 });
 
-test('Grow-plan detail has Speichern/Nicht mehr speichern and Jetzt aktivieren, an "Aktiv" badge, no edit flow, and activating never auto-saves while unsaving never deactivates', () => {
+test('Grow-plan detail has Speichern/Nicht mehr speichern and Jetzt aktivieren, an "Aktiv" badge, edits only the user copy, and activating never auto-saves while unsaving never deactivates', () => {
   const detail = read('./TrainingV2GrowPlanDetail.jsx');
   assert.match(detail, /Speichern/);
   assert.match(detail, /Nicht mehr speichern/);
   assert.match(detail, /Jetzt aktivieren/);
   assert.match(detail, />Aktiv</);
   assert.match(detail, /template\.isActive \? \(/);
-  assert.doesNotMatch(detail, /training-v2-plan-editor/);
-  assert.doesNotMatch(detail, /Bearbeiten/);
+  // Editing opens the editor for the user's own copy only, never for the template.
+  assert.match(detail, /params: \{ planId: template\.userPlanId \}/);
+  assert.doesNotMatch(detail, /params: \{ planId: templateId/);
   assert.doesNotMatch(detail, /Wochenziel|Vormerken|Archivieren/);
 
   // handleActivate only ever calls actions.activate(); handleToggleSaved only ever calls
@@ -454,7 +456,8 @@ test('the editor route delegates to the isolated editor screen and is reachable 
   assert.match(list, /training-v2-plan-editor/);
   assert.match(detail, /training-v2-plan-editor/);
   assert.match(detail, /planId/);
-  assert.doesNotMatch(read('./TrainingV2GrowPlanDetail.jsx'), /training-v2-plan-editor/);
+  // Grow detail opens the editor only for the user's own copy.
+  assert.match(read('./TrainingV2GrowPlanDetail.jsx'), /pathname: '\/tools\/training-v2-plan-editor', params: \{ planId: template\.userPlanId \}/);
 });
 
 test('editor screen guards unsaved changes, deduplicates save and navigates to detail on success', () => {

@@ -28,6 +28,7 @@ export function useTrainingV2PlanEditor(planId) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [conflict, setConflict] = useState(false);
+  const [sourceTemplateId, setSourceTemplateId] = useState(null);
   const savingRef = useRef(false);
   const savedResultRef = useRef(null);
   const pendingCreateRef = useRef(false);
@@ -45,7 +46,9 @@ export function useTrainingV2PlanEditor(planId) {
     setLoadError(null);
     try {
       const plan = await getTrainingV2Plan(planId);
-      if (plan.sourceTemplateId) throw new Error('Grow-Pläne können nicht bearbeitet werden. Öffne den Plan unter „Trainingspläne“.');
+      // A saved Grow plan is the user's own copy and editable like any own plan; the Grow template
+      // itself is never changed by this (see trainingPlanRepository.update()).
+      setSourceTemplateId(plan.sourceTemplateId ?? null);
       const details = await resolveTrainingV2ExerciseDetails(plan);
       const hydrated = mapTrainingPlanToEditorState(plan, details);
       setState(hydrated);
@@ -131,5 +134,6 @@ export function useTrainingV2PlanEditor(planId) {
     conflict,
     save,
     reloadAfterConflict,
+    sourceTemplateId,
   };
 }

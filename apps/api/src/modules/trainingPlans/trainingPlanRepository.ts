@@ -559,15 +559,20 @@ export function createTrainingPlanRepository(db: Database = getPgPool()): Traini
         // against the plan's NEW current_revision_id but the OLD joined revision row, matched
         // nothing and surfaced as 404. Locking alone keeps 404 strictly for "missing, deleted or
         // not yours" (the owner filter is unchanged) and lets a stale version become a 409.
+        //
+        // A saved or activated Grow plan is the user's own copy (source_template_id set) and may be
+        // edited like any own plan: the edit writes a new immutable revision of that copy only and
+        // keeps source_template_id / source_template_revision_id as provenance. The Grow template
+        // lives in its own tables and is never touched here, so other users and later saves still
+        // get the original. Deleting a copy stays restricted to save/unsave/activate (see delete()).
         const lockedRows = await client.query<{
-          version: number; current_revision_id: string | null; source_template_id: string | null;
-        }>(`select plan.version,plan.current_revision_id,plan.source_template_id
+          version: number; current_revision_id: string | null;
+        }>(`select plan.version,plan.current_revision_id
             from public.training_plans_v2 plan
             where plan.id=$1 and plan.user_id=$2 and plan.deleted_at is null
             for update of plan`, [planId, userId]);
         const locked = lockedRows.rows[0];
         if (!locked?.current_revision_id) return { outcome: 'not_found' };
-        if (locked.source_template_id != null) return { outcome: 'status_conflict' };
         if (Number(locked.version) !== input.expectedVersion) return { outcome: 'version_conflict' };
         const revisionRows = await client.query<{
           revision_number: number; source_template_revision_id: string | null;
