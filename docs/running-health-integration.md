@@ -37,14 +37,18 @@ eas build --profile development --platform android
 
 ## Testanleitung
 
-Die UI kommt in Ticket 3. Bis dahin zum Testen temporär im Dev-Build einen Button einbauen oder in einer Debug-Konsole aufrufen:
+Seit Ticket 3 gibt es das Lauf-Tool: Tools → **Laufen** (`/tools/running`).
 
-```js
-import { requestHealthAccess } from './features/tools/running/services/healthRuns';
-import { syncRunsFromHealth } from './features/tools/running/services/runSync';
-await requestHealthAccess();
-console.log(await syncRunsFromHealth());
-```
+### Oberfläche (beide Plattformen)
+1. Lauf-Tool öffnen → Karte „Diese Woche“ (0 Läufe), „Lauf starten“, „Mit Apple Health/Health Connect verbinden“, leere Liste.
+2. App wählen (Strava, Garmin, Nike, Uhr/andere) → App schließen und neu öffnen → Auswahl bleibt.
+3. „Mit Strava starten“ → Strava öffnet sich. Ohne Strava → App Store / Play Store öffnet sich.
+4. „Uhr / andere App“ → Hinweis-Dialog statt App-Wechsel.
+5. „Verbinden“ → Systemdialog → erlauben → Läufe erscheinen, Meldung „N neue Läufe.“
+6. In Strava einen Lauf aufzeichnen, zurück zu Grow wechseln → Lauf erscheint automatisch (Auto-Sync beim Zurückkehren, höchstens alle 30 s).
+7. Aktualisieren-Knopf (Kreispfeil) → „Alles aktuell.“
+8. Flugmodus → Aktualisieren → rote Fehlermeldung, schließbar. Flugmodus aus → „Erneut versuchen“ bei der Liste funktioniert.
+9. „Verbindung verwalten“ → Android: Health Connect öffnet sich. iOS: Dialog mit Hinweis und „Ausschalten“.
 
 ### iOS (echtes iPhone oder Simulator)
 1. Im Simulator: Health-App öffnen → „Alle Daten“ ist leer. Testlauf anlegen geht am einfachsten mit einem echten Gerät, auf dem Strava/Apple Watch Läufe in Health schreiben.
