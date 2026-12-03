@@ -226,6 +226,60 @@ export const styles = StyleSheet.create({
   list: {
     gap: sv(10),
   },
+  plannedCard: {
+    borderColor: COLORS.goldBorderLight,
+    backgroundColor: 'rgba(30,24,12,0.82)',
+  },
+  plannedLabel: {
+    color: COLORS.mutedGold,
+    fontSize: sf(11),
+    fontWeight: '800',
+    letterSpacing: 2,
+  },
+  candidateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(10),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+    borderRadius: s(12),
+    paddingHorizontal: s(12),
+    paddingVertical: sv(10),
+    backgroundColor: 'rgba(5,5,8,0.5)',
+  },
+  candidateBody: {
+    flex: 1,
+  },
+  candidateTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(14),
+    fontWeight: '700',
+  },
+  candidateMeta: {
+    color: COLORS.textDim,
+    fontSize: sf(12),
+    marginTop: sv(2),
+  },
+  candidateAction: {
+    color: COLORS.gold,
+    fontSize: sf(13),
+    fontWeight: '800',
+  },
+  inlineError: {
+    color: COLORS.errorLight,
+    fontSize: sf(13),
+  },
+  runBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(4),
+    alignSelf: 'flex-start',
+  },
+  runBadgeText: {
+    color: COLORS.mutedGold,
+    fontSize: sf(11),
+    fontWeight: '700',
+  },
   runItem: {
     flexDirection: 'row',
     gap: s(12),

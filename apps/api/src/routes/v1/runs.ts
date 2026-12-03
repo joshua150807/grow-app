@@ -18,4 +18,10 @@ export const runRoutes: FastifyPluginAsync<RunRoutesOptions> = async (app, optio
     // 100 Läufe mit allen Feldern liegen deutlich unter 64 KB.
     bodyLimit: 64 * 1024,
   }, async (request) => getService().importRuns(request.auth.user!, request.body));
+
+  app.post('/runs/:id/assign', { preHandler: [app.requireAuth] }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const result = await getService().assign(request.auth.user!, id, request.body);
+    return reply.code(result.created ? 201 : 200).send(result);
+  });
 };

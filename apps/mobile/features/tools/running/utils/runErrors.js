@@ -7,6 +7,8 @@ export function runErrorMessage(error, providerLabel = 'Health') {
       return 'Health Connect muss aktualisiert werden, bevor Grow deine Läufe lesen kann.';
     case 'RUNS_REQUEST_TIMEOUT':
       return 'Der Server antwortet gerade nicht. Bitte versuche es gleich nochmal.';
+    case 'PROFILE_API_NETWORK_ERROR':
+      return 'Keine Verbindung zum Server. Prüfe deine Internetverbindung.';
     case 'PROFILE_API_SESSION_MISSING':
     case 'PROFILE_API_SESSION_ERROR':
       return 'Deine Anmeldung ist abgelaufen. Bitte melde dich neu an.';
@@ -28,4 +30,26 @@ export function syncResultMessage(result) {
   if (result.created > 0) parts.push(result.created === 1 ? '1 neuer Lauf' : `${result.created} neue Läufe`);
   if (result.updated > 0) parts.push(result.updated === 1 ? '1 aktualisiert' : `${result.updated} aktualisiert`);
   return `${parts.join(', ')}.`;
+}
+
+export function assignErrorMessage(error) {
+  switch (error?.code) {
+    case 'RUN_ALREADY_ASSIGNED':
+      return 'Dieser Lauf ist schon für eine andere Einheit eingetragen.';
+    case 'TRAINING_DAY_NOT_FOUND':
+      return 'Dieser Trainingstag existiert nicht mehr. Bitte öffne deinen Trainingsplan neu.';
+    case 'TRAINING_DAY_NOT_RUN':
+      return 'Läufe können nur für Lauf-Einheiten eingetragen werden.';
+    case 'RUN_NOT_FOUND':
+      return 'Dieser Lauf wurde nicht gefunden.';
+    default:
+      return runErrorMessage(error).replace('Läufe konnten nicht synchronisiert werden', 'Der Lauf konnte nicht eingetragen werden');
+  }
+}
+
+/** Läufe, die für eine geplante Einheit in Frage kommen: noch frei und nicht älter als ein paar Tage. */
+export const ASSIGN_CANDIDATE_DAYS = 3;
+export function assignCandidates(runs, now = Date.now(), days = ASSIGN_CANDIDATE_DAYS) {
+  const earliest = now - days * 24 * 60 * 60 * 1000;
+  return (runs || []).filter((run) => !run.trainingSessionId && Date.parse(run.startedAt) >= earliest);
 }

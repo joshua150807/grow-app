@@ -120,3 +120,49 @@ test('preferences persist tracker app and health link, ignoring garbage', async 
   assert.equal(await prefs.loadHealthLinked(broken), false);
   assert.equal(await prefs.loadTrackerAppId(broken), 'strava');
 });
+
+test('assign candidates are free runs from the last 3 days', () => {
+  const now = Date.parse('2026-12-03T12:00:00.000Z');
+  const runs = [
+    { id: 'a', startedAt: '2026-12-03T07:00:00.000Z', trainingSessionId: null },
+    { id: 'b', startedAt: '2026-12-02T07:00:00.000Z', trainingSessionId: 's1' },
+    { id: 'c', startedAt: '2026-11-29T07:00:00.000Z', trainingSessionId: null },
+    { id: 'd', startedAt: '2026-11-30T13:00:00.000Z', trainingSessionId: null },
+  ];
+  assert.deepEqual(errors.assignCandidates(runs, now).map((run) => run.id), ['a', 'd']);
+  assert.deepEqual(errors.assignCandidates(null, now), []);
+});
+
+test('assign errors have specific messages', () => {
+  assert.match(errors.assignErrorMessage({ code: 'RUN_ALREADY_ASSIGNED' }), /schon/);
+  assert.match(errors.assignErrorMessage({ code: 'TRAINING_DAY_NOT_FOUND' }), /existiert nicht mehr/);
+  assert.match(errors.assignErrorMessage({ code: 'TRAINING_DAY_NOT_RUN' }), /Lauf-Einheiten/);
+  assert.match(errors.assignErrorMessage({ code: 'PROFILE_API_NETWORK_ERROR' }), /Internetverbindung/);
+  assert.match(errors.assignErrorMessage(new Error('x')), /Der Lauf konnte nicht eingetragen werden/);
+});
+
+test('assignRun posts the day id and normalizes the linked run', async () => {
+  const mapper = loadModule('./services/runImportMapper.js');
+  let call = null;
+  const request = async (pathName, init) => {
+    call = [pathName, init.method, JSON.parse(init.body)];
+    return {
+      created: true,
+      run: {
+        id: 'r1', source: 'apple_health', source_app_name: null, started_at: 's', ended_at: 'e',
+        duration_seconds: 1800, distance_meters: null, pace_seconds_per_km: null,
+        training_session_id: '9', training_day_id: '42', training_day_name: 'Zone 2',
+      },
+    };
+  };
+  const api = loadModule('./services/runsApi.js', {
+    '../../../profile/services/profiles': { ProfileApiError: Error, requestProfileV1: request },
+    './runImportMapper': mapper,
+  });
+  const result = await api.assignRun('r1', 42, { request });
+  assert.deepEqual(call, ['/v1/runs/r1/assign', 'POST', { day_id: '42' }]);
+  assert.equal(result.created, true);
+  assert.equal(result.run.trainingSessionId, '9');
+  assert.equal(result.run.trainingDayId, '42');
+  assert.equal(result.run.trainingDayName, 'Zone 2');
+});

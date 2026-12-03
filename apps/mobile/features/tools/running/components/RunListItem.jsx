@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Text, View } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
@@ -33,6 +33,12 @@ function RunListItem({ run }) {
             <Text style={styles.runStatLabel}>Pace</Text>
           </View>
         </View>
+        {run.trainingDayName ? (
+          <View style={styles.runBadge}>
+            <Ionicons name="checkmark-circle" size={s(13)} color={COLORS.mutedGold} />
+            <Text style={styles.runBadgeText} numberOfLines={1}>{run.trainingDayName}</Text>
+          </View>
+        ) : null}
       </View>
     </View>
   );

@@ -8,7 +8,7 @@ import {
   requestHealthAccess,
 } from '../services/healthRuns';
 import { loadHealthLinked, saveHealthLinked } from '../services/runPreferences';
-import { fetchRuns } from '../services/runsApi';
+import { assignRun as assignRunApi, fetchRuns } from '../services/runsApi';
 import { syncRunsFromHealth } from '../services/runSync';
 import { runErrorMessage, syncResultMessage } from '../utils/runErrors';
 
@@ -91,6 +91,15 @@ export function useRuns() {
     }
   }, [sync]);
 
+  /** Wirft bei Fehlern, damit der Aufrufer den passenden Text zeigen kann. */
+  const assignRun = useCallback(async (runId, dayId) => {
+    const { run } = await assignRunApi(runId, dayId);
+    if (mountedRef.current) {
+      setRuns((current) => current.map((item) => (item.id === run.id ? run : item)));
+    }
+    return run;
+  }, []);
+
   const disconnect = useCallback(async () => {
     await saveHealthLinked(false);
     linkedRef.current = false;
@@ -152,5 +161,6 @@ export function useRuns() {
     sync,
     connect,
     disconnect,
+    assignRun,
   };
 }

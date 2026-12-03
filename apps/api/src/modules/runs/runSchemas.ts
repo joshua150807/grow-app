@@ -85,6 +85,18 @@ export const runListQuerySchema = z.object({
   before: z.string().datetime({ offset: true }).optional(),
 }).strict();
 
+export const runIdSchema = z.string().uuid();
+
+// Die Training-Tabellen sind älter als die Migrationen: IDs können uuid oder bigint sein.
+export const trainingDayIdSchema = z.union([
+  z.string().uuid(),
+  z.string().regex(/^[1-9][0-9]{0,18}$/),
+]);
+
+export const runAssignRequestSchema = z.object({
+  day_id: trainingDayIdSchema,
+}).strict();
+
 export const runResponseSchema = z.object({
   id: z.string().uuid(),
   source: z.enum(RUN_SOURCES),
@@ -96,6 +108,9 @@ export const runResponseSchema = z.object({
   duration_seconds: z.number().int(),
   distance_meters: z.number().nullable(),
   pace_seconds_per_km: z.number().int().nullable(),
+  training_session_id: z.string().nullable(),
+  training_day_id: z.string().nullable(),
+  training_day_name: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -105,3 +120,4 @@ export type RunImportItem = z.infer<typeof runImportItemSchema>;
 export type RunImportInput = z.infer<typeof runImportRequestSchema>;
 export type RunListQuery = z.infer<typeof runListQuerySchema>;
 export type RunResponse = z.infer<typeof runResponseSchema>;
+export type RunAssignInput = z.infer<typeof runAssignRequestSchema>;

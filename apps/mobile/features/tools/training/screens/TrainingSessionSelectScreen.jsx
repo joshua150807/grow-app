@@ -24,7 +24,18 @@ export default function TrainingSessionSelectScreen() {
   const showLoading = useDelayedLoading(loading);
 
   const handleSelectDay = (day) => {
-    if (getDayType(day) === 'rest') return;
+    const dayType = getDayType(day);
+    if (dayType === 'rest') return;
+
+    // Lauf-Einheiten laufen über das Lauf-Tool (Tracker-App + Health-Import).
+    // Die manuelle Eingabe bleibt dort als Fallback erreichbar.
+    if (dayType === 'run') {
+      router.push({
+        pathname: '/tools/running',
+        params: { planId: String(plan.id), dayId: String(day.id), dayName: day.name || 'Lauf' },
+      });
+      return;
+    }
 
     router.push({
       pathname: '/tools/training-session-active',

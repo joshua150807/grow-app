@@ -54,6 +54,9 @@ export function normalizeRun(row) {
       ? null
       : Number(row.distance_meters),
     paceSecondsPerKm: row.pace_seconds_per_km ?? null,
+    trainingSessionId: row.training_session_id ?? null,
+    trainingDayId: row.training_day_id ?? null,
+    trainingDayName: row.training_day_name ?? null,
   };
 }
 
@@ -62,4 +65,14 @@ export async function fetchRuns({ limit = 50, before } = {}, options = {}) {
   if (before) params.set('before', before);
   const result = await withTimeout(`/v1/runs?${params.toString()}`, { method: 'GET' }, options);
   return Array.isArray(result?.runs) ? result.runs.map(normalizeRun) : [];
+}
+
+/** Ordnet einen Lauf einem Lauftag aus dem Trainingsplan zu (legt die Laufeinheit an). */
+export async function assignRun(runId, dayId, options = {}) {
+  const result = await withTimeout(`/v1/runs/${encodeURIComponent(runId)}/assign`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ day_id: String(dayId) }),
+  }, options);
+  return { run: normalizeRun(result.run), created: result.created === true };
 }

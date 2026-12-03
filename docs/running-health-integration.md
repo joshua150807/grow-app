@@ -50,6 +50,17 @@ Seit Ticket 3 gibt es das Lauf-Tool: Tools → **Laufen** (`/tools/running`).
 8. Flugmodus → Aktualisieren → rote Fehlermeldung, schließbar. Flugmodus aus → „Erneut versuchen“ bei der Liste funktioniert.
 9. „Verbindung verwalten“ → Android: Health Connect öffnet sich. iOS: Dialog mit Hinweis und „Ausschalten“.
 
+### Trainingsplan-Verknüpfung (Ticket 4)
+Vorher die Migration `20261204120000_link_run_activities_to_training_sessions.sql` ausführen. Sie liest den ID-Typ von `training_sessions` selbst aus (uuid oder bigint) und ändert keine Trainings-Tabelle.
+
+1. Trainingsplan → „Training starten“ → Lauf-Einheit antippen → das **Lauf-Tool** öffnet sich mit der Karte „GEPLANTE EINHEIT · <Name>“. Gym-Tage öffnen weiter das normale Training.
+2. Ohne passenden Lauf: Hinweis „Starte deinen Lauf unten …“.
+3. Lauf in Strava aufzeichnen → zurück zu Grow → der Lauf steht in der Karte → „Eintragen“.
+4. Karte wechselt auf „<Name> erledigt“, in der Liste steht beim Lauf ein Haken mit dem Tagesnamen.
+5. Trainingsplan → Verlauf: eine neue Laufeinheit mit Minuten, km und Pace (wie bei der Eingabe von Hand). Profil-Statistik zählt sie mit.
+6. Denselben Lauf nochmal eintragen geht nicht (er ist nicht mehr in der Auswahl). Einheit im Verlauf löschen → Lauf ist wieder frei.
+7. „Lauf manuell eintragen“ öffnet das bisherige Formular für diese Einheit.
+
 ### iOS (echtes iPhone oder Simulator)
 1. Im Simulator: Health-App öffnen → „Alle Daten“ ist leer. Testlauf anlegen geht am einfachsten mit einem echten Gerät, auf dem Strava/Apple Watch Läufe in Health schreiben.
 2. `requestHealthAccess()` → Apple-Dialog erscheint mit dem deutschen Text. „Workouts“ erlauben.

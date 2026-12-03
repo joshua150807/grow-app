@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../../constants/colors';
@@ -20,6 +20,7 @@ import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { logger } from '../../../../lib/logger';
 
+import PlannedRunCard from '../components/PlannedRunCard';
 import RunListItem from '../components/RunListItem';
 import TrackerAppPicker from '../components/TrackerAppPicker';
 import { getTrackerApp, HEALTH_CONNECT_STORE_URL, trackerLaunchUrls } from '../data/trackerApps';
@@ -122,10 +123,17 @@ function HealthCard({ state, onConnect, onSync, onManage }) {
   );
 }
 
+function firstParam(value) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export default function RunningScreen() {
+  const params = useLocalSearchParams();
+  const plannedDayId = firstParam(params.dayId) || null;
+  const plannedDayName = firstParam(params.dayName) || null;
   const runsState = useRuns();
   const {
-    runs, loading, loadError, syncError, clearSyncError, loadRuns, connect, sync, disconnect, providerLabel,
+    runs, loading, loadError, syncError, clearSyncError, loadRuns, connect, sync, disconnect, providerLabel, assignRun,
   } = runsState;
   const showLoading = useDelayedLoading(loading);
   const [trackerAppId, setTrackerAppId] = useState(null);
@@ -163,6 +171,11 @@ export default function RunningScreen() {
     }
   }, [trackerApp]);
 
+  const openManualEntry = useCallback(() => {
+    if (!plannedDayId) return;
+    router.push({ pathname: '/tools/training-session-active', params: { dayId: plannedDayId } });
+  }, [plannedDayId]);
+
   const manageConnection = useCallback(() => {
     if (openHealthSettings()) return;
     Alert.alert(
@@ -187,7 +200,7 @@ export default function RunningScreen() {
       <View style={styles.topBar}>
         <PressableScale onPress={() => router.back()} style={styles.backButton} activeScale={0.97} activeOpacity={0.82}>
           <Ionicons name="chevron-back" size={s(24)} color={COLORS.softGold} />
-          <Text style={styles.backText}>Tools</Text>
+          <Text style={styles.backText}>{plannedDayId ? 'Zurück' : 'Tools'}</Text>
         </PressableScale>
       </View>
 
@@ -196,6 +209,17 @@ export default function RunningScreen() {
           <Text style={styles.title}>Laufen</Text>
           <Text style={styles.subtitle}>Lauf mit deiner App. Grow holt sich die Daten.</Text>
         </View>
+
+        {plannedDayId ? (
+          <PlannedRunCard
+            dayId={plannedDayId}
+            dayName={plannedDayName}
+            runs={runs}
+            onAssign={assignRun}
+            onManualEntry={openManualEntry}
+            onDone={() => router.back()}
+          />
+        ) : null}
 
         <View style={styles.weekCard}>
           <Text style={styles.weekLabel}>DIESE WOCHE</Text>

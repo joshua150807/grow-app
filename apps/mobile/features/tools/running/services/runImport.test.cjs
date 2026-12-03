@@ -182,6 +182,7 @@ test('fetchRuns builds the query and normalizes rows', async () => {
   assert.deepEqual(runs, [{
     id: 'r1', source: 'health_connect', sourceAppName: 'Strava', startedAt: 's', endedAt: 'e',
     durationSeconds: 1800, distanceMeters: 6000, paceSecondsPerKm: 300,
+    trainingSessionId: null, trainingDayId: null, trainingDayName: null,
   }]);
 });
 

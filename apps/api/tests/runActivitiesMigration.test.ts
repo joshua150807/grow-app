@@ -39,3 +39,23 @@ describe('run activities migration', () => {
     expect(sql).not.toMatch(/create policy[\s\S]{0,200}for (insert|update|delete|all)/);
   });
 });
+
+describe('run activities training session link migration', () => {
+  const linkUrl = new URL(
+    '../../../supabase/migrations/20261204120000_link_run_activities_to_training_sessions.sql',
+    import.meta.url,
+  );
+
+  it('only adds a nullable link column and a partial unique index', async () => {
+    const sql = (await readFile(linkUrl, 'utf8')).toLowerCase();
+    expect(sql).not.toMatch(/\bdrop\s+(table|column|constraint|policy)\b/);
+    expect(sql).not.toMatch(/\balter\s+table\s+public\.training_/);
+    expect(sql).not.toMatch(/\b(update|delete\s+from|insert\s+into)\s+public\./);
+    expect(sql).toContain('alter table public.run_activities');
+    expect(sql).toContain('add column training_session_id');
+    expect(sql).toContain('references public.training_sessions(id) on delete set null');
+    expect(sql).toContain("attname = 'id'");
+    expect(sql).toContain('create unique index run_activities_training_session_id_key');
+    expect(sql).toContain('where training_session_id is not null');
+  });
+});

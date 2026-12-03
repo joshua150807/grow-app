@@ -57,8 +57,9 @@ describe('run repository', () => {
     expect(runs[0].distance_meters).toBe(6000);
     expect(runs[0].started_at).toBe('2026-12-02T07:00:00.000Z');
     const [sql, params] = db.query.mock.calls[0] as unknown as [string, unknown[]];
-    expect(sql).toContain('where user_id = $1');
-    expect(sql).toContain('started_at < $3::timestamptz');
+    expect(sql).toContain('where run.user_id = $1');
+    expect(sql).toContain('session.user_id = run.user_id');
+    expect(sql).toContain('run.started_at < $3::timestamptz');
     expect(params).toEqual([userId, 20, '2026-12-03T00:00:00.000Z']);
   });
 
