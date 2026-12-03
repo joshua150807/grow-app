@@ -45,7 +45,7 @@ function TileGrid({ tools, tileWidth, renderValue, onOpen }) {
             muted={value === NO_DATA_LABEL}
             image={tile.image}
             icon={tile.icon}
-            inset={tile.inset}
+            insetPx={tile.inset ? tile.inset * tileWidth : 0}
             style={{ width: tileWidth }}
             onPress={() => onOpen(tool.id)}
           />

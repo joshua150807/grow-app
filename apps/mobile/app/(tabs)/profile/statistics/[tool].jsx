@@ -1,3 +1,3 @@
-import StatisticsComingSoonScreen from '../../../../features/statistics/screens/StatisticsComingSoonScreen';
+import ToolStatisticsScreen from '../../../../features/statistics/screens/ToolStatisticsScreen';
 
-export default StatisticsComingSoonScreen;
+export default ToolStatisticsScreen;

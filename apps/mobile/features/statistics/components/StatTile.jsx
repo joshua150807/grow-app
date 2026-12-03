@@ -9,7 +9,9 @@ import { s, sf } from '../../../constants/layout';
  * Statistics tile: the tool overview artwork (gold frame, galaxy, icon) with the tool name and one value for
  * the selected period below the icon. Tools without artwork get a drawn tile with a gold glyph.
  */
-export default function StatTile({ title, value, muted, image, icon, inset = 0, onPress, style }) {
+// `insetPx` shrinks artwork whose frame reaches the image edge. It is given in pixels because percentage
+// padding in React Native refers to the parent's width, not the tile's.
+export default function StatTile({ title, value, muted, image, icon, insetPx = 0, onPress, style }) {
   const content = (
     <View style={styles.textBox} pointerEvents="none">
       <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>{title}</Text>
@@ -21,7 +23,7 @@ export default function StatTile({ title, value, muted, image, icon, inset = 0, 
     <PressableScale
       onPress={onPress}
       haptic="light"
-      style={[styles.tile, inset > 0 && { padding: `${inset * 100}%` }, style]}
+      style={[styles.tile, insetPx > 0 && { padding: insetPx }, style]}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${value}`}
       accessibilityHint="Öffnet die Auswertung"

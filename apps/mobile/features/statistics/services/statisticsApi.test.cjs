@@ -89,3 +89,53 @@ test('refuses to call the API when Profile API V1 is disabled', async () => {
   await assert.rejects(api.getStatisticsOverview({ period: 'day' }), (error) => error.code === 'PROFILE_API_V1_DISABLED');
   enabled = true;
 });
+
+function validDetail() {
+  return {
+    statistics: {
+      tool: 'training',
+      period: 'week',
+      range: { start: '2026-11-23', end: '2026-11-29', is_current: false },
+      first_entry_date: '2026-03-02',
+      available: true,
+      series: { bucket: 'day', points: [{ key: '2026-11-23', start: '2026-11-23', end: '2026-11-23', value: 1 }, { key: '2026-11-24', start: '2026-11-24', end: '2026-11-24', value: null }] },
+      data: { sessions: 1, new_field_from_newer_backend: true },
+    },
+  };
+}
+
+test('validates the detail envelope and keeps data as delivered', () => {
+  const result = api.normalizeToolStatistics(validDetail());
+  assert.equal(result.tool, 'training');
+  assert.equal(result.series.points[1].value, null);
+  assert.equal(result.data.new_field_from_newer_backend, true);
+  assert.equal(result.available, true);
+  const broken = [
+    (p) => { p.statistics.tool = 'nutrition'; },
+    (p) => { p.statistics.series.bucket = 'hour'; },
+    (p) => { p.statistics.series.points[0].start = 'gestern'; },
+    (p) => { p.statistics.data = []; },
+    (p) => { p.statistics.range = null; },
+  ];
+  for (const mutate of broken) {
+    const payload = validDetail();
+    mutate(payload);
+    assert.throws(() => api.normalizeToolStatistics(payload), (error) => error.code === 'PROFILE_API_INVALID_RESPONSE');
+  }
+});
+
+test('requests tool details with period and anchor and refuses unknown tools', async () => {
+  const detailRequests = [];
+  const detailApi = loadModule(path.resolve(__dirname, 'statisticsApi.js'), {
+    '../../profile/services/profileStats': { getDeviceTimeZone: () => 'Europe/Berlin' },
+    '../../profile/services/profiles': {
+      isProfileApiV1Enabled: () => true,
+      ProfileApiError: TestProfileApiError,
+      requestProfileV1: async (url, options, normalize) => { detailRequests.push(url); return normalize(validDetail()); },
+    },
+    '../statisticsLabels': labels,
+  });
+  await detailApi.getToolStatistics({ tool: 'training', period: 'month', anchor: '2026-10-01' });
+  assert.deepEqual(detailRequests, ['/v1/profile/me/statistics/tools/training?timezone=Europe%2FBerlin&period=month&anchor=2026-10-01']);
+  await assert.rejects(detailApi.getToolStatistics({ tool: 'nutrition', period: 'day' }), (error) => error.code === 'STATISTICS_UNKNOWN_TOOL');
+});

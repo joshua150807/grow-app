@@ -111,3 +111,55 @@ export async function getStatisticsOverview({ period, anchor = null, timeZone = 
     normalizeStatisticsOverview,
   );
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Tool details
+
+export const DETAIL_TOOLS = [...KNOWN_OVERVIEW_TOOLS, 'activity', 'feed', 'points'];
+const BUCKETS = ['none', 'day', 'month', 'year'];
+
+function normalizePoint(point, index) {
+  if (!isObject(point)) throw invalid(`series.points[${index}]`);
+  return {
+    key: typeof point.key === 'string' ? point.key : String(index),
+    start: dateKey(point.start, 'series.start'),
+    end: dateKey(point.end, 'series.end'),
+    value: nullableNumber(point.value, 'series.value'),
+  };
+}
+
+/** Validates the envelope; the tool-specific `data` is read defensively by the views (see detailAccess.js). */
+export function normalizeToolStatistics(payload) {
+  const statistics = payload?.statistics;
+  if (!isObject(statistics)) throw invalid('statistics');
+  if (!DETAIL_TOOLS.includes(statistics.tool)) throw invalid('tool');
+  if (!STATISTICS_PERIOD_KEYS.includes(statistics.period)) throw invalid('period');
+  const { range, series } = statistics;
+  if (!isObject(range) || typeof range.is_current !== 'boolean') throw invalid('range');
+  if (!isObject(series) || !BUCKETS.includes(series.bucket) || !Array.isArray(series.points)) throw invalid('series');
+  if (!isObject(statistics.data)) throw invalid('data');
+
+  return {
+    tool: statistics.tool,
+    period: statistics.period,
+    range: { start: dateKey(range.start, 'range.start'), end: dateKey(range.end, 'range.end'), is_current: range.is_current },
+    first_entry_date: statistics.first_entry_date === null ? null : dateKey(statistics.first_entry_date, 'first_entry_date'),
+    available: statistics.available !== false,
+    series: { bucket: series.bucket, points: series.points.map(normalizePoint) },
+    data: statistics.data,
+  };
+}
+
+export async function getToolStatistics({ tool, period, anchor = null, timeZone = getDeviceTimeZone() }) {
+  if (!isProfileApiV1Enabled()) {
+    throw new ProfileApiError('Profile API V1 is disabled.', { code: 'PROFILE_API_V1_DISABLED' });
+  }
+  if (!DETAIL_TOOLS.includes(tool)) {
+    throw new ProfileApiError('Unknown statistics tool.', { code: 'STATISTICS_UNKNOWN_TOOL' });
+  }
+  return requestProfileV1(
+    `/v1/profile/me/statistics/tools/${encodeURIComponent(tool)}?${buildStatisticsQuery({ period, anchor, timeZone })}`,
+    { method: 'GET' },
+    normalizeToolStatistics,
+  );
+}
