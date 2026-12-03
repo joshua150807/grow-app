@@ -320,7 +320,7 @@ export default function ProfilePremiumCanvas({
 
           <ActionContent canvasWidth={canvasWidth} box={editAction} icon="person-outline" label="Profil bearbeiten" onPress={onEditProfile} />
           <ActionContent canvasWidth={canvasWidth} box={settingsAction} icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} disabled={!onSettingsPress} />
-          <ActionContent canvasWidth={canvasWidth} box={feedbackAction} icon="chatbubble-ellipses-outline" label="Feedback" onPress={onFeedbackPress} disabled={!onFeedbackPress} />
+          <ActionContent canvasWidth={canvasWidth} box={feedbackAction} icon="mail-outline" label="Feedback senden" onPress={onFeedbackPress} disabled={!onFeedbackPress} />
         </ImageBackground>
       </ScrollView>
     </View>

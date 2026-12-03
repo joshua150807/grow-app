@@ -4,6 +4,9 @@ import { getCompletionsForDate } from '../services/habits';
 import { getCurrentUserId } from '../../../../services/authUser';
 import { supabase } from '../../../../services/supabaseClient';
 import { getDateForDayIndex, getTodayIndex } from '../utils/habitUtils';
+import { useSerialReorder } from '../../hooks/useSerialReorder';
+import { reorderHabitCollection } from '../../services/toolOrder';
+import { weaveOpenSubsequence } from '../../utils/reorderMath';
 
 function normalizeCollection(payload) {
   if (!payload || !payload.id) return null;
@@ -138,6 +141,37 @@ export function useHabitCollection(collectionId) {
     await loadCompletions();
   }, [loadCompletions]);
 
+  const enqueueReorder = useSerialReorder({
+    persist: (payload, expectedUserId) => reorderHabitCollection(
+      payload.collectionId,
+      payload.orderedIds,
+      { expectedUserId },
+    ),
+    reload: () => loadCollection(),
+    onError: () => {
+      if (mountedRef.current) setLoadError('Reihenfolge konnte nicht gespeichert werden.');
+    },
+  });
+
+  const reorderMembers = useCallback((orderedOpenHabits, completedHabitIds) => {
+    if (!collection || !ownerRef.current) return;
+    const openIds = orderedOpenHabits.map(habit => habit.id);
+    const orderedIds = weaveOpenSubsequence(
+      collection.members.map(member => member.habit_id),
+      openIds,
+      completedHabitIds,
+    );
+    const memberById = new Map(collection.members.map(member => [member.habit_id, member]));
+    setCollection(current => current ? {
+      ...current,
+      members: orderedIds.map((habitId, position) => ({ ...memberById.get(habitId), position })),
+    } : current);
+    void enqueueReorder(`habit-collection:${collection.id}`, {
+      collectionId: collection.id,
+      orderedIds,
+    });
+  }, [collection, enqueueReorder]);
+
   return {
     collection,
     completedIds,
@@ -145,5 +179,6 @@ export function useHabitCollection(collectionId) {
     loadError,
     loadCollection,
     reloadCompletions,
+    reorderMembers,
   };
 }

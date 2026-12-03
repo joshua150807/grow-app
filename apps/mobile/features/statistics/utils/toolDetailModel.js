@@ -1,7 +1,8 @@
 // View model of the statistics detail screens: turns the tool-specific `data` of the detail API into key
 // figures, a chart configuration and list sections. Pure JS, so every tool is unit-tested without React.
 
-import { LEITFRAGEN_PAGES } from '../../tools/leitfragen/utils/leitfragenUtils';
+import { LEITFRAGEN_ARCHIVE_QUESTIONS } from '../../tools/leitfragen/data/leitfragenArchive';
+import { LEITFRAGEN_AREAS } from '../../tools/leitfragen/data/leitfragenAreas';
 import { asArray, asCount, asNumber, asObject, asString } from './detailAccess';
 import {
   ACTIVITY_SOURCE_LABELS,
@@ -267,27 +268,51 @@ function notes(data) {
   };
 }
 
+function questionTitle(key) {
+  for (const area of LEITFRAGEN_AREAS) {
+    const question = area.questions.find((entry) => entry.key === key);
+    if (question) return question.title;
+  }
+  return LEITFRAGEN_ARCHIVE_QUESTIONS.find((entry) => entry.key === key)?.title ?? null;
+}
+
+// Leitfragen V2: six life areas with stable question keys (`<area>_q<n>`). Answers to the first version's
+// questions stay stored and readable in the archive; they are reported separately, not as progress.
 function leitfragen(data) {
   const answered = new Set((Array.isArray(data.answered_keys) ? data.answered_keys : []).filter((key) => typeof key === 'string'));
-  const nextOpen = LEITFRAGEN_PAGES.find((page) => !answered.has(page.key));
+  const areas = LEITFRAGEN_AREAS.map((area) => ({
+    area,
+    done: area.questions.filter((question) => answered.has(question.key)).length,
+    total: area.questions.length,
+  }));
+  const totalQuestions = areas.reduce((sum, entry) => sum + entry.total, 0);
+  const answeredV2 = areas.reduce((sum, entry) => sum + entry.done, 0);
+  const nextArea = areas.find((entry) => entry.done < entry.total) ?? null;
+  const archived = LEITFRAGEN_ARCHIVE_QUESTIONS.filter((question) => answered.has(question.key)).length;
   const lastEdited = asObject(data.last_edited);
-  const lastPage = lastEdited ? LEITFRAGEN_PAGES.find((page) => page.key === lastEdited.question_key) : null;
+  const lastTitle = lastEdited ? questionTitle(lastEdited.question_key) : null;
+
+  const notices = [];
+  if (lastTitle) notices.push(`Zuletzt bearbeitet: ${lastTitle} (${formatDayShort(lastEdited.updated_at)})`);
+  if (archived > 0) notices.push(`Dazu ${count(archived, 'Antwort', 'Antworten')} aus der früheren Version (im Archiv).`);
+
   return {
     metrics: [
-      { label: 'Beantwortet', value: `${formatInteger(asCount(data.answered))} von ${formatInteger(LEITFRAGEN_PAGES.length)}` },
+      { label: 'Beantwortet', value: `${formatInteger(answeredV2)} von ${formatInteger(totalQuestions)}` },
+      { label: 'Abgeschlossene Bereiche', value: `${formatInteger(areas.filter((entry) => entry.done === entry.total).length)} von ${formatInteger(areas.length)}` },
       { label: 'Im Zeitraum bearbeitet', value: formatInteger(asCount(data.answered_in_period)) },
     ],
-    notices: lastPage ? [`Zuletzt bearbeitet: ${lastPage.title} (${formatDayShort(lastEdited.updated_at)})`] : [],
+    notices,
     chart: null,
     sections: [{
-      title: 'Alle Leitfragen',
-      rows: LEITFRAGEN_PAGES.map((page) => ({
-        title: page.title,
-        subtitle: page.eyebrow,
-        value: answered.has(page.key) ? '✓ beantwortet' : 'offen',
-        badge: nextOpen?.key === page.key ? 'Nächste' : null,
-        highlighted: nextOpen?.key === page.key,
-        href: `/tools/leitfragen/${page.key}`,
+      title: 'Lebensbereiche',
+      hint: 'Ein Tipp öffnet deine Antworten und die nächste offene Frage.',
+      rows: areas.map((entry) => ({
+        title: entry.area.title,
+        value: entry.done === entry.total ? '✓ abgeschlossen' : `${formatInteger(entry.done)} von ${formatInteger(entry.total)}`,
+        badge: nextArea?.area.key === entry.area.key ? 'Nächster' : null,
+        highlighted: nextArea?.area.key === entry.area.key,
+        href: `/tools/leitfragen/${entry.area.key}`,
       })),
     }],
   };

@@ -6,9 +6,11 @@ const { loadModule } = require('../statisticsTestLoader.cjs');
 const periodUtils = loadModule(path.resolve(__dirname, 'periodUtils.js'));
 const statisticsFormat = loadModule(path.resolve(__dirname, 'statisticsFormat.js'));
 const detailFormat = loadModule(path.resolve(__dirname, 'detailFormat.js'), { './periodUtils': periodUtils, './statisticsFormat': statisticsFormat });
-const leitfragen = loadModule(path.resolve(__dirname, '../../tools/leitfragen/utils/leitfragenUtils.js'));
+const leitfragenAreas = loadModule(path.resolve(__dirname, '../../tools/leitfragen/data/leitfragenAreas.js'));
+const leitfragenArchive = loadModule(path.resolve(__dirname, '../../tools/leitfragen/data/leitfragenArchive.js'));
 const { buildToolDetail, TOOL_ROUTES } = loadModule(path.resolve(__dirname, 'toolDetailModel.js'), {
-  '../../tools/leitfragen/utils/leitfragenUtils': leitfragen,
+  '../../tools/leitfragen/data/leitfragenAreas': leitfragenAreas,
+  '../../tools/leitfragen/data/leitfragenArchive': leitfragenArchive,
   './detailAccess': loadModule(path.resolve(__dirname, 'detailAccess.js')),
   './detailFormat': detailFormat,
   './statisticsFormat': statisticsFormat,
@@ -84,18 +86,26 @@ test('steps name the measured days and keep gaps', () => {
   assert.equal(metric(empty, 'Schritte gesamt').value, null);
 });
 
-test('leitfragen mark answered questions and highlight the next open one', () => {
+test('leitfragen show progress per life area, the next open area and old answers separately', () => {
+  const [firstArea, secondArea] = leitfragenAreas.LEITFRAGEN_AREAS;
+  const total = leitfragenAreas.LEITFRAGEN_AREAS.reduce((sum, area) => sum + area.questions.length, 0);
   const model = buildToolDetail('leitfragen', {
-    answered: 1, answered_in_period: 1, answered_keys: ['dream_life'],
-    last_edited: { question_key: 'dream_life', updated_at: '2026-11-25T10:00:00Z' },
+    answered: firstArea.questions.length + 2,
+    answered_in_period: 1,
+    answered_keys: [...firstArea.questions.map((question) => question.key), 'dream_life', 'where_one_year'],
+    last_edited: { question_key: firstArea.questions[0].key, updated_at: '2026-11-25T10:00:00Z' },
   }, week);
+
+  assert.equal(metric(model, 'Beantwortet').value, `${firstArea.questions.length} von ${total}`);
+  assert.equal(metric(model, 'Abgeschlossene Bereiche').value, `1 von ${leitfragenAreas.LEITFRAGEN_AREAS.length}`);
   const rows = model.sections[0].rows;
-  assert.equal(metric(model, 'Beantwortet').value, `1 von ${rows.length}`);
-  assert.equal(rows[0].value, '✓ beantwortet');
-  assert.equal(rows[1].badge, 'Nächste');
-  assert.equal(rows[1].highlighted, true);
-  assert.equal(rows[1].href, '/tools/leitfragen/best_life_moments');
-  assert.match(model.notices[0], /^Zuletzt bearbeitet: Wie würde dein absolutes Traumleben aussehen\? \(25\. Nov\.\)$/);
+  assert.equal(rows.length, leitfragenAreas.LEITFRAGEN_AREAS.length);
+  assert.deepEqual(rows[0], { title: firstArea.title, value: '✓ abgeschlossen', badge: null, highlighted: false, href: `/tools/leitfragen/${firstArea.key}` });
+  assert.equal(rows[1].title, secondArea.title);
+  assert.equal(rows[1].badge, 'Nächster');
+  assert.equal(rows[1].value, `0 von ${secondArea.questions.length}`);
+  assert.equal(model.notices[0], `Zuletzt bearbeitet: ${firstArea.questions[0].title} (25. Nov.)`);
+  assert.equal(model.notices[1], 'Dazu 2 Antworten aus der früheren Version (im Archiv).');
 });
 
 test('activity, points, feed, journal, goals, planner and notes build without errors', () => {

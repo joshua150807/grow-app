@@ -18,6 +18,7 @@ export function createLoggerOptions(config: AppConfig): FastifyServerOptions['lo
         'refresh_token',
         'SUPABASE_SERVICE_ROLE_KEY',
         'SUPABASE_JWT_SECRET',
+        'EXPO_ACCESS_TOKEN',
       ],
       remove: true,
     },

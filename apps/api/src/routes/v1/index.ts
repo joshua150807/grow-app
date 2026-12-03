@@ -10,6 +10,7 @@ import type { DeepWorkSessionService } from '../../modules/profileStats/deepWork
 import type { StatisticsService } from '../../modules/profileStatistics/statisticsService.js';
 import type { ToolStatisticsService } from '../../modules/profileStatistics/toolStatisticsService.js';
 import type { HabitCollectionService } from '../../modules/habitCollections/habitCollectionService.js';
+import type { ToolOrderService } from '../../modules/toolOrder/toolOrderService.js';
 import type { TrainingPlanService } from '../../modules/trainingPlans/trainingPlanService.js';
 import type { TrainingExerciseService } from '../../modules/trainingExercises/trainingExerciseService.js';
 import type { TrainingTemplateService } from '../../modules/trainingTemplates/trainingTemplateService.js';
@@ -22,6 +23,17 @@ import { healthRoutes } from './health.js';
 import { meRoutes } from './me.js';
 import { profileRoutes } from './profile.js';
 import { habitCollectionRoutes } from './habitCollections.js';
+import { toolOrderRoutes } from './toolOrder.js';
+import { communitySocialRoutes } from './communitySocial.js';
+import type { CommunitySocialService } from '../../modules/community/socialService.js';
+import { communityConversationRoutes } from './communityConversations.js';
+import type { ConversationService } from '../../modules/community/conversationService.js';
+import { communityVideoRoutes } from './communityVideos.js';
+import type { VideoShareService } from '../../modules/community/videoShareService.js';
+import { communityReportRoutes } from './communityReports.js';
+import type { ReportService } from '../../modules/community/reportService.js';
+import { communityPushRoutes } from './communityPush.js';
+import type { PushTokenService } from '../../modules/community/pushTokenService.js';
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
 import { adminVideoRatingRoutes } from './adminVideoRatings.js';
@@ -35,6 +47,12 @@ export type V1RoutesOptions = {
   statisticsService?: StatisticsService;
   toolStatisticsService?: ToolStatisticsService;
   habitCollectionService?: HabitCollectionService;
+  toolOrderService?: ToolOrderService;
+  communitySocialService?: CommunitySocialService;
+  conversationService?: ConversationService;
+  videoShareService?: VideoShareService;
+  reportService?: ReportService;
+  pushTokenService?: PushTokenService;
   trainingPlanService?: TrainingPlanService;
   trainingExerciseService?: TrainingExerciseService;
   trainingTemplateService?: TrainingTemplateService;
@@ -62,6 +80,24 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(habitCollectionRoutes, {
     habitCollectionService: options.habitCollectionService,
+  });
+  await app.register(toolOrderRoutes, {
+    toolOrderService: options.toolOrderService,
+  });
+  await app.register(communitySocialRoutes, {
+    communitySocialService: options.communitySocialService,
+  });
+  await app.register(communityConversationRoutes, {
+    conversationService: options.conversationService,
+  });
+  await app.register(communityVideoRoutes, {
+    videoShareService: options.videoShareService,
+  });
+  await app.register(communityReportRoutes, {
+    reportService: options.reportService,
+  });
+  await app.register(communityPushRoutes, {
+    pushTokenService: options.pushTokenService,
   });
   await app.register(trainingRoutes, {
     trainingPlanService: options.trainingPlanService,

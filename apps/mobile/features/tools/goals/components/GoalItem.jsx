@@ -5,8 +5,12 @@ import { COLORS } from '../../../../constants/colors';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
 import { s, sv, sf } from '../../../../constants/layout';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
-export function GoalItem({ goal, onToggle, onDelete, onEdit }) {
+export function GoalItem({ goal, onToggle, onDelete, onEdit, dragProps = null, isEditing = false }) {
+  // Open goals in a sortable list: holding opens edit mode and moves the goal.
+  // Completed goals keep the plain hold-to-edit.
+  const canDrag = !goal.completed && Boolean(dragProps);
   const handleToggle = () => {
     void triggerHaptic(goal.completed ? 'selection' : 'success');
     onToggle(goal.id, goal.completed);
@@ -14,10 +18,13 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit }) {
 
   return (
     <Pressable
-      style={[styles.goalCard, goal.completed && styles.goalCardDone]}
+      style={[
+        styles.goalCard,
+        goal.completed && styles.goalCardDone,
+        canDrag && isEditing && expandedCardStyle(s(14)),
+      ]}
       onPress={handleToggle}
-      onLongPress={() => onEdit?.(goal)}
-      delayLongPress={280}
+      {...(canDrag ? dragProps : { onLongPress: () => onEdit?.(goal), delayLongPress: 280 })}
       pressRetentionOffset={{
         top: s(28),
         bottom: s(28),
@@ -69,6 +76,7 @@ export function GoalItem({ goal, onToggle, onDelete, onEdit }) {
           <Ionicons name="trash-outline" size={s(16)} color={COLORS.white} />
         </PressableScale>
       )}
+      {canDrag && <DragHandle visible={isEditing} />}
     </Pressable>
   );
 }

@@ -7,7 +7,6 @@ import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { GROW_POINTS_ICON } from '../../../constants/toolAssets';
 import { useSteps } from '../../steps/hooks/useSteps';
-import { LEITFRAGEN_PAGES } from '../../tools/leitfragen/utils/leitfragenUtils';
 import CommunityRow from '../components/CommunityRow';
 import PeriodNavigator from '../components/PeriodNavigator';
 import StatisticsHeader from '../components/StatisticsHeader';
@@ -67,7 +66,9 @@ export default function StatisticsOverviewScreen() {
   const tileWidth = (Math.min(width, 520) - HORIZONTAL_PADDING * 2 - TILE_GAP * 2) / 3;
   const range = data?.range ?? null;
   const isCurrent = range?.is_current ?? true;
-  const leitfragenTotal = LEITFRAGEN_PAGES.length;
+  // The overview count also includes answers to the first Leitfragen version, so no "von N" here;
+  // the detail screen shows the exact progress per life area.
+  const leitfragenTotal = null;
 
   const renderValue = (tool) => {
     // Today's steps: the pedometer is newer than the last stored value.

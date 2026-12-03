@@ -1,0 +1,79 @@
+import { requestApiV1 } from '../../../services/apiClient';
+import {
+  normalizeConversationDetails,
+  normalizeConversationPage,
+  normalizeMessagePage,
+  normalizeSentMessage,
+  normalizeUnreadCount,
+} from './conversationNormalizers';
+
+const ignore = () => null;
+const conversationPath = (id) => `/v1/conversations/${encodeURIComponent(id)}`;
+
+export function getConversations({ cursor, limit } = {}) {
+  return requestApiV1('/v1/conversations', { query: { cursor, limit } }, normalizeConversationPage);
+}
+
+export function getUnreadCount() {
+  return requestApiV1('/v1/conversations/unread-count', {}, normalizeUnreadCount);
+}
+
+export function openDirectConversation(userId) {
+  return requestApiV1('/v1/conversations/direct', { method: 'POST', body: { user_id: userId } }, normalizeConversationDetails);
+}
+
+export function getConversation(conversationId) {
+  return requestApiV1(conversationPath(conversationId), {}, normalizeConversationDetails);
+}
+
+export function getMessages(conversationId, { before, after, limit } = {}) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages`, { query: { before, after, limit } }, normalizeMessagePage);
+}
+
+export function sendTextMessage(conversationId, { clientMessageId, body }) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages`, {
+    method: 'POST',
+    body: { client_message_id: clientMessageId, kind: 'text', body },
+  }, normalizeSentMessage);
+}
+
+export function markConversationRead(conversationId, messageId) {
+  return requestApiV1(`${conversationPath(conversationId)}/read`, { method: 'POST', body: { message_id: messageId } }, ignore);
+}
+
+export function setConversationMute(conversationId, mutedUntil) {
+  return requestApiV1(`${conversationPath(conversationId)}/membership`, {
+    method: 'PATCH',
+    body: { muted_until: mutedUntil },
+  }, (payload) => payload?.membership ?? null);
+}
+
+export function deleteMessage(conversationId, messageId) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`, { method: 'DELETE' }, ignore);
+}
+
+export function createGroup({ title, memberIds }) {
+  return requestApiV1('/v1/conversations/group', {
+    method: 'POST',
+    body: { title, member_ids: memberIds },
+  }, normalizeConversationDetails);
+}
+
+export function renameGroup(conversationId, title) {
+  return requestApiV1(conversationPath(conversationId), { method: 'PATCH', body: { title } }, normalizeConversationDetails);
+}
+
+export function addGroupMembers(conversationId, userIds) {
+  return requestApiV1(`${conversationPath(conversationId)}/members`, {
+    method: 'POST',
+    body: { user_ids: userIds },
+  }, normalizeConversationDetails);
+}
+
+export function removeGroupMember(conversationId, userId) {
+  return requestApiV1(`${conversationPath(conversationId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }, ignore);
+}
+
+export function leaveConversation(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/leave`, { method: 'POST' }, ignore);
+}

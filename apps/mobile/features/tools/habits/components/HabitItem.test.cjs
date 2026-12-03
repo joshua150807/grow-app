@@ -80,7 +80,14 @@ test('one card press and one check press each call the shared handler once', () 
 });
 
 test('touch component contains no disabled, debounce or timeout behavior', () => {
-  assert.doesNotMatch(source, /disabled=|setTimeout|debounce/);
+  assert.doesNotMatch(`${cardControl}\n${checkboxControl}`, /disabled=|setTimeout|debounce/);
+});
+
+test('holding the card or the check starts the drag for open habits; the grip is visual only', () => {
+  assert.match(source, /const canDrag = !done && Boolean\(dragProps\);/);
+  assert.match(cardControl, /\{\.\.\.\(canDrag \? dragProps : null\)\}/);
+  assert.match(checkboxControl, /\{\.\.\.\(canDrag \? dragProps : null\)\}/);
+  assert.match(source, /\{canDrag && <DragHandle visible=\{isEditing\} \/>\}/);
 });
 
 test('collection detail can hide edit and delete controls without changing the default', () => {
