@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 const migrationUrl = new URL(
-  '../../../supabase/migrations/20260807120000_add_tool_reordering_foundation.sql',
+  '../../../supabase/migrations/20261206120000_add_tool_reordering_foundation.sql',
   import.meta.url,
 );
 

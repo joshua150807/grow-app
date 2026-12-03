@@ -91,10 +91,10 @@ describe.skipIf(!integrationConfigured)('tool order PostgreSQL integration', () 
     for (const migrationPath of [
       '../../../supabase/migrations/20260721153000_harden_habit_integrity.sql',
       '../../../supabase/migrations/20260721190000_add_habit_collections.sql',
-      '../../../supabase/migrations/20260807120000_add_tool_reordering_foundation.sql',
-      '../../../supabase/migrations/20260809120000_add_tool_reorder_functions.sql',
-      '../../../supabase/migrations/20260810120000_reset_sort_position_on_state_change.sql',
-      '../../../supabase/migrations/20260811120000_add_habit_collection_reorder.sql',
+      '../../../supabase/migrations/20261206120000_add_tool_reordering_foundation.sql',
+      '../../../supabase/migrations/20261206130000_add_tool_reorder_functions.sql',
+      '../../../supabase/migrations/20261206140000_reset_sort_position_on_state_change.sql',
+      '../../../supabase/migrations/20261206150000_add_habit_collection_reorder.sql',
     ]) {
       const migration = await readFile(new URL(migrationPath, import.meta.url), 'utf8');
       await pool.query(migration);

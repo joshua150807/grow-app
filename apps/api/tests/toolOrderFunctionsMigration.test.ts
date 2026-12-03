@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const migration = readFileSync(
-  new URL('../../../supabase/migrations/20260809120000_add_tool_reorder_functions.sql', import.meta.url),
+  new URL('../../../supabase/migrations/20261206130000_add_tool_reorder_functions.sql', import.meta.url),
   'utf8',
 );
 
