@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAudioPlayer } from 'expo-audio';
@@ -10,18 +10,7 @@ import { logger } from '../../lib/logger';
 
 const completionSound = require('../../assets/sounds/deepwork-done.mp3');
 
-export const COMPLETION_MESSAGES = [
-  'Du bist deinem Ziel einen Schritt näher gekommen.',
-  'Stark! Jede Einheit bringt dich weiter.',
-  'Dranbleiben zahlt sich aus – heute hast du es bewiesen.',
-  'Disziplin schlägt Motivation. Und du hast beides.',
-  'Das war ein weiterer Baustein für dein bestes Ich.',
-];
-
-export function pickCompletionMessage(random = Math.random) {
-  const index = Math.floor(random() * COMPLETION_MESSAGES.length);
-  return COMPLETION_MESSAGES[Math.min(COMPLETION_MESSAGES.length - 1, Math.max(0, index))];
-}
+export const COMPLETION_MESSAGE = 'Du bist deinem Ziel wieder einen Schritt näher.';
 
 const PARTICLE_COUNT = 14;
 const PARTICLES = Array.from({ length: PARTICLE_COUNT }, (_, index) => {
@@ -49,7 +38,7 @@ export default function CompletionCelebration({
   onClose,
 }) {
   const player = useAudioPlayer(completionSound);
-  const text = useMemo(() => message ?? pickCompletionMessage(), [message, visible]);
+  const text = message ?? COMPLETION_MESSAGE;
 
   const backdrop = useRef(new Animated.Value(0)).current;
   const badge = useRef(new Animated.Value(0)).current;

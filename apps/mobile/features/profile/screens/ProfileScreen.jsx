@@ -291,7 +291,7 @@ export default function ProfileScreen() {
         onOpenToolStatistics={openToolStatistics}
         onEditProfile={() => { setProfileSaveError(''); setEditVisible(true); }}
         onSettingsPress={() => router.push('/profile-settings')}
-        onFeedbackPress={() => router.push('/feedback')}
+        onFeedbackPress={() => router.push('/profile/feedback')}
       />
       <ProfileEditModal
         visible={editVisible}

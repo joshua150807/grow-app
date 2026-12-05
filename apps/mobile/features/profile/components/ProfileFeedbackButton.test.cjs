@@ -7,10 +7,12 @@ const canvas = fs.readFileSync(path.resolve(__dirname, './ProfilePremiumCanvas.j
 const screen = fs.readFileSync(path.resolve(__dirname, '../screens/ProfileScreen.jsx'), 'utf8');
 
 // The statistics background (designer asset, 2026-12) paints three action boxes. Feedback always uses
-// the third one, so it stays reachable when Community replaces the feedback tab (the /feedback route
-// stays available as a hidden route).
-test('feedback button always opens the feedback route', () => {
-  assert.match(screen, /onFeedbackPress=\{\(\) => router\.push\('\/feedback'\)\}/);
+// the third one. It opens inside the profile stack, so there is a back button and iOS swipe-back to
+// the profile (the hidden /feedback tab route had neither).
+test('feedback button opens the feedback screen inside the profile stack', () => {
+  assert.match(screen, /onFeedbackPress=\{\(\) => router\.push\('\/profile\/feedback'\)\}/);
+  const route = fs.readFileSync(path.resolve(__dirname, '../../../app/(tabs)/profile/feedback.jsx'), 'utf8');
+  assert.match(route, /<FeedbackScreen showBackButton \/>/);
   assert.match(canvas, /label="Feedback senden"/);
 });
 
