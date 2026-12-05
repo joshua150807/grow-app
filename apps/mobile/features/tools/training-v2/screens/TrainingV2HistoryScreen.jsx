@@ -2,8 +2,9 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } fr
 
 import { COLORS } from '../../../../constants/colors';
 import {
-  formatTrainingDuration, historyNumber, TrainingHistoryCard, TrainingHistoryHeader,
+  formatTrainingDuration, historyNumber, TrainingHistoryCard, TrainingHistoryHeader, TrainingV2PendingSessionCard,
 } from '../components/TrainingV2HistoryViews';
+import { useTrainingV2PendingSessions } from '../hooks/useTrainingV2PendingSessions';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2History, useTrainingV2HistoryStats } from '../hooks/useTrainingV2History';
 import { styles } from '../styles/trainingV2Styles';
@@ -12,6 +13,9 @@ export default function TrainingV2HistoryScreen() {
   const history = useTrainingV2History();
   const stats = useTrainingV2HistoryStats();
   const totals = stats.data;
+  const pending = useTrainingV2PendingSessions({
+    onUploaded: () => { void history.retry(); void stats.retry(); },
+  });
 
   return (
     <FlatList
@@ -31,6 +35,14 @@ export default function TrainingV2HistoryScreen() {
         <>
           <TrainingHistoryHeader title="Trainingshistorie" />
           {history.data && history.error ? <TrainingV2StateView error={history.error} onRetry={history.retry} /> : null}
+          {pending.sessions.length > 0 ? (
+            <View style={styles.section}>
+              <Text accessibilityRole="header" style={styles.sectionTitle}>Wartet auf Upload</Text>
+              {pending.sessions.map((session) => (
+                <TrainingV2PendingSessionCard key={session.id} session={session} onRemove={pending.removeSession} />
+              ))}
+            </View>
+          ) : null}
           <View style={styles.section}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Statistik</Text>
             <TrainingV2StateView loading={stats.loading} error={stats.error} onRetry={stats.retry} />

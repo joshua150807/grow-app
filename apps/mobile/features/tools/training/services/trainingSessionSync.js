@@ -126,6 +126,9 @@ async function runTrainingSessionSyncInternal(userId, { now = Date.now, random =
       logger.debug('[TrainingSync] Upload failed:', classification.type, classification.code);
 
       if (classification.type === 'auth') return { processed, synced, stopped: 'auth' };
+      // Kein Netz: keine Wartezeit einplanen (sonst würde der Upload beim
+      // Reconnect übersprungen) und nicht gegen das Versuchslimit zählen.
+      if (isNetworkError(error)) return { processed, synced, stopped: 'offline' };
 
       if (classification.type === 'terminal' || entry.attempts + 1 >= MAX_ATTEMPTS) {
         await markTrainingSessionTerminal(userId, entry.clientSessionId, classification.code);
@@ -135,10 +138,6 @@ async function runTrainingSessionSyncInternal(userId, { now = Date.now, random =
           nextAttemptAt: new Date(now() + delay).toISOString(),
           errorCode: classification.code,
         });
-      }
-
-      if (classification.type === 'retry' && isNetworkError(error)) {
-        return { processed, synced, stopped: 'offline' };
       }
     }
   }

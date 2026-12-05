@@ -49,6 +49,17 @@ import { claimLegacyDeepWorkData } from '../features/tools/deep-work/services/de
 import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deepWorkSyncConfig';
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
+import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
+
+// Offline gespeicherte Trainings (altes Training + Training V2) hochladen.
+function syncOfflineTrainings(context) {
+  triggerTrainingSessionSyncForCurrentUser().catch((error) => {
+    logger.debug(`[TrainingSync] ${context} sync failed:`, error?.code ?? 'UNKNOWN');
+  });
+  triggerTrainingV2SessionSyncForCurrentUser().catch((error) => {
+    logger.debug(`[TrainingV2Sync] ${context} sync failed:`, error?.code ?? 'UNKNOWN');
+  });
+}
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -303,9 +314,7 @@ export default function RootLayout() {
       // Netz ist zurück: Token ggf. sofort erneuern (statt auf den nächsten
       // Auto-Refresh-Tick zu warten) und ausstehende Syncs anstoßen.
       supabase.auth.getSession().catch(() => {});
-      triggerTrainingSessionSyncForCurrentUser().catch((error) => {
-        logger.debug('[TrainingSync] Reconnect sync failed:', error?.code ?? 'UNKNOWN');
-      });
+      syncOfflineTrainings('Reconnect');
       if (isDeepWorkSyncEnabled()) {
         triggerDeepWorkSyncForCurrentUser().catch((error) => {
           logger.debug('[DeepWorkSync] Reconnect sync failed:', error?.code ?? 'UNKNOWN');
@@ -318,7 +327,7 @@ export default function RootLayout() {
         flushPreloadedToolPersistence();
       }
       if (nextState === 'active') {
-        triggerTrainingSessionSyncForCurrentUser().catch(() => {});
+        syncOfflineTrainings('Foreground');
       }
     });
 
@@ -351,9 +360,7 @@ export default function RootLayout() {
   // Offline geloggte Trainingseinheiten nach dem Start hochladen.
   useEffect(() => {
     if (!session?.user?.id) return;
-    triggerTrainingSessionSyncForCurrentUser().catch((error) => {
-      logger.debug('[TrainingSync] Startup sync failed:', error?.code ?? 'UNKNOWN');
-    });
+    syncOfflineTrainings('Startup');
   }, [session?.user?.id]);
 
   useEffect(() => {

@@ -24,6 +24,15 @@ import {
 } from '@grow/shared';
 
 import { supabase } from '../../../../services/supabaseClient';
+import {
+  isTrainingV2Offline,
+  isTrainingV2TransportError,
+  OFFLINE_WRITE_MESSAGE,
+  recallTrainingV2Read,
+  rememberTrainingV2Read,
+  reportTrainingV2WriteBlocked,
+  trainingV2Fetch,
+} from './trainingV2Offline';
 
 export class TrainingV2ApiError extends Error {
   constructor(message, { status = null, code = null } = {}) {
@@ -56,8 +65,8 @@ export class TrainingV2ConflictError extends TrainingV2ApiError {
 }
 
 export class TrainingV2NetworkError extends TrainingV2ApiError {
-  constructor() {
-    super('Die Trainingsdaten konnten nicht geladen werden. Prüfe deine Verbindung.', {
+  constructor(message = 'Die Trainingsdaten konnten nicht geladen werden. Prüfe deine Verbindung.') {
+    super(message, {
       code: 'TRAINING_V2_NETWORK_ERROR',
     });
     this.name = 'TrainingV2NetworkError';
@@ -140,13 +149,25 @@ function responseError(status, code, details) {
   return new TrainingV2ApiError('Die Training-API hat die Anfrage abgelehnt.', { status, code });
 }
 
-async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId } = {}, schema) {
+// Session-Uploads laufen offline über die Outbox, alle anderen Schreibzugriffe
+// werden offline blockiert (Banner: „Änderungen gerade nicht möglich“).
+const OUTBOX_PATHS = new Set(['/v1/training/sessions']);
+
+async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId, onRawPayload } = {}, schema) {
   const baseUrl = apiBaseUrl();
+  // Offline nicht auf den (bis zu ~30 s langen) Token-Refresh warten.
+  if (isTrainingV2Offline()) {
+    if (method === 'GET' || OUTBOX_PATHS.has(path)) throw new TrainingV2NetworkError();
+    reportTrainingV2WriteBlocked();
+    throw new TrainingV2NetworkError(OFFLINE_WRITE_MESSAGE);
+  }
   const {
     data: { session } = {},
     error,
   } = await supabase.auth.getSession();
 
+  // Ein gescheiterter Token-Refresh ohne Netz ist kein Login-Problem.
+  if (error && isTrainingV2TransportError(error)) throw new TrainingV2NetworkError();
   if (error || !session?.access_token) {
     throw new TrainingV2AuthError(error ? 'TRAINING_V2_SESSION_ERROR' : 'UNAUTHORIZED');
   }
@@ -154,7 +175,7 @@ async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId } = 
 
   let response;
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await trainingV2Fetch(`${baseUrl}${path}`, {
       method,
       headers: {
         Authorization: `Bearer ${session.access_token}`,
@@ -179,11 +200,27 @@ async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId } = 
 
   const parsed = schema.safeParse(payload);
   if (!parsed.success) throw new TrainingV2ContractError();
+  onRawPayload?.(payload);
   return parsed.data;
 }
 
+// Lesezugriffe: Antwort pro Nutzer merken und ohne Netz den letzten Stand liefern.
 export async function requestTrainingV2(path, schema) {
-  return callTrainingV2(path, { method: 'GET' }, schema);
+  try {
+    return await callTrainingV2(path, {
+      method: 'GET',
+      onRawPayload: (payload) => rememberTrainingV2Read(path, payload),
+    }, schema);
+  } catch (error) {
+    if (error instanceof TrainingV2NetworkError) {
+      const cached = recallTrainingV2Read(path);
+      if (cached !== undefined) {
+        const parsed = schema.safeParse(cached);
+        if (parsed.success) return parsed.data;
+      }
+    }
+    throw error;
+  }
 }
 
 export async function listTrainingV2Plans() {
@@ -295,11 +332,11 @@ export async function scheduleTrainingV2Plan(planId, expectedVersion, startDate,
 
 // Returns the full { session, created } envelope, not just the session, so a caller can tell
 // a genuinely new save apart from an idempotent replay of an already-saved request.
-export async function createTrainingV2Session(input) {
+export async function createTrainingV2Session(input, { ownerId } = {}) {
   const body = parseTrainingV2Input(createTrainingSessionInputSchema, input);
   return callTrainingV2(
     '/v1/training/sessions',
-    { method: 'POST', body },
+    { method: 'POST', body, expectedOwnerId: ownerId },
     trainingSessionDetailResponseSchema,
   );
 }
@@ -391,9 +428,8 @@ export async function listTrainingV2Templates() {
 }
 
 export async function getTrainingV2Template(templateId) {
-  return callTrainingV2(
+  return requestTrainingV2(
     `/v1/training/templates/${encodeURIComponent(templateId)}`,
-    { method: 'GET' },
     trainingTemplateDetailResponseSchema,
   );
 }

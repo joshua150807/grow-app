@@ -8,7 +8,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
 import { TRAINING_V2_MY_TRAINING_ASSETS } from '../../../../constants/toolAssets';
-import { TrainingHistoryCard } from '../components/TrainingV2HistoryViews';
+import { TrainingHistoryCard, TrainingV2PendingSessionCard } from '../components/TrainingV2HistoryViews';
+import { useTrainingV2PendingSessions } from '../hooks/useTrainingV2PendingSessions';
 import { useTrainingV2RecentSessions } from '../hooks/useTrainingV2History';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2PlanDetail } from '../hooks/useTrainingV2PlanDetail';
@@ -61,13 +62,16 @@ function SectionHeader({ icon, title, subtitle }) {
   );
 }
 
-function RecentTrainingSection({ recent }) {
+function RecentTrainingSection({ recent, pending }) {
   return (
     <View style={styles.section}>
       <SectionHeader icon="time-outline" title="LETZTE TRAININGS" subtitle="Deine letzten Einheiten." />
       <TrainingV2StateView loading={recent.loading} error={recent.error} onRetry={recent.retry} />
+      {pending.sessions.map((session) => (
+        <TrainingV2PendingSessionCard key={session.id} session={session} onRemove={pending.removeSession} />
+      ))}
       {recent.data?.map((session) => <TrainingHistoryCard key={session.id} session={session} />)}
-      {recent.data?.length === 0 ? (
+      {recent.data?.length === 0 && pending.sessions.length === 0 ? (
         <View style={styles.mtEmptyHistoryCard}>
           <Ionicons name="file-tray-outline" size={s(22)} color={COLORS.textDim} />
           <Text style={styles.mtEmptyHistoryTitle}>Noch keine abgeschlossenen Trainings</Text>
@@ -88,6 +92,7 @@ function RecentTrainingSection({ recent }) {
 export default function TrainingV2MyTrainingScreen() {
   const contentStyle = useTrainingV2ContentStyle();
   const recent = useTrainingV2RecentSessions();
+  const pending = useTrainingV2PendingSessions({ onUploaded: () => { void recent.retry(); } });
   const { plans, initialLoading, fetching: plansFetching, error, retry, refreshing: plansRefreshing, refresh: refreshPlans } = useTrainingV2Plans();
   const activePlan = findActiveTrainingV2Plan(plans);
   const {
@@ -353,7 +358,7 @@ export default function TrainingV2MyTrainingScreen() {
 
       </> : null}
 
-      <RecentTrainingSection recent={recent} />
+      <RecentTrainingSection recent={recent} pending={pending} />
 
       <View style={styles.mtLowerRow}>
         <Pressable accessibilityRole="button" accessibilityLabel="Persönliche Rekorde öffnen" onPress={() => router.push({ pathname: '/tools/training-v2-records' })} style={styles.mtLowerCard}>

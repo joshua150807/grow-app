@@ -33,6 +33,13 @@ function targetHintText(set) {
   return parts.length ? `Ziel: ${parts.join(' · ')}` : null;
 }
 
+function showQueuedNotice() {
+  Alert.alert(
+    'Training offline gespeichert',
+    'Dein Training ist auf deinem Gerät gespeichert und wird automatisch hochgeladen, sobald du wieder online bist.',
+  );
+}
+
 function saveErrorMessage(error) {
   return error?.message ?? 'Speichern fehlgeschlagen. Bitte versuche es erneut.';
 }
@@ -276,6 +283,7 @@ export default function TrainingV2SessionActiveScreen() {
           text: draft?.pendingSave ? 'Speichern erneut versuchen' : 'Unvollständig speichern',
           onPress: async () => {
             const outcome = await save('incomplete');
+            if (outcome.queued) showQueuedNotice();
             if (outcome.ok) navigation.dispatch(data.action);
             else if (outcome.error) Alert.alert('Speichern nicht möglich', saveErrorMessage(outcome.error));
           },
@@ -313,6 +321,7 @@ export default function TrainingV2SessionActiveScreen() {
   const finishSave = async (status) => {
     clearSaveError();
     const outcome = await save(status);
+    if (outcome.queued) showQueuedNotice();
     if (outcome.ok) {
       bypassLeaveGuardRef.current = true;
       router.back();

@@ -71,6 +71,45 @@ Behobene Datenschutz-Fehler (bestanden schon vor dem Offline-Umbau):
 - Ein geplanter Retry hat keinen eigenen Timer, er läuft beim nächsten Fokus, Reconnect oder Öffnen des Verlaufs.
 - Bei Offline-Logout bleibt der Refresh-Token serverseitig gültig, bis er abläuft.
 
+### OFF-5 – Training V2 offline ✅ umgesetzt
+
+Im Community-Build ist Training V2 aktiv (`EXPO_PUBLIC_TRAINING_V2_ENABLED=true`). OFF-3 deckt nur das alte Training ab, deshalb gibt es dieses eigene Ticket.
+
+**Lesen:** Alle GET-Antworten der Training-API werden pro Nutzer gespeichert und kommen ohne Netz aus dem Cache: Pläne, Plan-Details, Übungsnamen, Verlauf, Statistik, Rekorde, Fortschritt, Vorlagen und Hinweise zum letzten Mal.
+- Umgesetzt zentral in `requestTrainingV2` (`trainingV2Api.js`).
+- Der Cache läuft über `preloadedTools`, wird also persistiert und beim Abmelden gelöscht.
+- Maximal 80 Antworten, die ältesten werden verworfen.
+
+**Training offline starten:** Der Plan und die Übungsnamen kommen aus dem Cache. Voraussetzung ist, dass „Mein Training“ vorher einmal online geöffnet wurde. Die Besitzerprüfung für Entwürfe nutzt offline bzw. bei gescheitertem Token-Refresh die gespeicherte Session (`requireTrainingV2SessionOwner`).
+
+**Training offline abschließen:**
+- Scheitert das Speichern mit einem Netzfehler, wandert der gesperrte Snapshot als fertiger API-Payload in die Outbox (`grow.trainingV2.sessionOutbox.v1:<userId>`), und der Entwurf wird geleert. Es erscheint der Hinweis „Training offline gespeichert“.
+- Der Payload bleibt unverändert: gleicher `idempotencyKey`, gleiche Zeitstempel. Der Server erkennt eine Wiederholung und legt nichts doppelt an.
+- Schlägt das Schreiben in die Outbox fehl, bleibt der gesperrte Entwurf erhalten.
+
+**Upload:** `trainingV2SessionSync.js` läuft bei Reconnect, App-Fokus, Login und beim Öffnen von „Mein Training“ bzw. dem Verlauf. Prüfung des Nutzers pro Eintrag, `expectedOwnerId` beim Request. Fehler werden so behandelt:
+- Netzfehler: Abbruch ohne Wartezeit, zählt nicht gegen das Versuchslimit.
+- 5xx oder unlesbare Antwort: erneuter Versuch mit Backoff.
+- 400, 404, 409: „Upload fehlgeschlagen“, die Einheit bleibt lokal, bis der Nutzer sie löscht.
+- 401: Abbruch, der Eintrag bleibt unverändert.
+
+**Anzeige:** In „Mein Training“ und im Verlauf stehen ausstehende Einheiten mit „Wartet auf Upload“ bzw. „Upload fehlgeschlagen“, inklusive Löschen.
+
+**Andere Schreibzugriffe** (Plan bearbeiten, aktivieren, Wochenziel, Vorlagen speichern) sind offline blockiert, der Banner zeigt „Änderungen gerade nicht möglich“.
+
+**Gemeinsame Basis:** `lib/offline/createOwnerQueue.js`, eine Warteschlange pro Nutzer, die OFF-3 und OFF-5 teilen. Dabei mitbehoben in OFF-3: Ein Netzfehler beim Upload plant keine Wartezeit mehr ein, sonst wäre der Eintrag beim Reconnect übersprungen worden.
+
+**Tests:**
+- `trainingV2Offline.test.cjs`: Lese-Cache, Offline-Blockade, Token-Refresh, Owner-Prüfung, Outbox, Sync.
+- Ergänzt: `trainingV2SessionDraftStorage.test.cjs`, `trainingV2ReleaseFixes.test.cjs`.
+- Die Training-V2-Ladehilfen (`testing/offlineTestStubs.cjs`) setzen standardmäßig einen neutralen Offline-Stub ein.
+- Browser-Durchlauf mit Web-Export und Mock-API: Plan online laden, offline neu öffnen, Training starten und abschließen; die Karte „Wartet auf Upload“ erscheint. Nach der Rückkehr des Netzes wird automatisch mit demselben `idempotencyKey` hochgeladen, und die Karte verschwindet.
+
+**Bekannte Restpunkte:**
+- Offline gespeicherte Einheiten zählen erst nach dem Upload für Statistik, Wochenziel und den nächsten Zyklus-Tag.
+- Ohne vorheriges Online-Öffnen von „Mein Training“ lässt sich offline kein Training starten, weil Plan bzw. Übungsnamen fehlen.
+- Nach längerer Offline-Zeit kann es bis zu ca. 30 s dauern, bis die App die Rückkehr des Netzes bemerkt. Spätestens beim nächsten App-Fokus.
+
 ### OFF-4 – QA und Release-Check
 
 Manuelle Testmatrix (Flugmodus) auf iOS und Android, siehe unten. Dazu gehört ein Release-Build mit erhöhter App-Version, falls andere Tickets native Änderungen bringen.
@@ -89,3 +128,4 @@ Manuelle Testmatrix (Flugmodus) auf iOS und Android, siehe unten. Dazu gehört e
 4. Abmelden, mit einem anderen Account anmelden. Erwartung: keine Daten des vorherigen Nutzers sichtbar.
 5. Offline abmelden. Erwartung: Der Login-Screen erscheint, und nach dem erneuten Anmelden ist der Cache leer.
 6. (OFF-3) Offline eine Trainingseinheit loggen, App schließen, online öffnen. Erwartung: Die Einheit erscheint genau einmal in Supabase.
+7. (OFF-5, Community-Build) „Mein Training“ online öffnen, Flugmodus an, App neu starten, Training starten und abschließen. Erwartung: Hinweis „offline gespeichert“, Karte „Wartet auf Upload“. Flugmodus aus. Erwartung: Die Karte verschwindet, und das Training steht genau einmal im Verlauf.

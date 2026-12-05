@@ -105,7 +105,7 @@ test('sync uploads queued sessions with the same id and time, then removes them'
   assert.deepEqual(await harness.queue.getTrainingSessionQueue('user-a'), []);
 });
 
-test('network failures during sync keep the entry and schedule a retry', async () => {
+test('network failures during sync keep the entry untouched for the next reconnect', async () => {
   const worker = createHarness({ createImpl: async () => { throw networkError(); } });
   await worker.queue.enqueueTrainingSession('user-a', {
     clientSessionId: 'c1', performedAt: '2026-12-01T10:00:00.000Z', payload: gymPayload, display: {},
@@ -115,13 +115,29 @@ test('network failures during sync keep the entry and schedule a retry', async (
   assert.equal(result.stopped, 'offline');
   const [entry] = await worker.queue.getTrainingSessionQueue('user-a');
   assert.equal(entry.status, 'pending');
+  assert.equal(entry.attempts, 0, 'missing network does not count against the attempt limit');
+  assert.equal(entry.nextAttemptAt, null, 'no backoff, so the reconnect sync uploads right away');
+
+  worker.state.calls.length = 0;
+  await worker.sync.runTrainingSessionSync('user-a', { now: () => 2_000 });
+  assert.equal(worker.state.calls.length, 1);
+});
+
+test('server errors schedule a retry with backoff', async () => {
+  const worker = createHarness({
+    createImpl: async () => { throw Object.assign(new Error('unavailable'), { status: 503 }); },
+  });
+  await worker.queue.enqueueTrainingSession('user-a', {
+    clientSessionId: 'c1', performedAt: '2026-12-01T10:00:00.000Z', payload: gymPayload, display: {},
+  });
+  await worker.sync.runTrainingSessionSync('user-a', { now: () => 1_000, random: () => 0.5 });
+  const [entry] = await worker.queue.getTrainingSessionQueue('user-a');
   assert.equal(entry.attempts, 1);
   assert.equal(entry.nextAttemptAt, new Date(1_000 + 5_000).toISOString());
 
-  // Vor Ablauf des Backoffs wird nicht erneut hochgeladen.
   worker.state.calls.length = 0;
   await worker.sync.runTrainingSessionSync('user-a', { now: () => 2_000 });
-  assert.equal(worker.state.calls.length, 0);
+  assert.equal(worker.state.calls.length, 0, 'not retried before the backoff expires');
 });
 
 test('a deleted training day marks the entry as failed instead of retrying forever', async () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
-  completeSessionSet, createTrainingV2SessionDraft, getSessionSetInputIssue, getTrainingV2SessionSaveIssue,
+  buildTrainingV2SessionPayload, completeSessionSet, createTrainingV2SessionDraft, getSessionSetInputIssue, getTrainingV2SessionSaveIssue,
   isDefinitiveTrainingV2SessionRejection, recordRestSecondsForSet, sessionSetInputIssueMessage, setRestTimer,
   stampSessionEndedAt, uncompleteSessionSet, unlockRejectedTrainingV2SessionDraft, updateExerciseNote, updateSessionSetInput,
 } from '../models/trainingV2SessionModel';
@@ -10,6 +10,28 @@ import {
   clearTrainingV2SessionDraft, loadTrainingV2SessionDraft, saveTrainingV2SessionDraft, requireTrainingV2SessionOwner,
 } from '../services/trainingV2SessionDraftStorage';
 import { saveTrainingV2Session } from '../services/trainingV2SessionSave';
+import { enqueueTrainingV2Session } from '../services/trainingV2Offline';
+
+// Kein Netz (oder Verbindung beim Senden abgebrochen): Training in die Outbox,
+// Upload später automatisch mit demselben idempotencyKey (OFF-5).
+export function isOfflineQueueableTrainingV2Error(error) {
+  return error?.code === 'TRAINING_V2_NETWORK_ERROR';
+}
+
+export function buildTrainingV2OutboxDisplay(snapshot, payload) {
+  const loggedExercises = payload.exercises.filter((exercise) => exercise.sets.length > 0);
+  return {
+    planId: snapshot.planId,
+    unitId: snapshot.unitId,
+    planName: snapshot.planName ?? null,
+    unitName: snapshot.unitName ?? null,
+    startedAt: payload.startedAt,
+    endedAt: payload.endedAt,
+    status: payload.status,
+    exerciseCount: loggedExercises.length,
+    setCount: loggedExercises.reduce((sum, exercise) => sum + exercise.sets.length, 0),
+  };
+}
 
 export function useTrainingV2Session(planId, unitId) {
   const [ownerId, setOwnerId] = useState(null);
@@ -170,6 +192,14 @@ export function useTrainingV2Session(planId, unitId) {
             ?? 'Der Server hat einzelne Werte abgelehnt. Bitte prüfe deine Eingaben; dein Training bleibt als Entwurf erhalten.');
           setSaveError(unlockedError);
           return { ok: false, error: unlockedError, unlocked: true };
+        }
+        if (isOfflineQueueableTrainingV2Error(outcome.error)) {
+          const payload = buildTrainingV2SessionPayload(snapshot, snapshot.pendingSave.status);
+          await enqueueTrainingV2Session(ownerRef.current, payload, buildTrainingV2OutboxDisplay(snapshot, payload));
+          await clearTrainingV2SessionDraft(ownerRef.current, planId, unitId);
+          if (sequence !== requestSequenceRef.current) return { ok: true, queued: true };
+          applyDraft(null);
+          return { ok: true, queued: true };
         }
         setSaveError(outcome.error);
         return outcome;
