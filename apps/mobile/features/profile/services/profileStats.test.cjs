@@ -28,6 +28,12 @@ function loadModule(relativePath, mocks = {}) {
   return module.exports;
 }
 
+// profiles.js meldet Requests an den Offline-Status; für diese Tests neutral.
+const offlineMocks = {
+  '../../../lib/offline/connectivity': { createTrackedFetch: (baseFetch) => baseFetch },
+  '../../../lib/offline/networkErrors': { isNetworkError: () => false },
+};
+
 class TestProfileApiError extends Error {
   constructor(message, { status = null, code = null } = {}) {
     super(message);
@@ -198,11 +204,15 @@ test('uses the existing bearer-token request path', async (context) => {
     };
   };
   const profiles = loadModule('./profiles.js', {
+    ...offlineMocks,
     '../../../services/supabaseClient': {
       supabase: {
         auth: {
           getSession: async () => ({
-            data: { session: { access_token: 'test-access-token' } },
+            data: { session: {
+              access_token: 'test-access-token',
+              user: { id: '11111111-1111-4111-8111-111111111111' },
+            } },
             error: null,
           }),
         },
@@ -230,11 +240,15 @@ test('preserves existing API errors for 400, 401 and 500 responses', async (cont
     global.fetch = originalFetch;
   });
   const profiles = loadModule('./profiles.js', {
+    ...offlineMocks,
     '../../../services/supabaseClient': {
       supabase: {
         auth: {
           getSession: async () => ({
-            data: { session: { access_token: 'test-access-token' } },
+            data: { session: {
+              access_token: 'test-access-token',
+              user: { id: '11111111-1111-4111-8111-111111111111' },
+            } },
             error: null,
           }),
         },
@@ -264,6 +278,7 @@ test('rejects a missing API URL before reading the session', async (context) => 
   });
   let sessionRead = false;
   const profiles = loadModule('./profiles.js', {
+    ...offlineMocks,
     '../../../services/supabaseClient': {
       supabase: {
         auth: {
@@ -296,6 +311,7 @@ test('does not send a request without a Supabase session', async (context) => {
     fetchCalled = true;
   };
   const profiles = loadModule('./profiles.js', {
+    ...offlineMocks,
     '../../../services/supabaseClient': {
       supabase: {
         auth: {

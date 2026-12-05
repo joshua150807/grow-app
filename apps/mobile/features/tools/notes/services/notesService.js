@@ -1,5 +1,6 @@
 import { supabase } from '../../../../services/supabaseClient';
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 export async function getNotes() {
   const userId = await getCurrentUserId();
@@ -34,6 +35,7 @@ export async function getNoteById(id) {
 }
 
 export async function createNote({ body }) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt.');
 
@@ -58,6 +60,7 @@ export async function createNote({ body }) {
 }
 
 export async function updateNote(id, { body, pinned }) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt.');
   if (!id) throw new Error('Keine Notiz-ID vorhanden.');
@@ -92,6 +95,7 @@ export async function updateNote(id, { body, pinned }) {
 }
 
 export async function deleteNote(id) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt.');
 

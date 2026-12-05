@@ -5,6 +5,7 @@ import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 export function HabitItem({
   habit,
@@ -15,7 +16,11 @@ export function HabitItem({
   onEdit,
   onOpenLinkedTool,
   showActions = true,
+  dragProps = null,
+  isEditing = false,
 }) {
+  // Holding the card or the check starts moving the habit (only open habits in a sortable list).
+  const canDrag = !done && Boolean(dragProps);
   const hasLinkedTool = Boolean(habit.linked_tool_route && habit.linked_tool_title);
 
   const handleToggle = () => {
@@ -29,11 +34,13 @@ export function HabitItem({
         styles.habitCard,
         hasLinkedTool ? styles.habitCardWithLinkedTool : styles.habitCardWithoutLinkedTool,
         done && styles.habitCardDone,
+        canDrag && isEditing && expandedCardStyle(s(14)),
       ]}
     >
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={handleToggle}
+        {...(canDrag ? dragProps : null)}
       />
 
       <View
@@ -54,7 +61,8 @@ export function HabitItem({
             style={styles.checkboxTapArea}
             activeScale={0.92}
             activeOpacity={0.86}
-            onPressIn={handleToggle}
+            onPress={handleToggle}
+            {...(canDrag ? dragProps : null)}
             hitSlop={{ top: s(10), bottom: s(10), left: s(10), right: s(10) }}
             pressRetentionOffset={{ top: s(24), bottom: s(24), left: s(24), right: s(24) }}
             accessibilityRole="checkbox"
@@ -136,6 +144,7 @@ export function HabitItem({
           </View>}
         </View>
       </View>
+      {canDrag && <DragHandle visible={isEditing} />}
     </View>
   );
 }

@@ -1,0 +1,316 @@
+import type { AuthUser } from '../../auth/types.js';
+import { AppError } from '../../errors/appError.js';
+import { createAvatarUrlSigner, type AvatarUrlSigner } from './avatarUrls.js';
+import { throwCommunityDbError, type CommunityErrorContext } from './communityErrors.js';
+import {
+  createConversationRepository,
+  type ConversationRepository,
+  type ConversationRow,
+  type MemberRow,
+  type MessageRow,
+} from './conversationRepository.js';
+import {
+  addGroupMembersSchema,
+  conversationParamsSchema,
+  createGroupSchema,
+  memberParamsSchema,
+  renameGroupSchema,
+  createDirectConversationSchema,
+  listConversationsQuerySchema,
+  listMessagesQuerySchema,
+  markReadSchema,
+  messageParamsSchema,
+  muteSchema,
+  sendMessageSchema,
+} from './conversationSchemas.js';
+import { decodeOptionalCursor, encodeCursor } from './cursor.js';
+
+export type ConversationSummary = {
+  id: string;
+  type: 'direct' | 'group';
+  title: string | null;
+  peer: { id: string; username: string; avatar_url: string | null } | null;
+  member_count: number;
+  last_message: {
+    id: string;
+    kind: 'text' | 'video_share' | 'system';
+    body_preview: string | null;
+    sender_id: string | null;
+    created_at: string;
+    deleted: boolean;
+    system_event: Record<string, unknown> | null;
+  } | null;
+  unread_count: number;
+  muted: boolean;
+  muted_until: string | null;
+  my_role: 'owner' | 'member';
+  can_send: boolean;
+  created_at: string;
+};
+
+export type ConversationDetails = ConversationSummary & {
+  members: Array<{ id: string; username: string; avatar_url: string | null; role: 'owner' | 'member'; joined_at: string }>;
+};
+
+export type MessageView = {
+  id: string;
+  conversation_id: string;
+  sender: { id: string; username: string | null } | null;
+  kind: 'text' | 'video_share' | 'system';
+  body: string | null;
+  video: { id: string | null; title: string | null; thumbnail_url: string | null; available: boolean } | null;
+  system_event: Record<string, unknown> | null;
+  client_message_id: string | null;
+  created_at: string;
+  cursor: string;
+  deleted: boolean;
+};
+
+export type ConversationService = {
+  listConversations(user: AuthUser, query: unknown): Promise<{ conversations: ConversationSummary[]; next_cursor: string | null }>;
+  getUnreadCount(user: AuthUser): Promise<number>;
+  getOrCreateDirect(user: AuthUser, body: unknown): Promise<ConversationDetails>;
+  getConversation(user: AuthUser, params: unknown): Promise<ConversationDetails>;
+  listMessages(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; next_cursor: string | null }>;
+  sendMessage(user: AuthUser, params: unknown, body: unknown): Promise<{ message: MessageView; inserted: boolean }>;
+  markRead(user: AuthUser, params: unknown, body: unknown): Promise<void>;
+  setMute(user: AuthUser, params: unknown, body: unknown): Promise<{ muted_until: string | null }>;
+  deleteMessage(user: AuthUser, params: unknown): Promise<void>;
+  createGroup(user: AuthUser, body: unknown): Promise<ConversationDetails>;
+  renameGroup(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
+  addGroupMembers(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
+  removeGroupMember(user: AuthUser, params: unknown): Promise<void>;
+  leaveConversation(user: AuthUser, params: unknown): Promise<void>;
+};
+
+export const UNREAD_CONVERSATION_CAP = 99;
+export const UNREAD_TOTAL_CAP = 999;
+
+const CONVERSATION_NOT_FOUND: CommunityErrorContext = {
+  notFound: { code: 'CONVERSATION_NOT_FOUND', message: 'Conversation not found.' },
+};
+const MESSAGE_NOT_FOUND: CommunityErrorContext = {
+  notFound: { code: 'MESSAGE_NOT_FOUND', message: 'Message not found.' },
+};
+const GROUP_INVITE_CONTEXT: CommunityErrorContext = {
+  notFound: { code: 'USER_NOT_FOUND', message: 'User not found.' },
+};
+const GROUP_CHANGE_CONTEXT: CommunityErrorContext = {
+  notFound: { code: 'CONVERSATION_NOT_FOUND', message: 'Conversation not found.' },
+};
+const SEND_CONTEXT: CommunityErrorContext = {
+  ...CONVERSATION_NOT_FOUND,
+  conflict: { code: 'MESSAGE_CONFLICT', message: 'This client message id was already used.' },
+};
+
+function conversationNotFound() {
+  return new AppError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
+}
+
+function isMuted(mutedUntil: string | null): boolean {
+  if (!mutedUntil) return false;
+  if (mutedUntil === 'infinity') return true;
+  const time = Date.parse(mutedUntil);
+  return Number.isFinite(time) && time > Date.now();
+}
+
+export function toMessageView(row: MessageRow): MessageView {
+  return {
+    id: row.id,
+    conversation_id: row.conversation_id,
+    sender: row.sender_id ? { id: row.sender_id, username: row.sender_username } : null,
+    kind: row.kind,
+    body: row.deleted ? null : row.body,
+    video: row.kind === 'video_share'
+      ? {
+        id: row.video_id,
+        title: row.video_available ? row.video_title : null,
+        thumbnail_url: row.video_available ? row.video_thumbnail_url : null,
+        available: Boolean(row.video_available) && !row.deleted,
+      }
+      : null,
+    system_event: row.system_event,
+    client_message_id: row.client_message_id,
+    created_at: row.created_at,
+    cursor: encodeCursor({ t: row.created_at, id: row.id }),
+    deleted: row.deleted,
+  };
+}
+
+async function guard<T>(operation: () => Promise<T>, context?: CommunityErrorContext): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    throwCommunityDbError(error, context);
+  }
+}
+
+export function createConversationService(
+  repository: ConversationRepository = createConversationRepository(),
+  signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
+): ConversationService {
+  function toSummary(row: ConversationRow, avatars: Map<string, string>): ConversationSummary {
+    const last = row.last_message;
+    return {
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      peer: row.peer_id && row.peer_username
+        ? {
+          id: row.peer_id,
+          username: row.peer_username,
+          avatar_url: row.peer_avatar_path ? avatars.get(row.peer_avatar_path) ?? null : null,
+        }
+        : null,
+      member_count: row.member_count,
+      last_message: last
+        ? {
+          id: last.id,
+          kind: last.kind,
+          body_preview: last.deleted ? null : last.body,
+          sender_id: last.sender_id,
+          created_at: last.created_at,
+          deleted: last.deleted,
+          system_event: last.system_event,
+        }
+        : null,
+      unread_count: Math.min(row.unread_count, UNREAD_CONVERSATION_CAP),
+      muted: isMuted(row.muted_until),
+      muted_until: row.muted_until,
+      my_role: row.my_role,
+      can_send: row.can_send,
+      created_at: row.created_at,
+    };
+  }
+
+  async function details(userId: string, conversationId: string): Promise<ConversationDetails> {
+    const row = await repository.getConversation(userId, conversationId);
+    if (!row) throw conversationNotFound();
+    const members: MemberRow[] = await repository.listMembers(conversationId);
+    const avatars = await signAvatars([row.peer_avatar_path, ...members.map((member) => member.avatar_path)]);
+    return {
+      ...toSummary(row, avatars),
+      members: members.map((member) => ({
+        id: member.id,
+        username: member.username,
+        avatar_url: member.avatar_path ? avatars.get(member.avatar_path) ?? null : null,
+        role: member.role,
+        joined_at: member.joined_at,
+      })),
+    };
+  }
+
+  async function requireMember(userId: string, conversationId: string) {
+    if (!(await repository.isActiveMember(userId, conversationId))) throw conversationNotFound();
+  }
+
+  return {
+    async listConversations(user, query) {
+      const input = listConversationsQuerySchema.parse(query ?? {});
+      const cursor = decodeOptionalCursor(input.cursor);
+      const rows = await repository.listConversations(user.id, cursor, input.limit + 1);
+      const page = rows.slice(0, input.limit);
+      const avatars = await signAvatars(page.map((row) => row.peer_avatar_path));
+      const last = page[page.length - 1];
+      return {
+        conversations: page.map((row) => toSummary(row, avatars)),
+        next_cursor: rows.length > input.limit && last ? encodeCursor({ t: last.sort_at, id: last.id }) : null,
+      };
+    },
+
+    async getUnreadCount(user) {
+      return Math.min(await repository.countUnread(user.id), UNREAD_TOTAL_CAP);
+    },
+
+    async getOrCreateDirect(user, body) {
+      const input = createDirectConversationSchema.parse(body);
+      const conversationId = await guard(() => repository.getOrCreateDirect(user.id, input.user_id), {
+        notFound: { code: 'USER_NOT_FOUND', message: 'User not found.' },
+      });
+      return details(user.id, conversationId);
+    },
+
+    async getConversation(user, params) {
+      const { id } = conversationParamsSchema.parse(params);
+      return details(user.id, id);
+    },
+
+    async listMessages(user, params, query) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = listMessagesQuerySchema.parse(query ?? {});
+      const before = decodeOptionalCursor(input.before);
+      const after = decodeOptionalCursor(input.after);
+      await requireMember(user.id, id);
+
+      const direction = after ? 'after' : before ? 'before' : 'latest';
+      const rows = await repository.listMessages(user.id, id, { direction, cursor: after ?? before }, input.limit + 1);
+      const page = rows.slice(0, input.limit).map(toMessageView);
+      const edge = page[page.length - 1];
+      return {
+        messages: page,
+        next_cursor: rows.length > input.limit && edge ? edge.cursor : null,
+      };
+    },
+
+    async sendMessage(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = sendMessageSchema.parse(body);
+      const result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
+      const row = await repository.getMessage(user.id, result.message_id);
+      if (!row) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
+      return { message: toMessageView(row), inserted: result.inserted };
+    },
+
+    async markRead(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = markReadSchema.parse(body);
+      await guard(() => repository.markRead(user.id, id, input.message_id), MESSAGE_NOT_FOUND);
+    },
+
+    async setMute(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = muteSchema.parse(body);
+      const mutedUntil = input.muted_until === 'forever' ? 'infinity' : input.muted_until;
+      await guard(() => repository.setMute(user.id, id, mutedUntil), CONVERSATION_NOT_FOUND);
+      return { muted_until: mutedUntil };
+    },
+
+    async createGroup(user, body) {
+      const input = createGroupSchema.parse(body);
+      const conversationId = await guard(() => repository.createGroup(user.id, input.title, input.member_ids), GROUP_INVITE_CONTEXT);
+      return details(user.id, conversationId);
+    },
+
+    async renameGroup(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = renameGroupSchema.parse(body);
+      await guard(() => repository.renameGroup(user.id, id, input.title), GROUP_CHANGE_CONTEXT);
+      return details(user.id, id);
+    },
+
+    async addGroupMembers(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = addGroupMembersSchema.parse(body);
+      await requireMember(user.id, id);
+      await guard(() => repository.addGroupMembers(user.id, id, input.user_ids), GROUP_INVITE_CONTEXT);
+      return details(user.id, id);
+    },
+
+    async removeGroupMember(user, params) {
+      const { id, userId } = memberParamsSchema.parse(params);
+      await guard(() => repository.removeGroupMember(user.id, id, userId), GROUP_CHANGE_CONTEXT);
+    },
+
+    async leaveConversation(user, params) {
+      const { id } = conversationParamsSchema.parse(params);
+      await guard(() => repository.leaveConversation(user.id, id), GROUP_CHANGE_CONTEXT);
+    },
+
+    async deleteMessage(user, params) {
+      const { id, messageId } = messageParamsSchema.parse(params);
+      await requireMember(user.id, id);
+      const conversationId = await guard(() => repository.deleteMessage(user.id, messageId), MESSAGE_NOT_FOUND);
+      if (conversationId !== id) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
+    },
+  };
+}

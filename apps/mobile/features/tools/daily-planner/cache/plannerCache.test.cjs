@@ -28,9 +28,20 @@ function loadPlannerUtils() {
   });
 }
 
-function loadCache() {
+function createPreloadedMock() {
+  const map = new Map();
+  return {
+    map,
+    getPreloadedToolData: key => (map.has(key) ? map.get(key) : null),
+    setPreloadedToolData: (key, value) => map.set(key, value),
+    clearPreloadedToolData: key => map.delete(key),
+  };
+}
+
+function loadCache(preloaded = createPreloadedMock()) {
   return transformModule(path.resolve(__dirname, './plannerCache.js'), {
     '../utils/plannerUtils': loadPlannerUtils(),
+    '../../../../lib/preloadedTools': preloaded,
   });
 }
 
@@ -175,4 +186,25 @@ test('clearPlannerOwnerCache clears only the requested owner without mutating da
   assert.equal(cache.getPlannerDayCache('owner-b', '2026-08-03'), ownerBData);
   assert.deepEqual(ownerAData, [{ id: 'a' }]);
   assert.deepEqual(ownerBData, [{ id: 'b' }]);
+});
+
+test('days and months are persisted per owner and restored after a restart', () => {
+  const preloaded = createPreloadedMock();
+  const first = loadCache(preloaded);
+  first.setPlannerDayCache('owner-a', '2026-08-03', ['day-a']);
+  first.setPlannerMonthCache('owner-a', 2026, 7, ['month-a']);
+
+  const restarted = loadCache(preloaded);
+  assert.deepEqual(restarted.getPlannerDayCache('owner-a', '2026-08-03'), ['day-a']);
+  assert.deepEqual(restarted.getPlannerMonthCache('owner-a', 2026, 7), ['month-a']);
+  assert.equal(restarted.getPlannerDayCache('owner-b', '2026-08-03'), null);
+});
+
+test('clearing an owner also removes the persisted planner entries', () => {
+  const preloaded = createPreloadedMock();
+  const cache = loadCache(preloaded);
+  cache.setPlannerDayCache('owner-a', '2026-08-03', ['day-a']);
+  cache.clearPlannerOwnerCache('owner-a');
+  assert.equal(preloaded.map.size, 0);
+  assert.equal(cache.getPlannerDayCache('owner-a', '2026-08-03'), null);
 });

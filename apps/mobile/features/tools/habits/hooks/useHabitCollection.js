@@ -4,6 +4,23 @@ import { getCompletionsForDate } from '../services/habits';
 import { getCurrentUserId } from '../../../../services/authUser';
 import { supabase } from '../../../../services/supabaseClient';
 import { getDateForDayIndex, getTodayIndex } from '../utils/habitUtils';
+import { getPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  offlineAwareLoadMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
+import { getHabitCompletionsCacheKey } from '../services/habitCache';
+
+// Offline-Fallback: die Sammlung aus der gespeicherten Sammlungsliste.
+function findCachedCollection(ownerId, collectionId) {
+  if (!ownerId || !collectionId) return null;
+  const list = getPreloadedToolData(`collections:${ownerId}:list`);
+  if (!Array.isArray(list)) return null;
+  return normalizeCollection(list.find(item => item?.id === collectionId));
+}
+import { useSerialReorder } from '../../hooks/useSerialReorder';
+import { reorderHabitCollection } from '../../services/toolOrder';
+import { weaveOpenSubsequence } from '../../utils/reorderMath';
 
 function normalizeCollection(payload) {
   if (!payload || !payload.id) return null;
@@ -65,7 +82,10 @@ export function useHabitCollection(collectionId) {
     };
 
     const { data: { subscription } = {} } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
+      async (event, session) => {
+        // Offline mit abgelaufenem Token kommt INITIAL_SESSION ohne Session,
+        // obwohl der Nutzer eingeloggt bleibt (siehe resolveInitialOwner).
+        if (event === 'INITIAL_SESSION' && !session) return;
         authSequence += 1;
         if (!mountedRef.current) return;
         const nextOwnerId = session?.user?.id ?? null;
@@ -108,9 +128,14 @@ export function useHabitCollection(collectionId) {
       const data = normalizeCollection(await getHabitCollection(safeCollectionId));
       if (!mountedRef.current || requestId !== loadRequestRef.current) return;
       setCollection(data);
-    } catch (_error) {
+    } catch (error) {
       if (mountedRef.current && requestId === loadRequestRef.current) {
-        setLoadError('Sammlung konnte nicht geladen werden.');
+        const cached = findCachedCollection(ownerRef.current, safeCollectionId);
+        if (shouldKeepCachedDataOnError(error, cached != null)) {
+          setCollection(cached);
+        } else {
+          setLoadError(offlineAwareLoadMessage(error, 'Sammlung konnte nicht geladen werden.'));
+        }
       }
     } finally {
       if (mountedRef.current && requestId === loadRequestRef.current) {
@@ -129,14 +154,55 @@ export function useHabitCollection(collectionId) {
       const ids = normalizeIds(await getCompletionsForDate(selectedDate, ownerRef.current));
       if (!mountedRef.current || requestId !== completionRequestRef.current) return;
       setCompletedIds(new Set(ids));
-    } catch (_error) {
-      // Silent fail for completions
+    } catch (error) {
+      // Offline: gespeicherten Tagesfortschritt anzeigen, sonst still bleiben.
+      const cachedIds = getPreloadedToolData(
+        getHabitCompletionsCacheKey(ownerRef.current, selectedDate)
+      );
+      if (
+        shouldKeepCachedDataOnError(error, Array.isArray(cachedIds))
+        && mountedRef.current
+        && requestId === completionRequestRef.current
+      ) {
+        setCompletedIds(new Set(normalizeIds(cachedIds)));
+      }
     }
   }, [safeCollectionId]);
 
   const reloadCompletions = useCallback(async () => {
     await loadCompletions();
   }, [loadCompletions]);
+
+  const enqueueReorder = useSerialReorder({
+    persist: (payload, expectedUserId) => reorderHabitCollection(
+      payload.collectionId,
+      payload.orderedIds,
+      { expectedUserId },
+    ),
+    reload: () => loadCollection(),
+    onError: () => {
+      if (mountedRef.current) setLoadError('Reihenfolge konnte nicht gespeichert werden.');
+    },
+  });
+
+  const reorderMembers = useCallback((orderedOpenHabits, completedHabitIds) => {
+    if (!collection || !ownerRef.current) return;
+    const openIds = orderedOpenHabits.map(habit => habit.id);
+    const orderedIds = weaveOpenSubsequence(
+      collection.members.map(member => member.habit_id),
+      openIds,
+      completedHabitIds,
+    );
+    const memberById = new Map(collection.members.map(member => [member.habit_id, member]));
+    setCollection(current => current ? {
+      ...current,
+      members: orderedIds.map((habitId, position) => ({ ...memberById.get(habitId), position })),
+    } : current);
+    void enqueueReorder(`habit-collection:${collection.id}`, {
+      collectionId: collection.id,
+      orderedIds,
+    });
+  }, [collection, enqueueReorder]);
 
   return {
     collection,
@@ -145,5 +211,6 @@ export function useHabitCollection(collectionId) {
     loadError,
     loadCollection,
     reloadCompletions,
+    reorderMembers,
   };
 }

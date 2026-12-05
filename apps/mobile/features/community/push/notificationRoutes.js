@@ -1,0 +1,36 @@
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isId(value) {
+  return typeof value === 'string' && UUID_PATTERN.test(value);
+}
+
+/** Maps push payload data (set by the backend notifier) to an in-app route. */
+export function getNotificationRoute(data) {
+  if (!data || typeof data !== 'object') return null;
+  switch (data.type) {
+    case 'chat_message':
+      return isId(data.conversation_id) ? `/chat/${data.conversation_id}` : '/community';
+    case 'friend_request':
+      return '/community/requests';
+    case 'friend_accepted':
+      return isId(data.user_id) ? `/user/${data.user_id}` : '/community';
+    case 'admin_report':
+      return '/admin-reports';
+    default:
+      return null;
+  }
+}
+
+/** Foreground: hide banners for the chat that is already open. */
+export function shouldShowForegroundNotification(data, activeConversationId) {
+  return !(data?.type === 'chat_message' && data.conversation_id && data.conversation_id === activeConversationId);
+}
+
+export const PUSH_PROMPT_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Our own soft prompt comes before the system dialog, and is snoozed for 14 days. */
+export function shouldShowPushPrompt({ permissionStatus, dismissedAt, hasCommunityActivity, now = Date.now() }) {
+  if (permissionStatus !== 'undetermined' || !hasCommunityActivity) return false;
+  const dismissed = Number(dismissedAt);
+  return !Number.isFinite(dismissed) || dismissed <= 0 || now - dismissed > PUSH_PROMPT_SNOOZE_MS;
+}

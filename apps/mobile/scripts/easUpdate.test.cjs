@@ -1,0 +1,54 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { buildUpdateCommand, findMissingLocalEnv, readEasConfig, shellArgs } = require('./eas-update.cjs');
+
+test('community OTA uses the channel and EXPO_PUBLIC values of its build profile', () => {
+  const command = buildUpdateCommand(readEasConfig(), 'community-testflight', '  Fix share sheet  ');
+  assert.equal(command.channel, 'community-testflight');
+  assert.equal(command.env.EXPO_PUBLIC_API_URL, 'https://grow-api-community-test.up.railway.app');
+  assert.deepEqual(command.args, ['update', '--channel', 'community-testflight', '--message', 'Fix share sheet']);
+});
+
+test('beta OTA bundles with its EAS environment instead of the local .env', () => {
+  const command = buildUpdateCommand(readEasConfig(), 'beta', 'Release');
+  assert.equal(command.channel, 'beta');
+  assert.deepEqual(command.env, {});
+  assert.deepEqual(command.args, ['update', '--channel', 'beta', '--environment', 'production', '--message', 'Release']);
+});
+
+test('passes extra eas arguments through and only forwards public variables', () => {
+  const config = { build: { custom: { channel: 'c', env: { EXPO_PUBLIC_X: '1', SECRET_TOKEN: 'nope' } } } };
+  const command = buildUpdateCommand(config, 'custom', 'msg', ['--platform', 'ios']);
+  assert.deepEqual(command.env, { EXPO_PUBLIC_X: '1' });
+  assert.deepEqual(command.args.slice(-2), ['--platform', 'ios']);
+});
+
+test('refuses unknown profiles, profiles without channel and empty messages', () => {
+  assert.throws(() => buildUpdateCommand(readEasConfig(), 'nope', 'msg'), /not found/);
+  assert.throws(() => buildUpdateCommand({ build: { x: {} } }, 'x', 'msg'), /no channel/);
+  assert.throws(() => buildUpdateCommand(readEasConfig(), 'community-testflight', '   '), /message/);
+});
+
+test('detects missing Supabase keys from process env and local .env files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eas-update-'));
+  try {
+    assert.deepEqual(findMissingLocalEnv(dir, {}), ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY']);
+    fs.writeFileSync(path.join(dir, '.env'), 'EXPO_PUBLIC_SUPABASE_URL=https://x.supabase.co\nEXPO_PUBLIC_SUPABASE_ANON_KEY=\n');
+    assert.deepEqual(findMissingLocalEnv(dir, {}), ['EXPO_PUBLIC_SUPABASE_ANON_KEY']);
+    assert.deepEqual(findMissingLocalEnv(dir, { EXPO_PUBLIC_SUPABASE_ANON_KEY: 'key' }), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('quotes every eas argument for cmd.exe on Windows so messages stay one argument', () => {
+  const args = ['update', '--message', 'Drag & Drop "neu" fuer Todos'];
+  assert.deepEqual(shellArgs(args, 'win32'), ['"update"', '"--message"', '"Drag & Drop \\"neu\\" fuer Todos"']);
+  assert.deepEqual(shellArgs(args, 'darwin'), args);
+  assert.deepEqual(shellArgs(args, 'linux'), args);
+});

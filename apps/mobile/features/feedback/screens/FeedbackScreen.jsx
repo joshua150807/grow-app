@@ -14,7 +14,10 @@ import {
   ActivityIndicator,
   Image,
   Platform,
+  Pressable,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { router } from "expo-router";
 import {
   SafeAreaView,
   useSafeAreaInsets,
@@ -24,10 +27,11 @@ import { useFocusEffect } from "@react-navigation/native";
 import FeedbackHero from "../components/FeedbackHero";
 import FeedbackTypeCards from "../components/FeedbackTypeCards";
 import FeedbackTextInputCard from "../components/FeedbackTextInputCard";
-import FeedbackImportanceCircles from "../components/FeedbackImportanceCircles";
+import FeedbackImportanceSlider from "../components/FeedbackImportanceSlider";
 import FeedbackImageUploadCard from "../components/FeedbackImageUploadCard";
 import FeedbackInfoCards from "../components/FeedbackInfoCards";
 import FeedbackSendButton from "../components/FeedbackSendButton";
+import FeedbackSentModal from "../components/FeedbackSentModal";
 import ImageLightboxModal from "../../../components/ImageLightboxModal";
 import { useFeedbackForm } from "../hooks/useFeedbackForm";
 import { COLORS } from "../../../constants/colors";
@@ -39,7 +43,7 @@ const GROW_LOGO_HEADER = require("../../../assets/images/grow_banner_lossless.we
 const FEEDBACK_TOUR_SCROLL_Y = sv(255);
 const FEEDBACK_TOUR_CONTENT_OFFSET = { x: 0, y: FEEDBACK_TOUR_SCROLL_Y };
 
-export default function FeedbackScreen() {
+export default function FeedbackScreen({ showBackButton = false }) {
   const [feedbackAssetsReady, setFeedbackAssetsReady] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const scrollRef = useRef(null);
@@ -119,6 +123,8 @@ export default function FeedbackScreen() {
     selectedImages,
     sending,
     sendError,
+    sentInfo,
+    dismissSentInfo,
     handlePickImage,
     handleRemoveImage,
     handleSend,
@@ -156,11 +162,29 @@ export default function FeedbackScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       >
-        <Image
-          source={GROW_LOGO_HEADER}
-          style={styles.logoImage}
-          resizeMode="contain"
-        />
+        <View style={styles.headerRow}>
+          {showBackButton ? (
+            <Pressable
+              onPress={() =>
+                router.canGoBack() ? router.back() : router.replace("/profile")
+              }
+              style={({ pressed }) => [
+                styles.backButton,
+                pressed && styles.backButtonPressed,
+              ]}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Zurück"
+            >
+              <Ionicons name="chevron-back" size={s(26)} color={COLORS.softGold} />
+            </Pressable>
+          ) : null}
+          <Image
+            source={GROW_LOGO_HEADER}
+            style={styles.logoImage}
+            resizeMode="contain"
+          />
+        </View>
 
         <FeedbackHero />
 
@@ -189,7 +213,7 @@ export default function FeedbackScreen() {
           Deine Einschätzung hilft uns zu priorisieren.
         </Text>
 
-        <FeedbackImportanceCircles
+        <FeedbackImportanceSlider
           selectedImportance={selectedImportance}
           onSelect={(value) => {
             setSelectedImportance(value);
@@ -227,6 +251,11 @@ export default function FeedbackScreen() {
         initialIndex={lightboxIndex ?? 0}
         onClose={() => setLightboxIndex(null)}
       />
+      <FeedbackSentModal
+        visible={!!sentInfo}
+        pointsAwarded={!!sentInfo?.pointsAwarded}
+        onClose={dismissSentInfo}
+      />
     </SafeAreaView>
   );
 }
@@ -256,6 +285,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(20),
     paddingTop: 0,
     paddingBottom: 40,
+  },
+  headerRow: {
+    justifyContent: "center",
+  },
+  backButton: {
+    position: "absolute",
+    left: -s(8),
+    top: 0,
+    bottom: 0,
+    width: s(44),
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 2,
+  },
+  backButtonPressed: {
+    opacity: 0.7,
   },
   logoImage: {
     alignSelf: "center",

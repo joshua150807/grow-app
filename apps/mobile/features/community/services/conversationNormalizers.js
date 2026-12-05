@@ -1,0 +1,114 @@
+import { CommunityResponseError, normalizeUserSummary } from './communityNormalizers';
+
+const KINDS = new Set(['text', 'video_share', 'system']);
+
+function nullableText(value) {
+  return typeof value === 'string' && value.length ? value : null;
+}
+
+export function normalizeMessage(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || typeof raw.created_at !== 'string') {
+    return null;
+  }
+
+  const kind = KINDS.has(raw.kind) ? raw.kind : 'text';
+  const video = kind === 'video_share' && raw.video && typeof raw.video === 'object'
+    ? {
+      id: nullableText(raw.video.id),
+      title: nullableText(raw.video.title),
+      thumbnailUrl: nullableText(raw.video.thumbnail_url),
+      available: raw.video.available === true,
+    }
+    : null;
+
+  return {
+    id: raw.id,
+    conversationId: nullableText(raw.conversation_id),
+    sender: raw.sender && typeof raw.sender.id === 'string'
+      ? { id: raw.sender.id, username: nullableText(raw.sender.username) }
+      : null,
+    kind,
+    body: raw.deleted ? null : nullableText(raw.body),
+    video,
+    systemEvent: raw.system_event && typeof raw.system_event === 'object' ? raw.system_event : null,
+    clientMessageId: nullableText(raw.client_message_id),
+    createdAt: raw.created_at,
+    cursor: nullableText(raw.cursor),
+    deleted: raw.deleted === true,
+    status: 'sent',
+  };
+}
+
+export function normalizeMessagePage(payload) {
+  if (!Array.isArray(payload?.messages)) throw new CommunityResponseError();
+  return {
+    messages: payload.messages.map(normalizeMessage).filter(Boolean),
+    nextCursor: nullableText(payload.next_cursor),
+  };
+}
+
+export function normalizeSentMessage(payload) {
+  const message = normalizeMessage(payload?.message);
+  if (!message) throw new CommunityResponseError();
+  return message;
+}
+
+function normalizeLastMessage(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  return {
+    id: raw.id,
+    kind: KINDS.has(raw.kind) ? raw.kind : 'text',
+    bodyPreview: raw.deleted ? null : nullableText(raw.body_preview),
+    senderId: nullableText(raw.sender_id),
+    createdAt: nullableText(raw.created_at),
+    deleted: raw.deleted === true,
+    systemEvent: raw.system_event && typeof raw.system_event === 'object' ? raw.system_event : null,
+  };
+}
+
+export function normalizeConversation(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  const type = raw.type === 'group' ? 'group' : 'direct';
+
+  return {
+    id: raw.id,
+    type,
+    title: nullableText(raw.title),
+    peer: normalizeUserSummary(raw.peer),
+    memberCount: Number.isFinite(raw.member_count) ? raw.member_count : 0,
+    lastMessage: normalizeLastMessage(raw.last_message),
+    unreadCount: Number.isFinite(raw.unread_count) && raw.unread_count > 0 ? raw.unread_count : 0,
+    muted: raw.muted === true,
+    mutedUntil: nullableText(raw.muted_until),
+    myRole: raw.my_role === 'owner' ? 'owner' : 'member',
+    canSend: raw.can_send === true,
+    createdAt: nullableText(raw.created_at),
+    members: Array.isArray(raw.members)
+      ? raw.members
+        .map((member) => {
+          const user = normalizeUserSummary(member);
+          return user ? { ...user, role: member.role === 'owner' ? 'owner' : 'member' } : null;
+        })
+        .filter(Boolean)
+      : [],
+  };
+}
+
+export function normalizeConversationPage(payload) {
+  if (!Array.isArray(payload?.conversations)) throw new CommunityResponseError();
+  return {
+    conversations: payload.conversations.map(normalizeConversation).filter(Boolean),
+    nextCursor: nullableText(payload.next_cursor),
+  };
+}
+
+export function normalizeConversationDetails(payload) {
+  const conversation = normalizeConversation(payload?.conversation);
+  if (!conversation) throw new CommunityResponseError();
+  return conversation;
+}
+
+export function normalizeUnreadCount(payload) {
+  const value = payload?.unread_count;
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
