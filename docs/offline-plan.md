@@ -49,7 +49,7 @@ Behobene Datenschutz-Fehler (bestanden schon vor dem Offline-Umbau):
 - `trainingPlanStorage` speicherte den Trainingsplan ohne Nutzer-ID und zeigte ihn bei Ladefehlern an, auch einem anderen Account auf demselben Gerät. Der Speicher wird jetzt nur noch aufgeräumt; der Plan liegt im Tool-Cache pro Nutzer.
 - Leitfragen schrieb die Antworten zusätzlich in einen globalen Key und las ihn als Fallback. Der globale Key wird jetzt entfernt. Restrisiko: Noch nicht synchronisierte Antworten, die nur im globalen Key lagen, gehen verloren.
 
-### OFF-3 – Training offline (lesen + Sessions loggen)
+### OFF-3 – Training offline (lesen + Sessions loggen) ✅ umgesetzt
 
 - Plan und Verlauf offline lesbar (über OFF-1/OFF-2).
 - Session loggen offline: lokale Queue pro Nutzer (Muster wie `deepWorkSyncWorker`): Client-UUID, `performed_at` vom Gerät, Retry mit Backoff, Auth-/Owner-Prüfung, terminal vs. retry.
@@ -57,6 +57,19 @@ Behobene Datenschutz-Fehler (bestanden schon vor dem Offline-Umbau):
 - Ausstehende Sessions erscheinen im Verlauf mit Status „Wird synchronisiert“.
 - Trainingsplan bearbeiten bleibt online-only (Hinweis im UI).
 - **Vorab prüfen (DB)** – Abfragen in `docs/sql/offline-training-checks.sql`: `training_sessions.id` akzeptiert eine explizite UUID, `performed_at` ist beim Insert setzbar, und die RLS-Insert-Policy prüft `user_id = auth.uid()`. Die Training-Tabellen sind nicht in `supabase/migrations` versioniert. Deshalb im Supabase-Dashboard verifizieren und eine Migration nachziehen.
+- DB-Check bestätigt (Abfrage 5): Insert-Recht auf `id` und `performed_at` vorhanden.
+
+**Umsetzung:**
+- `features/tools/training/services/trainingSessionQueue.js`: Queue pro Nutzer in AsyncStorage (`grow.training.sessionQueue.v1:<userId>`, max. 200 Einträge). Wird beim Logout bewusst **nicht** gelöscht, damit offline geloggte Trainings nicht verloren gehen.
+- `trainingSessionSync.js`: `saveTrainingSessionOfflineFirst` (online direkt, offline/Netzabbruch → Queue), `runTrainingSessionSync` (Backoff 5 s bis 15 min, max. 12 Versuche; Fehler werden in retry/auth/terminal eingeteilt; Nutzerprüfung pro Eintrag). Ausgelöst bei Reconnect, App-Fokus, Login und beim Öffnen des Verlaufs.
+- `trainingSessionService.createTrainingSession`: idempotent über Client-UUID. Ist die Session schon vorhanden (Vorab-Check oder `23505`), werden fehlende Übungen ergänzt statt dupliziert.
+- Verlauf und Detailansicht zeigen ausstehende Einheiten mit „Wartet auf Upload“ bzw. „Upload fehlgeschlagen“. Ausstehende Einheiten lassen sich auch offline lokal löschen.
+- Tests: `trainingSessionSync.test.cjs`, `trainingSessionIdempotency.test.cjs`.
+
+**Bekannte Restpunkte:**
+- Terminal fehlgeschlagene Einträge (z. B. Trainingstag inzwischen gelöscht) bleiben lokal, bis der Nutzer sie löscht.
+- Ein geplanter Retry hat keinen eigenen Timer, er läuft beim nächsten Fokus, Reconnect oder Öffnen des Verlaufs.
+- Bei Offline-Logout bleibt der Refresh-Token serverseitig gültig, bis er abläuft.
 
 ### OFF-4 – QA und Release-Check
 

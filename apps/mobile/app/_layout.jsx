@@ -48,6 +48,7 @@ import { logger } from '../lib/logger';
 import { claimLegacyDeepWorkData } from '../features/tools/deep-work/services/deepWorkStore';
 import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deepWorkSyncConfig';
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
+import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -302,6 +303,9 @@ export default function RootLayout() {
       // Netz ist zurück: Token ggf. sofort erneuern (statt auf den nächsten
       // Auto-Refresh-Tick zu warten) und ausstehende Syncs anstoßen.
       supabase.auth.getSession().catch(() => {});
+      triggerTrainingSessionSyncForCurrentUser().catch((error) => {
+        logger.debug('[TrainingSync] Reconnect sync failed:', error?.code ?? 'UNKNOWN');
+      });
       if (isDeepWorkSyncEnabled()) {
         triggerDeepWorkSyncForCurrentUser().catch((error) => {
           logger.debug('[DeepWorkSync] Reconnect sync failed:', error?.code ?? 'UNKNOWN');
@@ -312,6 +316,9 @@ export default function RootLayout() {
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'background' || nextState === 'inactive') {
         flushPreloadedToolPersistence();
+      }
+      if (nextState === 'active') {
+        triggerTrainingSessionSyncForCurrentUser().catch(() => {});
       }
     });
 
@@ -340,6 +347,14 @@ export default function RootLayout() {
         logger.debug('[DeepWorkSync] Bootstrap failed:', error?.code ?? 'UNKNOWN');
       });
   }, [session?.user?.id, session?.access_token]);
+
+  // Offline geloggte Trainingseinheiten nach dem Start hochladen.
+  useEffect(() => {
+    if (!session?.user?.id) return;
+    triggerTrainingSessionSyncForCurrentUser().catch((error) => {
+      logger.debug('[TrainingSync] Startup sync failed:', error?.code ?? 'UNKNOWN');
+    });
+  }, [session?.user?.id]);
 
   useEffect(() => {
     if (!isDeepWorkSyncEnabled()) return undefined;
