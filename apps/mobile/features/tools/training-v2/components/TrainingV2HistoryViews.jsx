@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
@@ -49,6 +49,48 @@ export function TrainingHistoryCard({ session }) {
         </Text>
       </View>
       <Ionicons name="chevron-forward" size={s(16)} color={COLORS.softGold} />
+    </Pressable>
+  );
+}
+
+// Offline gespeichertes Training, das noch auf den Upload wartet (OFF-5).
+export function TrainingV2PendingSessionCard({ session, onRemove }) {
+  const failed = session.syncStatus === 'terminal';
+  const openInfo = () => {
+    if (!failed) {
+      Alert.alert(
+        'Wartet auf Upload',
+        'Dieses Training ist auf deinem Gerät gespeichert und wird automatisch hochgeladen, sobald du online bist.',
+      );
+      return;
+    }
+    Alert.alert(
+      'Upload fehlgeschlagen',
+      'Dieses Training konnte nicht hochgeladen werden, z. B. weil der Trainingsplan inzwischen geändert oder gelöscht wurde. Es bleibt auf deinem Gerät, bis du es löschst.',
+      [
+        { text: 'Behalten', style: 'cancel' },
+        { text: 'Löschen', style: 'destructive', onPress: () => { void onRemove?.(session.id); } },
+      ],
+    );
+  };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${session.unitName}, ${failed ? 'Upload fehlgeschlagen' : 'wartet auf Upload'}`}
+      style={[styles.planCard, styles.cardRow]}
+      onPress={openInfo}
+    >
+      <Ionicons name={failed ? 'alert-circle-outline' : 'cloud-upload-outline'} size={s(22)} color={COLORS.softGold} />
+      <View style={styles.cardBody}>
+        <Text style={styles.mtPlanCardName}>{session.unitName}</Text>
+        <Text style={styles.mtPlanCardMeta}>{session.planName} · {formatTrainingDate(session)}</Text>
+        <Text style={styles.mtPlanCardMeta}>
+          {session.exerciseCount} {session.exerciseCount === 1 ? 'Übung' : 'Übungen'}
+          {session.status === 'incomplete' ? ' · Nicht abgeschlossen' : ''}
+          {failed ? ' · Upload fehlgeschlagen' : ' · Wartet auf Upload'}
+        </Text>
+      </View>
     </Pressable>
   );
 }

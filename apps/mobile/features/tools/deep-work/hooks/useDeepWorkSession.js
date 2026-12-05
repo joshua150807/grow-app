@@ -214,7 +214,10 @@ export function useDeepWorkSession() {
 
   useEffect(() => {
     if (!isDeepWorkSyncEnabled()) return undefined;
-    const { data: { subscription } = {} } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: { subscription } = {} } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      // Offline mit abgelaufenem Token kommt INITIAL_SESSION ohne Session,
+      // obwohl der Nutzer eingeloggt bleibt.
+      if (event === 'INITIAL_SESSION' && !nextSession) return;
       const nextUserId = nextSession?.user?.id || null;
       const snapshot = latestSessionRef.current;
       if ((snapshot.ownerUserId || null) !== nextUserId) {

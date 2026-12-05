@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 
 import { enqueueOwnerScopedReorder } from '../services/reorderCoordinator';
+import { blockIfOffline, createOfflineError } from '../../../lib/offline/offlineGuard';
 
 export function useSerialReorder({ persist, reload, onError }) {
   const callbacksRef = useRef({ persist, reload, onError });
@@ -8,6 +9,12 @@ export function useSerialReorder({ persist, reload, onError }) {
 
   return useCallback((scope, payload) => {
     const callbacks = callbacksRef.current;
+    // Offline nicht speichern (und nicht neu laden, das scheitert ebenfalls):
+    // Der Banner zeigt „Änderungen gerade nicht möglich“.
+    if (blockIfOffline()) {
+      callbacks.onError?.(createOfflineError());
+      return Promise.resolve(false);
+    }
     return enqueueOwnerScopedReorder({
       scope,
       payload,

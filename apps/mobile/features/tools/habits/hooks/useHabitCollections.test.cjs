@@ -23,7 +23,8 @@ async function flush() {
 
 async function createOwnerHarness({ initialOwner = 'owner-a', initialCache = [] } = {}) {
   const filename = path.resolve(__dirname, './useHabitCollections.js');
-  const source = `${fs.readFileSync(filename, 'utf8')}\nexport const __ownerCachesForTest = ownerCaches;`;
+  const source = fs.readFileSync(filename, 'utf8');
+  const cacheMap = new Map();
   const code = transformSync(source, {
     babelrc: false,
     configFile: false,
@@ -59,6 +60,11 @@ async function createOwnerHarness({ initialOwner = 'owner-a', initialCache = [] 
         createHabitCollection: async () => null,
         deleteHabitCollection: async () => {},
       },
+      '../../../../lib/preloadedTools': {
+        getPreloadedToolData: key => (cacheMap.has(key) ? cacheMap.get(key) : null),
+        setPreloadedToolData: (key, value) => cacheMap.set(key, value),
+        clearPreloadedToolData: key => cacheMap.delete(key),
+      },
       '../../../../services/authUser': {
         getCurrentUserId: async () => currentOwner,
       },
@@ -76,13 +82,13 @@ async function createOwnerHarness({ initialOwner = 'owner-a', initialCache = [] 
   new Function('require', 'module', 'exports', '__filename', '__dirname', code)(
     localRequire, module, module.exports, filename, path.dirname(filename)
   );
-  initialCache.forEach(([key, value]) => module.exports.__ownerCachesForTest.set(key, value));
+  initialCache.forEach(([key, value]) => cacheMap.set(key, value));
   const result = module.exports.useHabitCollections();
   effects.forEach(effect => effect());
   await flush();
 
   return {
-    cache: module.exports.__ownerCachesForTest,
+    cache: cacheMap,
     listGate,
     result,
     stateWrites,

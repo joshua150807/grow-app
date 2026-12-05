@@ -14,32 +14,92 @@ import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
 import { styles } from '../styles/trainingStyles';
 import { fetchTrainingSessionDetail } from '../services/trainingSessionService';
+import { getTrainingSessionQueue } from '../services/trainingSessionQueue';
+import { getCurrentUserId } from '../../../../services/authUser';
 import { formatTrainingSessionDate } from '../utils/trainingDateUtils';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
+import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  offlineAwareLoadMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
+
+// Noch nicht hochgeladene Einheit aus der lokalen Queue → Detailansicht.
+async function findQueuedSessionDetail(sessionId) {
+  const userId = await getCurrentUserId().catch(() => null);
+  if (!userId) return null;
+  const entry = (await getTrainingSessionQueue(userId))
+    .find(item => item.clientSessionId === sessionId);
+  if (!entry) return null;
+
+  const payload = entry.payload || {};
+  const sessionType = payload.sessionType === 'run' ? 'run' : 'gym';
+  const runParts = [];
+  if (payload.runDistanceKm != null) runParts.push(`${String(payload.runDistanceKm).replace('.', ',')} km`);
+  if (payload.runDurationMinutes != null) runParts.push(`${payload.runDurationMinutes} Min.`);
+  if (payload.runPace) runParts.push(`${payload.runPace} Pace`);
+
+  return {
+    id: entry.clientSessionId,
+    performedAt: entry.performedAt,
+    note: payload.note || null,
+    sessionType,
+    dayName: entry.display?.dayName || (sessionType === 'run' ? 'Lauf' : 'Training'),
+    runDurationMinutes: payload.runDurationMinutes ?? null,
+    runDistanceKm: payload.runDistanceKm ?? null,
+    runPace: payload.runPace ?? null,
+    runMetaText: runParts.join(' · '),
+    exercises: (payload.exercises || []).map((exercise, index) => ({
+      id: `${entry.clientSessionId}-${index}`,
+      exercise_name: exercise.name,
+      muscle_group: exercise.muscleGroup || exercise.muscle_group || 'Sonstiges',
+      weight: exercise.weight,
+      sets: exercise.sets,
+      reps: exercise.reps,
+      note: exercise.note || null,
+    })),
+    pendingSync: true,
+    syncStatus: entry.status,
+  };
+}
 
 export default function TrainingSessionDetailScreen() {
   const { sessionId } = useLocalSearchParams();
 
-  const [session, setSession] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = sessionId ? `trainingSessionDetail:${sessionId}` : null;
+  const [session, setSession] = useState(() => getPreloadedToolData(cacheKey));
+  const [loading, setLoading] = useState(() => getPreloadedToolData(cacheKey) == null);
   const [error, setError] = useState(null);
 
   const loadSession = useCallback(async () => {
     if (!sessionId) return;
 
-    setLoading(true);
+    const cached = getPreloadedToolData(cacheKey);
+    if (cached == null) setLoading(true);
     setError(null);
 
     try {
+      const queued = await findQueuedSessionDetail(sessionId);
+      if (queued) {
+        setSession(queued);
+        return;
+      }
+
       const data = await fetchTrainingSessionDetail(sessionId);
       setSession(data);
+      setPreloadedToolData(cacheKey, data);
     } catch (e) {
       logger.error('[Training Session Detail] Load failed:', e);
-      setError('Trainingseinheit konnte nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Einheit aus dem Cache anzeigen.
+      if (shouldKeepCachedDataOnError(e, cached != null)) {
+        setSession(cached);
+      } else {
+        setError(offlineAwareLoadMessage(e, 'Trainingseinheit konnte nicht geladen werden.'));
+      }
     } finally {
       setLoading(false);
     }
-  }, [sessionId]);
+  }, [sessionId, cacheKey]);
 
   const showLoading = useDelayedLoading(loading);
 
@@ -95,6 +155,19 @@ export default function TrainingSessionDetailScreen() {
             {formatTrainingSessionDate(session.performedAt)}
           </Text>
         </View>
+
+        {session.pendingSync ? (
+          <View style={styles.trainingSessionDetailNoteBox}>
+            <Text style={styles.trainingSessionDetailNoteTitle}>
+              {session.syncStatus === 'terminal' ? 'Upload fehlgeschlagen' : 'Wartet auf Upload'}
+            </Text>
+            <Text style={styles.trainingSessionDetailNoteText}>
+              {session.syncStatus === 'terminal'
+                ? 'Diese Einheit konnte nicht hochgeladen werden, z. B. weil der Trainingstag inzwischen geändert wurde. Sie bleibt auf deinem Gerät, bis du sie löschst.'
+                : 'Diese Einheit ist auf deinem Gerät gespeichert und wird automatisch hochgeladen, sobald du online bist.'}
+            </Text>
+          </View>
+        ) : null}
 
         {session.note ? (
           <View style={styles.trainingSessionDetailNoteBox}>

@@ -1,10 +1,27 @@
 import { router } from 'expo-router';
 
 import { supabase } from './supabaseClient';
+import { isNetworkError } from '../lib/offline/networkErrors';
 
 let logoutPromise = null;
 const beforeSignOutTasks = new Set();
 export const BEFORE_SIGN_OUT_TIMEOUT_MS = 3000;
+
+async function removeLocalSession() {
+  try {
+    // _removeSession löscht die gespeicherte Session und sendet SIGNED_OUT an
+    // alle onAuthStateChange-Listener (Root-Layout leert dann den Tool-Cache).
+    if (typeof supabase.auth._removeSession === 'function') {
+      await supabase.auth._removeSession();
+      return null;
+    }
+    const fallbackError = new Error('Lokales Abmelden ist nicht verfügbar.');
+    fallbackError.code = 'LOCAL_SIGN_OUT_UNAVAILABLE';
+    return fallbackError;
+  } catch (removeError) {
+    return removeError;
+  }
+}
 
 /**
  * Registers async work that must run while the session is still valid (e.g. removing this
@@ -40,7 +57,14 @@ export function logoutCurrentUser({ beforeSignOut, taskTimeoutMs = BEFORE_SIGN_O
     // Without registered tasks sign-out starts synchronously, exactly as before.
     if (beforeSignOutTasks.size > 0) await runBeforeSignOutTasks(taskTimeoutMs);
 
-    const { error } = await supabase.auth.signOut();
+    let { error } = await supabase.auth.signOut();
+
+    // Offline kann der Server die Session nicht widerrufen (auch scope 'local'
+    // ruft /logout auf). Dann lokal abmelden, statt den Nutzer festzuhalten.
+    // Der Refresh-Token bleibt serverseitig gültig, bis er abläuft.
+    if (error && isNetworkError(error)) {
+      error = await removeLocalSession();
+    }
 
     if (error) throw error;
 

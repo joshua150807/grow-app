@@ -1,6 +1,7 @@
 import { supabase } from '../../../../services/supabaseClient';
 import { getTodayIsoDate, normalizeAffirmationText } from '../utils/affirmationUtils';
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 export async function getAffirmations() {
   const userId = await getCurrentUserId();
@@ -18,6 +19,7 @@ export async function getAffirmations() {
 }
 
 export async function createAffirmation({ text, category }) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt.');
 
@@ -40,6 +42,7 @@ export async function createAffirmation({ text, category }) {
 }
 
 export async function updateAffirmation(id, { text, category }) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt.');
   if (!id) throw new Error('Keine Affirmation-ID vorhanden.');
@@ -74,6 +77,7 @@ export async function updateAffirmation(id, { text, category }) {
 }
 
 export async function setAffirmationRepeated(id, repeated, currentTotalRepetitions = 0) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt.');
   if (!id) throw new Error('Keine Affirmation-ID vorhanden.');
@@ -105,6 +109,7 @@ export async function setAffirmationRepeated(id, repeated, currentTotalRepetitio
 }
 
 export async function deleteAffirmation(id) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt.');
 

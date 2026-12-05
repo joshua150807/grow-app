@@ -1,4 +1,8 @@
 import { supabase } from '../../../services/supabaseClient';
+import { createTrackedFetch } from '../../../lib/offline/connectivity';
+import { isNetworkError } from '../../../lib/offline/networkErrors';
+
+const trackedFetch = createTrackedFetch((...args) => fetch(...args));
 
 const FALLBACK_ROLE = 'user';
 const PROFILE_API_V1_ENABLED = process.env.EXPO_PUBLIC_PROFILE_API_V1_ENABLED === 'true';
@@ -107,6 +111,13 @@ async function loadApiSession() {
   } = await supabase.auth.getSession();
 
   if (error) {
+    // Offline mit abgelaufenem Token: Refresh scheitert am Netz, nicht an der Session.
+    if (isNetworkError(error)) {
+      throw new ProfileApiError('Profile API request failed.', {
+        code: 'PROFILE_API_NETWORK_ERROR',
+      });
+    }
+
     throw new ProfileApiError('Profile API session could not be loaded.', {
       code: 'PROFILE_API_SESSION_ERROR',
     });
@@ -142,7 +153,7 @@ export async function requestProfileV1(
   let response;
 
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await trackedFetch(`${baseUrl}${path}`, {
       ...options,
       headers: {
         Authorization: `Bearer ${accessToken}`,

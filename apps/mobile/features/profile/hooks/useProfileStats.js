@@ -8,6 +8,10 @@ import {
   normalizeProfileStatsFallback,
 } from '../services/profileStats';
 import { isProfileApiV1Enabled } from '../services/profiles';
+import { getPreloadedToolData, setPreloadedToolData } from '../../../lib/preloadedTools';
+
+// Letzte Server-Statistiken (pro Nutzer im Tool-Cache), offline sichtbar.
+const PROFILE_STATS_CACHE_KEY = 'profileStats';
 
 export function useProfileStats(fallbackValues) {
   const enabled = isProfileApiV1Enabled();
@@ -20,8 +24,9 @@ export function useProfileStats(fallbackValues) {
     fallbackValues.todosToday.total,
     fallbackValues.trainingSessions,
   ]);
-  const [stats, setStats] = useState(fallbackStats);
-  const hasServerStatsRef = useRef(false);
+  const cachedServerStats = enabled ? getPreloadedToolData(PROFILE_STATS_CACHE_KEY) : null;
+  const [stats, setStats] = useState(cachedServerStats ?? fallbackStats);
+  const hasServerStatsRef = useRef(cachedServerStats != null);
   const requestSequenceRef = useRef(0);
 
   useEffect(() => {
@@ -50,6 +55,7 @@ export function useProfileStats(fallbackValues) {
 
           hasServerStatsRef.current = true;
           setStats(nextStats);
+          setPreloadedToolData(PROFILE_STATS_CACHE_KEY, nextStats);
         } catch (error) {
           logger.debug('[ProfileStats] Load failed:', error?.code ?? 'UNKNOWN');
         }

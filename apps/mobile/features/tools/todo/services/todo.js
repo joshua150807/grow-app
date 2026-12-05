@@ -1,5 +1,6 @@
 import { supabase } from '../../../../services/supabaseClient';
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 export async function getTodos() {
   const userId = await getCurrentUserId();
@@ -16,6 +17,7 @@ export async function getTodos() {
 }
 
 export async function addTodo(title, dueAt) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt');
 
@@ -31,6 +33,7 @@ export async function addTodo(title, dueAt) {
 }
 
 export async function toggleTodo(id, completed) {
+  assertOnline();
   const { data, error } = await supabase
     .from('todos')
     .update({ completed })
@@ -44,6 +47,7 @@ export async function toggleTodo(id, completed) {
 }
 
 export async function deleteTodo(id) {
+  assertOnline();
   const { error } = await supabase
     .from('todos')
     .delete()
@@ -53,6 +57,7 @@ export async function deleteTodo(id) {
 }
 
 export async function updateTodo(id, title, dueAt) {
+  assertOnline();
   const { data, error } = await supabase
     .from('todos')
     .update({

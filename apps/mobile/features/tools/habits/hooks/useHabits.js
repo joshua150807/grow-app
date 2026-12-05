@@ -21,6 +21,12 @@ import {
   setOwnerCache,
   subscribeToOwnerCache,
 } from '../services/habitCache';
+import {
+  blockIfOffline,
+  offlineAwareLoadMessage,
+  OFFLINE_WRITE_MESSAGE,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 function normalizeDays(days) {
   if (!Array.isArray(days)) return [];
@@ -150,7 +156,10 @@ export function useHabits(selectedDay) {
       }
     };
 
-    const { data: { subscription } = {} } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } = {} } = supabase.auth.onAuthStateChange((event, session) => {
+      // Offline mit abgelaufenem Token kommt INITIAL_SESSION ohne Session,
+      // obwohl der Nutzer eingeloggt bleibt (siehe resolveInitialOwner).
+      if (event === 'INITIAL_SESSION' && !session) return;
       authSequence += 1;
       if (mountedRef.current) activateOwner(session?.user?.id ?? null);
     });
@@ -184,10 +193,16 @@ export function useHabits(selectedDay) {
       habitsRef.current = data;
       setHabits(data);
       setOwnerCache(getHabitsCacheKey(requestOwnerId), data);
-    } catch (_error) {
+    } catch (error) {
       if (mountedRef.current && isCurrentOwnerRequest(
         ownerRef.current, requestOwnerId, habitsRequestRef.current, requestId
-      )) setLoadError('Gewohnheiten konnten nicht geladen werden.');
+      )) {
+        // Offline mit gespeichertem Stand: Gewohnheiten stehen lassen.
+        const hasCachedHabits = getOwnerCache(getHabitsCacheKey(requestOwnerId)) !== null;
+        if (!shouldKeepCachedDataOnError(error, hasCachedHabits)) {
+          setLoadError(offlineAwareLoadMessage(error, 'Gewohnheiten konnten nicht geladen werden.'));
+        }
+      }
     } finally {
       if (mountedRef.current && !silent && isCurrentOwnerRequest(
         ownerRef.current, requestOwnerId, habitsRequestRef.current, requestId
@@ -211,10 +226,15 @@ export function useHabits(selectedDay) {
       )) return;
       setCompletedIds(new Set(ids));
       setOwnerCache(getHabitCompletionsCacheKey(requestOwnerId, requestDate), ids);
-    } catch (_error) {
+    } catch (error) {
       if (mountedRef.current && selectedDateRef.current === requestDate && isCurrentOwnerRequest(
         ownerRef.current, requestOwnerId, completionsRequestRef.current, requestId
-      )) setActionError('Fortschritt konnte nicht geladen werden.');
+      )) {
+        // Offline: gespeicherten Fortschritt (oder leeren Tag) still anzeigen.
+        if (!shouldKeepCachedDataOnError(error, true)) {
+          setActionError('Fortschritt konnte nicht geladen werden.');
+        }
+      }
     }
   }, [selectedDate]);
 
@@ -335,6 +355,10 @@ export function useHabits(selectedDay) {
   const progress = total === 0 ? 0 : completedCount / total;
 
   const toggle = useCallback((id) => {
+    if (blockIfOffline()) {
+      if (mountedRef.current) setActionError(OFFLINE_WRITE_MESSAGE);
+      return;
+    }
     const mutationOwnerId = ownerRef.current;
     if (!mutationOwnerId || !ownsHabit(habitsRef.current, id)) {
       if (mountedRef.current) setActionError('Änderung konnte nicht gespeichert werden.');
@@ -372,6 +396,10 @@ export function useHabits(selectedDay) {
   }, [runCompletionWorker, selectedDate]);
 
   const remove = useCallback(async (id) => {
+    if (blockIfOffline()) {
+      if (mountedRef.current) setActionError(OFFLINE_WRITE_MESSAGE);
+      return;
+    }
     let mutationOwnerId;
     try {
       mutationOwnerId = ownerRef.current;

@@ -1,6 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { supabase } from '../../../../services/supabaseClient';
+import {
+  isTrainingV2Offline,
+  isTrainingV2TransportError,
+  readTrainingV2StoredOwnerId,
+} from './trainingV2Offline';
 
 const DRAFT_SCHEMA_VERSION = 1;
 const KEY_PREFIX = 'training-v2:draft:session:';
@@ -57,14 +62,31 @@ export function getTrainingV2SessionDraftOwnerId() {
   return currentOwnerId;
 }
 
+// Offline (oder bei gescheitertem Token-Refresh) liefert getSession keine Session,
+// obwohl sie gespeichert ist. Dann den gespeicherten Besitzer verwenden – der
+// Entwurf bleibt lokal, die API prüft beim Upload Token und Ownership selbst.
+async function readSessionOwnerId() {
+  if (isTrainingV2Offline()) {
+    const storedOwner = await readTrainingV2StoredOwnerId();
+    if (storedOwner) return storedOwner;
+  }
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    if (isTrainingV2TransportError(error)) {
+      const storedOwner = await readTrainingV2StoredOwnerId();
+      if (storedOwner) return storedOwner;
+    }
+    throw error;
+  }
+  return data?.session?.user?.id;
+}
+
 // Local drafts need the cached authenticated owner, not a network GET /auth/user.
 // The API still verifies its bearer token and ownership when the draft is submitted.
 export async function requireTrainingV2SessionOwner() {
   const generation = ownerGeneration;
   const ownerAtStart = currentOwnerId;
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  const owner = data?.session?.user?.id;
+  const owner = await readSessionOwnerId();
   if (!owner) throw new TrainingV2SessionDraftOwnerError('Bitte melde dich an, um deinen Trainingsentwurf zu öffnen.');
   if (ownerAtStart && generation !== ownerGeneration) throw new TrainingV2SessionDraftOwnerError('Das angemeldete Konto hat sich geändert.');
   if (!currentOwnerId && generation === ownerGeneration) {

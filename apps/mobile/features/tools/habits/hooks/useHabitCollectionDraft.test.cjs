@@ -115,6 +115,14 @@ async function createCollectionDeleteHookRuntime({
             if (deleteError) throw deleteError;
           },
         },
+        '../../../../lib/preloadedTools': (() => {
+          const cacheMap = new Map();
+          return {
+            getPreloadedToolData: key => (cacheMap.has(key) ? cacheMap.get(key) : null),
+            setPreloadedToolData: (key, value) => cacheMap.set(key, value),
+            clearPreloadedToolData: key => cacheMap.delete(key),
+          };
+        })(),
         '../../../../services/authUser': {
           getCurrentUserId: async () => {
             ownerChecks += 1;

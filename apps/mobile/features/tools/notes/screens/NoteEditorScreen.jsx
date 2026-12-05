@@ -20,6 +20,7 @@ import { NOTES_PAGE_BG } from '../../../../constants/toolAssets';
 import { s } from '../../../../constants/layout';
 
 import { useNoteEditor } from '../hooks/useNoteEditor';
+import { useIsOffline } from '../../../../lib/offline/useConnectivity';
 import {
   formatEditorDate,
   getPlainNoteBody,
@@ -183,6 +184,8 @@ export default function NoteEditorScreen({ noteId }) {
   } = useNoteEditor(noteId);
 
   const showLoading = useDelayedLoading(loading);
+  // Offline sind Notizen nur lesbar (Autosave würde scheitern, Text ginge verloren).
+  const isOffline = useIsOffline();
 
   useEffect(() => {
     const showSub = Keyboard.addListener('keyboardDidShow', () => {
@@ -422,6 +425,7 @@ export default function NoteEditorScreen({ noteId }) {
         placeholder="Titel"
         placeholderTextColor="rgba(255,241,210,0.28)"
         style={styles.noteTitleInput}
+        editable={!isOffline}
         autoFocus={isNewNote && activeField === 'title'}
       />
     );
@@ -451,6 +455,7 @@ export default function NoteEditorScreen({ noteId }) {
         placeholder="Notiz"
         placeholderTextColor="rgba(255,241,210,0.28)"
         style={styles.noteBodyInput}
+        editable={!isOffline}
       />
     );
   };
@@ -544,14 +549,16 @@ export default function NoteEditorScreen({ noteId }) {
             <Text style={styles.editorDate}>Neue Notiz</Text>
           )}
 
-          {error ? (
+          {error || isOffline ? (
             <View style={styles.errorBanner}>
               <Ionicons
-                name="alert-circle-outline"
+                name={error ? 'alert-circle-outline' : 'cloud-offline-outline'}
                 size={s(18)}
                 color={COLORS.errorLight}
               />
-              <Text style={styles.errorText}>{error}</Text>
+              <Text style={styles.errorText}>
+                {error || 'Du bist offline. Notizen sind gerade nur lesbar.'}
+              </Text>
             </View>
           ) : null}
 

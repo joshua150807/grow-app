@@ -11,6 +11,13 @@ import {
 } from '../services/affirmations';
 import { getTodayIsoDate } from '../utils/affirmationUtils';
 import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  blockIfOffline,
+  offlineAwareLoadMessage,
+  offlineAwareMessage,
+  OFFLINE_WRITE_MESSAGE,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 import { reorderAffirmations } from '../../services/toolOrder';
 import { useSerialReorder } from '../../hooks/useSerialReorder';
 import { compareManualOrder } from '../../utils/manualOrder';
@@ -41,7 +48,10 @@ export function useAffirmations() {
       hasLoadedOnceRef.current = true;
     } catch (error) {
       logger.debug('[Affirmations] Load failed:', error);
-      setLoadError('Affirmationen konnten nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Liste stehen lassen, kein Fehlerzustand.
+      if (!shouldKeepCachedDataOnError(error, getPreloadedToolData('affirmations') != null)) {
+        setLoadError(offlineAwareLoadMessage(error, 'Affirmationen konnten nicht geladen werden.'));
+      }
     } finally {
       if (!silent) setLoading(false);
     }
@@ -86,12 +96,17 @@ export function useAffirmations() {
       return created;
     } catch (error) {
       logger.debug('[Affirmations] Create failed:', error);
-      setActionError('Affirmation konnte nicht gespeichert werden.');
+      setActionError(offlineAwareMessage(error, 'Affirmation konnte nicht gespeichert werden.'));
       throw error;
     }
   }, []);
 
   const editAffirmation = useCallback(async (id, payload) => {
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      // Aufrufer erwarten bei Fehlern ein throw (Modal bleibt offen).
+      throw Object.assign(new Error(OFFLINE_WRITE_MESSAGE), { code: 'OFFLINE' });
+    }
     const previous = affirmations;
 
     setAffirmations((current) => {
@@ -122,6 +137,10 @@ export function useAffirmations() {
   }, [affirmations]);
 
   const toggleRepeatedToday = useCallback(async (affirmation) => {
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      return;
+    }
     const today = getTodayIsoDate();
     const wasRepeatedToday = affirmation.last_repeated_date === today;
     const shouldRepeat = !wasRepeatedToday;
@@ -165,6 +184,10 @@ export function useAffirmations() {
   }, [affirmations]);
 
   const removeAffirmation = useCallback(async (id) => {
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      return;
+    }
     const previous = affirmations;
 
     setAffirmations((current) => {

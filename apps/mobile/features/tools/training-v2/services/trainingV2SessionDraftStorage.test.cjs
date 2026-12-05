@@ -246,3 +246,43 @@ test('a missing draft resolves to null, and a corrupted or owner-mismatched stor
   );
   assert.equal(await module.loadTrainingV2SessionDraft('user-1', 'plan-1', 'unit-1'), null);
 });
+
+// OFF-5: Offline (abgelaufenes Token, kein Netz) liefert getSession keine Session.
+// Der Entwurf muss trotzdem mit dem gespeicherten Besitzer weiterlaufen.
+test('offline the session owner comes from the stored session without waiting for the network', async () => {
+  const { offlineStub } = require('../testing/loadModule.cjs');
+  const storage = createStorage();
+  const supabaseMock = createSupabase();
+  let getSessionCalls = 0;
+  supabaseMock.supabase.auth.getSession = async () => { getSessionCalls += 1; return { data: { session: null }, error: null }; };
+  const module = loadModule(__dirname, './trainingV2SessionDraftStorage.js', {
+    '@react-native-async-storage/async-storage': storage.api,
+    '../../../../services/supabaseClient': { supabase: supabaseMock.supabase },
+    './trainingV2Offline': { ...offlineStub, isTrainingV2Offline: () => true, readTrainingV2StoredOwnerId: async () => 'user-1' },
+  });
+  supabaseMock.signIn('user-1');
+  assert.equal(await module.requireTrainingV2SessionOwner(), 'user-1');
+  assert.equal(getSessionCalls, 0);
+});
+
+test('a failed token refresh falls back to the stored owner, other auth errors still fail', async () => {
+  const { offlineStub } = require('../testing/loadModule.cjs');
+  const refreshError = Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError' });
+  const make = (error) => {
+    const supabaseMock = createSupabase();
+    supabaseMock.supabase.auth.getSession = async () => ({ data: { session: null }, error });
+    const module = loadModule(__dirname, './trainingV2SessionDraftStorage.js', {
+      '@react-native-async-storage/async-storage': createStorage().api,
+      '../../../../services/supabaseClient': { supabase: supabaseMock.supabase },
+      './trainingV2Offline': {
+        ...offlineStub,
+        isTrainingV2TransportError: (candidate) => candidate?.name === 'AuthRetryableFetchError',
+        readTrainingV2StoredOwnerId: async () => 'user-1',
+      },
+    });
+    supabaseMock.signIn('user-1');
+    return module;
+  };
+  assert.equal(await make(refreshError).requireTrainingV2SessionOwner(), 'user-1');
+  await assert.rejects(make(new Error('invalid grant')).requireTrainingV2SessionOwner(), /invalid grant/);
+});

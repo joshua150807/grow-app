@@ -4,6 +4,12 @@ import { useFocusEffect } from 'expo-router';
 
 import { getNotes, deleteNote, updateNote } from '../services/notesService';
 import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  blockIfOffline,
+  offlineAwareLoadMessage,
+  OFFLINE_WRITE_MESSAGE,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 export function useNotes() {
   const preloadedNotes = getPreloadedToolData('notes');
@@ -49,7 +55,10 @@ export function useNotes() {
       logger.debug('[Notes] Load failed:', error);
 
       if (mountedRef.current && requestId === loadRequestRef.current) {
-        setLoadError('Notizen konnten nicht geladen werden.');
+        // Offline mit gespeichertem Stand: Notizen stehen lassen.
+        if (!shouldKeepCachedDataOnError(error, getPreloadedToolData('notes') != null)) {
+          setLoadError(offlineAwareLoadMessage(error, 'Notizen konnten nicht geladen werden.'));
+        }
       }
     } finally {
       if (mountedRef.current && requestId === loadRequestRef.current && !silent) {
@@ -75,6 +84,10 @@ export function useNotes() {
   const removeNote = useCallback(
     async (id) => {
       if (!id) return;
+      if (blockIfOffline()) {
+        setActionError(OFFLINE_WRITE_MESSAGE);
+        return;
+      }
 
       const actionKey = `delete:${id}`;
       if (pendingActionsRef.current.has(actionKey)) return;
@@ -108,6 +121,10 @@ export function useNotes() {
   const togglePinned = useCallback(
     async (note) => {
       if (!note?.id) return;
+      if (blockIfOffline()) {
+        setActionError(OFFLINE_WRITE_MESSAGE);
+        return;
+      }
 
       const actionKey = `pin:${note.id}`;
       if (pendingActionsRef.current.has(actionKey)) return;

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { loadModule } = require('./loadModule.cjs');
+const { loadModule, offlineStub } = require('./loadModule.cjs');
 
 async function flushMicrotasks() {
   await new Promise((resolve) => setImmediate(resolve));
@@ -22,6 +22,7 @@ function createSessionHookHarness({
   draftStorage = {},
   api = {},
   sessionSave = {},
+  offline = {},
 } = {}) {
   const cells = [];
   const refs = [];
@@ -85,6 +86,7 @@ function createSessionHookHarness({
     '../services/trainingV2Api': { ...defaultApi, ...api },
     '../services/trainingV2SessionDraftStorage': { ...defaultDraftStorage, ...draftStorage },
     '../services/trainingV2SessionSave': { ...defaultSessionSave, ...sessionSave },
+    '../services/trainingV2Offline': { ...offlineStub, ...offline },
   });
 
   let props;
@@ -156,6 +158,59 @@ async function startedSession(saveTrainingV2Session) {
   return harness;
 }
 
+test('network error: the locked snapshot moves to the offline outbox with the same key and timestamps', async () => {
+  const queued = [];
+  const sent = [];
+  const harness = createSessionHookHarness({
+    api: { getTrainingV2Plan: async () => saveablePlan },
+    sessionSave: { saveTrainingV2Session: async (snapshot) => {
+      sent.push(snapshot);
+      return { ok: false, error: Object.assign(new Error('offline'), { code: 'TRAINING_V2_NETWORK_ERROR' }) };
+    } },
+    offline: { enqueueTrainingV2Session: async (owner, payload, display) => { queued.push({ owner, payload, display }); } },
+  });
+  harness.render({ planId: 'plan-1', unitId: 'unit-1' });
+  await harness.settle();
+  harness.result.updateInput(0, 0, { weightInput: '60', weightKg: 60, repsInput: '8', reps: 8 });
+  await harness.settle();
+  harness.result.completeSet(0, 0, { now: () => new Date('2026-11-26T10:00:00.000Z') });
+  await harness.settle();
+
+  const outcome = await harness.result.save('completed', { now: () => new Date('2026-11-26T11:00:00.000Z') });
+  const result = await harness.settle();
+  assert.equal(outcome.ok, true);
+  assert.equal(outcome.queued, true);
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].owner, 'user-1');
+  assert.deepEqual(queued[0].payload, model.buildTrainingV2SessionPayload(sent[0], 'completed'));
+  assert.equal(queued[0].payload.idempotencyKey, sent[0].idempotencyKey);
+  assert.equal(queued[0].payload.endedAt, '2026-11-26T11:00:00.000Z');
+  assert.equal(queued[0].display.setCount, 1);
+  assert.equal(result.draft, null);
+  assert.equal(harness.draftStore.get('user-1:plan-1:unit-1'), undefined, 'the local draft is cleared once queued');
+});
+
+test('a failing outbox write keeps the locked draft, so nothing is lost', async () => {
+  const harness = createSessionHookHarness({
+    api: { getTrainingV2Plan: async () => saveablePlan },
+    sessionSave: { saveTrainingV2Session: async () => ({
+      ok: false, error: Object.assign(new Error('offline'), { code: 'TRAINING_V2_NETWORK_ERROR' }),
+    }) },
+    offline: { enqueueTrainingV2Session: async () => { throw new Error('disk full'); } },
+  });
+  harness.render({ planId: 'plan-1', unitId: 'unit-1' });
+  await harness.settle();
+  harness.result.updateInput(0, 0, { weightInput: '60', weightKg: 60, repsInput: '8', reps: 8 });
+  await harness.settle();
+  harness.result.completeSet(0, 0, { now: () => new Date('2026-11-26T10:00:00.000Z') });
+  await harness.settle();
+  const outcome = await harness.result.save('completed');
+  const result = await harness.settle();
+  assert.equal(outcome.ok, false);
+  assert.equal(result.locked, true);
+  assert.deepEqual(harness.draftStore.get('user-1:plan-1:unit-1').pendingSave, { status: 'completed' });
+});
+
 test('drift guard: mobile limit mirror equals packages/shared TRAINING_V2_LIMITS', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../../../../../packages/shared/src/training/primitives.ts'), 'utf8');
   const block = source.slice(source.indexOf('export const TRAINING_V2_LIMITS'));
@@ -226,7 +281,6 @@ test('definitive 400 TRAINING_SESSION_VALIDATION_ERROR unlocks the draft with th
 });
 
 for (const [name, error] of [
-  ['network error', Object.assign(new Error('offline'), { code: 'TRAINING_V2_NETWORK_ERROR' })],
   ['5xx / contract error', Object.assign(new Error('server'), { code: 'TRAINING_V2_CONTRACT_ERROR' })],
   ['400 with another code', Object.assign(new Error('unit'), { status: 400, code: 'TRAINING_SESSION_UNIT_NOT_AVAILABLE' })],
   ['409 conflict', Object.assign(new Error('conflict'), { status: 409, code: 'TRAINING_SESSION_CONFLICT' })],
