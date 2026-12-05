@@ -59,15 +59,14 @@ test('only runs the inbox subscription when community is enabled', () => {
   assert.match(screenBlock('community'), /badge=\{communityUnread > 0\}/);
 });
 
-test('reads the flag from EXPO_PUBLIC_COMMUNITY_ENABLED', () => {
+test('community is always on in the app; the API COMMUNITY_ENABLED is the only switch', () => {
   const previous = process.env.EXPO_PUBLIC_COMMUNITY_ENABLED;
   try {
-    process.env.EXPO_PUBLIC_COMMUNITY_ENABLED = 'true';
-    assert.equal(loadModule(path.resolve(__dirname, './communityFlags.js')).isCommunityEnabled(), true);
-    process.env.EXPO_PUBLIC_COMMUNITY_ENABLED = '1';
-    assert.equal(loadModule(path.resolve(__dirname, './communityFlags.js')).isCommunityEnabled(), false);
-    delete process.env.EXPO_PUBLIC_COMMUNITY_ENABLED;
-    assert.equal(loadModule(path.resolve(__dirname, './communityFlags.js')).isCommunityEnabled(), false);
+    for (const value of [undefined, 'false', 'true']) {
+      if (value === undefined) delete process.env.EXPO_PUBLIC_COMMUNITY_ENABLED;
+      else process.env.EXPO_PUBLIC_COMMUNITY_ENABLED = value;
+      assert.equal(loadModule(path.resolve(__dirname, './communityFlags.js')).isCommunityEnabled(), true);
+    }
   } finally {
     if (previous === undefined) delete process.env.EXPO_PUBLIC_COMMUNITY_ENABLED;
     else process.env.EXPO_PUBLIC_COMMUNITY_ENABLED = previous;

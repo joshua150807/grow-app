@@ -37,7 +37,8 @@ test('new internal profile preserves beta, app identity and isolates both OTA ch
   assert.equal(profile.extends, 'beta');
   assert.equal(profile.distribution, 'store');
   assert.equal(profile.environment, 'production');
-  assert.equal(profile.env.EXPO_PUBLIC_TRAINING_V2_ENABLED, 'true');
+  // Training V2 is on in every build; no profile needs a feature flag anymore.
+  assert.equal(profile.env?.EXPO_PUBLIC_TRAINING_V2_ENABLED, undefined);
   assert.equal(profile.channel, 'training-v2-internal');
   assert.equal(app.ios.bundleIdentifier, 'app.joingrow.grow');
   assert.equal(app.extra.eas.projectId, '8c1e8833-6b65-4b94-9720-956f8564da1d');

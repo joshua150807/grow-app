@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool, type PoolClient } from 'pg';
 import { guardedStatisticsDatabaseUrl } from './helpers/statisticsTestDatabase.js';
 
-const MIGRATION = new URL('../../../supabase/migrations/20261203120000_harden_grow_points_log.sql', import.meta.url);
+const MIGRATION = new URL('../../../supabase/migrations/20261203120001_harden_grow_points_log.sql', import.meta.url);
 
 /** Mirror of the production beta state (table created outside the repo migrations). */
 const BETA_STATE = `

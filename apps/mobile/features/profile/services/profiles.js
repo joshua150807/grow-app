@@ -5,7 +5,8 @@ import { isNetworkError } from '../../../lib/offline/networkErrors';
 const trackedFetch = createTrackedFetch((...args) => fetch(...args));
 
 const FALLBACK_ROLE = 'user';
-const PROFILE_API_V1_ENABLED = process.env.EXPO_PUBLIC_PROFILE_API_V1_ENABLED === 'true';
+// Profile reads/writes go through the backend (/v1) in every build since the first full release.
+const PROFILE_API_V1_ENABLED = true;
 
 export class ProfileApiError extends Error {
   constructor(message, { status = null, code = null } = {}) {

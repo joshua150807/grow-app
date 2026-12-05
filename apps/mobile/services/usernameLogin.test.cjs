@@ -3,7 +3,8 @@ const test = require('node:test');
 const { loadModule } = require('../features/tools/training-v2/testing/loadModule.cjs');
 function setup(context, enabled, response) {
   const previous = { flag: process.env.EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED, url: process.env.EXPO_PUBLIC_API_URL, fetch: global.fetch };
-  process.env.EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED = enabled;
+  if (enabled === undefined) delete process.env.EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED;
+  else process.env.EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED = enabled;
   process.env.EXPO_PUBLIC_API_URL = 'https://api.example.invalid';
   const calls = [];
   const client = {
@@ -21,13 +22,8 @@ function setup(context, enabled, response) {
   });
   return { calls, login: loadModule(__dirname, './usernameLogin.js', { './supabaseClient': { supabase: client } }).signInWithUsername };
 }
-test('default preserves the legacy username contract', async c => {
-  const { calls, login } = setup(c, 'false');
-  await login('grower', ' exact ');
-  assert.deepEqual(calls, [['rpc', 'get_auth_email_for_username', { input_username: 'grower' }], ['legacy', { email: 'private@example.invalid', password: ' exact ' }]]);
-});
-test('new build uses API tokens without public email lookup', async c => {
-  const { calls, login } = setup(c, 'true', { ok: true, status: 200, json: async () => ({ access_token: 'access', refresh_token: 'refresh' }) });
+test('always uses API tokens without public email lookup, even without the old flag', async c => {
+  const { calls, login } = setup(c, undefined, { ok: true, status: 200, json: async () => ({ access_token: 'access', refresh_token: 'refresh' }) });
   await login('grower', ' exact ');
   assert.deepEqual(calls, [['fetch', 'https://api.example.invalid/v1/auth/username-login', { username: 'grower', password: ' exact ' }], ['session', { access_token: 'access', refresh_token: 'refresh' }]]);
 });

@@ -13,6 +13,7 @@
     "expo:config": "npx expo config --type public",
     "quality": "npm run deps:check && npm run doctor",
     "update:community": "node scripts/eas-update.cjs community-testflight",
+    "update:beta": "node scripts/eas-update.cjs beta",
     "test": "node --test \"**/*.test.cjs\"",
     "typecheck": "tsc --noEmit"
   },

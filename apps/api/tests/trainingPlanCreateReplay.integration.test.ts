@@ -33,10 +33,14 @@ describe('B11 actual PostgreSQL create/replay', () => {
     await pool.query(`create schema auth; create table auth.users(id uuid primary key);
       create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;`);
     for (const migration of [
+      // Every training V2 migration in repository order: activation and the plan read path also
+      // touch the session tables and later columns, so a partial schema answers 500.
       '20260726180000_training_v2_plan_core.sql', '20260726190000_training_v2_exercise_catalog_foundation.sql',
       '20260726210000_training_v2_activation_start_date.sql', '20260728210635_training_v2_template_provenance.sql',
-      '20260729060000_training_v2_private_exercise_name_uniqueness.sql', '20260731130000_training_v2_plan_tombstones.sql',
-      '20261123180000_training_v2_plan_create_replay.sql',
+      '20260729060000_training_v2_private_exercise_name_uniqueness.sql', '20260731090000_training_v2_session_core.sql',
+      '20260731130000_training_v2_plan_tombstones.sql', '20260809100000_training_v2_session_timing.sql',
+      '20261123180000_training_v2_plan_create_replay.sql', '20261126110000_training_v2_value_bounds.sql',
+      '20261126120000_training_v2_cycle_last_completed_session.sql', '20261126130000_training_v2_session_read_indexes.sql',
     ]) await pool.query(await readFile(new URL(`../../../supabase/migrations/${migration}`, import.meta.url), 'utf8'));
     await pool.query('insert into auth.users(id) values ($1),($2)', [userA, userB]);
     server = newServer();

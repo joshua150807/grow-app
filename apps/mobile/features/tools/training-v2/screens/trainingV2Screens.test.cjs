@@ -9,32 +9,11 @@ function read(relativePath) {
   return fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
 }
 
-test('feature flag keeps the legacy hub default and selects V2 only for exact true', (context) => {
-  const previous = process.env.EXPO_PUBLIC_TRAINING_V2_ENABLED;
-  context.after(() => {
-    if (previous === undefined) delete process.env.EXPO_PUBLIC_TRAINING_V2_ENABLED;
-    else process.env.EXPO_PUBLIC_TRAINING_V2_ENABLED = previous;
-  });
-  const LegacyScreen = () => null;
-  const V2Screen = () => null;
-  const mocks = {
-    '../../../../features/tools/training/screens/TrainingOverviewScreen': {
-      __esModule: true,
-      default: LegacyScreen,
-    },
-    '../../../../features/tools/training-v2/screens/TrainingV2HubScreen': {
-      __esModule: true,
-      default: V2Screen,
-    },
-  };
-  const routePath = '../../../../app/(tabs)/tools/(training)/training-plan.jsx';
-
-  for (const value of ['', 'false', 'TRUE']) {
-    process.env.EXPO_PUBLIC_TRAINING_V2_ENABLED = value;
-    assert.equal(loadModule(__dirname, routePath, mocks).default, LegacyScreen);
-  }
-  process.env.EXPO_PUBLIC_TRAINING_V2_ENABLED = 'true';
-  assert.equal(loadModule(__dirname, routePath, mocks).default, V2Screen);
+test('the training route always opens the V2 hub, independent of any env flag', () => {
+  const route = read('../../../../app/(tabs)/tools/(training)/training-plan.jsx');
+  assert.match(route, /export default TrainingV2HubScreen;/);
+  assert.doesNotMatch(route, /EXPO_PUBLIC_TRAINING_V2_ENABLED/);
+  assert.doesNotMatch(route, /TrainingOverviewScreen/);
 });
 
 test('V2 hub shows three tappable cards and never auto-redirects', () => {

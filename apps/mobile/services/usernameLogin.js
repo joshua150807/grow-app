@@ -1,12 +1,8 @@
 import { supabase } from './supabaseClient';
 
 export async function signInWithUsername(username, password) {
-  if (process.env.EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED !== 'true') {
-    // Existing builds keep their original Auth contract until a supported rollout.
-    const result = await supabase.rpc('get_auth_email_for_username', { input_username: username });
-    if (result.error) throw result.error;
-    return supabase.auth.signInWithPassword({ email: result.data || `${username}@growapp.com`, password });
-  }
+  // Username login always goes through the backend (needs USERNAME_LOGIN_V1_ENABLED=true on the
+  // API). The old public email lookup RPC is no longer used by new builds.
   const base = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/+$/, '');
   const target = new URL(`${base}/v1/auth/username-login`);
   if (target.protocol !== 'https:' || target.username || target.password) {
