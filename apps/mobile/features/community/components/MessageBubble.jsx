@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
+import { getVideoDisplayTitle } from '../utils/videoTitle';
 
 function MessageBubble({ message, mine, showSender, systemText, onLongPress, onPressFailed, onPressVideo }) {
   const failed = message.status === 'failed';
@@ -38,7 +39,7 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
       <View style={styles.videoCard}>
         <Ionicons name={message.video?.available ? 'play-circle' : 'videocam-off-outline'} size={s(22)} color={COLORS.softGold} />
         <Text style={styles.videoText} numberOfLines={2}>
-          {message.video?.available ? message.video.title || 'Video ansehen' : 'Video nicht mehr verfügbar'}
+          {message.video?.available ? getVideoDisplayTitle(message.video.title) || 'Video ansehen' : 'Video nicht mehr verfügbar'}
         </Text>
       </View>
     </Pressable>

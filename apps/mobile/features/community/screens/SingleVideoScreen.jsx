@@ -14,6 +14,7 @@ import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { getSharedVideo } from '../services/videoShareApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
+import { getVideoDisplayTitle } from '../utils/videoTitle';
 
 function VideoPlayer({ source }) {
   const [paused, setPaused] = useState(false);
@@ -55,6 +56,7 @@ export default function SingleVideoScreen() {
   const { height } = useWindowDimensions();
   // Same rating as in the feed (video_ratings), so a video opened from a chat can be rated too.
   const { activeRating, rate } = useVideoRating({ userId, videoId: video?.id ?? null, isActive: Boolean(video) });
+  const displayTitle = getVideoDisplayTitle(video?.title);
   const ratingTop = Math.max(sv(230), Math.min(height * 0.32, height - sv(390)));
 
   const load = useCallback(async () => {
@@ -112,9 +114,9 @@ export default function SingleVideoScreen() {
         ) : null}
       </SafeAreaView>
 
-      {video?.title ? (
+      {displayTitle ? (
         <SafeAreaView style={styles.bottomBar} edges={['bottom']} pointerEvents="none">
-          <Text style={styles.title} numberOfLines={2}>{video.title}</Text>
+          <Text style={styles.title} numberOfLines={2}>{displayTitle}</Text>
         </SafeAreaView>
       ) : null}
 
