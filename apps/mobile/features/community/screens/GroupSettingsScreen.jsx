@@ -165,7 +165,9 @@ export default function GroupSettingsScreen() {
           }, 'Gruppe konnte nicht verlassen werden.');
           if (ok) {
             emitInboxChanged();
-            router.replace('/community');
+            // Pop settings and the left group's chat (both root-stack screens) back to the
+            // community tab. A replace pushed a second tab navigator on top of the stale chat.
+            router.dismissTo('/community');
           }
         },
       },

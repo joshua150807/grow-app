@@ -494,7 +494,8 @@ export const styles = StyleSheet.create({
   // set's rest is running, matching the same visual weight as the existing training module's
   // own pause screen.
   restOverlay: {
-    flex: 1,
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 10,
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
