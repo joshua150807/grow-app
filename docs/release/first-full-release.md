@@ -114,6 +114,6 @@ npm run update:beta -- "Kurze Beschreibung"
 
 - **Vor einem externen Test oder App-Store-Release** (Apple Guideline 1.2 für Chats): Datenschutzerklärung um die Community ergänzen, Community-Regeln dauerhaft abrufbar machen und einen Support-Kontakt in der App anbieten. Details in `docs/community/beta-readiness.md`, Punkte 1–3. Für interne Tester nicht nötig.
 - **Android-Push** braucht Firebase (FCM), ebenfalls in `docs/community/beta-readiness.md`, Punkt 4.
-- Zwei Migrationen haben denselben Zeitstempel (`20261203120000_community_groups.sql` und `20261203120000_harden_grow_points_log.sql`). Solange Migrationen per SQL Editor eingespielt werden, ist das egal. Vor einer Umstellung auf `supabase db push` eine der beiden umbenennen.
+- `harden_grow_points_log` hatte denselben Zeitstempel wie `community_groups` und war deshalb in der Datenbank nie eingespielt worden. Die Datei heißt jetzt `20261203120001_harden_grow_points_log.sql` und wurde am 05.12.2026 per SQL Editor eingespielt.
 - Die alte Datenbank-Funktion `get_auth_email_for_username` (Benutzername → E-Mail) nutzt 1.0.11 nicht mehr. Wenn niemand mehr eine ältere Version nutzt, sollte sie entfernt werden, weil sie E-Mail-Adressen preisgibt.
 - `EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED` freigeben, sobald der Deep-Work-Sync getestet ist.
