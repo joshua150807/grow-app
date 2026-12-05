@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
 const migrationUrl = new URL(
-  '../../../supabase/migrations/20261127120000_mentor_foundation.sql',
+  '../../../supabase/migrations/20261208120000_mentor_foundation.sql',
   import.meta.url,
 );
 

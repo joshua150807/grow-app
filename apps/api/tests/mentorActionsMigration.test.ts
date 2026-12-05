@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 async function migration() {
   return (await readFile(
-    new URL('../../../supabase/migrations/20261127140000_mentor_actions.sql', import.meta.url),
+    new URL('../../../supabase/migrations/20261208140000_mentor_actions.sql', import.meta.url),
     'utf8',
   )).toLowerCase();
 }

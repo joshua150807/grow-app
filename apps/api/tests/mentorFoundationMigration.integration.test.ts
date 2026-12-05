@@ -72,7 +72,7 @@ describe('mentor foundation PostgreSQL integration', () => {
       grant usage on schema auth, public to anon, authenticated, service_role;
     `);
     const sql = await readFile(
-      new URL('../../../supabase/migrations/20261127120000_mentor_foundation.sql', import.meta.url),
+      new URL('../../../supabase/migrations/20261208120000_mentor_foundation.sql', import.meta.url),
       'utf8',
     );
     await pool.query(sql);

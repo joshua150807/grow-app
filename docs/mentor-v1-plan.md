@@ -163,7 +163,7 @@ Hinweis: Die neuen Backend-Endpunkte werden additiv gebaut. Die App schreibt vor
 
 ### M1 – erledigt (Branch `claude/ki-mentor-grow-planning-1v4cp9`)
 
-- Migration: `supabase/migrations/20261127120000_mentor_foundation.sql`
+- Migration: `supabase/migrations/20261208120000_mentor_foundation.sql`
   - `mentor_conversations`, `mentor_messages`, `mentor_usage_daily`, `mentor_settings`
   - Rein additiv, keine bestehende Tabelle wird verändert.
   - RLS aktiv, **kein** Zugriff für `anon`/`authenticated` (auch kein Lesen); nur `service_role` (Backend).
@@ -241,7 +241,7 @@ Scharf schalten (später): Anthropic-Konto + AVV → Key als Server-Secret im Ba
 
 ### M6 – erledigt
 
-- Migration `supabase/migrations/20261127130000_mentor_memories.sql`: `mentor_memories` (Kategorie, Inhalt ≤ 300 Zeichen, Status `active`/`resolved`, Quelle), RLS ohne Client-Zugriff, Cascade bei Account-Löschung. Additiv, nicht angewendet.
+- Migration `supabase/migrations/20261208130000_mentor_memories.sql`: `mentor_memories` (Kategorie, Inhalt ≤ 300 Zeichen, Status `active`/`resolved`, Quelle), RLS ohne Client-Zugriff, Cascade bei Account-Löschung. Additiv, nicht angewendet.
 - Extraktion nach jeder Antwort im Hintergrund (verzögert die Antwort nicht): Claude Haiku 5.5 mit strukturierter JSON-Ausgabe; im Mock-Modus nur Nachrichten, die mit „Merke dir:“ beginnen. Ausgabe wird einzeln geprüft (fremde IDs, ungültige Kategorien, zu lang → verworfen), max. 3 Änderungen pro Nachricht, max. 100 aktive Einträge (`MENTOR_MEMORY_MAX_ACTIVE`). Fehler brechen den Chat nie.
 - Keine Speicherung aus Krisen-Nachrichten; keine Passwörter, Bank-/Adressdaten oder Daten über Dritte (Extraktions-Prompt).
 - „Vergangen“-Einträge bleiben erhalten (z. B. verheilte Verletzung), damit der Mentor später Zusammenhänge erkennt.
@@ -253,7 +253,7 @@ Scharf schalten (später): Anthropic-Konto + AVV → Key als Server-Secret im Ba
 
 ### M7 – erledigt
 
-- Migration `supabase/migrations/20261127140000_mentor_actions.sql`: `mentor_actions` als Vorschlags- und Protokoll-Tabelle (Status `proposed` → `executing` → `executed`/`failed`, oder `rejected`/`expired`), RLS ohne Client-Zugriff, Cascade bei Account-Löschung, Protokoll bleibt beim Löschen eines Chats erhalten. Additiv, nicht angewendet.
+- Migration `supabase/migrations/20261208140000_mentor_actions.sql`: `mentor_actions` als Vorschlags- und Protokoll-Tabelle (Status `proposed` → `executing` → `executed`/`failed`, oder `rejected`/`expired`), RLS ohne Client-Zugriff, Cascade bei Account-Löschung, Protokoll bleibt beim Löschen eines Chats erhalten. Additiv, nicht angewendet.
 - Registry (`modules/mentor/actions/mentorActionRegistry.ts`): jedes Tool meldet `read`- oder `write`-Aktionen mit Zod-Schema, JSON-Schema für die KI, deutschem Kartentext und `execute(userId, input)` an. **In Production noch leer** – M8–M10 docken hier an.
 - KI ruft Aktionen als Tools auf (Tool-Schleife im Provider, max. 3 Runden; Denk-Blöcke werden unverändert zurückgegeben). `read` läuft sofort für den eingeloggten User, `write` wird **nur** als Vorschlag gespeichert (max. 3 pro Antwort). Ungültige oder unbekannte Aufrufe werden verworfen.
 - Bestätigen/Ablehnen: `POST /v1/mentor/actions/:id/confirm|reject`. Ausführung genau einmal (auch bei gleichzeitigem Tippen), Eingabe wird vor Ausführung erneut geprüft, Vorschläge laufen nach 7 Tagen ab, Fehler werden als `failed` mit Code protokolliert.
@@ -300,7 +300,7 @@ V1 ist bis auf **M8b (Training)** gebaut. Alles liegt hinter `MENTOR_ENABLED` / 
 Offen vor einer Aktivierung:
 1. M8b Training (wartet auf Erklärung des Trainingsplans).
 2. Anthropic-Konto + AVV, Datenschutzerklärung um den KI Mentor ergänzen.
-3. Migrationen (`20261127120000`, `…130000`, `…140000`) auf Staging anwenden und die angenommenen Tabellenstrukturen (habits, todos, goals, daily_planner_events, journal_entries, notes, affirmations, leitfragen_answers) prüfen.
+3. Migrationen (`20261208120000`, `…130000`, `…140000`) auf Staging anwenden und die angenommenen Tabellenstrukturen (habits, todos, goals, daily_planner_events, journal_entries, notes, affirmations, leitfragen_answers) prüfen.
 4. Eval-Lauf (`npm run eval:mentor`) mit echtem Modell auf Staging bewerten, Prompt nachschärfen.
 5. Test auf echten Geräten (Chat, Tastatur, Karten, Gedächtnis-Screen).
 6. Interne Beta → kleine Gruppe → alle.

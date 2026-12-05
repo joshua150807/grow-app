@@ -68,15 +68,15 @@ describe('mentor repository PostgreSQL integration', () => {
       create table auth.users (id uuid primary key);
     `);
     await pool.query(await readFile(
-      new URL('../../../supabase/migrations/20261127120000_mentor_foundation.sql', import.meta.url),
+      new URL('../../../supabase/migrations/20261208120000_mentor_foundation.sql', import.meta.url),
       'utf8',
     ));
     await pool.query(await readFile(
-      new URL('../../../supabase/migrations/20261127130000_mentor_memories.sql', import.meta.url),
+      new URL('../../../supabase/migrations/20261208130000_mentor_memories.sql', import.meta.url),
       'utf8',
     ));
     await pool.query(await readFile(
-      new URL('../../../supabase/migrations/20261127140000_mentor_actions.sql', import.meta.url),
+      new URL('../../../supabase/migrations/20261208140000_mentor_actions.sql', import.meta.url),
       'utf8',
     ));
     repository = createMentorRepository(() => pool);
