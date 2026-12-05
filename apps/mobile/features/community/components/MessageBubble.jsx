@@ -19,6 +19,9 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
     );
   }
 
+  const hasThumbnail = Boolean(message.video?.available && message.video.thumbnailUrl);
+  const videoTitle = getVideoDisplayTitle(message.video?.title);
+
   const content = message.deleted ? (
     <Text style={[styles.body, styles.deleted]}>Nachricht gelöscht</Text>
   ) : message.kind === 'video_share' ? (
@@ -28,7 +31,7 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
       accessibilityRole="button"
       accessibilityLabel={message.video?.available ? 'Geteiltes Video ansehen' : 'Video nicht mehr verfügbar'}
     >
-      {message.video?.available && message.video.thumbnailUrl ? (
+      {hasThumbnail ? (
         <View style={styles.thumbnailWrap}>
           <Image source={{ uri: message.video.thumbnailUrl }} style={styles.thumbnail} resizeMode="cover" />
           <View style={styles.thumbnailPlay}>
@@ -36,12 +39,16 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
           </View>
         </View>
       ) : null}
-      <View style={styles.videoCard}>
-        <Ionicons name={message.video?.available ? 'play-circle' : 'videocam-off-outline'} size={s(22)} color={COLORS.softGold} />
-        <Text style={styles.videoText} numberOfLines={2}>
-          {message.video?.available ? getVideoDisplayTitle(message.video.title) || 'Video ansehen' : 'Video nicht mehr verfügbar'}
-        </Text>
-      </View>
+      {/* Below the thumbnail only a real title is shown; the raw "video1234" names are hidden.
+          Without a thumbnail the card stays so the bubble is never empty. */}
+      {!hasThumbnail || videoTitle ? (
+        <View style={styles.videoCard}>
+          <Ionicons name={message.video?.available ? 'play-circle' : 'videocam-off-outline'} size={s(22)} color={COLORS.softGold} />
+          <Text style={styles.videoText} numberOfLines={2}>
+            {message.video?.available ? videoTitle || 'Video ansehen' : 'Video nicht mehr verfügbar'}
+          </Text>
+        </View>
+      ) : null}
     </Pressable>
   ) : null;
 

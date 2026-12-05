@@ -18,6 +18,10 @@ test('internal video numbers are removed from displayed titles', () => {
   assert.equal(getVideoDisplayTitle('Fokus am Morgen #12'), 'Fokus am Morgen');
   assert.equal(getVideoDisplayTitle('Video 3: Disziplin'), 'Disziplin');
   assert.equal(getVideoDisplayTitle('Fokus (12)'), 'Fokus');
+  assert.equal(getVideoDisplayTitle('video1234234'), null);
+  assert.equal(getVideoDisplayTitle('video3294'), null);
+  assert.equal(getVideoDisplayTitle('video1234234.mp4'), null);
+  assert.equal(getVideoDisplayTitle('VID_3294'), null);
 });
 
 test('real titles and numbers inside a title stay untouched', () => {
