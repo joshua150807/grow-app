@@ -8,16 +8,23 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants/colors';
 import { s, sv } from '../../constants/layout';
 
+import { isCommunityEnabled } from '../../features/community/communityFlags';
+import { useCommunityInbox } from '../../features/community/hooks/useCommunityInbox';
+import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserId';
+import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
+import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { getSavedDeepWorkSession } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
 
 
 const SAMSUNG_LARGE_NAV_INSET_THRESHOLD = 32;
+// Community replaces the feedback tab when enabled; feedback stays reachable as a route.
+const COMMUNITY_ENABLED = isCommunityEnabled();
 const IS_SAMSUNG_ANDROID =
   Platform.OS === 'android' &&
   String(Platform.constants?.Manufacturer ?? '').toLowerCase() === 'samsung';
 
-function TabIcon({ name, color, size, focused }) {
+function TabIcon({ name, color, size, focused, badge = false }) {
   return (
     <View
       style={{
@@ -37,6 +44,21 @@ function TabIcon({ name, color, size, focused }) {
         size={size}
         color={focused ? COLORS.softGold : color}
       />
+      {badge ? (
+        <View
+          style={{
+            position: 'absolute',
+            top: s(7),
+            right: s(7),
+            width: s(9),
+            height: s(9),
+            borderRadius: 999,
+            backgroundColor: COLORS.gold,
+            borderWidth: 1.5,
+            borderColor: COLORS.darkTabBar,
+          }}
+        />
+      ) : null}
       {focused && (
         <View
           style={{
@@ -95,6 +117,10 @@ function CustomTabButton(props) {
 export default function TabsLayout() {
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const currentUserId = useCurrentUserId();
+  useCommunityInbox({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
+  useCommunityPush({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
+  const communityUnread = useInboxUnread();
 
   const hasLargeAndroidNavigationInset =
     Platform.OS === 'android' && insets.bottom > SAMSUNG_LARGE_NAV_INSET_THRESHOLD;
@@ -144,11 +170,19 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="feedback"
-        options={{
+        options={COMMUNITY_ENABLED ? { href: null } : {
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="mail-outline" color={color} size={s(18)} focused={focused} />
           ),
         }}
+      />
+      <Tabs.Screen
+        name="community"
+        options={COMMUNITY_ENABLED ? {
+          tabBarIcon: ({ color, focused }) => (
+            <TabIcon name="people-outline" color={color} size={s(24)} focused={focused} badge={communityUnread > 0} />
+          ),
+        } : { href: null }}
       />
       <Tabs.Screen
         name="index"
@@ -178,6 +212,8 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
+          // Leaving the tab returns the profile stack (statistics screens) to the profile itself.
+          popToTopOnBlur: true,
           tabBarIcon: ({ color, focused }) => (
             <TabIcon name="person-circle-outline" color={color} size={s(26)} focused={focused} />
           ),

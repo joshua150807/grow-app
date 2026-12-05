@@ -4,6 +4,22 @@ import {
   getEventInterval,
   isValidDateString,
 } from '../utils/plannerUtils';
+import {
+  clearPreloadedToolData,
+  getPreloadedToolData,
+  setPreloadedToolData,
+} from '../../../../lib/preloadedTools';
+
+// Der Speicher-Cache bleibt die schnelle Quelle. Zusätzlich wird jeder Tag/Monat
+// im zentralen Tool-Cache pro Nutzer persistiert, damit der Planner offline
+// den zuletzt geladenen Stand zeigen kann.
+function persistedDayKey(ownerId, date) {
+  return `planner:${ownerId}:day:${date}`;
+}
+
+function persistedMonthKey(ownerId, year, zeroBasedMonth) {
+  return `planner:${ownerId}:month:${year}:${zeroBasedMonth}`;
+}
 
 const ownerCaches = new Map();
 
@@ -43,7 +59,13 @@ function monthKey(year, zeroBasedMonth) {
 export function getPlannerDayCache(ownerId, date) {
   if (!isValidDateString(date)) return null;
   const cache = getOwnerCache(ownerId);
-  return cache?.days.has(date) ? cache.days.get(date) : null;
+  if (cache?.days.has(date)) return cache.days.get(date);
+  if (!isValidOwnerId(ownerId)) return null;
+
+  const persisted = getPreloadedToolData(persistedDayKey(ownerId, date));
+  if (persisted == null) return null;
+  getOwnerCache(ownerId, { create: true }).days.set(date, persisted);
+  return persisted;
 }
 
 export function setPlannerDayCache(ownerId, date, data) {
@@ -51,13 +73,20 @@ export function setPlannerDayCache(ownerId, date, data) {
   const cache = getOwnerCache(ownerId, { create: true });
   if (!cache) return;
   cache.days.set(date, data);
+  setPreloadedToolData(persistedDayKey(ownerId, date), data);
 }
 
 export function getPlannerMonthCache(ownerId, year, zeroBasedMonth) {
   if (!isValidMonth(year, zeroBasedMonth)) return null;
   const cache = getOwnerCache(ownerId);
   const key = monthKey(year, zeroBasedMonth);
-  return cache?.months.has(key) ? cache.months.get(key).data : null;
+  if (cache?.months.has(key)) return cache.months.get(key).data;
+  if (!isValidOwnerId(ownerId)) return null;
+
+  const persisted = getPreloadedToolData(persistedMonthKey(ownerId, year, zeroBasedMonth));
+  if (persisted == null) return null;
+  getOwnerCache(ownerId, { create: true }).months.set(key, { year, zeroBasedMonth, data: persisted });
+  return persisted;
 }
 
 export function setPlannerMonthCache(ownerId, year, zeroBasedMonth, data) {
@@ -69,10 +98,18 @@ export function setPlannerMonthCache(ownerId, year, zeroBasedMonth, data) {
     zeroBasedMonth,
     data,
   });
+  setPreloadedToolData(persistedMonthKey(ownerId, year, zeroBasedMonth), data);
 }
 
 export function clearPlannerOwnerCache(ownerId) {
   if (!isValidOwnerId(ownerId)) return;
+  const cache = ownerCaches.get(ownerId);
+  if (cache) {
+    cache.days.forEach((_value, date) => clearPreloadedToolData(persistedDayKey(ownerId, date)));
+    cache.months.forEach((entry) => {
+      clearPreloadedToolData(persistedMonthKey(ownerId, entry.year, entry.zeroBasedMonth));
+    });
+  }
   ownerCaches.delete(ownerId);
 }
 
@@ -87,12 +124,14 @@ export function invalidatePlannerEventCaches(ownerId, events) {
   for (const date of cache.days.keys()) {
     if (candidates.some(event => eventOverlapsDate(event, date))) {
       cache.days.delete(date);
+      clearPreloadedToolData(persistedDayKey(ownerId, date));
     }
   }
 
   for (const [key, entry] of cache.months.entries()) {
     if (candidates.some(event => eventOverlapsMonth(event, entry.year, entry.zeroBasedMonth))) {
       cache.months.delete(key);
+      clearPreloadedToolData(persistedMonthKey(ownerId, entry.year, entry.zeroBasedMonth));
     }
   }
 }

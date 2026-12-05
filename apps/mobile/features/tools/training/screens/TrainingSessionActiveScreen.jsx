@@ -9,9 +9,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../../constants/colors';
 import { s, sv } from '../../../../constants/layout';
-import { supabase } from '../../../../services/supabaseClient';
 import { useTrainingPlan } from '../hooks/useTrainingPlan';
-import { createTrainingSession } from '../services/trainingSessionService';
+import { saveTrainingSessionOfflineFirst } from '../services/trainingSessionSync';
 import { styles } from '../styles/trainingStyles';
 import { triggerHaptic } from '../../../../lib/haptics';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
@@ -171,10 +170,6 @@ export default function TrainingSessionActiveScreen() {
     setSaving(true);
     setSaveError(null);
     try {
-      const { data: userData, error: userError } = await supabase.auth.getUser();
-      if (userError) throw userError;
-      const userId = userData?.user?.id;
-      if (!userId) throw new Error('Kein eingeloggter Nutzer gefunden.');
       const durationMinutes = isRunDay ? parsePositiveInt(runDurationMinutes) : null;
       const distanceKm = isRunDay ? parsePositiveDecimal(runDistanceKm) : null;
       if (isRunDay && durationMinutes === null && distanceKm === null) {
@@ -195,11 +190,25 @@ export default function TrainingSessionActiveScreen() {
         setSaveError(`Prüfe "${invalid.name}": Sätze und Wiederholungen müssen größer 0 sein.`);
         return;
       }
-      await createTrainingSession({
-        userId, planId: plan.id, dayId: selectedDay.id, sessionType: isRunDay ? 'run' : 'gym',
+      // Offline-first: ohne Netz landet die Einheit in der lokalen Queue und
+      // wird automatisch hochgeladen, sobald das Netz zurück ist.
+      const result = await saveTrainingSessionOfflineFirst({
+        planId: plan.id, dayId: selectedDay.id, sessionType: isRunDay ? 'run' : 'gym',
         note: sessionNote.trim(), exercises: sessionExercises,
         runDurationMinutes: durationMinutes, runDistanceKm: distanceKm, runPace: safeText(runPace) || null,
+      }, {
+        display: {
+          dayName: selectedDay.name,
+          sessionType: isRunDay ? 'run' : 'gym',
+          exerciseCount: sessionExercises.length,
+        },
       });
+      if (result.status === 'queued') {
+        Alert.alert(isRunDay ? 'Lauf offline gespeichert' : 'Training offline gespeichert',
+          'Deine Einheit ist auf dem Gerät gespeichert und wird automatisch hochgeladen, sobald du wieder online bist.',
+          [{ text: 'OK', onPress: () => router.back() }]);
+        return;
+      }
       Alert.alert(isRunDay ? 'Lauf gespeichert' : 'Training gespeichert',
         isRunDay ? 'Deine Laufeinheit wurde erfolgreich gespeichert.' : 'Dein Training wurde vollständig gespeichert.',
         [{ text: 'OK', onPress: () => router.back() }]);

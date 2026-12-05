@@ -51,7 +51,7 @@ describe('profile stats and deep-work PostgreSQL integration', () => {
     pool = new Pool({ connectionString: guardedUrl() });
     await pool.query(`
       drop table if exists public.todo_completion_events, public.deep_work_sessions, public.habit_completions, public.habits,
-        public.todos, public.training_sessions, public.goals, public.daily_planner_events cascade;
+        public.todos, public.training_sessions, public.training_sessions_v2, public.goals, public.daily_planner_events cascade;
       drop function if exists public.record_todo_first_completion();
       drop table if exists auth.users cascade;
       create schema if not exists auth;
@@ -70,6 +70,9 @@ describe('profile stats and deep-work PostgreSQL integration', () => {
         due_at timestamptz, created_at timestamptz default now()
       );
       create table public.training_sessions (id uuid primary key, user_id uuid not null);
+      create table public.training_sessions_v2 (
+        id uuid primary key, user_id uuid not null, status text not null check (status in ('completed', 'incomplete'))
+      );
       create table public.goals (id uuid primary key, user_id uuid not null, category text, completed boolean default false);
       create table public.daily_planner_events (id uuid primary key, user_id uuid not null, date date not null);
       grant usage on schema auth, public to authenticated;
@@ -92,7 +95,7 @@ describe('profile stats and deep-work PostgreSQL integration', () => {
   beforeEach(async () => {
     await pool.query(`
       truncate public.todo_completion_events, public.deep_work_sessions, public.habit_completions, public.habits, public.todos,
-        public.training_sessions, public.goals, public.daily_planner_events, auth.users cascade
+        public.training_sessions, public.training_sessions_v2, public.goals, public.daily_planner_events, auth.users cascade
     `);
     await pool.query('insert into auth.users (id) values ($1), ($2)', [userA, userB]);
   });
@@ -102,7 +105,7 @@ describe('profile stats and deep-work PostgreSQL integration', () => {
     try {
       await pool.query(`
         drop table if exists public.todo_completion_events, public.deep_work_sessions, public.habit_completions, public.habits,
-          public.todos, public.training_sessions, public.goals, public.daily_planner_events cascade;
+          public.todos, public.training_sessions, public.training_sessions_v2, public.goals, public.daily_planner_events cascade;
         drop function if exists public.record_todo_first_completion();
         drop table if exists auth.users cascade;
         drop function if exists auth.uid();
@@ -301,12 +304,15 @@ describe('profile stats and deep-work PostgreSQL integration', () => {
     [randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),userA,userB]);
     await pool.query(`insert into public.deep_work_sessions (user_id,client_session_id,duration_seconds,completed_at) values ($1,'one',60,now()),($1,'two',120,now()),($2,'foreign',999,now())`, [userA,userB]);
     await pool.query(`insert into public.training_sessions (id,user_id) values ($1,$4),($2,$4),($3,$5)`, [randomUUID(),randomUUID(),randomUUID(),userA,userB]);
+    await pool.query(`insert into public.training_sessions_v2 (id,user_id,status) values
+      ($1,$5,'completed'),($2,$5,'completed'),($3,$5,'incomplete'),($4,$6,'completed')`,
+    [randomUUID(),randomUUID(),randomUUID(),randomUUID(),userA,userB]);
     await pool.query(`insert into public.goals (id,user_id,category,completed) values ($1,$5,'monthly',false),($2,$5,'yearly',true),($3,$5,'lifetime',false),($4,$6,'monthly',false)`, [randomUUID(),randomUUID(),randomUUID(),randomUUID(),userA,userB]);
     await pool.query(`insert into public.daily_planner_events (id,user_id,date) values ($1,$6,'2026-07-13'),($2,$6,'2026-07-13'),($3,$6,'2026-07-19'),($4,$6,'2026-07-20'),($5,$7,'2026-07-14')`, [randomUUID(),randomUUID(),randomUUID(),randomUUID(),randomUUID(),userA,userB]);
     const source = await createProfileStatsRepository(pool).load(userA, getCalendarBounds(new Date('2026-07-19T12:00:00Z'), 'Europe/Berlin'));
     expect(source.habits).toHaveLength(2);
     expect(source.completions).toHaveLength(2);
-    expect(source).toMatchObject({ todosCompleted: 1, todosTotal: 2, todosCompletedAllTime: 2, deepWorkSeconds: 180, trainingSessions: 2, goals: 3 });
+    expect(source).toMatchObject({ todosCompleted: 1, todosTotal: 2, todosCompletedAllTime: 2, deepWorkSeconds: 180, trainingSessions: 4, goals: 3 });
     expect(source.plannedDates).toEqual(['2026-07-13', '2026-07-19']);
   });
 });

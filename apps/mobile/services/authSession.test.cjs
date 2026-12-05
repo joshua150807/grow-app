@@ -4,7 +4,7 @@ const test = require('node:test');
 const { transformFileSync } = require('@babel/core');
 const transformModulesCommonJs = require('@babel/plugin-transform-modules-commonjs');
 
-function loadLogout({ signOut }) {
+function loadLogout({ signOut, removeSession }) {
   const filename = path.resolve(__dirname, 'authSession.js');
   const code = transformFileSync(filename, {
     babelrc: false,
@@ -15,7 +15,10 @@ function loadLogout({ signOut }) {
   const routes = [];
   const localRequire = (request) => {
     if (request === 'expo-router') return { router: { replace: (route) => routes.push(route) } };
-    if (request === './supabaseClient') return { supabase: { auth: { signOut } } };
+    if (request === './supabaseClient') return { supabase: { auth: { signOut, _removeSession: removeSession } } };
+    if (request === '../lib/offline/networkErrors') {
+      return { isNetworkError: (error) => error?.code === 'TEST_OFFLINE' };
+    }
     return require(request);
   };
   new Function('require', 'module', 'exports', code)(localRequire, module, module.exports);
@@ -52,4 +55,51 @@ test('central logout is single-flight', async () => {
   assert.equal(calls, 1);
   resolveSignOut({ error: null });
   await first;
+});
+
+test('offline logout removes the local session and still navigates to login', async () => {
+  let removed = 0;
+  const { service, routes } = loadLogout({
+    signOut: async () => ({ error: { code: 'TEST_OFFLINE' } }),
+    removeSession: async () => { removed += 1; },
+  });
+  await service.logoutCurrentUser();
+  assert.equal(removed, 1);
+  assert.deepEqual(routes, ['/login']);
+});
+
+test('non-network sign-out errors do not remove the session locally', async () => {
+  let removed = 0;
+  const expected = { code: 'SERVER' };
+  const { service, routes } = loadLogout({
+    signOut: async () => ({ error: expected }),
+    removeSession: async () => { removed += 1; },
+  });
+  await assert.rejects(service.logoutCurrentUser(), (error) => error === expected);
+  assert.equal(removed, 0);
+  assert.deepEqual(routes, []);
+});
+
+test('runs registered cleanup tasks before signing out', async () => {
+  const order = [];
+  const { service } = loadLogout({ signOut: async () => { order.push('signOut'); return { error: null }; } });
+  const unregister = service.registerBeforeSignOutTask(async () => { order.push('task'); });
+  await service.logoutCurrentUser();
+  assert.deepEqual(order, ['task', 'signOut']);
+  unregister();
+  order.length = 0;
+  await service.logoutCurrentUser();
+  assert.deepEqual(order, ['signOut']);
+});
+
+test('logout still completes when a cleanup task hangs or fails', async () => {
+  let signedOut = false;
+  const { service, routes } = loadLogout({ signOut: async () => { signedOut = true; return { error: null }; } });
+  service.registerBeforeSignOutTask(() => new Promise(() => {}));
+  service.registerBeforeSignOutTask(async () => { throw new Error('offline'); });
+  const started = Date.now();
+  await service.logoutCurrentUser({ taskTimeoutMs: 50 });
+  assert.equal(signedOut, true);
+  assert.deepEqual(routes, ['/login']);
+  assert.ok(Date.now() - started < 1000);
 });

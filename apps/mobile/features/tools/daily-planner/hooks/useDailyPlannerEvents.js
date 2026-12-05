@@ -22,6 +22,11 @@ import {
 } from '../cache/plannerCache';
 import { getCurrentUserId } from '../../../../services/authUser';
 import { supabase } from '../../../../services/supabaseClient';
+import {
+  blockIfOffline,
+  offlineAwareLoadMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 function normalizeEvent(event) {
   if (!event || !event.id || !isValidDateString(event.date)) return null;
@@ -95,7 +100,11 @@ export function useDailyPlannerEvents(currentYear, currentMonth, selectedDate) {
     };
 
     const { data: { subscription } = {} } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event, session) => {
+        // Offline mit abgelaufenem Token kommt INITIAL_SESSION ohne Session,
+        // obwohl der Nutzer eingeloggt bleibt. Den Startzustand ermittelt
+        // resolveInitialOwner().
+        if (event === 'INITIAL_SESSION' && !session) return;
         authSequence += 1;
         if (mountedRef.current) activateOwner(session?.user?.id ?? null);
       }
@@ -154,13 +163,16 @@ export function useDailyPlannerEvents(currentYear, currentMonth, selectedDate) {
       eventsRef.current = data;
       setEvents(data);
       setPlannerDayCache(requestOwnerId, dateStr, data);
-    } catch {
+    } catch (error) {
       if (
         !mountedRef.current
         || requestId !== dayRequestRef.current
         || ownerRef.current !== requestOwnerId
       ) return;
-      setDayError('Termine konnten nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Termine des Tages stehen lassen.
+      const hasCachedDay = getPlannerDayCache(requestOwnerId, dateStr) != null;
+      if (shouldKeepCachedDataOnError(error, hasCachedDay)) return;
+      setDayError(offlineAwareLoadMessage(error, 'Termine konnten nicht geladen werden.'));
     } finally {
       if (
         mountedRef.current
@@ -248,6 +260,9 @@ export function useDailyPlannerEvents(currentYear, currentMonth, selectedDate) {
     if (isMultiDay && endDate < eventDate) return null;
     const canonicalEndDate = isMultiDay ? endDate : null;
 
+    // Offline nur lesbar: blockieren, bevor etwas optimistisch angezeigt wird.
+    if (blockIfOffline()) return null;
+
     let mutationOwnerId;
     try {
       mutationOwnerId = await requireMutationOwner();
@@ -316,6 +331,7 @@ export function useDailyPlannerEvents(currentYear, currentMonth, selectedDate) {
 
   const removeEvent = useCallback(async (id) => {
     if (!id) return;
+    if (blockIfOffline()) return;
 
     let mutationOwnerId;
     try {

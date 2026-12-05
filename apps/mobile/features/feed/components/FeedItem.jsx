@@ -87,6 +87,7 @@ export default function FeedItem({
   onRatingDragStart,
   onRatingDragEnd,
   isInteractionDisabled = false,
+  onShare,
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -371,6 +372,7 @@ export default function FeedItem({
             setIsPausedByUser(false);
           }}
           isActive={isActive}
+          onShare={onShare}
         />
       </View>
 

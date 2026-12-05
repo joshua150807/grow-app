@@ -63,8 +63,14 @@ export function createProfileStatsRepository(db: Queryable = getPgPool()): Profi
            from public.deep_work_sessions where user_id = $1`,
           [userId],
         ),
+        // Trainings from both generations: every V1 session plus completed Training V2
+        // sessions — the same "completed" rule Training V2's own progress view counts by.
         db.query<{ total: string }>(
-          `select count(*)::text as total from public.training_sessions where user_id = $1`, [userId],
+          `select (
+             (select count(*) from public.training_sessions where user_id = $1)
+             + (select count(*) from public.training_sessions_v2 where user_id = $1 and status = 'completed')
+           )::text as total`,
+          [userId],
         ),
         db.query<{ total: string }>(
           `select count(*)::text as total from public.goals where user_id = $1`, [userId],

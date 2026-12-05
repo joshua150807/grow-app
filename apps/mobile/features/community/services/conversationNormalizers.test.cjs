@@ -1,0 +1,56 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const { loadModule } = require('../testUtils/loadModule.cjs');
+
+const communityNormalizers = loadModule(path.resolve(__dirname, './communityNormalizers.js'));
+const normalizers = loadModule(path.resolve(__dirname, './conversationNormalizers.js'), {
+  './communityNormalizers': communityNormalizers,
+});
+
+test('normalizes messages and hides deleted bodies', () => {
+  const page = normalizers.normalizeMessagePage({
+    messages: [
+      { id: 'm1', conversation_id: 'c1', sender: { id: 'u1', username: 'alpha' }, kind: 'text', body: 'Hi', created_at: 't1', cursor: 'x', client_message_id: 'client-1' },
+      { id: 'm2', kind: 'text', body: 'leak', deleted: true, created_at: 't2' },
+      { id: 'm3', kind: 'video_share', video: { id: 'v1', title: 'Clip', thumbnail_url: 'https://t', available: true }, created_at: 't3' },
+      { id: 'broken' },
+    ],
+    next_cursor: 'next',
+  });
+  assert.equal(page.nextCursor, 'next');
+  assert.equal(page.messages.length, 3);
+  assert.deepEqual(page.messages[0].sender, { id: 'u1', username: 'alpha' });
+  assert.equal(page.messages[0].status, 'sent');
+  assert.equal(page.messages[1].body, null);
+  assert.deepEqual(page.messages[2].video, { id: 'v1', title: 'Clip', thumbnailUrl: 'https://t', available: true });
+  assert.throws(() => normalizers.normalizeMessagePage({}));
+});
+
+test('normalizes conversations with peers, previews and members', () => {
+  const page = normalizers.normalizeConversationPage({
+    conversations: [{
+      id: 'c1',
+      type: 'direct',
+      peer: { id: 'u2', username: 'bravo', avatar_url: null },
+      member_count: 2,
+      last_message: { id: 'm1', kind: 'text', body_preview: 'Hi', sender_id: 'u2', created_at: 't', deleted: false },
+      unread_count: 3,
+      muted: false,
+      my_role: 'member',
+      can_send: true,
+    }],
+    next_cursor: null,
+  });
+  assert.equal(page.conversations[0].peer.username, 'bravo');
+  assert.equal(page.conversations[0].unreadCount, 3);
+  assert.equal(page.conversations[0].lastMessage.bodyPreview, 'Hi');
+
+  const details = normalizers.normalizeConversationDetails({
+    conversation: { id: 'c1', type: 'group', title: 'Gym', can_send: true, members: [{ id: 'u1', username: 'alpha', role: 'owner' }, { id: 1 }] },
+  });
+  assert.equal(details.type, 'group');
+  assert.deepEqual(details.members, [{ id: 'u1', username: 'alpha', avatarUrl: null, role: 'owner' }]);
+  assert.equal(normalizers.normalizeUnreadCount({ unread_count: 4 }), 4);
+  assert.equal(normalizers.normalizeUnreadCount({ unread_count: 'x' }), 0);
+});

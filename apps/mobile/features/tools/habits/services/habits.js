@@ -1,5 +1,6 @@
 import { supabase } from '../../../../services/supabaseClient';
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 const habitCompletionListeners = new Set();
 
@@ -124,6 +125,7 @@ export async function getHabits(expectedUserId = null) {
 }
 
 export async function addHabit(name, days, linkedTool = null, expectedUserId = null) {
+  assertOnline();
   const userId = await resolveUserId(expectedUserId);
 
   const safeName = typeof name === 'string' ? name.trim() : '';
@@ -151,6 +153,7 @@ export async function addHabit(name, days, linkedTool = null, expectedUserId = n
 
 
 export async function updateHabit(id, name, days, linkedTool = null, expectedUserId = null) {
+  assertOnline();
   if (!id) throw new Error('Ungültige Gewohnheit.');
 
   const userId = await resolveUserId(expectedUserId);
@@ -192,6 +195,7 @@ export async function updateHabit(id, name, days, linkedTool = null, expectedUse
 }
 
 export async function deleteHabit(id, expectedUserId = null) {
+  assertOnline();
   if (!id) return;
 
   const userId = await resolveUserId(expectedUserId);
@@ -276,6 +280,7 @@ export async function getTodayHabitProgress() {
 
 // isCompleted=true → Eintrag anlegen, false → löschen
 export async function toggleCompletion(habitId, date, isCompleted, expectedUserId = null) {
+  assertOnline();
   const userId = await resolveUserId(expectedUserId);
   if (!habitId || !date) throw new Error('Ungültige Gewohnheit.');
 

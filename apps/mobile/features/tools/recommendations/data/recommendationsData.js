@@ -1,128 +1,71 @@
+// Kuratierte Grow-Empfehlungen (statisch, rein clientseitig).
+//
+// Felder pro Eintrag:
+// - id:           stabil halten – gemerkte/erledigte Einträge werden per ID lokal gespeichert
+// - type:         'book' | 'podcast' | 'youtube' | 'doku' | 'product'
+// - growScore:    redaktionelle Bewertung des Grow-Teams (0–10)
+// - badge:        kurzes Label, z. B. 'Klassiker'
+// - featured:     erscheint in „Heute empfohlen“
+// - coverTone:    Farbschema für das generierte Platzhalter-Cover (siehe COVER_TONES)
+// - image:        optional, echtes Cover (require(...) oder { uri }) – ersetzt das Platzhalter-Cover
+// - originalTitle: optional, Originaltitel bei deutschen Ausgaben (wird klein angezeigt)
+// - shop:         vorbereitet für spätere Kauf-/Shop-Links ({ provider, url, priceLabel }).
+//                 Wird erst angezeigt, wenn SHOW_SHOP_LINKS aktiviert wird (nicht vor Release).
+
+import { BOOKS } from './items/books';
+import { PODCASTS } from './items/podcasts';
+import { VIDEOS } from './items/videos';
+import { DOCS } from './items/docs';
+import { PRODUCTS } from './items/products';
+
+export const SHOW_SHOP_LINKS = false;
+
 export const RECOMMENDATION_TYPES = [
-  { key: 'book', label: 'Bücher', icon: 'book-outline' },
-  { key: 'podcast', label: 'Podcasts', icon: 'mic-outline' },
-  { key: 'product', label: 'Produkte', icon: 'bag-outline' },
+  {
+    key: 'book',
+    label: 'Bücher',
+    tileLabel: 'Bücher',
+    tagline: 'Wissen, das bleibt',
+    railTitle: 'Beliebte Bücher',
+    icon: 'book',
+    coverShape: 'portrait',
+  },
+  {
+    key: 'podcast',
+    label: 'Podcasts',
+    tileLabel: 'Podcasts',
+    tagline: 'Inspiration für unterwegs',
+    railTitle: 'Inspirierende Podcasts',
+    icon: 'mic',
+    coverShape: 'square',
+  },
+  {
+    key: 'youtube',
+    label: 'YouTube',
+    tileLabel: 'YouTube',
+    tagline: 'Lehrreiche Videos',
+    railTitle: 'YouTube-Videos',
+    icon: 'logo-youtube',
+    coverShape: 'landscape',
+  },
+  {
+    key: 'doku',
+    label: 'Dokus',
+    tileLabel: 'Dokus',
+    tagline: 'Geschichten, die antreiben',
+    railTitle: 'Dokus & Filme',
+    icon: 'film',
+    coverShape: 'landscape',
+  },
+  {
+    key: 'product',
+    label: 'Produkte',
+    tileLabel: 'Produkte',
+    tagline: 'Tools, die dich voranbringen',
+    railTitle: 'Empfohlene Produkte',
+    icon: 'bag-handle',
+    coverShape: 'square',
+  },
 ];
 
-export const RECOMMENDATIONS = [
-  {
-    id: 'atomic-habits',
-    type: 'book',
-    title: 'Atomic Habits',
-    creator: 'James Clear',
-    category: 'Gewohnheiten',
-    level: 'Einsteiger',
-    duration: 'ca. 8 Std.',
-    tagline: 'Für bessere Gewohnheiten und ein System, das dich automatisch in Richtung Ziel bewegt.',
-    why: 'Sehr stark für Grow-Nutzer, weil das Buch erklärt, wie kleine Handlungen langfristig Identität und Ergebnisse formen.',
-    actionText: 'Merken',
-  },
-  {
-    id: 'cant-hurt-me',
-    type: 'book',
-    title: "Can\'t Hurt Me",
-    creator: 'David Goggins',
-    category: 'Disziplin',
-    level: 'Hart',
-    duration: 'ca. 10 Std.',
-    tagline: 'Für mentale Härte, Eigenverantwortung und den Moment, in dem du keine Ausreden mehr akzeptierst.',
-    why: 'Passt perfekt zum Grow-Vibe, ist aber intensiv. Gut für Nutzer, die klare Konfrontation statt sanfte Motivation wollen.',
-    actionText: 'Merken',
-  },
-  {
-    id: 'deep-work',
-    type: 'book',
-    title: 'Deep Work',
-    creator: 'Cal Newport',
-    category: 'Fokus',
-    level: 'Mittel',
-    duration: 'ca. 7 Std.',
-    tagline: 'Für konzentriertes Arbeiten ohne Ablenkung.',
-    why: 'Direkt nützlich für Schule, Arbeit, Business und Coding. Unterstützt den Deep Work Timer in Grow.',
-    actionText: 'Merken',
-  },
-  {
-    id: 'psychology-of-money',
-    type: 'book',
-    title: 'The Psychology of Money',
-    creator: 'Morgan Housel',
-    category: 'Money Mindset',
-    level: 'Einsteiger',
-    duration: 'ca. 6 Std.',
-    tagline: 'Für ein besseres Verständnis von Geld, Verhalten und langfristigem Denken.',
-    why: 'Guter Einstieg, weil das Buch nicht trocken über Finanzen spricht, sondern über Entscheidungen, Geduld und Verhalten.',
-    actionText: 'Merken',
-  },
-  {
-    id: 'huberman-lab',
-    type: 'podcast',
-    title: 'Huberman Lab',
-    creator: 'Andrew Huberman',
-    category: 'Performance',
-    level: 'Mittel',
-    duration: '60–120 Min.',
-    tagline: 'Wissenschaftlich geprägte Folgen zu Fokus, Schlaf, Training und Verhalten.',
-    why: 'Guter Content für Nutzer, die verstehen wollen, wie Körper und Gehirn Leistung beeinflussen.',
-    actionText: 'Anhören',
-  },
-  {
-    id: 'modern-wisdom',
-    type: 'podcast',
-    title: 'Modern Wisdom',
-    creator: 'Chris Williamson',
-    category: 'Mindset',
-    level: 'Mittel',
-    duration: '60–120 Min.',
-    tagline: 'Gespräche über Erfolg, Verhalten, Beziehungen, Training und persönliches Wachstum.',
-    why: 'Breit genug für viele Grow-Nutzer und oft nah an Selbstverbesserung, Disziplin und Lebensstrategie.',
-    actionText: 'Anhören',
-  },
-  {
-    id: 'diary-of-ceo',
-    type: 'podcast',
-    title: 'The Diary Of A CEO',
-    creator: 'Steven Bartlett',
-    category: 'Business',
-    level: 'Einsteiger',
-    duration: '60–120 Min.',
-    tagline: 'Interviews über Business, Persönlichkeit, Gesundheit und Erfolg.',
-    why: 'Kann Nutzer inspirieren, weil echte Lebensläufe, Denkweisen und Entscheidungen sichtbar werden.',
-    actionText: 'Anhören',
-  },
-  {
-    id: 'disziplin-notebook',
-    type: 'product',
-    title: 'Disziplin-Notizbuch',
-    creator: 'Analoges Tool',
-    category: 'Planung',
-    level: 'Einfach',
-    duration: 'täglich 5 Min.',
-    tagline: 'Für Tagesziele, Reflexion und klare Prioritäten.',
-    why: 'Ein einfaches Notizbuch reicht oft, um Gedanken zu ordnen und den Tag bewusst zu starten.',
-    actionText: 'Ansehen',
-  },
-  {
-    id: 'focus-timer',
-    type: 'product',
-    title: 'Fokus-Timer',
-    creator: 'Deep Work Setup',
-    category: 'Produktivität',
-    level: 'Einfach',
-    duration: '25–90 Min.',
-    tagline: 'Ein physischer Timer als Startsignal für konzentrierte Arbeit.',
-    why: 'Kann den Deep Work Timer ergänzen, weil ein sichtbares Objekt am Schreibtisch den Fokus-Modus greifbarer macht.',
-    actionText: 'Ansehen',
-  },
-  {
-    id: 'gym-bag-essentials',
-    type: 'product',
-    title: 'Gym Bag Essentials',
-    creator: 'Training',
-    category: 'Fitness',
-    level: 'Einfach',
-    duration: 'dauerhaft',
-    tagline: 'Eine vorbereitete Tasche senkt die Hürde, wirklich zum Training zu gehen.',
-    why: 'Das Produkt selbst ist nicht magisch. Der Vorteil ist Vorbereitung: weniger Reibung, weniger Ausreden.',
-    actionText: 'Ansehen',
-  },
-];
+export const RECOMMENDATIONS = [...BOOKS, ...PODCASTS, ...VIDEOS, ...DOCS, ...PRODUCTS];

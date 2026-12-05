@@ -7,6 +7,14 @@ import {
   deleteJournalEntry,
 } from '../services/journal';
 import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  blockIfOffline,
+  createOfflineError,
+  offlineAwareLoadMessage,
+  offlineAwareMessage,
+  OFFLINE_WRITE_MESSAGE,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 export function useJournalEntries(selectedDate) {
   const preloadedJournalData = getPreloadedToolData('journal');
@@ -36,7 +44,10 @@ export function useJournalEntries(selectedDate) {
       setEntries(entriesData);
       savePreloadedData(entriesData);
     } catch (e) {
-      setLoadError('Journal konnte nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Einträge stehen lassen, kein Fehlerzustand.
+      if (!shouldKeepCachedDataOnError(e, getPreloadedToolData('journal') != null)) {
+        setLoadError(offlineAwareLoadMessage(e, 'Journal konnte nicht geladen werden.'));
+      }
     } finally {
       if (!silent) {
         setLoading(false);
@@ -70,6 +81,10 @@ export function useJournalEntries(selectedDate) {
   }, [savePreloadedData]);
 
   const update = useCallback(async (id, payload) => {
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      throw createOfflineError();
+    }
     const previousEntries = entries;
 
     setEntries(prev => {
@@ -97,7 +112,7 @@ export function useJournalEntries(selectedDate) {
         return nextEntries;
       });
     } catch (e) {
-      setActionError('Journal-Eintrag konnte nicht aktualisiert werden.');
+      setActionError(offlineAwareMessage(e, 'Journal-Eintrag konnte nicht aktualisiert werden.'));
       setEntries(previousEntries);
       savePreloadedData(previousEntries);
       throw e;
@@ -105,6 +120,10 @@ export function useJournalEntries(selectedDate) {
   }, [entries, savePreloadedData]);
 
   const remove = useCallback(async (id) => {
+    if (blockIfOffline()) {
+      setActionError(OFFLINE_WRITE_MESSAGE);
+      return;
+    }
     const previousEntries = entries;
     setEntries(prev => {
       const nextEntries = prev.filter(entry => entry.id !== id);

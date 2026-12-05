@@ -1,5 +1,6 @@
 import { supabase } from '../../../../services/supabaseClient';
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 export async function getJournalEntries() {
   const userId = await getCurrentUserId();
@@ -24,6 +25,7 @@ export async function addJournalEntry({
   habitsCompleted,
   missedHabits,
 }) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt');
 
@@ -52,6 +54,7 @@ export async function updateJournalEntry(id, {
   habitsCompleted,
   missedHabits,
 }) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt');
 
@@ -80,6 +83,7 @@ export async function updateJournalEntry(id, {
 }
 
 export async function deleteJournalEntry(id) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt');
 

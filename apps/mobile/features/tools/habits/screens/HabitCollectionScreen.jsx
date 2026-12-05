@@ -2,9 +2,7 @@ import { useCallback, useMemo } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   Pressable,
-  FlatList,
   ImageBackground,
   LayoutAnimation,
 } from 'react-native';
@@ -21,6 +19,7 @@ import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { styles as habitStyles } from '../styles/habitStyles';
 import { HABITS_PAGE_BG } from '../../../../constants/toolAssets';
+import ReorderableToolScrollView from '../../components/ReorderableToolScrollView';
 
 export default function HabitCollectionScreen() {
   const { collectionId } = useLocalSearchParams();
@@ -31,6 +30,7 @@ export default function HabitCollectionScreen() {
     loadError,
     loadCollection,
     reloadCompletions,
+    reorderMembers,
   } = useHabitCollection(collectionId);
 
   const selectedDay = getTodayIndex();
@@ -59,6 +59,14 @@ export default function HabitCollectionScreen() {
   const orderedMemberHabits = useMemo(
     () => partitionHabitsByCompletion(memberHabits, allCompletedIds),
     [memberHabits, allCompletedIds]
+  );
+  const openMemberHabits = useMemo(
+    () => orderedMemberHabits.filter(habit => !allCompletedIds.has(habit.id)),
+    [allCompletedIds, orderedMemberHabits]
+  );
+  const completedMemberHabits = useMemo(
+    () => orderedMemberHabits.filter(habit => allCompletedIds.has(habit.id)),
+    [allCompletedIds, orderedMemberHabits]
   );
 
   const progress = useMemo(() => {
@@ -105,8 +113,14 @@ export default function HabitCollectionScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={habitStyles.content} showsVerticalScrollIndicator={false}>
-        {showLoading ? (
+      <ReorderableToolScrollView
+        data={!collectionLoading ? openMemberHabits : []}
+        keyExtractor={habit => habit.id}
+        contentContainerStyle={habitStyles.content}
+        showsVerticalScrollIndicator={false}
+        onReorder={items => reorderMembers(items, allCompletedIds)}
+        ItemSeparatorComponent={() => <View style={{ height: sv(10) }} />}
+        ListHeaderComponent={showLoading ? (
           <ToolStateCard loading title="Sammlung wird geladen" subtitle="..." />
         ) : loadError ? (
           <ToolStateCard
@@ -149,31 +163,42 @@ export default function HabitCollectionScreen() {
                 title="Keine Gewohnheiten"
                 subtitle="Diese Sammlung hat noch keine Gewohnheiten."
               />
-            ) : (
-              <FlatList
-                scrollEnabled={false}
-                data={orderedMemberHabits}
-                contentContainerStyle={habitStyles.list}
-                keyExtractor={h => h.id}
-                renderItem={({ item: habit }) => (
-                  <HabitItem
-                    habit={habit}
-                    selectedDay={selectedDay}
-                    done={allCompletedIds.has(habit.id)}
-                    onToggle={handleToggleMember}
-                    showActions={false}
-                    onOpenLinkedTool={() => {
-                      if (habit.linked_tool_route) {
-                        router.push(habit.linked_tool_route);
-                      }
-                    }}
-                  />
-                )}
-              />
-            )}
+            ) : null}
           </>
         ) : null}
-      </ScrollView>
+        renderItem={({ item: habit, dragProps, isEditing }) => (
+          <HabitItem
+            habit={habit}
+            selectedDay={selectedDay}
+            done={false}
+            dragProps={dragProps}
+            isEditing={isEditing}
+            onToggle={handleToggleMember}
+            showActions={false}
+            onOpenLinkedTool={() => {
+              if (habit.linked_tool_route) router.push(habit.linked_tool_route);
+            }}
+          />
+        )}
+        ListFooterComponent={completedMemberHabits.length > 0 ? (
+          <View style={[habitStyles.list, { marginTop: sv(10) }]}>
+            {completedMemberHabits.map(habit => (
+              <View key={habit.id} style={{ marginBottom: sv(10) }}>
+                <HabitItem
+                  habit={habit}
+                  selectedDay={selectedDay}
+                  done
+                  onToggle={handleToggleMember}
+                  showActions={false}
+                  onOpenLinkedTool={() => {
+                    if (habit.linked_tool_route) router.push(habit.linked_tool_route);
+                  }}
+                />
+              </View>
+            ))}
+          </View>
+        ) : null}
+      />
     </ImageBackground>
   );
 }

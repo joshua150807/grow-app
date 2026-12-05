@@ -19,10 +19,13 @@ import FeedItem from "./FeedItem";
 import { getSavedVideoIds, toggleVideoBookmark } from "../services/videos";
 import { getCurrentUserId } from "../../../services/authUser";
 import { logger } from "../../../lib/logger";
+import { isCommunityEnabled } from "../../community/communityFlags";
+import ShareVideoSheet from "../../community/components/ShareVideoSheet";
 
 const GROW_LOGO_HEADER = require("../../../assets/images/grow_banner_lossless.webp");
 const { height } = Dimensions.get("window");
 const VIDEO_READY_TIMEOUT_MS = 6500;
+const COMMUNITY_SHARE_ENABLED = isCommunityEnabled();
 
 export default function VideoFeed({
   loadVideos,
@@ -445,6 +448,10 @@ export default function VideoFeed({
     });
   }, [feedData.length]);
 
+  const [shareVideoItem, setShareVideoItem] = useState(null);
+  const handleShare = useCallback((item) => setShareVideoItem(item), []);
+  const handleCloseShare = useCallback(() => setShareVideoItem(null), []);
+
   const renderItem = useCallback(
     ({ item, index }) => (
       <FeedItem
@@ -456,6 +463,7 @@ export default function VideoFeed({
         isMuted={isMuted}
         setIsMuted={setIsMuted}
         onToggleSaved={() => handleToggleSaved(item.id)}
+        onShare={COMMUNITY_SHARE_ENABLED ? () => handleShare(item) : undefined}
         onScrubStart={disableFeedScroll}
         onScrubEnd={enableFeedScroll}
         onRatingDragStart={disableFeedScroll}
@@ -472,6 +480,7 @@ export default function VideoFeed({
       disableFeedScroll,
       enableFeedScroll,
       handleInitialVideoReady,
+      handleShare,
       handleToggleSaved,
       isAppActive,
       isDisabled,
@@ -581,6 +590,10 @@ export default function VideoFeed({
         resizeMode="contain"
         pointerEvents="none"
       />
+
+      {COMMUNITY_SHARE_ENABLED ? (
+        <ShareVideoSheet video={shareVideoItem} onClose={handleCloseShare} />
+      ) : null}
 
       {showBackButton && (
         <Pressable style={styles.backButton} onPress={handleBackPress}>

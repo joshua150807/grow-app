@@ -1,0 +1,213 @@
+import { useCallback, useMemo, useState } from 'react';
+import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+
+import PressableScale from '../../../../components/ui/PressableScale';
+import ToolStateCard from '../../../../components/ui/ToolStateCard';
+import { s } from '../../../../constants/layout';
+import { RECOMMENDATIONS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
+import {
+  FILTER_ALL,
+  FILTER_SAVED,
+  SORT_MODES,
+  countByType,
+  filterRecommendations,
+  isValidFilter,
+  sortRecommendations,
+} from '../utils/recommendationUtils';
+import { useRecommendationLibrary } from '../hooks/useRecommendationLibrary';
+import { useRecommendationRatings } from '../hooks/useRecommendationRatings';
+import RecommendationListCard from '../components/RecommendationListCard';
+import RecommendationDetailSheet from '../components/RecommendationDetailSheet';
+import { REC_THEME } from '../styles/recommendationTheme';
+import { styles } from '../styles/recommendationCategoryStyles';
+
+const TYPE_COUNTS = countByType(RECOMMENDATIONS);
+
+const CHIP_INACTIVE_ICONS = {
+  book: 'book-outline',
+  podcast: 'mic-outline',
+  youtube: 'logo-youtube',
+  doku: 'film-outline',
+  product: 'bag-handle-outline',
+};
+
+const FILTER_CHIPS = [
+  ...RECOMMENDATION_TYPES.map((type) => ({
+    key: type.key,
+    label: type.label,
+    icon: type.icon,
+    inactiveIcon: CHIP_INACTIVE_ICONS[type.key] ?? type.icon,
+  })),
+  { key: FILTER_ALL, label: 'Alle', icon: 'grid', inactiveIcon: 'grid-outline' },
+  { key: FILTER_SAVED, label: 'Gemerkt', icon: 'bookmark', inactiveIcon: 'bookmark-outline' },
+];
+
+function goBack() {
+  if (router.canGoBack()) {
+    router.back();
+  } else {
+    router.replace('/tools/recommendations');
+  }
+}
+
+export default function RecommendationCategoryScreen({ initialFilter }) {
+  const [filter, setFilter] = useState(() =>
+    isValidFilter(RECOMMENDATION_TYPES, initialFilter) ? initialFilter : FILTER_ALL
+  );
+  const [sortMode, setSortMode] = useState(SORT_MODES.score.key);
+  const [selectedId, setSelectedId] = useState(null);
+  const { savedIds, completedIds, toggleSaved, toggleCompleted, markViewed } = useRecommendationLibrary();
+  const { enabled: ratingsEnabled, ratingsById, setRating } = useRecommendationRatings();
+
+  const counts = useMemo(
+    () => ({ ...TYPE_COUNTS, [FILTER_ALL]: RECOMMENDATIONS.length, [FILTER_SAVED]: savedIds.length }),
+    [savedIds.length]
+  );
+
+  const visibleItems = useMemo(
+    () => sortRecommendations(filterRecommendations(RECOMMENDATIONS, filter, savedIds), sortMode),
+    [filter, savedIds, sortMode]
+  );
+
+  const selectedItem = useMemo(
+    () => RECOMMENDATIONS.find((item) => item.id === selectedId) ?? null,
+    [selectedId]
+  );
+
+  const openDetail = useCallback(
+    (item) => {
+      setSelectedId(item.id);
+      markViewed(item.id);
+    },
+    [markViewed]
+  );
+
+  const closeDetail = useCallback(() => setSelectedId(null), []);
+
+  const toggleSort = useCallback(() => {
+    setSortMode((current) => (current === SORT_MODES.score.key ? SORT_MODES.alpha.key : SORT_MODES.score.key));
+  }, []);
+
+  const renderItem = useCallback(
+    ({ item }) => (
+      <RecommendationListCard
+        item={item}
+        saved={savedIds.includes(item.id)}
+        completed={completedIds.includes(item.id)}
+        onPress={openDetail}
+        onToggleSaved={toggleSaved}
+        showRatings={ratingsEnabled}
+        ratingSummary={ratingsById[item.id]}
+      />
+    ),
+    [completedIds, openDetail, ratingsById, ratingsEnabled, savedIds, toggleSaved]
+  );
+
+  const header = (
+    <View>
+      <Text style={styles.kicker}>GROW EMPFEHLUNGEN</Text>
+      <Text style={styles.title}>Deine Bibliothek</Text>
+      <Text style={styles.subtitle}>Kuratierte Empfehlungen, die dich wirklich weiterbringen.</Text>
+
+      <View style={styles.curatedBadge}>
+        <Ionicons name="shield-checkmark" size={14} color={REC_THEME.gold} />
+        <Text style={styles.curatedBadgeText}>Kuratierte Auswahl</Text>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.chipsScroll}
+        contentContainerStyle={styles.chipsRow}
+      >
+        {FILTER_CHIPS.map((chip) => {
+          const active = chip.key === filter;
+
+          return (
+            <PressableScale
+              key={chip.key}
+              onPress={() => setFilter(chip.key)}
+              style={[styles.chip, active && styles.chipActive]}
+              activeScale={0.95}
+              haptic="light"
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons
+                name={active ? chip.icon : chip.inactiveIcon}
+                size={s(20)}
+                color={active ? REC_THEME.gold : REC_THEME.textMuted}
+              />
+              <Text style={[styles.chipLabel, active && styles.chipLabelActive]}>{chip.label}</Text>
+              <Text style={styles.chipCount}>{counts[chip.key] ?? 0}</Text>
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+
+      <View style={styles.sectionHeaderRow}>
+        <Text style={styles.sectionTitle}>
+          {filter === FILTER_SAVED ? 'Deine gemerkten Empfehlungen' : 'Empfehlungen für dich'}
+        </Text>
+        <Pressable onPress={toggleSort} hitSlop={8} style={styles.sortButton}>
+          <Text style={styles.sortLabel}>
+            Sortiert nach: <Text style={styles.sortValue}>{SORT_MODES[sortMode].label}</Text>
+          </Text>
+          <Ionicons name="swap-vertical" size={14} color={REC_THEME.textMuted} />
+        </Pressable>
+      </View>
+    </View>
+  );
+
+  const emptyState =
+    filter === FILTER_SAVED ? (
+      <ToolStateCard
+        icon="bookmark-outline"
+        title="Noch nichts gemerkt"
+        subtitle="Merke dir Bücher, Podcasts, Videos oder Produkte, die du später ansehen möchtest."
+        actionLabel="Alle Empfehlungen ansehen"
+        onAction={() => setFilter(FILTER_ALL)}
+      />
+    ) : (
+      <ToolStateCard
+        icon="compass-outline"
+        title="Keine Empfehlungen gefunden"
+        subtitle="Für diese Kategorie gibt es aktuell noch keine Empfehlungen."
+      />
+    );
+
+  return (
+    <View style={styles.screen}>
+      <View style={styles.topBar}>
+        <PressableScale onPress={goBack} style={styles.backButton} hitSlop={8}>
+          <Ionicons name="chevron-back" size={s(24)} color={REC_THEME.softGold} />
+          <Text style={styles.backText}>Empfehlungen</Text>
+        </PressableScale>
+      </View>
+
+      <FlatList
+        data={visibleItems}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        ListHeaderComponent={header}
+        ListEmptyComponent={emptyState}
+        contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
+      />
+
+      <RecommendationDetailSheet
+        item={selectedItem}
+        saved={!!selectedItem && savedIds.includes(selectedItem.id)}
+        completed={!!selectedItem && completedIds.includes(selectedItem.id)}
+        onClose={closeDetail}
+        onToggleSaved={toggleSaved}
+        onToggleCompleted={toggleCompleted}
+        showRatings={ratingsEnabled}
+        ratingSummary={selectedItem ? ratingsById[selectedItem.id] : null}
+        onRate={setRating}
+      />
+    </View>
+  );
+}

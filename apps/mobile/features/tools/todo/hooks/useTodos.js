@@ -9,6 +9,15 @@ import {
 } from '../services/todo';
 import { sortTodos } from '../utils/todoUtils';
 import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  blockIfOffline,
+  offlineAwareLoadMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
+import { reorderTodos } from '../../services/toolOrder';
+import { useSerialReorder } from '../../hooks/useSerialReorder';
+import { applyOpenDrag } from '../../utils/manualOrder';
+import { getCurrentUserId } from '../../../../services/authUser';
 
 function normalizeTodo(todo) {
   if (!todo || !todo.id) return null;
@@ -18,6 +27,7 @@ function normalizeTodo(todo) {
     title: typeof todo.title === 'string' ? todo.title : '',
     completed: Boolean(todo.completed),
     due_at: todo.due_at ?? null,
+    sort_position: Number.isInteger(todo.sort_position) ? todo.sort_position : null,
   };
 }
 
@@ -71,7 +81,9 @@ export function useTodos() {
     } catch (e) {
       if (!mountedRef.current || requestId !== loadRequestRef.current) return;
       logger.debug('Fehler beim Laden der Todos:', e);
-      setError('Todos konnten nicht geladen werden.');
+      // Offline mit gespeichertem Stand: Liste stehen lassen, kein Fehlerzustand.
+      if (shouldKeepCachedDataOnError(e, getPreloadedToolData('todos') != null)) return;
+      setError(offlineAwareLoadMessage(e, 'Todos konnten nicht geladen werden.'));
     } finally {
       if (mountedRef.current && requestId === loadRequestRef.current && !silent) {
         setLoading(false);
@@ -87,8 +99,35 @@ export function useTodos() {
   const totalCount = todos.length;
   const progress = totalCount === 0 ? 0 : completedCount / totalCount;
 
+  const reloadReorderScope = useCallback(async (ownerId) => {
+    const sorted = sortTodos(normalizeTodos(await getTodos()));
+    if (await getCurrentUserId() !== ownerId) return;
+    safeSetTodos(sorted);
+    setPreloadedToolData('todos', sorted);
+  }, [safeSetTodos]);
+
+  const enqueueReorder = useSerialReorder({
+    persist: (orderedIds, ownerId) => reorderTodos(orderedIds, { expectedUserId: ownerId }),
+    reload: reloadReorderScope,
+    onError: () => setError('Reihenfolge konnte nicht gespeichert werden.'),
+  });
+
+  const reorder = useCallback((reorderedOpen) => {
+    safeSetTodos(prev => {
+      const nextTodos = applyOpenDrag(prev, reorderedOpen).map((todo, index) => ({
+        ...todo,
+        sort_position: todo.completed ? todo.sort_position : index,
+      }));
+      setPreloadedToolData('todos', nextTodos);
+      return nextTodos;
+    });
+    void enqueueReorder('todos', reorderedOpen.map(todo => todo.id));
+  }, [enqueueReorder, safeSetTodos]);
+
   const toggle = useCallback(async (id, current) => {
     if (!id) return;
+
+    if (blockIfOffline()) return;
 
     const actionKey = `toggle:${id}`;
     if (pendingActionsRef.current.has(actionKey)) return;
@@ -121,6 +160,8 @@ export function useTodos() {
 
   const remove = useCallback(async (id) => {
     if (!id) return;
+
+    if (blockIfOffline()) return;
 
     const actionKey = `delete:${id}`;
     if (pendingActionsRef.current.has(actionKey)) return;
@@ -204,5 +245,6 @@ export function useTodos() {
     remove,
     add,
     update,
+    reorder,
   };
 }

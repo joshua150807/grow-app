@@ -1,7 +1,12 @@
 import { supabase } from '../../../services/supabaseClient';
+import { createTrackedFetch } from '../../../lib/offline/connectivity';
+import { isNetworkError } from '../../../lib/offline/networkErrors';
+
+const trackedFetch = createTrackedFetch((...args) => fetch(...args));
 
 const FALLBACK_ROLE = 'user';
-const PROFILE_API_V1_ENABLED = process.env.EXPO_PUBLIC_PROFILE_API_V1_ENABLED === 'true';
+// Profile reads/writes go through the backend (/v1) in every build since the first full release.
+const PROFILE_API_V1_ENABLED = true;
 
 export class ProfileApiError extends Error {
   constructor(message, { status = null, code = null, details = null } = {}) {
@@ -101,31 +106,56 @@ function normalizeV1Profile(payload) {
   };
 }
 
-export async function requestProfileV1(path, options = {}, normalizeResponse = normalizeV1Profile) {
-  const baseUrl = getProfileApiBaseUrl();
+async function loadApiSession() {
   const {
     data: { session } = {},
     error,
   } = await supabase.auth.getSession();
 
   if (error) {
+    // Offline mit abgelaufenem Token: Refresh scheitert am Netz, nicht an der Session.
+    if (isNetworkError(error)) {
+      throw new ProfileApiError('Profile API request failed.', {
+        code: 'PROFILE_API_NETWORK_ERROR',
+      });
+    }
+
     throw new ProfileApiError('Profile API session could not be loaded.', {
       code: 'PROFILE_API_SESSION_ERROR',
     });
   }
 
-  const accessToken = session?.access_token;
+  return session ?? null;
+}
 
-  if (!accessToken) {
+export async function requestProfileV1(
+  path,
+  options = {},
+  normalizeResponse = normalizeV1Profile,
+  { expectedUserId = null } = {}
+) {
+  const baseUrl = getProfileApiBaseUrl();
+  const session = await loadApiSession();
+
+  const accessToken = session?.access_token;
+  const requestUserId = session?.user?.id ?? null;
+
+  if (!accessToken || !requestUserId) {
     throw new ProfileApiError('Profile API session is missing.', {
       code: 'PROFILE_API_SESSION_MISSING',
+    });
+  }
+
+  if (expectedUserId && requestUserId !== expectedUserId) {
+    throw new ProfileApiError('Profile API session changed.', {
+      code: 'PROFILE_API_SESSION_CHANGED',
     });
   }
 
   let response;
 
   try {
-    response = await fetch(`${baseUrl}${path}`, {
+    response = await trackedFetch(`${baseUrl}${path}`, {
       ...options,
       headers: {
         Authorization: `Bearer ${accessToken}`,
@@ -135,6 +165,13 @@ export async function requestProfileV1(path, options = {}, normalizeResponse = n
   } catch {
     throw new ProfileApiError('Profile API request failed.', {
       code: 'PROFILE_API_NETWORK_ERROR',
+    });
+  }
+
+  const currentSession = await loadApiSession();
+  if (currentSession?.user?.id !== requestUserId) {
+    throw new ProfileApiError('Profile API session changed.', {
+      code: 'PROFILE_API_SESSION_CHANGED',
     });
   }
 

@@ -1,5 +1,6 @@
 import { supabase } from "../../../../services/supabaseClient";
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 const CATEGORY_MAP = ['monthly', 'yearly', 'lifetime'];
 
@@ -19,6 +20,7 @@ export async function getGoals(categoryIndex) {
 }
 
 export async function addGoal(name, categoryIndex, deadline) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt');
 
@@ -38,6 +40,7 @@ export async function addGoal(name, categoryIndex, deadline) {
 }
 
 export async function toggleGoal(id, completed) {
+  assertOnline();
   const { data, error } = await supabase
     .from('goals')
     .update({
@@ -53,6 +56,7 @@ export async function toggleGoal(id, completed) {
 }
 
 export async function updateGoal(id, name, deadline) {
+  assertOnline();
   const { data, error } = await supabase
     .from('goals')
     .update({
@@ -68,6 +72,7 @@ export async function updateGoal(id, name, deadline) {
 }
 
 export async function deleteGoal(id) {
+  assertOnline();
   const { error } = await supabase
     .from('goals')
     .delete()
