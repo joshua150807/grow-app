@@ -52,7 +52,14 @@ function buildUpdateCommand(easConfig, profileName, message, extraArgs = []) {
   return {
     channel: profile.channel,
     env: publicEnv,
-    args: ['update', '--channel', profile.channel, '--message', message.trim(), ...extraArgs],
+    args: [
+      'update', '--channel', profile.channel,
+      // Profiles without own EXPO_PUBLIC values read them from their EAS environment (e.g. beta →
+      // production); the update must be bundled with that environment too, not the local .env.
+      // Profiles with own values (community-testflight) keep passing them via the process env.
+      ...(profile.environment && Object.keys(publicEnv).length === 0 ? ['--environment', profile.environment] : []),
+      '--message', message.trim(), ...extraArgs,
+    ],
   };
 }
 

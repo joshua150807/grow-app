@@ -1,9 +1,9 @@
 import { ProfileApiError, requestProfileV1 } from '../../../profile/services/profiles';
 
 // Nutzerbewertungen laufen ausschließlich über das Backend (/v1), nie direkt über Supabase.
-// Standardmäßig aus, damit Builds ohne deployte Migration/API keine Fehler zeigen.
+// Seit dem ersten vollständigen Release in jedem Build aktiv.
 export function isRecommendationRatingsEnabled() {
-  return process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED === 'true';
+  return true;
 }
 
 export class RecommendationRatingApiError extends Error {

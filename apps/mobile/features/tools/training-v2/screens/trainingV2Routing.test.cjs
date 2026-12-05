@@ -67,11 +67,10 @@ test('sub-page -> back: every training-v2 sub-page uses a single plain router.ba
   assert.match(libraryScreen, /router\.back\(\)/);
 });
 
-test('hub -> back: the hub route itself is untouched, so it stays the (training) group\'s own single entry and legacy training keeps its exact existing structure', () => {
+test('hub -> back: the hub route stays the (training) group\'s own single entry and always renders the V2 hub', () => {
   const hubRoute = read('../../../../app/(tabs)/tools/(training)/training-plan.jsx');
-  assert.match(hubRoute, /EXPO_PUBLIC_TRAINING_V2_ENABLED/);
-  assert.match(hubRoute, /TrainingOverviewScreen/);
   assert.match(hubRoute, /TrainingV2HubScreen/);
+  assert.doesNotMatch(hubRoute, /EXPO_PUBLIC_TRAINING_V2_ENABLED/);
 });
 
 test('no route in the training-v2 flow disables the interactive back gesture', () => {

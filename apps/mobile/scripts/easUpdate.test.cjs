@@ -11,10 +11,14 @@ test('community OTA uses the channel and EXPO_PUBLIC values of its build profile
   const command = buildUpdateCommand(readEasConfig(), 'community-testflight', '  Fix share sheet  ');
   assert.equal(command.channel, 'community-testflight');
   assert.equal(command.env.EXPO_PUBLIC_API_URL, 'https://grow-api-community-test.up.railway.app');
-  assert.equal(command.env.EXPO_PUBLIC_COMMUNITY_ENABLED, 'true');
-  assert.equal(command.env.EXPO_PUBLIC_TRAINING_V2_ENABLED, 'true');
-  assert.equal(command.env.EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED, 'true');
   assert.deepEqual(command.args, ['update', '--channel', 'community-testflight', '--message', 'Fix share sheet']);
+});
+
+test('beta OTA bundles with its EAS environment instead of the local .env', () => {
+  const command = buildUpdateCommand(readEasConfig(), 'beta', 'Release');
+  assert.equal(command.channel, 'beta');
+  assert.deepEqual(command.env, {});
+  assert.deepEqual(command.args, ['update', '--channel', 'beta', '--environment', 'production', '--message', 'Release']);
 });
 
 test('passes extra eas arguments through and only forwards public variables', () => {

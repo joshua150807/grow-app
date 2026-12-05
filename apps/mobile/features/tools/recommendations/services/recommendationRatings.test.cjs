@@ -45,16 +45,15 @@ function loadService(requestImpl) {
   return { service, calls };
 }
 
-test('ratings stay disabled unless the env flag is explicitly true', () => {
+test('ratings are always enabled, independent of any env flag', () => {
   const { service } = loadService(async () => ({}));
   const previous = process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED;
   try {
-    delete process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED;
-    assert.equal(service.isRecommendationRatingsEnabled(), false);
-    process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED = 'false';
-    assert.equal(service.isRecommendationRatingsEnabled(), false);
-    process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED = 'true';
-    assert.equal(service.isRecommendationRatingsEnabled(), true);
+    for (const value of [undefined, 'false', 'true']) {
+      if (value === undefined) delete process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED;
+      else process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED = value;
+      assert.equal(service.isRecommendationRatingsEnabled(), true);
+    }
   } finally {
     if (previous === undefined) delete process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED;
     else process.env.EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED = previous;
