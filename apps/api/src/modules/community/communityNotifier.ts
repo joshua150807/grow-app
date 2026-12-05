@@ -1,0 +1,129 @@
+import { createExpoPushClient, type ExpoPushClient, type ExpoPushMessage } from './expoPushClient.js';
+import { createPushRepository, type PushRecipient, type PushRepository } from './pushRepository.js';
+
+export type CommunityNotifier = {
+  notifyNewMessage(messageId: string): Promise<void>;
+  notifyFriendRequestReceived(senderId: string, recipientId: string): Promise<void>;
+  notifyFriendRequestAccepted(accepterId: string, requesterId: string): Promise<void>;
+  notifyNewReport(reportId: string): Promise<void>;
+};
+
+type Log = (context: Record<string, unknown>, message: string) => void;
+
+export const PUSH_BODY_MAX_LENGTH = 100;
+
+const REASON_LABELS: Record<string, string> = {
+  spam: 'Spam',
+  harassment: 'Beleidigung',
+  hate: 'Hass',
+  sexual: 'Sexuelle Inhalte',
+  violence: 'Gewalt',
+  self_harm: 'Selbstverletzung',
+  other: 'Sonstiges',
+};
+
+const TARGET_LABELS: Record<string, string> = {
+  user: 'Profil',
+  message: 'Nachricht',
+  conversation: 'Chat',
+};
+
+export function truncatePushText(value: string, max = PUSH_BODY_MAX_LENGTH): string {
+  const clean = value.replace(/\s+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+function at(username: string | null) {
+  return username ? `@${username}` : 'Jemand';
+}
+
+/**
+ * Sends community pushes. Never throws: every call is fire-and-forget from the routes,
+ * so failures are logged and swallowed. Invalid device tokens are deleted.
+ */
+export function createCommunityNotifier(
+  repository: PushRepository = createPushRepository(),
+  client: ExpoPushClient = createExpoPushClient(),
+  warn: Log = () => undefined,
+): CommunityNotifier {
+  async function deliver(recipients: PushRecipient[], build: (recipient: PushRecipient) => Omit<ExpoPushMessage, 'to'>) {
+    const unique = new Map(recipients.map((recipient) => [recipient.token, recipient]));
+    if (unique.size === 0) return;
+    const messages = [...unique.values()].map((recipient) => ({ to: recipient.token, sound: 'default' as const, ...build(recipient) }));
+    const result = await client.send(messages);
+    if (result.invalidTokens.length) await repository.deleteTokens(result.invalidTokens);
+    if (result.failed) warn({ event: 'community_push_partial_failure', failed: result.failed, sent: result.sent }, 'Some community pushes failed');
+  }
+
+  async function safely(event: string, operation: () => Promise<void>) {
+    try {
+      await operation();
+    } catch {
+      warn({ event, category: 'push_error' }, 'Community push could not be sent');
+    }
+  }
+
+  return {
+    notifyNewMessage: (messageId) => safely('community_push_message_failed', async () => {
+      const context = await repository.getMessageContext(messageId);
+      if (!context) return;
+      const recipients = await repository.getMessageRecipients(context.conversation_id, context.sender_id);
+      const text = context.kind === 'video_share' ? 'hat ein Video geteilt' : truncatePushText(context.body ?? '');
+      const isGroup = context.conversation_type === 'group';
+
+      await deliver(recipients, () => ({
+        title: isGroup ? context.conversation_title ?? 'Gruppe' : at(context.sender_username),
+        body: isGroup ? `${at(context.sender_username)}: ${text}` : text,
+        data: { type: 'chat_message', conversation_id: context.conversation_id },
+        channelId: 'messages',
+        priority: 'high',
+      }));
+    }),
+
+    notifyFriendRequestReceived: (senderId, recipientId) => safely('community_push_friend_request_failed', async () => {
+      const recipients = await repository.getUserTokensUnlessBlocked(recipientId, senderId);
+      if (!recipients.length) return;
+      const username = await repository.getUsername(senderId);
+      await deliver(recipients, () => ({
+        title: 'Neue Freundschaftsanfrage',
+        body: `${at(username)} möchte mit dir befreundet sein.`,
+        data: { type: 'friend_request', user_id: senderId },
+        channelId: 'social',
+      }));
+    }),
+
+    notifyFriendRequestAccepted: (accepterId, requesterId) => safely('community_push_friend_accepted_failed', async () => {
+      const recipients = await repository.getUserTokensUnlessBlocked(requesterId, accepterId);
+      if (!recipients.length) return;
+      const username = await repository.getUsername(accepterId);
+      await deliver(recipients, () => ({
+        title: 'Neuer Freund',
+        body: `${at(username)} hat deine Anfrage angenommen.`,
+        data: { type: 'friend_accepted', user_id: accepterId },
+        channelId: 'social',
+      }));
+    }),
+
+    // Admin/CEO alert for the 24h moderation promise. No reported content in the push.
+    notifyNewReport: (reportId) => safely('community_push_report_failed', async () => {
+      const report = await repository.getReportContext(reportId);
+      if (!report) return;
+      const recipients = await repository.getAdminTokens();
+      await deliver(recipients, () => ({
+        title: 'Neue Meldung',
+        body: `${TARGET_LABELS[report.target_type] ?? 'Inhalt'} gemeldet: ${REASON_LABELS[report.reason] ?? 'Sonstiges'}`,
+        data: { type: 'admin_report', report_id: report.id },
+        channelId: 'moderation',
+        priority: 'high',
+      }));
+    }),
+  };
+}
+
+/** No-op notifier for tests and environments without push. */
+export const silentNotifier: CommunityNotifier = {
+  notifyNewMessage: async () => undefined,
+  notifyFriendRequestReceived: async () => undefined,
+  notifyFriendRequestAccepted: async () => undefined,
+  notifyNewReport: async () => undefined,
+};

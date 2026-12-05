@@ -2,12 +2,12 @@ import { useState, useCallback } from 'react';
 import {
   View,
   Text,
-  ScrollView,
   Pressable,
   ImageBackground,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import ReorderableToolScrollView from '../../components/ReorderableToolScrollView';
 
 // constants
 import { COLORS } from '../../../../constants/colors';
@@ -40,6 +40,7 @@ export default function GoalsScreen() {
     remove,
     add,
     update,
+    reorder,
   } = useGoals(selectedCategory);
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -123,10 +124,15 @@ export default function GoalsScreen() {
         </PressableScale>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-
-        {/* Header */}
-        <View style={styles.header}>
+      <ReorderableToolScrollView
+        data={!loading ? goals.filter(goal => !goal.completed) : []}
+        keyExtractor={goal => goal.id}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        onReorder={reorder}
+        ItemSeparatorComponent={() => <View style={{ height: s(10) }} />}
+        ListHeaderComponent={<>
+          <View style={styles.header}>
           <Text style={styles.title}>Goals</Text>
           <Text style={styles.subtitle}>Set clear goals. Chase your dreams.</Text>
         </View>
@@ -179,7 +185,6 @@ export default function GoalsScreen() {
           </View>
         </View>
 
-        {/* Liste */}
         {showLoading ? (
           <ToolStateCard loading title="Ziele werden geladen" subtitle="Dein Fortschritt wird vorbereitet." />
         ) : !loading && total === 0 ? (
@@ -188,27 +193,24 @@ export default function GoalsScreen() {
             title="Noch keine Ziele."
             subtitle="Füge dein erstes Ziel hinzu und mach es messbar."
           />
-        ) : !loading ? (
-          <View style={styles.list}>
-            {goals.map(goal => (
-              <GoalItem
-                key={goal.id}
-                goal={goal}
-                onToggle={toggle}
-                onDelete={remove}
-                onEdit={openEditModal}
-              />
-            ))}
-          </View>
         ) : null}
-
-        {/* Hinzufügen */}
-        <PressableScale style={styles.addButton} onPress={openAddModal} activeScale={0.975} activeOpacity={0.88}>
-          <Ionicons name="add-circle-outline" size={s(22)} color={COLORS.gold} />
-          <Text style={styles.addText}>Ziel hinzufügen</Text>
-        </PressableScale>
-
-      </ScrollView>
+        </>}
+        renderItem={({ item: goal, dragProps, isEditing }) => (
+          <GoalItem goal={goal} onToggle={toggle} onDelete={remove} onEdit={openEditModal}
+            dragProps={dragProps} isEditing={isEditing} />
+        )}
+        ListFooterComponent={<>
+          {goals.filter(goal => goal.completed).map(goal => (
+              <View key={goal.id} style={{ marginTop: s(10) }}>
+                <GoalItem goal={goal} onToggle={toggle} onDelete={remove} onEdit={openEditModal} />
+              </View>
+          ))}
+          <PressableScale style={styles.addButton} onPress={openAddModal} activeScale={0.975} activeOpacity={0.88}>
+            <Ionicons name="add-circle-outline" size={s(22)} color={COLORS.gold} />
+            <Text style={styles.addText}>Ziel hinzufügen</Text>
+          </PressableScale>
+        </>}
+      />
 
       <AddGoalModal
         visible={modalVisible}

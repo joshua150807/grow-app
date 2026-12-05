@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Modal,
@@ -11,16 +11,15 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
-import { useToolsTrackerData } from '../../tools/overview/hooks/useToolsTrackerData';
+import { preloadProfileStatsImageAssets } from '../../../constants/toolAssets';
 import ProfilePremiumCanvas from '../components/ProfilePremiumCanvas';
 import { useProfile } from '../hooks/useProfile';
 import { useProfileAvatar } from '../hooks/useProfileAvatar';
-import { useProfileStats } from '../hooks/useProfileStats';
 import { applyConfirmedProfileResponse } from '../context/ProfileContext';
 import {
   buildProfileChanges,
@@ -32,7 +31,7 @@ import {
 import { isProfileApiV1Enabled, updateMyProfileV1 } from '../services/profiles';
 
 const MOCK_GROW_COINS = 0;
-const PROFILE_STATS_MOCKS = { trainings: '0', goals: '0', plannedDays: '0' };
+const DEFAULT_STATISTICS_PERIOD = 'day';
 const TAB_BAR_HEIGHT = sv(68);
 const TAB_BAR_DEFAULT_BOTTOM = 1;
 const SAMSUNG_LARGE_NAV_INSET_THRESHOLD = 32;
@@ -61,14 +60,6 @@ function getProfileSaveErrorMessage(error) {
 
 function formatNumber(value) {
   return Math.max(0, Number(value ?? 0) || 0).toLocaleString('de-DE');
-}
-
-function formatDeepWork(seconds) {
-  const minutes = Math.floor(Math.max(0, Number(seconds ?? 0) || 0) / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
-  return remainingMinutes > 0 ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
 }
 
 function ProfileEditModal({
@@ -186,15 +177,10 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { username, bio, avatarUrl, growPoints, reloadProfile, applyProfile } = useProfile();
-  const { streak, todoProgress, deepWorkTime } = useToolsTrackerData();
-  const profileStats = useProfileStats({
-    habitStreak: streak,
-    todosToday: todoProgress,
-    deepWorkSecondsAllTime: deepWorkTime,
-    trainingSessions: Number(PROFILE_STATS_MOCKS.trainings),
-    goals: Number(PROFILE_STATS_MOCKS.goals),
-    plannedDaysCurrentWeek: Number(PROFILE_STATS_MOCKS.plannedDays),
-  });
+  const navigation = useNavigation();
+  // The period applies to the three tool icons and the full statistics. It survives going back from the
+  // statistics screens and starts at "Heute" again whenever the profile tab is opened.
+  const [statisticsPeriod, setStatisticsPeriod] = useState(DEFAULT_STATISTICS_PERIOD);
   const [editVisible, setEditVisible] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [profileSaveError, setProfileSaveError] = useState('');
@@ -223,6 +209,19 @@ export default function ProfileScreen() {
     return () => { isMountedRef.current = false; };
   }, []);
   useEffect(() => { setAvatarImageFailed(false); }, [avatarUrl]);
+  useEffect(() => { preloadProfileStatsImageAssets().catch(() => {}); }, []);
+  useEffect(() => {
+    const tabNavigation = navigation.getParent?.();
+    if (!tabNavigation?.addListener) return undefined;
+    return tabNavigation.addListener('tabPress', () => setStatisticsPeriod(DEFAULT_STATISTICS_PERIOD));
+  }, [navigation]);
+
+  const openStatistics = useCallback(() => {
+    router.push({ pathname: '/profile/statistics', params: { period: statisticsPeriod } });
+  }, [statisticsPeriod]);
+  const openToolStatistics = useCallback((tool) => {
+    router.push({ pathname: '/profile/statistics/[tool]', params: { tool, period: statisticsPeriod } });
+  }, [statisticsPeriod]);
 
   useFocusEffect(useCallback(() => {
     avatarReloadAttemptedRef.current = false;
@@ -265,18 +264,6 @@ export default function ProfileScreen() {
     setEditVisible(false);
   }
 
-  const todoStatsValue = Number.isInteger(profileStats.todosCompletedAllTime)
-    ? String(profileStats.todosCompletedAllTime)
-    : `${profileStats.todosToday.completed}/${profileStats.todosToday.total}`;
-  const statItems = useMemo(() => [
-    { icon: 'fire', value: String(profileStats.habitStreak), label: 'Streak' },
-    { icon: 'check-circle-outline', value: todoStatsValue, label: 'To-dos abgeschlossen' },
-    { icon: 'brain', value: formatDeepWork(profileStats.deepWorkSecondsAllTime), label: 'Deep Work' },
-    { icon: 'dumbbell', value: String(profileStats.trainingSessions), label: 'Trainings' },
-    { icon: 'flag-outline', value: String(profileStats.goals), label: 'Ziele definiert' },
-    { icon: 'calendar-month-outline', value: String(profileStats.plannedDaysCurrentWeek), label: 'Tage geplant' },
-  ], [profileStats, todoStatsValue]);
-
   const tabBarBottom = IS_SAMSUNG_ANDROID && insets.bottom > SAMSUNG_LARGE_NAV_INSET_THRESHOLD
     ? insets.bottom
     : TAB_BAR_DEFAULT_BOTTOM;
@@ -298,9 +285,13 @@ export default function ProfileScreen() {
         onAvatarError={handleAvatarImageError}
         growPoints={formatNumber(growPoints)}
         growCoins={formatNumber(MOCK_GROW_COINS)}
-        stats={statItems}
+        statisticsPeriod={statisticsPeriod}
+        onStatisticsPeriodChange={setStatisticsPeriod}
+        onOpenStatistics={openStatistics}
+        onOpenToolStatistics={openToolStatistics}
         onEditProfile={() => { setProfileSaveError(''); setEditVisible(true); }}
         onSettingsPress={() => router.push('/profile-settings')}
+        onFeedbackPress={() => router.push('/feedback')}
       />
       <ProfileEditModal
         visible={editVisible}

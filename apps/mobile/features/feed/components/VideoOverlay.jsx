@@ -21,6 +21,7 @@ export default function VideoOverlay({
   onRatingDragStart = () => {},
   onRatingDragEnd = () => {},
   isActive = false,
+  onShare = null,
 }) {
   const { height } = useWindowDimensions();
   const pointFlyY = useRef(new Animated.Value(0)).current;
@@ -109,6 +110,19 @@ export default function VideoOverlay({
             )}
           </TouchableOpacity>
 
+          {onShare ? (
+            <TouchableOpacity
+              style={styles.shareButton}
+              onPress={onShare}
+              activeOpacity={0.8}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Video teilen"
+            >
+              <Ionicons name="paper-plane-outline" size={s(28)} color={COLORS.gold} />
+            </TouchableOpacity>
+          ) : null}
+
           {showPointReward && (
             <Animated.View
               style={[
@@ -183,6 +197,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     transform: [{ translateX: s(2,2) }],
+  },
+
+  shareButton: {
+    marginTop: sv(18),
+    width: s(42),
+    height: s(42),
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 
   pauseOverlay: {

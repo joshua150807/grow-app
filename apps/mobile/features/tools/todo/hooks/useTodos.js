@@ -14,6 +14,10 @@ import {
   offlineAwareLoadMessage,
   shouldKeepCachedDataOnError,
 } from '../../../../lib/offline/offlineGuard';
+import { reorderTodos } from '../../services/toolOrder';
+import { useSerialReorder } from '../../hooks/useSerialReorder';
+import { applyOpenDrag } from '../../utils/manualOrder';
+import { getCurrentUserId } from '../../../../services/authUser';
 
 function normalizeTodo(todo) {
   if (!todo || !todo.id) return null;
@@ -23,6 +27,7 @@ function normalizeTodo(todo) {
     title: typeof todo.title === 'string' ? todo.title : '',
     completed: Boolean(todo.completed),
     due_at: todo.due_at ?? null,
+    sort_position: Number.isInteger(todo.sort_position) ? todo.sort_position : null,
   };
 }
 
@@ -93,6 +98,31 @@ export function useTodos() {
   const completedCount = todos.filter(t => t.completed).length;
   const totalCount = todos.length;
   const progress = totalCount === 0 ? 0 : completedCount / totalCount;
+
+  const reloadReorderScope = useCallback(async (ownerId) => {
+    const sorted = sortTodos(normalizeTodos(await getTodos()));
+    if (await getCurrentUserId() !== ownerId) return;
+    safeSetTodos(sorted);
+    setPreloadedToolData('todos', sorted);
+  }, [safeSetTodos]);
+
+  const enqueueReorder = useSerialReorder({
+    persist: (orderedIds, ownerId) => reorderTodos(orderedIds, { expectedUserId: ownerId }),
+    reload: reloadReorderScope,
+    onError: () => setError('Reihenfolge konnte nicht gespeichert werden.'),
+  });
+
+  const reorder = useCallback((reorderedOpen) => {
+    safeSetTodos(prev => {
+      const nextTodos = applyOpenDrag(prev, reorderedOpen).map((todo, index) => ({
+        ...todo,
+        sort_position: todo.completed ? todo.sort_position : index,
+      }));
+      setPreloadedToolData('todos', nextTodos);
+      return nextTodos;
+    });
+    void enqueueReorder('todos', reorderedOpen.map(todo => todo.id));
+  }, [enqueueReorder, safeSetTodos]);
 
   const toggle = useCallback(async (id, current) => {
     if (!id) return;
@@ -215,5 +245,6 @@ export function useTodos() {
     remove,
     add,
     update,
+    reorder,
   };
 }

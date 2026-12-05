@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import ReorderableToolScrollView from '../../components/ReorderableToolScrollView';
 
 import { COLORS } from '../../../../constants/colors';
 import { AFFIRMATIONS_PAGE_BG } from '../../../../constants/toolAssets';
@@ -30,6 +31,7 @@ import {
 import { styles } from '../styles/affirmationsStyles';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 const emptyForm = {
   text: '',
@@ -71,6 +73,7 @@ export default function AffirmationsScreen() {
     editAffirmation,
     toggleRepeatedToday,
     removeAffirmation,
+    reorder,
   } = useAffirmations();
 
   const today = getTodayIsoDate();
@@ -230,8 +233,15 @@ export default function AffirmationsScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
+      <ReorderableToolScrollView
+        data={!loading ? affirmations : []}
+        keyExtractor={item => item.id}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        onReorder={reorder}
+        ItemSeparatorComponent={() => <View style={{ height: s(10) }} />}
+        ListHeaderComponent={<>
+          <View style={styles.header}>
           <Text style={styles.kicker}>MENTALES TRAINING</Text>
           <Text style={styles.title}>Affirmationen</Text>
           <Text style={styles.subtitle}>
@@ -302,17 +312,16 @@ export default function AffirmationsScreen() {
               Starte mit einem Satz, der dich an deinen Standard erinnert.
             </Text>
           </View>
-        ) : !loading ? (
-          affirmations.map((item) => {
-            const repeatedToday = item.last_repeated_date === today;
-
-            return (
-              <View key={item.id} style={styles.affirmationCard}>
+        ) : null}
+        </>}
+        renderItem={({ item, dragProps, isEditing }) => {
+          const repeatedToday = item.last_repeated_date === today;
+          return (
+            <View style={[styles.affirmationCard, isEditing && expandedCardStyle(s(13))]}>
                 <Pressable
                   style={styles.affirmationMain}
                   onPress={() => toggleRepeatedToday(item)}
-                  onLongPress={() => openEditModal(item)}
-                  delayLongPress={300}
+                  {...dragProps}
                 >
                   <View style={[styles.checkCircle, repeatedToday && styles.checkCircleActive]}>
                     {repeatedToday ? (
@@ -339,11 +348,11 @@ export default function AffirmationsScreen() {
                 <PressableScale style={styles.cardActionButton} onPress={() => confirmDelete(item)} hitSlop={8} activeScale={0.94}>
                   <Ionicons name="trash-outline" size={s(18)} color="rgba(255,241,210,0.38)" />
                 </PressableScale>
-              </View>
-            );
-          })
-        ) : null}
-      </ScrollView>
+                <DragHandle visible={isEditing} />
+            </View>
+          );
+        }}
+      />
 
       <Pressable style={styles.floatingButton} onPress={openCreateModal}>
         <Ionicons name="add" size={s(21)} color={COLORS.black} />

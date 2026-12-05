@@ -29,7 +29,9 @@ describe('profile stats repository ownership and aggregation queries', () => {
     expect(result).toMatchObject({ todosCompleted: 2, todosTotal: 3, todosCompletedAllTime: 12, deepWorkSeconds: 5400, trainingSessions: 8, goals: 6 });
     expect(result.plannedDates).toEqual(['2026-07-20', '2026-07-21']);
     const sql = query.mock.calls.map((call) => call[0]).join('\n');
-    expect(sql).toContain('public.training_sessions');
+    expect(sql).toContain('from public.training_sessions where user_id = $1');
+    // Training V2 sessions count too, but only completed ones.
+    expect(sql).toContain("from public.training_sessions_v2 where user_id = $1 and status = 'completed'");
     expect(sql).not.toContain('training_session_exercises');
     expect(sql).not.toContain('training_plans');
     expect(sql).toContain('public.goals');

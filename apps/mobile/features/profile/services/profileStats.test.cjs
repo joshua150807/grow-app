@@ -209,7 +209,10 @@ test('uses the existing bearer-token request path', async (context) => {
       supabase: {
         auth: {
           getSession: async () => ({
-            data: { session: { access_token: 'test-access-token' } },
+            data: { session: {
+              access_token: 'test-access-token',
+              user: { id: '11111111-1111-4111-8111-111111111111' },
+            } },
             error: null,
           }),
         },
@@ -242,7 +245,10 @@ test('preserves existing API errors for 400, 401 and 500 responses', async (cont
       supabase: {
         auth: {
           getSession: async () => ({
-            data: { session: { access_token: 'test-access-token' } },
+            data: { session: {
+              access_token: 'test-access-token',
+              user: { id: '11111111-1111-4111-8111-111111111111' },
+            } },
             error: null,
           }),
         },

@@ -10,8 +10,12 @@ import {
   isOverdue,
   formatDueLabel,
 } from '../utils/todoUtils';
+import { DragHandle, REORDER_EXPAND } from '../../components/DragHandle';
 
-export function TodoItem({ todo, onToggle, onDelete, onEdit }) {
+export function TodoItem({ todo, onToggle, onDelete, onEdit, dragProps = null, isEditing = false }) {
+  // Holding the card, check or text starts moving an open todo in the sortable list.
+  const canDrag = !todo.completed && Boolean(dragProps);
+  const longPress = canDrag ? dragProps : null;
   const handleToggle = () => {
     void triggerHaptic(todo.completed ? 'selection' : 'light');
     onToggle(todo.id, todo.completed);
@@ -22,13 +26,17 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }) {
   const dueLabel = formatDueLabel(todo.due_at, todo.completed);
 
   return (
-    <View style={styles.todoCardWrap}>
-      <View
+    // The wrap clips its card (rounded corners), so in edit mode the wrap grows outward and the
+    // card pads its content back to the same place.
+    <View style={[styles.todoCardWrap, canDrag && isEditing && { marginHorizontal: -REORDER_EXPAND }]}>
+      <Pressable
+        {...longPress}
         style={[
           styles.todoCard,
           todo.completed && styles.todoCardDone,
           urgent && styles.todoCardUrgent,
           overdue && styles.todoCardOverdue,
+          canDrag && isEditing && { paddingHorizontal: s(16) + REORDER_EXPAND },
         ]}
       >
         <View style={styles.todoLeft}>
@@ -36,7 +44,8 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }) {
             style={styles.checkboxTapArea}
             activeScale={0.92}
             activeOpacity={0.86}
-            onPressIn={handleToggle}
+            onPress={handleToggle}
+            {...longPress}
             hitSlop={{ top: s(8), bottom: s(8), left: s(8), right: s(8) }}
             pressRetentionOffset={{ top: s(24), bottom: s(24), left: s(24), right: s(24) }}
             accessibilityRole="checkbox"
@@ -63,6 +72,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }) {
               pressed && styles.todoTextPressed,
             ]}
             onPress={handleToggle}
+            {...longPress}
           >
             <Text
               style={[
@@ -114,7 +124,8 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }) {
             </PressableScale>
           )}
         </View>
-      </View>
+        {canDrag && <DragHandle visible={isEditing} />}
+      </Pressable>
     </View>
   );
 }

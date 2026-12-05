@@ -504,6 +504,7 @@ export function useHabits(selectedDay) {
   }, [requireMutationOwner]);
 
   return {
+    ownerUserId,
     habits,
     visibleHabits,
     completedIds,

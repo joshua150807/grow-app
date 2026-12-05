@@ -18,9 +18,13 @@ import {
   OFFLINE_WRITE_MESSAGE,
   shouldKeepCachedDataOnError,
 } from '../../../../lib/offline/offlineGuard';
+import { reorderAffirmations } from '../../services/toolOrder';
+import { useSerialReorder } from '../../hooks/useSerialReorder';
+import { compareManualOrder } from '../../utils/manualOrder';
+import { getCurrentUserId } from '../../../../services/authUser';
 
 function sortAffirmations(items) {
-  return [...items].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  return [...items].sort(compareManualOrder);
 }
 
 export function useAffirmations() {
@@ -38,8 +42,9 @@ export function useAffirmations() {
 
     try {
       const data = await getAffirmations();
-      setAffirmations(data);
-      setPreloadedToolData('affirmations', data);
+      const sorted = sortAffirmations(data);
+      setAffirmations(sorted);
+      setPreloadedToolData('affirmations', sorted);
       hasLoadedOnceRef.current = true;
     } catch (error) {
       logger.debug('[Affirmations] Load failed:', error);
@@ -57,6 +62,26 @@ export function useAffirmations() {
       loadAffirmations({ silent: hasLoadedOnceRef.current });
     }, [loadAffirmations])
   );
+
+  const reloadReorderScope = useCallback(async (ownerId) => {
+    const sorted = sortAffirmations(await getAffirmations());
+    if (await getCurrentUserId() !== ownerId) return;
+    setAffirmations(sorted);
+    setPreloadedToolData('affirmations', sorted);
+  }, []);
+
+  const enqueueReorder = useSerialReorder({
+    persist: (orderedIds, ownerId) => reorderAffirmations(orderedIds, { expectedUserId: ownerId }),
+    reload: reloadReorderScope,
+    onError: () => setActionError('Reihenfolge konnte nicht gespeichert werden.'),
+  });
+
+  const reorder = useCallback((items) => {
+    const nextItems = items.map((item, index) => ({ ...item, sort_position: index }));
+    setAffirmations(nextItems);
+    setPreloadedToolData('affirmations', nextItems);
+    void enqueueReorder('affirmations', items.map(item => item.id));
+  }, [enqueueReorder]);
 
   const addAffirmation = useCallback(async ({ text, category }) => {
     try {
@@ -192,5 +217,6 @@ export function useAffirmations() {
     editAffirmation,
     toggleRepeatedToday,
     removeAffirmation,
+    reorder,
   };
 }

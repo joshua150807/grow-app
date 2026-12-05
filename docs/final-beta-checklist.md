@@ -28,6 +28,7 @@ Vor dem TestFlight-Build einmal durchgehen:
 ## Release
 - Für TestFlight: eas build --profile beta --platform ios
 - Für OTA Beta: eas update --channel beta --message "..."
+- Für OTA Community-Test-Build: `cd apps/mobile && npm run update:community -- "..."` (nicht direkt `eas update`, siehe docs/community/beta-readiness.md)
 - npm run quality vor Build ausführen
 - App auf echtem iPhone testen, nicht nur Simulator
 

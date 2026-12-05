@@ -104,8 +104,7 @@ function normalizeV1Profile(payload) {
   };
 }
 
-export async function requestProfileV1(path, options = {}, normalizeResponse = normalizeV1Profile) {
-  const baseUrl = getProfileApiBaseUrl();
+async function loadApiSession() {
   const {
     data: { session } = {},
     error,
@@ -124,11 +123,30 @@ export async function requestProfileV1(path, options = {}, normalizeResponse = n
     });
   }
 
-  const accessToken = session?.access_token;
+  return session ?? null;
+}
 
-  if (!accessToken) {
+export async function requestProfileV1(
+  path,
+  options = {},
+  normalizeResponse = normalizeV1Profile,
+  { expectedUserId = null } = {}
+) {
+  const baseUrl = getProfileApiBaseUrl();
+  const session = await loadApiSession();
+
+  const accessToken = session?.access_token;
+  const requestUserId = session?.user?.id ?? null;
+
+  if (!accessToken || !requestUserId) {
     throw new ProfileApiError('Profile API session is missing.', {
       code: 'PROFILE_API_SESSION_MISSING',
+    });
+  }
+
+  if (expectedUserId && requestUserId !== expectedUserId) {
+    throw new ProfileApiError('Profile API session changed.', {
+      code: 'PROFILE_API_SESSION_CHANGED',
     });
   }
 
@@ -145,6 +163,13 @@ export async function requestProfileV1(path, options = {}, normalizeResponse = n
   } catch {
     throw new ProfileApiError('Profile API request failed.', {
       code: 'PROFILE_API_NETWORK_ERROR',
+    });
+  }
+
+  const currentSession = await loadApiSession();
+  if (currentSession?.user?.id !== requestUserId) {
+    throw new ProfileApiError('Profile API session changed.', {
+      code: 'PROFILE_API_SESSION_CHANGED',
     });
   }
 
