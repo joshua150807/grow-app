@@ -565,10 +565,13 @@ test('a leave attempt while a save is already in flight is blocked silently (no 
   const savingIndex = guardBody.indexOf('if (saving) return;');
   assert.ok(bypassIndex >= 0 && bypassIndex < savingIndex, 'bypass check must be evaluated before the saving check');
 
-  // finishSave is the only place the bypass ref is ever set, and it does so immediately before
-  // its own router.back() — never before save() resolves successfully.
+  // leaveAfterSave is the only place the bypass ref is ever set, and it does so immediately
+  // before its own router.back(). finishSave reaches it only after save() resolved successfully —
+  // directly for "Unvollständig beenden", or once the completion celebration is dismissed.
+  const leaveAfterSave = session.slice(session.indexOf('const leaveAfterSave'), session.indexOf('if (showCompletion)'));
+  assert.match(leaveAfterSave, /bypassLeaveGuardRef\.current = true;\s*router\.back\(\);/);
   const finishSave = session.slice(session.indexOf('const finishSave'), session.indexOf('const { completedSets, totalSets }'));
-  assert.match(finishSave, /if \(outcome\.ok\) \{\s*bypassLeaveGuardRef\.current = true;\s*router\.back\(\);\s*\}/);
+  assert.match(finishSave, /if \(outcome\.ok\) \{\s*if \(status === 'completed'\) setShowCompletion\(true\);\s*else leaveAfterSave\(\);\s*\}/);
   assert.equal((session.match(/bypassLeaveGuardRef\.current = true/g) ?? []).length, 1, 'the bypass ref is set from exactly one place');
 });
 
@@ -671,4 +674,16 @@ test('SessionSetRow renders no note input at all — the per-set "Notiz zum Satz
   assert.equal((setRowBody.match(/<TextInput/g) ?? []).length, 2, 'only the kg and Wiederholungen inputs remain in the per-set row');
   assert.doesNotMatch(setRowBody, /accessibilityLabel="Notiz/);
   assert.doesNotMatch(setRowBody, /updateInput\(exerciseIndex, setIndex, \{ note:/);
+});
+
+test('a completed training shows the completion celebration before leaving; the rest timer overlays the session instead of replacing it', () => {
+  const session = read('./TrainingV2SessionActiveScreen.jsx');
+  assert.match(session, /import CompletionCelebration from '..\/..\/..\/..\/components\/ui\/CompletionCelebration';/);
+  const celebration = session.slice(session.indexOf('if (showCompletion)'), session.indexOf('if (loading || error)'));
+  assert.match(celebration, /<CompletionCelebration/);
+  assert.match(celebration, /leaveAfterSave\(\);/);
+  // Unmounting the ScrollView for the rest timer reset the scroll position to the top after
+  // every completed set — the overlay must be rendered alongside it, not as an early return.
+  assert.doesNotMatch(session, /if \(restTimer\) \{\s*return/);
+  assert.ok(session.indexOf('</ScrollView>') < session.indexOf('<RestTimerOverlay\n'));
 });

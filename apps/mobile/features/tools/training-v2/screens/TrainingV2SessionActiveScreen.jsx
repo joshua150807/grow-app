@@ -5,6 +5,7 @@ import {
 import { router, useLocalSearchParams } from 'expo-router';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 
+import CompletionCelebration from '../../../../components/ui/CompletionCelebration';
 import { COLORS } from '../../../../constants/colors';
 import { useTrainingV2Session } from '../hooks/useTrainingV2Session';
 import {
@@ -239,6 +240,8 @@ export default function TrainingV2SessionActiveScreen() {
   // abschließen"/"Unvollständig beenden" tap. Read once, then reset, so it never leaks into
   // covering an unrelated later leave attempt.
   const bypassLeaveGuardRef = useRef(false);
+  // Shown after "Training abschließen" succeeded; the screen is left once it is dismissed.
+  const [showCompletion, setShowCompletion] = useState(false);
 
   // The single guard for every way this screen can be left — header "Zurück", Android
   // hardware back, and an interactive iOS swipe all funnel through the same native-stack
@@ -293,103 +296,124 @@ export default function TrainingV2SessionActiveScreen() {
     );
   });
 
+  const leaveAfterSave = () => {
+    bypassLeaveGuardRef.current = true;
+    router.back();
+  };
+
+  if (showCompletion) {
+    // The saved draft is already cleared at this point, so only the celebration is rendered.
+    return (
+      <CompletionCelebration
+        visible
+        title="Training abgeschlossen!"
+        onClose={() => {
+          setShowCompletion(false);
+          leaveAfterSave();
+        }}
+      />
+    );
+  }
+
   if (loading || error) {
     return <TrainingV2StateView loading={loading} error={error} onRetry={retryLoad} />;
   }
   if (!draft) return null;
 
-  if (restTimer) {
-    return (
-      <RestTimerOverlay
-        draft={draft}
-        dismissTimer={dismissTimer}
-        nowMs={nowMs}
-        restTimer={restTimer}
-        setTimerEndsAt={setTimerEndsAt}
-      />
-    );
-  }
-
   const finishSave = async (status) => {
     clearSaveError();
     const outcome = await save(status);
     if (outcome.ok) {
-      bypassLeaveGuardRef.current = true;
-      router.back();
+      if (status === 'completed') setShowCompletion(true);
+      else leaveAfterSave();
     }
   };
 
   const { completedSets, totalSets } = sessionProgressSummary(draft);
 
+  // The rest timer is layered on top of the session instead of replacing it: unmounting the
+  // ScrollView on every completed set used to throw the user back to the top of the training
+  // once the pause ended. Keeping it mounted preserves the scroll position.
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <View style={styles.topRow}>
-          <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
-          <Text style={styles.title}>{draft.unitName}</Text>
-        </View>
-        <Text style={styles.detailMeta}>{draft.planName}</Text>
-        {draft.pendingSave ? (
-          <Text style={styles.formHint}>Der Speichervorgang ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. Versuche denselben Vorgang erneut zu speichern.</Text>
-        ) : null}
-
-        {draft.exercises.map((exercise, exerciseIndex) => (
-          <View key={exercise.logicalTargetExerciseKey} style={styles.unitCard}>
-            <Text style={styles.unitName}>{exercise.exerciseName}</Text>
-            {lastNotes[exercise.exerciseId] ? (
-              <Text style={styles.lastNoteText}>
-                Letzte Notiz ({formatLastNoteDate(lastNotes[exercise.exerciseId].completedAt)}): {lastNotes[exercise.exerciseId].note}
-              </Text>
-            ) : null}
-            <TextInput
-              accessibilityLabel="Notiz zur Übung"
-              editable={!locked}
-              maxLength={1000}
-              onChangeText={(text) => updateNote(exerciseIndex, text)}
-              placeholder="Notiz zur Übung (optional)"
-              placeholderTextColor={COLORS.textFaint}
-              style={styles.sessionNoteInput}
-              value={exercise.note ?? ''}
-            />
-            {exercise.sets.map((set, setIndex) => (
-              <SessionSetRow
-                key={set.clientSetId}
-                locked={locked}
-                completeSet={completeSet}
-                exerciseIndex={exerciseIndex}
-                lastSet={lastSets[exercise.exerciseId]?.[setIndex] ?? null}
-                set={set}
-                setIndex={setIndex}
-                uncompleteSet={uncompleteSet}
-                updateInput={updateInput}
-              />
-            ))}
+    <View style={styles.screen}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <View style={styles.topRow}>
+            <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
+            <Text style={styles.title}>{draft.unitName}</Text>
           </View>
-        ))}
+          <Text style={styles.detailMeta}>{draft.planName}</Text>
+          {draft.pendingSave ? (
+            <Text style={styles.formHint}>Der Speichervorgang ist noch nicht bestätigt. Deine Eingaben bleiben erhalten. Versuche denselben Vorgang erneut zu speichern.</Text>
+          ) : null}
 
-        <View style={styles.saveBar}>
-          <Text style={styles.sessionProgressText}>{completedSets} von {totalSets} Sätzen erledigt</Text>
-          {saveError ? <Text style={styles.formErrorText}>{saveErrorMessage(saveError)}</Text> : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={saving}
-            onPress={() => finishSave('completed')}
-            style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-          >
-            {saving ? <ActivityIndicator color={COLORS.nearBlack} /> : <Text style={styles.saveButtonText}>{draft.pendingSave ? 'Speichern erneut versuchen' : 'Training abschließen'}</Text>}
-          </Pressable>
-          {hasSessionProgress(draft) && !draft.pendingSave ? (
+          {draft.exercises.map((exercise, exerciseIndex) => (
+            <View key={exercise.logicalTargetExerciseKey} style={styles.unitCard}>
+              <Text style={styles.unitName}>{exercise.exerciseName}</Text>
+              {lastNotes[exercise.exerciseId] ? (
+                <Text style={styles.lastNoteText}>
+                  Letzte Notiz ({formatLastNoteDate(lastNotes[exercise.exerciseId].completedAt)}): {lastNotes[exercise.exerciseId].note}
+                </Text>
+              ) : null}
+              <TextInput
+                accessibilityLabel="Notiz zur Übung"
+                editable={!locked}
+                maxLength={1000}
+                onChangeText={(text) => updateNote(exerciseIndex, text)}
+                placeholder="Notiz zur Übung (optional)"
+                placeholderTextColor={COLORS.textFaint}
+                style={styles.sessionNoteInput}
+                value={exercise.note ?? ''}
+              />
+              {exercise.sets.map((set, setIndex) => (
+                <SessionSetRow
+                  key={set.clientSetId}
+                  locked={locked}
+                  completeSet={completeSet}
+                  exerciseIndex={exerciseIndex}
+                  lastSet={lastSets[exercise.exerciseId]?.[setIndex] ?? null}
+                  set={set}
+                  setIndex={setIndex}
+                  uncompleteSet={uncompleteSet}
+                  updateInput={updateInput}
+                />
+              ))}
+            </View>
+          ))}
+
+          <View style={styles.saveBar}>
+            <Text style={styles.sessionProgressText}>{completedSets} von {totalSets} Sätzen erledigt</Text>
+            {saveError ? <Text style={styles.formErrorText}>{saveErrorMessage(saveError)}</Text> : null}
             <Pressable
               accessibilityRole="button"
               disabled={saving}
-              onPress={() => finishSave('incomplete')}
-              style={[styles.actionButtonSecondary, saving && styles.actionButtonDisabled]}
+              onPress={() => finishSave('completed')}
+              style={[styles.saveButton, saving && styles.saveButtonDisabled]}
             >
-              <Text style={styles.actionButtonSecondaryText}>Unvollständig beenden</Text>
+              {saving ? <ActivityIndicator color={COLORS.nearBlack} /> : <Text style={styles.saveButtonText}>{draft.pendingSave ? 'Speichern erneut versuchen' : 'Training abschließen'}</Text>}
             </Pressable>
-          ) : null}
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+            {hasSessionProgress(draft) && !draft.pendingSave ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={saving}
+                onPress={() => finishSave('incomplete')}
+                style={[styles.actionButtonSecondary, saving && styles.actionButtonDisabled]}
+              >
+                <Text style={styles.actionButtonSecondaryText}>Unvollständig beenden</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+      {restTimer ? (
+        <RestTimerOverlay
+          draft={draft}
+          dismissTimer={dismissTimer}
+          nowMs={nowMs}
+          restTimer={restTimer}
+          setTimerEndsAt={setTimerEndsAt}
+        />
+      ) : null}
+    </View>
   );
 }

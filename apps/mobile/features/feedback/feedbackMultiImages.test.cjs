@@ -16,6 +16,7 @@ function loadHookHelpers() {
   return transform(path.resolve(__dirname, 'hooks/useFeedbackForm.js'), {
     react: { useCallback() {}, useEffect() {}, useRef() {}, useState() {} },
     'react-native': { Alert: {} }, 'expo-image-picker': {}, '../services/feedbackService': {},
+    '../services/feedbackImageCompression': {},
     '../../../services/supabaseClient': {}, '../../../lib/logger': {},
   });
 }
@@ -62,6 +63,7 @@ function createHookHarness() {
   };
   const module = transform(path.resolve(__dirname, 'hooks/useFeedbackForm.js'), {
     react, 'react-native': { Alert: { alert(...args) { alerts.push(args); } } }, 'expo-image-picker': ImagePicker,
+    '../services/feedbackImageCompression': { canCompressFeedbackImages: () => false, compressFeedbackImageAssets: async assets => assets },
     '../services/feedbackService': { sendFeedback: async payload => { send.calls.push(payload); if (send.error) throw send.error; return send.result; } },
     '../../../services/supabaseClient': { supabase: { auth: { getUser: async () => ({ data: { user: { id: 'owner' } }, error: null }) } } },
     '../../../lib/logger': { logger: { debug() {} } },
@@ -152,4 +154,46 @@ test('lightbox helpers clamp indexes and reposition for reopen or width changes'
   assert.equal(lightbox.getLightboxOffset(2, 390, 3), 780);
   assert.equal(lightbox.getLightboxOffset(2, 844, 3), 1688);
   assert.equal(lightbox.getLightboxIndexFromOffset(844, 390, 5), 2);
+});
+
+function loadCompression({ nativeAvailable = true, manipulateAsync } = {}) {
+  return transform(path.resolve(__dirname, 'services/feedbackImageCompression.js'), {
+    'react-native': { Platform: { OS: 'ios' } },
+    expo: { requireOptionalNativeModule: () => (nativeAvailable ? {} : null) },
+    'expo-image-manipulator': { SaveFormat: { JPEG: 'jpeg' }, manipulateAsync },
+    '../../../lib/logger': { logger: { debug() {} } },
+  });
+}
+
+test('feedback images are downscaled and re-encoded as JPEG before upload', async () => {
+  const calls = [];
+  const compression = loadCompression({
+    manipulateAsync: async (uri, actions, options) => {
+      calls.push({ uri, actions, options });
+      return { uri: `${uri}-small`, width: 1440, height: 2000, base64: 'AAAA' };
+    },
+  });
+  assert.equal(compression.canCompressFeedbackImages(), true);
+  const [big, small] = await compression.compressFeedbackImageAssets([
+    { assetId: 'a', uri: 'file://a', width: 3000, fileName: 'a.png', mimeType: 'image/png' },
+    { assetId: 'b', uri: 'file://b', width: 800 },
+  ]);
+  assert.deepEqual(calls[0].actions, [{ resize: { width: compression.FEEDBACK_IMAGE_MAX_WIDTH } }]);
+  assert.deepEqual(calls[1].actions, []);
+  assert.equal(calls[0].options.base64, true);
+  assert.equal(big.assetId, 'a');
+  assert.equal(big.uri, 'file://a-small');
+  assert.equal(big.mimeType, 'image/jpeg');
+  assert.equal(big.fileName, 'a.jpg');
+  assert.equal(big.fileSize, 3);
+  assert.equal(small.base64, 'AAAA');
+});
+
+test('feedback image compression falls back to the original asset when unavailable or failing', async () => {
+  const original = { assetId: 'a', uri: 'file://a', base64: 'AA==', width: 3000 };
+  const missing = loadCompression({ nativeAvailable: false, manipulateAsync: async () => { throw new Error('unused'); } });
+  assert.equal(missing.canCompressFeedbackImages(), false);
+  assert.deepEqual(await missing.compressFeedbackImageAssets([original]), [original]);
+  const failing = loadCompression({ manipulateAsync: async () => { throw new Error('boom'); } });
+  assert.deepEqual(await failing.compressFeedbackImageAssets([original]), [original]);
 });

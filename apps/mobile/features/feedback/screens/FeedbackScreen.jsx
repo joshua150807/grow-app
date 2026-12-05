@@ -24,7 +24,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import FeedbackHero from "../components/FeedbackHero";
 import FeedbackTypeCards from "../components/FeedbackTypeCards";
 import FeedbackTextInputCard from "../components/FeedbackTextInputCard";
-import FeedbackImportanceCircles from "../components/FeedbackImportanceCircles";
+import FeedbackImportanceSlider from "../components/FeedbackImportanceSlider";
 import FeedbackImageUploadCard from "../components/FeedbackImageUploadCard";
 import FeedbackInfoCards from "../components/FeedbackInfoCards";
 import FeedbackSendButton from "../components/FeedbackSendButton";
@@ -192,7 +192,7 @@ export default function FeedbackScreen() {
           Deine Einschätzung hilft uns zu priorisieren.
         </Text>
 
-        <FeedbackImportanceCircles
+        <FeedbackImportanceSlider
           selectedImportance={selectedImportance}
           onSelect={(value) => {
             setSelectedImportance(value);

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -7,7 +7,10 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
+import VideoRatingSlider from '../../feed/components/VideoRatingSlider';
+import { useVideoRating } from '../../feed/hooks/useVideoRating';
 import ShareVideoSheet from '../components/ShareVideoSheet';
+import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { getSharedVideo } from '../services/videoShareApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
@@ -48,6 +51,11 @@ export default function SingleVideoScreen() {
   const [video, setVideo] = useState(null);
   const [error, setError] = useState(null);
   const [shareVideo, setShareVideo] = useState(null);
+  const userId = useCurrentUserId();
+  const { height } = useWindowDimensions();
+  // Same rating as in the feed (video_ratings), so a video opened from a chat can be rated too.
+  const { activeRating, rate } = useVideoRating({ userId, videoId: video?.id ?? null, isActive: Boolean(video) });
+  const ratingTop = Math.max(sv(230), Math.min(height * 0.32, height - sv(390)));
 
   const load = useCallback(async () => {
     if (!videoId) return;
@@ -80,6 +88,16 @@ export default function SingleVideoScreen() {
           <Pressable onPress={load} style={styles.retryButton}>
             <Text style={styles.retryText}>Erneut versuchen</Text>
           </Pressable>
+        </View>
+      ) : null}
+
+      {video && userId ? (
+        <View style={[styles.ratingSide, { top: ratingTop }]} pointerEvents="box-none">
+          <VideoRatingSlider
+            currentRating={activeRating}
+            onRatingSubmit={rate}
+            onRatingClear={() => rate(null)}
+          />
         </View>
       ) : null}
 
@@ -123,6 +141,11 @@ const styles = StyleSheet.create({
   },
   spinner: {
     flex: 1,
+  },
+  ratingSide: {
+    position: 'absolute',
+    right: s(5),
+    alignItems: 'center',
   },
   topBar: {
     position: 'absolute',

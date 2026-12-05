@@ -44,7 +44,13 @@ export default function GroupCreateScreen() {
     try {
       const conversation = await createGroup({ title: title.trim(), memberIds: [...selected] });
       emitInboxChanged();
-      if (mountedRef.current) router.replace(`/chat/${conversation.id}`);
+      if (mountedRef.current) {
+        // The chat lives in the root stack, this screen in the community tab stack. A replace
+        // from here swapped out the whole tab navigator, so "Zurück" in the new chat had
+        // nowhere to go. Close the form first, then open the chat on top of the community tab.
+        if (router.canGoBack()) router.back();
+        router.push(`/chat/${conversation.id}`);
+      }
     } catch (err) {
       if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Gruppe konnte nicht erstellt werden.'));
     } finally {
