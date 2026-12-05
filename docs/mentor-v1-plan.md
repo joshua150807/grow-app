@@ -137,7 +137,7 @@ Die 10 Phasen aus dem ChatGPT-Entwurf sind sinnvoll, aber für den Stand des Rep
 | M6 ✅ | Langzeit-Memory (Extraktion, Speicherung, Ansicht/Löschen) | 1 |
 | M7 ✅ | Aktions-Framework (`mentor_actions`, Bestätigungskarte, Ausführung, Protokoll) | 1 |
 | M8 ✅ | Welle A: Mentor-Tools für Habits und Todos (Training zurückgestellt) | 1 |
-| M8b | Training (Lesen + Schreiben) – wartet auf Erklärung des Trainingsplans durch Joshua | 1 |
+| M8b ✅ | Training (Training V2) | 1 |
 | M9 ✅ | Welle B: Ziele, Daily Planner, Deep Work (nur lesen) | 1 |
 | M10 ✅ | Welle C: Journal, Notizen, Affirmationen, Leitfragen | 1 |
 | M11+ | Stufe 2/3 | 2–3 |
@@ -295,12 +295,21 @@ Scharf schalten (später): Anthropic-Konto + AVV → Key als Server-Secret im Ba
 
 ## 11. Gesamtstand
 
-V1 ist bis auf **M8b (Training)** gebaut. Alles liegt hinter `MENTOR_ENABLED` / `EXPO_PUBLIC_MENTOR_API_ENABLED` (aus), kein Anthropic-Konto, keine Migration in Production.
+V1 ist komplett gebaut (M1–M10 inkl. M8b Training). Alles liegt hinter `MENTOR_ENABLED` / `EXPO_PUBLIC_MENTOR_API_ENABLED` (aus), kein Anthropic-Konto, keine Migration in Production.
 
 Offen vor einer Aktivierung:
-1. M8b Training (wartet auf Erklärung des Trainingsplans).
 2. Anthropic-Konto + AVV, Datenschutzerklärung um den KI Mentor ergänzen.
-3. Migrationen (`20261208120000`, `…130000`, `…140000`) auf Staging anwenden und die angenommenen Tabellenstrukturen (habits, todos, goals, daily_planner_events, journal_entries, notes, affirmations, leitfragen_answers) prüfen.
+3. Migrationen (`20261208120000`, `…130000`, `…140000`) über Repo + CLI einspielen (kein SQL-Editor) und die angenommenen Tabellenstrukturen (habits, todos, goals, daily_planner_events, journal_entries, notes, affirmations, leitfragen_answers) prüfen.
 4. Eval-Lauf (`npm run eval:mentor`) mit echtem Modell auf Staging bewerten, Prompt nachschärfen.
 5. Test auf echten Geräten (Chat, Tastatur, Karten, Gedächtnis-Screen).
 6. Interne Beta → kleine Gruppe → alle.
+
+### M8b – erledigt (Training V2), 05.12.2026
+
+- `main` (Training V2, Community, 1.0.11) in den Mentor-Branch gemergt; Mentor-Migrationen auf `20261208…` umnummeriert (nach allen bestehenden, kein `--include-all` nötig).
+- `modules/mentor/tools/trainingActions.ts` nutzt die **Training-V2-Services** (gleiche Validierung, Ownership und Datenformen wie die App):
+  - Lesen: `training.overview` (Pläne, Wochenziel, Gesamtwerte), `training.history`, `training.session_detail` (Übungen, Sätze, RIR, Notizen – z. B. Schmerzen/Verletzungen), `training.records` (Rekorde), `training.progress` (Konstanz/Volumen pro Woche in der User-Zeitzone), `training.exercise_progress` (Verlauf einer Übung – z. B. links/rechts vergleichen), `training.templates`.
+  - Schreiben (mit Bestätigung): `training_template.activate` (Karte nennt den Plan, der archiviert wird), `training_plan.set_weekly_goal` (1–7 wie in Training V2).
+  - **Bewusst nicht:** Einheiten loggen/ändern (Sessions sind unveränderlich und werden Satz für Satz in der App erfasst), Planinhalte bearbeiten, Löschen.
+- Services werden erst bei Bedarf erzeugt.
+- Tests: `tests/mentorTrainingActions.test.ts` (Mapping, Dauer ohne Schätzung, Notizen gekürzt, fremde/fehlende IDs, Zeitzone, Kartentexte, Wochenziel-Grenzen). Die Training-V2-Services selbst sind in `main` getestet; deren Postgres-Tests brauchen ein lokales Supabase und liefen hier nicht.

@@ -14,10 +14,26 @@ import { createNoteActions } from './noteActions.js';
 import { createPlannerActions } from './plannerActions.js';
 import { createTodoActions } from './todoActions.js';
 import type { Queryable } from './toolShared.js';
+import { createTrainingActions, type MentorTrainingServices } from './trainingActions.js';
+import { createTrainingPlanService } from '../../trainingPlans/trainingPlanService.js';
+import { createTrainingSessionService } from '../../trainingSessions/trainingSessionService.js';
+import { createTrainingAnalyticsService } from '../../trainingSessions/trainingAnalyticsService.js';
+import { createTrainingTemplateService } from '../../trainingTemplates/trainingTemplateService.js';
+
+/** Created on first use so the mentor does not open a database pool just to start. */
+function lazyTrainingServices(): () => MentorTrainingServices {
+  let services: MentorTrainingServices | null = null;
+  return () => (services ??= {
+    plans: createTrainingPlanService(),
+    sessions: createTrainingSessionService(),
+    analytics: createTrainingAnalyticsService(),
+    templates: createTrainingTemplateService(),
+  });
+}
 
 /**
  * Actions available to the mentor in production.
- * M8: habits, todos. Training follows once its data model is clarified.
+ * M8: habits, todos. M8b: training (Training V2, through its own services).
  * M9: goals, daily planner, deep work (read-only).
  * M10: journal and notes (behind the user's data-access switches),
  *      affirmations, guiding questions (Leitfragen).
@@ -25,10 +41,12 @@ import type { Queryable } from './toolShared.js';
 export function createDefaultMentorActionRegistry(
   context: MentorActionContext,
   db: () => Queryable = getPgPool,
+  trainingServices: () => MentorTrainingServices = lazyTrainingServices(),
 ): MentorActionRegistry {
   return createMentorActionRegistry([
     ...createHabitActions(db, context),
     ...createTodoActions(db, context),
+    ...createTrainingActions(trainingServices, context),
     ...createGoalActions(db, context),
     ...createPlannerActions(db, context),
     ...createDeepWorkActions(db, context),

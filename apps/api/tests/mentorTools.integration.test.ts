@@ -183,6 +183,9 @@ describe('mentor habit and todo actions (PostgreSQL)', () => {
     expect(registry.list().map((definition) => `${definition.kind}:${definition.type}`)).toEqual([
       'read:habits.list', 'write:habit.create', 'write:habit.update', 'write:habit.complete',
       'read:todos.list', 'write:todo.create', 'write:todo.update', 'write:todo.complete',
+      'read:training.overview', 'read:training.history', 'read:training.session_detail', 'read:training.records',
+      'read:training.progress', 'read:training.exercise_progress', 'read:training.templates',
+      'write:training_template.activate', 'write:training_plan.set_weekly_goal',
       'read:goals.list', 'write:goal.create', 'write:goal.update', 'write:goal.complete',
       'read:planner.list', 'write:planner_event.create', 'write:planner_event.update',
       'read:deep_work.stats',
