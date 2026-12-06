@@ -23,8 +23,11 @@ export function createMediaUpload({ purpose = 'post', contentType, byteSize }) {
   }, normalizeUploadGrant);
 }
 
-export function completeMediaUpload(uploadId) {
-  return requestApiV1(`/v1/social/media/uploads/${id(uploadId)}/complete`, { method: 'POST' }, normalizeUpload);
+export function completeMediaUpload(uploadId, { posterUploadId } = {}) {
+  return requestApiV1(`/v1/social/media/uploads/${id(uploadId)}/complete`, {
+    method: 'POST',
+    ...(posterUploadId ? { body: { poster_upload_id: posterUploadId } } : {}),
+  }, normalizeUpload);
 }
 
 export function deleteMediaUpload(uploadId) {

@@ -1,0 +1,39 @@
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+
+import { COLORS } from '../../../constants/colors';
+import { s } from '../../../constants/layout';
+import UserAvatar from '../../community/components/UserAvatar';
+
+/**
+ * Avatar with a story ring (S10): gold while something is unseen, grey once all is seen,
+ * no ring without stories. `showAdd` puts a small "+" on your own avatar.
+ */
+export default function StoryRing({ uri, username, size = s(64), state = 'none', showAdd = false, onPress, onLongPress, accessibilityLabel }) {
+  const ring = state === 'unseen' ? COLORS.gold : state === 'seen' ? COLORS.borderStrong : 'transparent';
+  const outer = size + s(8);
+  const content = (
+    <View style={[styles.ring, { width: outer, height: outer, borderRadius: outer / 2, borderColor: ring }]}>
+      <UserAvatar uri={uri} username={username} size={size} />
+      {showAdd ? (
+        <View style={[styles.add, { width: s(20), height: s(20), borderRadius: s(10) }]}>
+          <Ionicons name="add" size={s(14)} color={COLORS.background} />
+        </View>
+      ) : null}
+    </View>
+  );
+  if (!onPress && !onLongPress) return content;
+  return (
+    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} hitSlop={s(4)}>
+      {content}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  ring: { borderWidth: s(2.5), alignItems: 'center', justifyContent: 'center' },
+  add: {
+    position: 'absolute', right: 0, bottom: 0, backgroundColor: COLORS.gold,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.background,
+  },
+});

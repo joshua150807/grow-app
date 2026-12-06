@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -59,7 +60,7 @@ function ModerationCard({ item, busy, onApprove, onRemove }) {
           </Text>
         </View>
         <Text style={styles.cardMeta}>
-          {item.targetType === 'comment' ? 'Kommentar' : item.targetType === 'post' ? 'Ganzer Beitrag' : item.purpose === 'story' ? 'Story-Bild' : 'Bild'}
+          {item.targetType === 'comment' ? 'Kommentar' : item.targetType === 'post' ? 'Ganzer Beitrag' : item.targetType === 'story' ? 'Story' : item.kind === 'video' ? (item.purpose === 'story' ? 'Story-Video' : 'Video') : item.purpose === 'story' ? 'Story-Bild' : 'Bild'}
           {' · '}{formatDate(item.checkedAt ?? item.createdAt)}
         </Text>
       </View>
@@ -92,7 +93,23 @@ function ModerationCard({ item, busy, onApprove, onRemove }) {
       </Pressable>
       )}
 
-      <Text style={styles.reason}>{reason}</Text>
+      {item.videoUrls?.length ? (
+        <View style={styles.videoLinks}>
+          {item.videoUrls.map((url, index) => (
+            <Pressable
+              key={url}
+              onPress={() => { void Linking.openURL(url).catch(() => null); }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.videoButton, pressed && styles.pressed]}
+            >
+              <Feather name="play-circle" size={s(16)} color={COLORS.softGold} />
+              <Text style={styles.videoButtonText}>{item.videoUrls.length > 1 ? `Video ${index + 1} ansehen` : 'Video ansehen'}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+
+      <Text style={styles.reason}>{item.videoUrls?.length && reason === 'Ohne Kategorie' ? 'Video – manuelle Freigabe nötig' : reason}</Text>
       <Text style={styles.owner}>von @{item.owner.username ?? 'unbekannt'}</Text>
       {isBlocked && item.categories.includes('sexual/minors') ? (
         <Text style={styles.warning}>Verdacht auf Missbrauchsdarstellung: Nutzer prüfen und ggf. sperren.</Text>
@@ -352,6 +369,12 @@ const styles = StyleSheet.create({
   },
   previewHintText: { color: COLORS.white, fontSize: sf(12), fontWeight: '800' },
   reason: { color: COLORS.white, fontSize: sf(14), fontWeight: '800' },
+  videoLinks: { gap: sv(6), marginBottom: sv(8) },
+  videoButton: {
+    flexDirection: 'row', alignItems: 'center', gap: s(8), alignSelf: 'flex-start',
+    borderWidth: 1, borderColor: COLORS.goldBorderLight, borderRadius: s(12), paddingHorizontal: s(12), paddingVertical: sv(8),
+  },
+  videoButtonText: { color: COLORS.softGold, fontSize: sf(13), fontWeight: '800' },
   owner: { color: COLORS.textSecondary, fontSize: sf(13), marginTop: sv(2) },
   warning: { color: '#FF8A8A', fontSize: sf(13), fontWeight: '700', marginTop: sv(6) },
   actions: { flexDirection: 'row', gap: s(10), marginTop: sv(12), minHeight: sv(40), alignItems: 'center' },

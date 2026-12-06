@@ -29,15 +29,20 @@ function text(value) {
 export function normalizeModerationItem(raw) {
   if (!raw || typeof raw.id !== 'string') return null;
   if (raw.moderation_status !== 'blocked' && raw.moderation_status !== 'pending_review') return null;
-  const targetType = raw.target_type === 'post' || raw.target_type === 'comment' ? raw.target_type : 'media_upload';
+  const targetType = ['post', 'comment', 'story'].includes(raw.target_type) ? raw.target_type : 'media_upload';
   const previewUrls = Array.isArray(raw.preview_urls)
     ? raw.preview_urls.filter((url) => typeof url === 'string' && url.length)
     : [];
+  // Videos are never approved automatically: the admin plays them from these short-lived links.
+  const videoUrls = [
+    ...(Array.isArray(raw.video_urls) ? raw.video_urls : []),
+    ...(typeof raw.video_url === 'string' ? [raw.video_url] : []),
+  ].filter((url) => typeof url === 'string' && url.startsWith('https://'));
   return {
     id: raw.id,
-    // media_upload: a single image · post: caption or image held back · comment: text held back.
+    // media_upload: a single image or video · post / story: text or media held back · comment: text held back.
     targetType,
-    text: targetType === 'post' ? text(raw.caption) : targetType === 'comment' ? text(raw.body) : null,
+    text: targetType === 'post' ? text(raw.caption) : targetType === 'comment' ? text(raw.body) : targetType === 'story' ? text(raw.text) : null,
     purpose: raw.purpose === 'story' ? 'story' : 'post',
     kind: raw.kind,
     status: raw.moderation_status,
@@ -51,6 +56,7 @@ export function normalizeModerationItem(raw) {
     error: text(raw.error),
     previewUrl: text(raw.preview_url) ?? previewUrls[0] ?? null,
     previewCount: previewUrls.length || (text(raw.preview_url) ? 1 : 0),
+    videoUrls,
     createdAt: text(raw.created_at),
     checkedAt: text(raw.checked_at),
   };

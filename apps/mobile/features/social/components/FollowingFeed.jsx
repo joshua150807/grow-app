@@ -12,9 +12,10 @@ import { getFeed } from '../services/postApi';
 import { activeIndexFor, mergeFeedPage } from '../utils/feedState';
 import PostCard from './PostCard';
 import SharePostSheet from './SharePostSheet';
+import StoryTray from './StoryTray';
 
 /**
- * Posts of accounts you follow plus your own (S8), rendered inside the Community ScrollView.
+ * Story row (S10) and posts of accounts you follow plus your own (S8), rendered inside the Community ScrollView.
  * The parent forwards scroll position and viewport height so only the most visible video plays,
  * and calls `ref.reload()` on focus / pull to refresh and `ref.loadMore()` near the end.
  */
@@ -29,6 +30,7 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
   const layoutsRef = useRef(new Map());
   const offsetRef = useRef(0);
   const requestRef = useRef(0);
+  const trayRef = useRef(null);
 
   const load = useCallback(async (nextCursor = null) => {
     const requestId = ++requestRef.current;
@@ -48,7 +50,7 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
   }, []);
 
   useImperativeHandle(ref, () => ({
-    reload: () => load(),
+    reload: () => { void trayRef.current?.reload(); return load(); },
     loadMore: () => { if (cursor && !loading) void load(cursor); },
   }), [cursor, load, loading]);
 
@@ -84,6 +86,7 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
       style={{ marginHorizontal: -horizontalInset }}
       onLayout={(event) => { offsetRef.current = event.nativeEvent.layout.y; }}
     >
+      <StoryTray ref={trayRef} horizontalInset={horizontalInset} bleed={false} />
       {error ? (
         <Pressable onPress={() => load()} style={styles.error} accessibilityRole="button">
           <Text style={styles.errorText}>{error} Tippen zum Wiederholen.</Text>

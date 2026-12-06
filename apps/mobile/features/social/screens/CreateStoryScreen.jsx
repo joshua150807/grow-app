@@ -1,0 +1,393 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
+
+import { COLORS } from '../../../constants/colors';
+import { s, sf, sv } from '../../../constants/layout';
+import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
+import DraggableOverlay from '../components/DraggableOverlay';
+import PostVideo from '../components/PostVideo';
+import { overlayTextStyle } from '../components/StoryOverlayLayer';
+import { pickerNeedsBase64 } from '../services/mediaUpload';
+import { deleteMediaUpload } from '../services/postApi';
+import { createStory } from '../services/storyApi';
+import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
+import {
+  MAX_OVERLAY_TEXT,
+  MAX_STORY_OVERLAYS,
+  STORY_EMOJIS,
+  TEXT_BACKGROUNDS,
+  TEXT_COLORS,
+  TEXT_FONTS,
+  addOverlay,
+  createEmojiOverlay,
+  createTextOverlay,
+  removeOverlay,
+  toApiOverlays,
+  updateOverlay,
+} from '../utils/storyState';
+
+const FONT_LABELS = { classic: 'Klassisch', bold: 'Fett', serif: 'Serif', mono: 'Mono' };
+const BACKGROUND_ICONS = { none: 'text-outline', solid: 'square', soft: 'square-outline' };
+
+/**
+ * New story (S10, S12): take or pick a photo or video, add text and emoji layers, share for 24 h.
+ * Layers are stored as data and drawn by the app, so they can be checked as text by the server.
+ */
+export default function CreateStoryScreen() {
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const [asset, setAsset] = useState(null);
+  const [overlays, setOverlays] = useState([]);
+  const [editing, setEditing] = useState(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [dragging, setDragging] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(null);
+  const uploadRef = useRef(null);
+  const postedRef = useRef(false);
+
+  // 9:16 box that fits the screen; the viewer uses the same box, so layers land in the same place.
+  const boxWidth = Math.min(screenWidth, (screenHeight - sv(170)) * (9 / 16));
+  const boxHeight = boxWidth * (16 / 9);
+
+  useEffect(() => () => {
+    if (!postedRef.current && uploadRef.current) void deleteMediaUpload(uploadRef.current.id).catch(() => null);
+  }, []);
+
+  const choose = useCallback(async (source) => {
+    try {
+      const permission = source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Berechtigung nötig', source === 'camera'
+          ? 'Bitte erlaube Grow den Zugriff auf deine Kamera, um eine Story aufzunehmen.'
+          : 'Bitte erlaube Grow den Zugriff auf deine Fotos, um eine Story zu teilen.');
+        return;
+      }
+      const options = {
+        mediaTypes: ['images', 'videos'],
+        videoMaxDuration: MAX_VIDEO_SECONDS.story,
+        quality: 1,
+        base64: pickerNeedsBase64(),
+        exif: false,
+      };
+      const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (result.canceled || !result.assets?.[0]) return;
+      const picked = result.assets[0];
+      if (isVideoAsset(picked)) {
+        const problem = videoProblem(picked, 'story');
+        if (problem) { Alert.alert('Video nicht möglich', problem); return; }
+      }
+      if (uploadRef.current) {
+        void deleteMediaUpload(uploadRef.current.id).catch(() => null);
+        uploadRef.current = null;
+      }
+      setAsset(picked);
+    } catch (err) {
+      Alert.alert('Fehler', getCommunityErrorMessage(err, 'Kamera oder Fotos konnten nicht geöffnet werden.'));
+    }
+  }, []);
+
+  const change = useCallback((id, patch) => setOverlays((list) => updateOverlay(list, id, patch)), []);
+
+  const dragState = useCallback((id, active) => {
+    setDragging(active ? id : null);
+    if (active) return;
+    // Dropped on the bin at the bottom edge: remove the layer.
+    setOverlays((list) => {
+      const item = list.find((overlay) => overlay.id === id);
+      return item && item.y >= 0.94 ? removeOverlay(list, id) : list;
+    });
+  }, []);
+
+  const openTextEditor = useCallback((overlay = null) => {
+    setEditing(overlay
+      ? { ...overlay }
+      : { id: null, type: 'text', text: '', color: '#FFFFFF', font: 'classic', background: 'none' });
+  }, []);
+
+  const finishText = useCallback(() => {
+    if (!editing) return;
+    const value = editing.text.trim();
+    if (editing.id) {
+      setOverlays((list) => (value
+        ? updateOverlay(list, editing.id, { text: value, color: editing.color, font: editing.font, background: editing.background })
+        : removeOverlay(list, editing.id)));
+    } else if (value) {
+      setOverlays((list) => addOverlay(list, createTextOverlay(value, editing)));
+    }
+    setEditing(null);
+  }, [editing]);
+
+  const share = useCallback(async () => {
+    if (!asset || busy) return;
+    setBusy(true);
+    try {
+      if (!uploadRef.current) {
+        setStep('upload');
+        uploadRef.current = await uploadMedia(asset, { purpose: 'story', onStep: (value) => setStep(value) });
+      }
+      setStep('publish');
+      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(overlays) });
+      postedRef.current = true;
+      if (story.status === 'pending_review') {
+        Alert.alert('Story wird geprüft', isVideoAsset(asset)
+          ? 'Videos prüft unser Team, bevor andere sie sehen. Deine Story läuft ab der Freigabe 24 Stunden.'
+          : 'Deine Story erscheint, sobald die Prüfung abgeschlossen ist. Sie läuft ab der Freigabe 24 Stunden.');
+      }
+      router.back();
+    } catch (err) {
+      if (err?.code === 'MEDIA_BLOCKED') {
+        uploadRef.current = null;
+        setAsset(null);
+        setOverlays([]);
+      }
+      Alert.alert('Story nicht geteilt', getCommunityErrorMessage(err, 'Die Story konnte nicht geteilt werden. Bitte versuch es erneut.'));
+    } finally {
+      setBusy(false);
+      setStep(null);
+    }
+  }, [asset, busy, overlays]);
+
+  const close = useCallback(() => {
+    if (busy) return;
+    if (!asset) { router.back(); return; }
+    Alert.alert('Story verwerfen?', 'Deine Auswahl und alle Ebenen gehen verloren.', [
+      { text: 'Weiter bearbeiten', style: 'cancel' },
+      { text: 'Verwerfen', style: 'destructive', onPress: () => router.back() },
+    ]);
+  }, [asset, busy]);
+
+  if (!asset) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+        <View style={styles.topRow}>
+          <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel="Schließen">
+            <Ionicons name="close" size={s(28)} color={COLORS.white} />
+          </Pressable>
+        </View>
+        <View style={styles.pickCenter}>
+          <Text style={styles.pickTitle}>Neue Story</Text>
+          <Text style={styles.pickHint}>Sichtbar für 24 Stunden. Fotos oder Videos bis {MAX_VIDEO_SECONDS.story} Sekunden.</Text>
+          <Pressable style={styles.pickButton} onPress={() => choose('camera')} accessibilityRole="button">
+            <Ionicons name="camera" size={s(22)} color={COLORS.background} />
+            <Text style={styles.pickButtonText}>Kamera</Text>
+          </Pressable>
+          <Pressable style={[styles.pickButton, styles.pickButtonAlt]} onPress={() => choose('library')} accessibilityRole="button">
+            <Ionicons name="images" size={s(22)} color={COLORS.softGold} />
+            <Text style={[styles.pickButtonText, styles.pickButtonTextAlt]}>Aus der Galerie</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const video = isVideoAsset(asset);
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <View style={styles.topRow}>
+        <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel="Schließen">
+          <Ionicons name="close" size={s(28)} color={COLORS.white} />
+        </Pressable>
+        <View style={styles.tools}>
+          <Pressable
+            onPress={() => openTextEditor()}
+            disabled={busy || overlays.length >= MAX_STORY_OVERLAYS}
+            style={styles.tool}
+            accessibilityRole="button"
+            accessibilityLabel="Text hinzufügen"
+          >
+            <Text style={styles.toolText}>Aa</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setEmojiOpen(true)}
+            disabled={busy || overlays.length >= MAX_STORY_OVERLAYS}
+            style={styles.tool}
+            accessibilityRole="button"
+            accessibilityLabel="Emoji hinzufügen"
+          >
+            <Ionicons name="happy-outline" size={s(22)} color={COLORS.white} />
+          </Pressable>
+          <Pressable onPress={() => choose('library')} disabled={busy} style={styles.tool} accessibilityRole="button" accessibilityLabel="Anderes Medium wählen">
+            <Ionicons name="swap-horizontal" size={s(22)} color={COLORS.white} />
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.center}>
+        <View style={[styles.box, { width: boxWidth, height: boxHeight }]}>
+          {video ? (
+            <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={boxWidth} height={boxHeight} playing={!busy} />
+          ) : (
+            <Image source={{ uri: asset.uri }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
+          )}
+          {overlays.map((overlay) => (
+            <DraggableOverlay
+              key={overlay.id}
+              overlay={overlay}
+              width={boxWidth}
+              height={boxHeight}
+              onChange={(patch) => change(overlay.id, patch)}
+              onTap={() => (overlay.type === 'text' ? openTextEditor(overlay) : null)}
+              onDragState={(active) => dragState(overlay.id, active)}
+            />
+          ))}
+          {dragging ? (
+            <View pointerEvents="none" style={styles.bin}>
+              <Ionicons name="trash" size={s(22)} color={COLORS.white} />
+              <Text style={styles.binText}>Zum Löschen hierher ziehen</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={styles.bottomRow}>
+        <Text style={styles.bottomHint} numberOfLines={2}>
+          {video ? 'Videos prüft unser Team vor der Veröffentlichung.' : 'Text und Bild werden automatisch geprüft.'}
+        </Text>
+        <Pressable onPress={share} disabled={busy} style={[styles.shareButton, busy && styles.disabled]} accessibilityRole="button" accessibilityLabel="Story teilen">
+          {busy ? <ActivityIndicator color={COLORS.background} /> : <Text style={styles.shareText}>Teilen</Text>}
+        </Pressable>
+      </View>
+      {busy && step ? (
+        <Text style={styles.step}>
+          {step === 'poster' ? 'Vorschaubild wird erstellt …' : step === 'video' || step === 'upload' ? 'Wird hochgeladen …' : step === 'check' ? 'Wird geprüft …' : 'Story wird geteilt …'}
+        </Text>
+      ) : null}
+
+      {emojiOpen ? (
+        <Pressable style={styles.sheetBackdrop} onPress={() => setEmojiOpen(false)}>
+          <View style={styles.emojiSheet}>
+            {STORY_EMOJIS.map((emoji) => (
+              <Pressable
+                key={emoji}
+                style={styles.emojiItem}
+                onPress={() => { setOverlays((list) => addOverlay(list, createEmojiOverlay(emoji))); setEmojiOpen(false); }}
+                accessibilityRole="button"
+                accessibilityLabel={`Emoji ${emoji}`}
+              >
+                <Text style={styles.emoji}>{emoji}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      ) : null}
+
+      {editing ? (
+        <KeyboardAvoidingView style={styles.textEditor} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={styles.textEditorTop}>
+            <Pressable
+              onPress={() => setEditing((value) => ({ ...value, font: TEXT_FONTS[(TEXT_FONTS.indexOf(value.font) + 1) % TEXT_FONTS.length] }))}
+              style={styles.chip}
+              accessibilityRole="button"
+              accessibilityLabel="Schrift wechseln"
+            >
+              <Text style={styles.chipText}>{FONT_LABELS[editing.font]}</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setEditing((value) => ({ ...value, background: TEXT_BACKGROUNDS[(TEXT_BACKGROUNDS.indexOf(value.background) + 1) % TEXT_BACKGROUNDS.length] }))}
+              style={styles.chip}
+              accessibilityRole="button"
+              accessibilityLabel="Hintergrund wechseln"
+            >
+              <Ionicons name={BACKGROUND_ICONS[editing.background]} size={s(18)} color={COLORS.white} />
+            </Pressable>
+            <Pressable onPress={finishText} style={[styles.chip, styles.chipDone]} accessibilityRole="button">
+              <Text style={[styles.chipText, styles.chipDoneText]}>Fertig</Text>
+            </Pressable>
+          </View>
+          <View style={styles.textInputWrap}>
+            <TextInput
+              value={editing.text}
+              onChangeText={(text) => setEditing((value) => ({ ...value, text }))}
+              autoFocus
+              multiline
+              maxLength={MAX_OVERLAY_TEXT}
+              placeholder="Text eingeben …"
+              placeholderTextColor="rgba(255,255,255,0.5)"
+              style={[overlayTextStyle(editing, boxWidth), styles.textInput]}
+            />
+          </View>
+          <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={styles.colors} showsHorizontalScrollIndicator={false}>
+            {TEXT_COLORS.map((color) => (
+              <Pressable
+                key={color}
+                onPress={() => setEditing((value) => ({ ...value, color }))}
+                style={[styles.swatch, { backgroundColor: color }, editing.color === color && styles.swatchActive]}
+                accessibilityRole="button"
+                accessibilityLabel={`Farbe ${color}`}
+              />
+            ))}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      ) : null}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: COLORS.black },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(14), height: sv(52) },
+  tools: { flexDirection: 'row', gap: s(10) },
+  tool: { width: s(40), height: s(40), borderRadius: s(20), backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  toolText: { color: COLORS.white, fontSize: sf(17), fontWeight: '900' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  box: { borderRadius: s(14), overflow: 'hidden', backgroundColor: COLORS.nearBlack },
+  bin: {
+    position: 'absolute', bottom: sv(10), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: s(6),
+    backgroundColor: 'rgba(212,106,106,0.8)', borderRadius: s(18), paddingHorizontal: s(12), paddingVertical: sv(6),
+  },
+  binText: { color: COLORS.white, fontSize: sf(12), fontWeight: '700' },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(16), paddingTop: sv(10), gap: s(12) },
+  bottomHint: { flex: 1, color: COLORS.textDim, fontSize: sf(12) },
+  shareButton: { backgroundColor: COLORS.gold, borderRadius: s(22), paddingHorizontal: s(22), height: s(44), alignItems: 'center', justifyContent: 'center', minWidth: s(100) },
+  shareText: { color: COLORS.background, fontSize: sf(15), fontWeight: '900' },
+  disabled: { opacity: 0.7 },
+  step: { color: COLORS.softGold, fontSize: sf(12), textAlign: 'center', marginTop: sv(6) },
+  pickCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(28) },
+  pickTitle: { color: COLORS.textPrimary, fontSize: sf(24), fontWeight: '900' },
+  pickHint: { color: COLORS.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(8), marginBottom: sv(28) },
+  pickButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: s(10), backgroundColor: COLORS.gold,
+    borderRadius: s(16), height: s(52), alignSelf: 'stretch', marginBottom: sv(12),
+  },
+  pickButtonAlt: { backgroundColor: 'transparent', borderWidth: 1, borderColor: COLORS.goldBorderLight },
+  pickButtonText: { color: COLORS.background, fontSize: sf(16), fontWeight: '900' },
+  pickButtonTextAlt: { color: COLORS.softGold },
+  sheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  emojiSheet: {
+    flexDirection: 'row', flexWrap: 'wrap', backgroundColor: COLORS.darkCard2, borderTopLeftRadius: s(20), borderTopRightRadius: s(20),
+    padding: s(16), paddingBottom: sv(36), justifyContent: 'center',
+  },
+  emojiItem: { width: '20%', alignItems: 'center', paddingVertical: sv(10) },
+  emoji: { fontSize: sf(32) },
+  textEditor: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.72)', paddingTop: sv(56) },
+  textEditorTop: { flexDirection: 'row', justifyContent: 'flex-end', gap: s(10), paddingHorizontal: s(16) },
+  chip: { minWidth: s(44), height: s(36), borderRadius: s(18), backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(12) },
+  chipText: { color: COLORS.white, fontSize: sf(13), fontWeight: '800' },
+  chipDone: { backgroundColor: COLORS.gold },
+  chipDoneText: { color: COLORS.background },
+  textInputWrap: { flex: 1, justifyContent: 'center', paddingHorizontal: s(20) },
+  textInput: { minHeight: sv(60) },
+  colors: { paddingHorizontal: s(16), paddingVertical: sv(14), gap: s(12) },
+  swatch: { width: s(30), height: s(30), borderRadius: s(15), borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)' },
+  swatchActive: { borderColor: COLORS.white, transform: [{ scale: 1.15 }] },
+});

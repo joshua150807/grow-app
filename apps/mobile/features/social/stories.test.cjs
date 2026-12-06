@@ -1,0 +1,165 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const { loadModule } = require('../community/testUtils/loadModule.cjs');
+
+const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
+const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers });
+const state = loadModule(path.resolve(__dirname, './utils/storyState.js'));
+const posts = loadModule(path.resolve(__dirname, './services/postNormalizers.js'), { './socialNormalizers': socialNormalizers });
+
+function loadVideoUpload({ poster = null } = {}) {
+  const calls = [];
+  const module = loadModule(path.resolve(__dirname, './services/videoUpload.js'), {
+    'react-native': { Platform: { OS: 'ios' } },
+    expo: { requireOptionalNativeModule: () => null },
+    '../../../lib/logger': { logger: { debug: () => {} } },
+    './mediaUpload': {
+      MediaUploadError: class MediaUploadError extends Error { constructor(code, message) { super(message); this.code = code; } },
+      uploadImage: async () => ({ id: 'img' }),
+    },
+    './postApi': { createMediaUpload: async () => null, completeMediaUpload: async () => null },
+  });
+  return { module, calls, poster };
+}
+
+const rawStory = {
+  id: 's1',
+  author: { id: 'u1', username: 'alpha', avatar_url: null },
+  media: { kind: 'video', url: 'https://v.mp4', thumb_url: null, poster_url: 'https://p.jpg', duration_seconds: 12.3, width: 1080, height: 1920 },
+  overlays: [
+    { type: 'text', text: 'Hi', color: 'red', background: 'odd', font: 'serif', x: 2, y: -1, scale: 0, rotation: 'x' },
+    { type: 'emoji', emoji: '🔥', x: 0.2, y: 0.3, scale: 2, rotation: 10 },
+    { type: 'image', url: 'https://evil' },
+  ],
+  status: 'pending_review',
+  created_at: '2026-12-11 10:00:00+00',
+  expires_at: '2026-12-12 10:00:00+00',
+  is_active: true,
+  is_own: true,
+  seen_by_me: false,
+  view_count: 4,
+};
+
+test('normalizes stories, overlays and video posters', () => {
+  const story = stories.normalizeStory({ story: rawStory });
+  assert.equal(story.media.kind, 'video');
+  assert.equal(story.media.thumbUrl, 'https://p.jpg');
+  assert.equal(story.media.durationSeconds, 12.3);
+  assert.equal(story.status, 'pending_review');
+  assert.equal(story.viewCount, 4);
+  assert.equal(story.overlays.length, 2);
+  assert.deepEqual(story.overlays[0], { type: 'text', text: 'Hi', color: '#FFFFFF', background: 'none', font: 'serif', x: 1, y: 0, scale: 1, rotation: 0 });
+  assert.equal(stories.normalizeStoryData({ ...rawStory, view_count: null }).viewCount, null);
+  assert.equal(stories.normalizeStoryData({ id: 'x' }), null);
+  assert.throws(() => stories.normalizeStory({}));
+});
+
+test('normalizes tray, viewers and highlights', () => {
+  assert.deepEqual(stories.normalizeTray({ items: [{ author: { id: 'u1', username: 'a' }, is_own: true, has_unseen: true, story_count: 2 }, { nope: 1 }] }), [
+    { author: { id: 'u1', username: 'a', avatarUrl: null }, isOwn: true, hasUnseen: true, storyCount: 2, latestAt: null },
+  ]);
+  const viewers = stories.normalizeViewerPage({ viewers: [{ id: 'u2', username: 'b', viewed_at: 't' }], view_count: 1, next_cursor: null });
+  assert.equal(viewers.viewers[0].viewedAt, 't');
+  assert.equal(viewers.viewCount, 1);
+  const detail = stories.normalizeHighlightDetail({ highlight: { id: 'h1', title: 'Gym', cover_url: '', story_count: 1 }, stories: [rawStory] });
+  assert.equal(detail.highlight.coverUrl, null);
+  assert.equal(detail.stories.length, 1);
+  assert.throws(() => stories.normalizeHighlightList({}));
+});
+
+test('post video media falls back to the poster, never to the video URL', () => {
+  const media = posts.normalizeMedia({ id: 'm', kind: 'video', url: 'https://v.mp4', thumb_url: null, poster_url: 'https://p.jpg' });
+  assert.equal(media.thumbUrl, 'https://p.jpg');
+  assert.equal(posts.normalizeMedia({ id: 'm', kind: 'video', url: 'https://v.mp4' }).thumbUrl, null);
+  assert.equal(posts.normalizeMedia({ id: 'm', kind: 'image', url: 'https://i.jpg' }).thumbUrl, 'https://i.jpg');
+});
+
+test('story timing and navigation', () => {
+  assert.equal(state.storyDurationMs({ media: { kind: 'image' } }), 5000);
+  assert.equal(state.storyDurationMs({ media: { kind: 'video', durationSeconds: 12.3 } }), 12300);
+  assert.equal(state.storyDurationMs({ media: { kind: 'video', durationSeconds: 90 } }), 30000);
+  assert.equal(state.storyDurationMs({ media: { kind: 'video' } }), 15000);
+  assert.equal(state.firstUnseenIndex([{ seenByMe: true }, { seenByMe: false }]), 1);
+  assert.equal(state.firstUnseenIndex([{ seenByMe: true }]), 0);
+  assert.equal(state.firstUnseenIndex([{ isOwn: true, seenByMe: false }]), 0);
+  assert.equal(state.stepIndex(0, -1, 3), -1);
+  assert.equal(state.stepIndex(2, 1, 3), 3);
+  assert.equal(state.stepIndex(1, 1, 3), 2);
+});
+
+test('overlay editing stays within the API limits', () => {
+  assert.equal(state.createTextOverlay('   '), null);
+  const text = state.createTextOverlay('x'.repeat(200), { color: '#E7C98A' });
+  assert.equal(text.text.length, 150);
+  let list = [];
+  for (let i = 0; i < 15; i += 1) list = state.addOverlay(list, state.createEmojiOverlay('🔥'));
+  assert.equal(list.length, 12);
+  const moved = state.moveOverlay({ x: 0.9, y: 0.5 }, 100, -50, 200, 100);
+  assert.deepEqual(moved, { x: 1, y: 0 });
+  assert.equal(state.normalizeRotation(270), -90);
+  assert.equal(state.clampScale(10), 4);
+  const api = state.toApiOverlays([{ ...text, x: 0.123456, scale: 9, rotation: 400 }, { id: 'e', type: 'emoji', emoji: '', x: 0, y: 0 }]);
+  assert.equal(api.length, 1);
+  assert.equal(api[0].id, undefined);
+  assert.equal(api[0].x, 0.1235);
+  assert.equal(api[0].scale, 4);
+  assert.equal(api[0].rotation, 40);
+  assert.deepEqual(state.toggleSelection(['a', 'b'], 'a'), ['b']);
+  assert.deepEqual(state.toggleSelection(['a'], 'b'), ['a', 'b']);
+});
+
+test('time left label', () => {
+  const now = Date.parse('2026-12-11T10:00:00Z');
+  assert.equal(state.timeLeftLabel('2026-12-11T15:30:00Z', now), 'noch 5 Std.');
+  assert.equal(state.timeLeftLabel('2026-12-11T10:20:00Z', now), 'noch 20 Min.');
+  assert.equal(state.timeLeftLabel('2026-12-11T09:00:00Z', now), '');
+});
+
+test('video upload checks, uploads poster then video, confirms with the poster', async () => {
+  const { module } = loadVideoUpload();
+  assert.equal(module.inferVideoType({ mimeType: 'video/quicktime' }), 'video/quicktime');
+  assert.equal(module.inferVideoType({ uri: 'file:///a.MP4' }), 'video/mp4');
+  assert.equal(module.inferVideoType({ type: 'video', uri: 'file:///x' }), 'video/quicktime');
+  assert.match(module.videoProblem({ type: 'video', mimeType: 'video/mp4', duration: 31_000 }, 'story'), /30 Sekunden/);
+  assert.equal(module.videoProblem({ type: 'video', mimeType: 'video/mp4', duration: 31_000 }, 'post'), null);
+  assert.match(module.videoProblem({ type: 'video', mimeType: 'video/mp4', fileSize: 60 * 1024 * 1024 }, 'story'), /50 MB/);
+
+  const steps = [];
+  const requests = [];
+  const upload = await module.uploadVideo({ uri: 'file:///v.mov', type: 'video', duration: 5000 }, {
+    purpose: 'story',
+    makePoster: async () => ({ base64: 'AA==', contentType: 'image/jpeg' }),
+    uploadPoster: async () => ({ id: 'poster-1' }),
+    read: async () => ({ size: 1234 }),
+    fetchImpl: async (url, init) => { requests.push([url, init.method]); return { ok: true }; },
+    api: {
+      createMediaUpload: async (input) => { requests.push(['grant', input]); return { upload: { id: 'vid-1' }, uploadUrl: 'https://r2/put', uploadHeaders: {} }; },
+      completeMediaUpload: async (uploadId, options) => { requests.push(['complete', uploadId, options]); return { id: uploadId, moderationStatus: 'pending_review' }; },
+    },
+    onStep: (step) => steps.push(step),
+  });
+  assert.equal(upload.id, 'vid-1');
+  assert.deepEqual(steps, ['poster', 'video', 'check']);
+  assert.deepEqual(requests, [
+    ['grant', { purpose: 'story', contentType: 'video/quicktime', byteSize: 1234 }],
+    ['https://r2/put', 'PUT'],
+    ['complete', 'vid-1', { posterUploadId: 'poster-1' }],
+  ]);
+
+  // Without a poster the video still uploads; blocked videos and failed PUTs are reported.
+  const noPoster = await module.uploadVideo({ uri: 'file:///v.mp4', type: 'video' }, {
+    makePoster: async () => null, read: async () => ({ size: 10 }), fetchImpl: async () => ({ ok: true }),
+    api: { createMediaUpload: async () => ({ upload: { id: 'v' }, uploadUrl: 'https://x', uploadHeaders: {} }), completeMediaUpload: async (id, options) => ({ id, options, moderationStatus: 'pending_review' }) },
+  });
+  assert.equal(noPoster.options, undefined);
+  await assert.rejects(module.uploadVideo({ uri: 'file:///v.mp4', type: 'video' }, {
+    makePoster: async () => null, read: async () => ({ size: 10 }), fetchImpl: async () => ({ ok: false }),
+    api: { createMediaUpload: async () => ({ upload: { id: 'v' }, uploadUrl: 'https://x', uploadHeaders: {} }), completeMediaUpload: async () => null },
+  }), { code: 'MEDIA_UPLOAD_FAILED' });
+  await assert.rejects(module.uploadVideo({ uri: 'file:///v.mp4', type: 'video', duration: 40_000 }, { purpose: 'story' }), { code: 'MEDIA_VIDEO_TOO_LONG' });
+  await assert.rejects(module.uploadVideo({ uri: 'file:///v.mp4', type: 'video' }, {
+    makePoster: async () => null, read: async () => ({ size: 10 }), fetchImpl: async () => ({ ok: true }),
+    api: { createMediaUpload: async () => ({ upload: { id: 'v' }, uploadUrl: 'https://x', uploadHeaders: {} }), completeMediaUpload: async () => ({ id: 'v', moderationStatus: 'blocked' }) },
+  }), { code: 'MEDIA_BLOCKED' });
+});

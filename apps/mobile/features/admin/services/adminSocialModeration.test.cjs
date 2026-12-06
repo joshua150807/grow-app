@@ -80,3 +80,19 @@ test('normalizes post and comment items and sends their target type (S5/S6)', as
   await reviewSocialModerationItem('c1', { action: 'remove', targetType: 'comment' });
   assert.deepEqual(calls[0].options.body, { target_type: 'comment', action: 'remove' });
 });
+
+test('normalizes held stories and video links (S9-S13)', () => {
+  const { normalizeModerationItem } = load(async () => null);
+  const story = normalizeModerationItem({
+    id: 's1', target_type: 'story', moderation_status: 'pending_review', owner: { id: 'u1', username: 'alpha' },
+    text: 'Push day', categories: [], preview_urls: ['https://r2/p.jpg'], video_urls: ['https://r2/v.mp4', 'http://insecure', 3],
+  });
+  assert.equal(story.targetType, 'story');
+  assert.equal(story.text, 'Push day');
+  assert.equal(story.previewUrl, 'https://r2/p.jpg');
+  assert.deepEqual(story.videoUrls, ['https://r2/v.mp4']);
+  const upload = normalizeModerationItem({ id: 'v1', kind: 'video', moderation_status: 'pending_review', video_url: 'https://r2/x.mp4' });
+  assert.equal(upload.targetType, 'media_upload');
+  assert.deepEqual(upload.videoUrls, ['https://r2/x.mp4']);
+  assert.deepEqual(normalizeModerationItem({ id: 'i1', moderation_status: 'blocked' }).videoUrls, []);
+});

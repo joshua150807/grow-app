@@ -20,7 +20,10 @@ import { openDirectConversation } from '../services/conversationApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { applyRelationshipResult, getRelationshipAction } from '../utils/relationshipActions';
 import { communityStyles } from '../styles/communityStyles';
+import ProfileHighlights from '../../social/components/ProfileHighlights';
 import ProfilePostGrid from '../../social/components/ProfilePostGrid';
+import StoryRing from '../../social/components/StoryRing';
+import { useProfileStories } from '../../social/hooks/useProfileStories';
 import SocialProfileHeader from '../../social/components/SocialProfileHeader';
 import { useFollowActions } from '../../social/hooks/useFollowActions';
 import { acceptFollowRequest, declineFollowRequest, getSocialProfile } from '../../social/services/socialApi';
@@ -51,6 +54,7 @@ export default function UserProfileScreen() {
   const followActions = useFollowActions();
   const [social, setSocial] = useState(null);
   const [respondingRequest, setRespondingRequest] = useState(false);
+  const storyRing = useProfileStories(targetId, socialAvailable && Boolean(social?.canViewContent));
 
   const loadSocial = useCallback(async () => {
     if (!targetId || !socialAvailable) {
@@ -198,6 +202,16 @@ export default function UserProfileScreen() {
             {social ? (
               <SocialProfileHeader
                 profile={{ ...social, avatarUrl: user.avatarUrl ?? social.avatarUrl }}
+                avatar={(
+                  <StoryRing
+                    uri={user.avatarUrl ?? social.avatarUrl}
+                    username={user.username}
+                    size={s(86)}
+                    state={storyRing.state}
+                    onPress={storyRing.state !== 'none' ? () => router.push({ pathname: '/social/stories/[userId]', params: { userId: social.id } }) : undefined}
+                    accessibilityLabel={`Story von ${user.username}`}
+                  />
+                )}
                 onPressFollowers={social.canViewContent ? () => openFollows('followers') : undefined}
                 onPressFollowing={social.canViewContent ? () => openFollows('following') : undefined}
               >
@@ -288,6 +302,15 @@ export default function UserProfileScreen() {
                   </Text>
                 </Pressable>
               </View>
+            ) : null}
+
+            {social ? (
+              <ProfileHighlights
+                userId={social.id}
+                isSelf={social.isSelf}
+                canView={social.canViewContent && !user.blockedByMe}
+                horizontalInset={s(16)}
+              />
             ) : null}
 
             {social ? (

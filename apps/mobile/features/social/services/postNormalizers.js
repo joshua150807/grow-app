@@ -27,7 +27,9 @@ export function normalizeMedia(raw) {
     id: raw.id,
     kind: raw.kind === 'video' ? 'video' : 'image',
     url: text(raw.url),
-    thumbUrl: text(raw.thumb_url) ?? text(raw.url),
+    // A video URL is no image: videos fall back to their poster frame.
+    thumbUrl: raw.kind === 'video' ? text(raw.thumb_url) ?? text(raw.poster_url) : text(raw.thumb_url) ?? text(raw.url),
+    posterUrl: text(raw.poster_url),
     width: dimension(raw.width),
     height: dimension(raw.height),
     durationSeconds: dimension(raw.duration_seconds),
@@ -135,8 +137,10 @@ export function normalizeUpload(payload) {
     id: raw.id,
     status: raw.status,
     moderationStatus: raw.moderation_status,
+    kind: raw.kind === 'video' ? 'video' : 'image',
     url: text(raw.url),
     thumbUrl: text(raw.thumb_url),
+    durationMs: dimension(raw.duration_ms),
   };
 }
 

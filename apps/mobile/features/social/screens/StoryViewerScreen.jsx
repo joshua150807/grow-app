@@ -1,0 +1,357 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Easing,
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useLocalSearchParams } from 'expo-router';
+
+import { COLORS } from '../../../constants/colors';
+import { s, sf, sv } from '../../../constants/layout';
+import ReportSheet from '../../community/components/ReportSheet';
+import UserAvatar from '../../community/components/UserAvatar';
+import { createClientMessageId } from '../../community/services/clientMessageId';
+import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
+import PostVideo from '../components/PostVideo';
+import StoryOverlayLayer from '../components/StoryOverlayLayer';
+import { formatRelativeTime } from '../services/postNormalizers';
+import { deleteStory, getHighlight, getUserStories, markStoryViewed, replyToStory, updateHighlight } from '../services/storyApi';
+import { MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '../utils/storyState';
+
+/**
+ * Story viewer (S10, S13): a user's active stories (`userId`) or a highlight (`highlightId`).
+ * Tap right/left to skip, hold to pause. Authors see viewers and can delete; others can reply
+ * (lands in the direct chat, friends only) or report.
+ */
+export default function StoryViewerScreen() {
+  const params = useLocalSearchParams();
+  const userId = typeof params.userId === 'string' ? params.userId : null;
+  const highlightId = typeof params.highlightId === 'string' ? params.highlightId : null;
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const [stories, setStories] = useState(null);
+  const [highlight, setHighlight] = useState(null);
+  const [index, setIndex] = useState(0);
+  const [error, setError] = useState(null);
+  const [paused, setPaused] = useState(false);
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null);
+  const progress = useRef(new Animated.Value(0)).current;
+  const progressValue = useRef(0);
+  const viewedRef = useRef(new Set());
+
+  const boxWidth = Math.min(screenWidth, (screenHeight - sv(150)) * (9 / 16));
+  const boxHeight = boxWidth * (16 / 9);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        if (highlightId) {
+          const detail = await getHighlight(highlightId);
+          if (cancelled) return;
+          setHighlight(detail.highlight);
+          setStories(detail.stories);
+          setIndex(0);
+        } else if (userId) {
+          const result = await getUserStories(userId);
+          if (cancelled) return;
+          setStories(result.stories);
+          setIndex(firstUnseenIndex(result.stories));
+        }
+      } catch (err) {
+        if (!cancelled) setError(getCommunityErrorMessage(err, 'Die Story konnte nicht geladen werden.'));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [highlightId, userId]);
+
+  useEffect(() => {
+    const id = progress.addListener(({ value }) => { progressValue.current = value; });
+    return () => progress.removeListener(id);
+  }, [progress]);
+
+  const story = stories?.[index] ?? null;
+
+  const go = useCallback((direction) => {
+    if (!stories) return;
+    const next = stepIndex(index, direction, stories.length);
+    if (next < 0) { progress.setValue(0); progressValue.current = 0; return; }
+    if (next >= stories.length) { router.back(); return; }
+    progress.setValue(0);
+    progressValue.current = 0;
+    setIndex(next);
+  }, [index, progress, stories]);
+
+  // Mark as seen once shown (not for own stories or held ones).
+  useEffect(() => {
+    if (!story || story.isOwn || story.status !== 'published' || !story.isActive || viewedRef.current.has(story.id)) return;
+    viewedRef.current.add(story.id);
+    void markStoryViewed(story.id).catch(() => null);
+  }, [story]);
+
+  // Progress bar drives the timing; it stops while paused and resumes where it stopped.
+  useEffect(() => {
+    if (!story || paused || reportTarget) return undefined;
+    const total = storyDurationMs(story);
+    const remaining = Math.max(0, total * (1 - progressValue.current));
+    const animation = Animated.timing(progress, { toValue: 1, duration: remaining, easing: Easing.linear, useNativeDriver: false });
+    animation.start(({ finished }) => { if (finished) go(1); });
+    return () => animation.stop();
+  }, [go, paused, progress, reportTarget, story]);
+
+  const onPressBox = useCallback((event) => {
+    if (paused) return;
+    go(event.nativeEvent.locationX < boxWidth / 3 ? -1 : 1);
+  }, [boxWidth, go, paused]);
+
+  const remove = useCallback(() => {
+    if (!story) return;
+    setPaused(true);
+    Alert.alert('Story löschen?', 'Die Story verschwindet sofort, auch aus Highlights.', [
+      { text: 'Abbrechen', style: 'cancel', onPress: () => setPaused(false) },
+      {
+        text: 'Löschen',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteStory(story.id);
+            const rest = stories.filter((item) => item.id !== story.id);
+            if (rest.length === 0) { router.back(); return; }
+            progress.setValue(0);
+            progressValue.current = 0;
+            setStories(rest);
+            setIndex((value) => Math.min(value, rest.length - 1));
+          } catch (err) {
+            Alert.alert('Fehler', getCommunityErrorMessage(err, 'Die Story konnte nicht gelöscht werden.'));
+          } finally {
+            setPaused(false);
+          }
+        },
+      },
+    ]);
+  }, [progress, stories, story]);
+
+  const openMenu = useCallback(() => {
+    if (!story) return;
+    setPaused(true);
+    const resume = () => setPaused(false);
+    if (story.isOwn) {
+      const options = [
+        { text: 'Zu Highlight hinzufügen', onPress: () => { resume(); router.push({ pathname: '/social/stories/archive', params: { preselect: story.id } }); } },
+        ...(highlight ? [{
+          text: 'Als Titelbild verwenden',
+          onPress: async () => {
+            resume();
+            try { await updateHighlight(highlight.id, { coverStoryId: story.id }); } catch (err) {
+              Alert.alert('Fehler', getCommunityErrorMessage(err, 'Das Titelbild konnte nicht gesetzt werden.'));
+            }
+          },
+        }, {
+          text: 'Aus Highlight entfernen',
+          onPress: async () => {
+            resume();
+            try {
+              await updateHighlight(highlight.id, { removeStoryIds: [story.id] });
+              const rest = stories.filter((item) => item.id !== story.id);
+              if (rest.length === 0) { router.back(); return; }
+              setStories(rest);
+              setIndex((value) => Math.min(value, rest.length - 1));
+            } catch (err) {
+              Alert.alert('Fehler', getCommunityErrorMessage(err, 'Die Story konnte nicht entfernt werden.'));
+            }
+          },
+        }] : []),
+        { text: 'Story löschen', style: 'destructive', onPress: remove },
+        { text: 'Abbrechen', style: 'cancel', onPress: resume },
+      ];
+      Alert.alert('Story', undefined, options);
+      return;
+    }
+    Alert.alert('Story', undefined, [
+      { text: 'Melden', style: 'destructive', onPress: () => { setPaused(false); setReportTarget({ type: 'story', id: story.id, userId: story.author.id, username: story.author.username }); } },
+      { text: 'Abbrechen', style: 'cancel', onPress: resume },
+    ]);
+  }, [highlight, remove, stories, story]);
+
+  const sendReply = useCallback(async () => {
+    const body = reply.trim();
+    if (!story || !body || sending) return;
+    setSending(true);
+    try {
+      await replyToStory(story.id, { body, clientMessageId: createClientMessageId() });
+      setReply('');
+      Alert.alert('Gesendet', `Deine Antwort ist im Chat mit ${story.author.username}.`);
+    } catch (err) {
+      Alert.alert('Nicht gesendet', err?.code === 'NOT_FRIENDS' || err?.code === 'CONVERSATION_FORBIDDEN'
+        ? 'Auf Stories antworten kannst du nur Freunden.'
+        : getCommunityErrorMessage(err, 'Die Antwort konnte nicht gesendet werden.'));
+    } finally {
+      setSending(false);
+      setPaused(false);
+    }
+  }, [reply, sending, story]);
+
+  if (error || (stories && stories.length === 0)) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+        <Pressable onPress={() => router.back()} style={styles.closeOnly} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel="Schließen">
+          <Ionicons name="close" size={s(28)} color={COLORS.white} />
+        </Pressable>
+        <View style={styles.centerFill}>
+          <Text style={styles.message}>{error ?? 'Hier gibt es gerade keine Story.'}</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!story) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+        <View style={styles.centerFill}><ActivityIndicator color={COLORS.softGold} /></View>
+      </SafeAreaView>
+    );
+  }
+
+  const canReply = !story.isOwn && story.isActive && story.status === 'published';
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.centerFill}>
+          <Pressable
+            onPress={onPressBox}
+            onLongPress={() => setPaused(true)}
+            onPressOut={() => { if (paused && !reply) setPaused(false); }}
+            delayLongPress={220}
+            style={[styles.box, { width: boxWidth, height: boxHeight }]}
+            accessibilityRole="button"
+            accessibilityLabel="Weiter. Gedrückt halten zum Pausieren."
+          >
+            {story.media.kind === 'video' ? (
+              <PostVideo
+                key={story.id}
+                media={{ url: story.media.url, thumbUrl: story.media.thumbUrl }}
+                width={boxWidth}
+                height={boxHeight}
+                playing={!paused && !reportTarget}
+                loop={false}
+                onEnd={() => go(1)}
+              />
+            ) : story.media.url ? (
+              <Image source={{ uri: story.media.url }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
+            ) : null}
+            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} />
+
+            <View style={styles.header} pointerEvents="box-none">
+              <View style={styles.bars}>
+                {stories.map((item, itemIndex) => (
+                  <View key={item.id} style={styles.barTrack}>
+                    {itemIndex < index ? <View style={[styles.barFill, { width: '100%' }]} /> : null}
+                    {itemIndex === index ? (
+                      <Animated.View style={[styles.barFill, { width: progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+              <View style={styles.authorRow}>
+                <Pressable
+                  style={styles.author}
+                  onPress={() => router.push(story.isOwn ? '/(tabs)/profile' : `/user/${story.author.id}`)}
+                  accessibilityRole="button"
+                >
+                  <UserAvatar uri={story.author.avatarUrl} username={story.author.username} size={s(32)} />
+                  <Text style={styles.username} numberOfLines={1}>{highlight ? highlight.title : story.author.username}</Text>
+                  <Text style={styles.time}>{formatRelativeTime(story.createdAt)}</Text>
+                </Pressable>
+                <Pressable onPress={openMenu} hitSlop={s(10)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Optionen">
+                  <Ionicons name="ellipsis-horizontal" size={s(22)} color={COLORS.white} />
+                </Pressable>
+                <Pressable onPress={() => router.back()} hitSlop={s(10)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Schließen">
+                  <Ionicons name="close" size={s(26)} color={COLORS.white} />
+                </Pressable>
+              </View>
+              {story.status === 'pending_review' ? (
+                <View style={styles.pending}><Text style={styles.pendingText}>Wird geprüft – nur du siehst diese Story</Text></View>
+              ) : null}
+            </View>
+          </Pressable>
+        </View>
+
+        <View style={styles.footer}>
+          {story.isOwn ? (
+            <Pressable
+              style={styles.viewers}
+              onPress={() => router.push({ pathname: '/social/stories/viewers/[storyId]', params: { storyId: story.id } })}
+              accessibilityRole="button"
+              accessibilityLabel="Wer hat die Story gesehen"
+            >
+              <Ionicons name="eye-outline" size={s(18)} color={COLORS.white} />
+              <Text style={styles.viewersText}>{story.viewCount ?? 0}</Text>
+            </Pressable>
+          ) : canReply ? (
+            <View style={styles.replyRow}>
+              <TextInput
+                value={reply}
+                onChangeText={setReply}
+                onFocus={() => setPaused(true)}
+                onBlur={() => { if (!reply.trim()) setPaused(false); }}
+                placeholder={`Antworten an ${story.author.username} …`}
+                placeholderTextColor="rgba(255,255,255,0.55)"
+                style={styles.replyInput}
+                maxLength={MAX_REPLY_LENGTH}
+                returnKeyType="send"
+                onSubmitEditing={sendReply}
+              />
+              <Pressable onPress={sendReply} disabled={!reply.trim() || sending} hitSlop={s(8)} accessibilityRole="button" accessibilityLabel="Antwort senden">
+                {sending ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="paper-plane" size={s(22)} color={reply.trim() ? COLORS.gold : COLORS.textDim} />}
+              </Pressable>
+            </View>
+          ) : <View style={styles.footerSpacer} />}
+        </View>
+      </KeyboardAvoidingView>
+      <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => router.back()} />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: COLORS.black },
+  flex: { flex: 1 },
+  centerFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  closeOnly: { padding: s(14), alignSelf: 'flex-end' },
+  message: { color: COLORS.textSecondary, fontSize: sf(14), textAlign: 'center', paddingHorizontal: s(24) },
+  box: { borderRadius: s(14), overflow: 'hidden', backgroundColor: COLORS.nearBlack },
+  header: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: sv(8), paddingHorizontal: s(8) },
+  bars: { flexDirection: 'row', gap: s(3) },
+  barTrack: { flex: 1, height: 2.5, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' },
+  barFill: { height: '100%', backgroundColor: COLORS.white },
+  authorRow: { flexDirection: 'row', alignItems: 'center', marginTop: sv(10) },
+  author: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: s(8) },
+  username: { color: COLORS.white, fontSize: sf(14), fontWeight: '800', flexShrink: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 },
+  time: { color: 'rgba(255,255,255,0.75)', fontSize: sf(12) },
+  headerButton: { paddingHorizontal: s(6) },
+  pending: { alignSelf: 'flex-start', marginTop: sv(8), backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: s(10), paddingHorizontal: s(10), paddingVertical: sv(4) },
+  pendingText: { color: COLORS.softGold, fontSize: sf(12), fontWeight: '700' },
+  footer: { paddingHorizontal: s(14), paddingVertical: sv(10), minHeight: sv(60), justifyContent: 'center' },
+  footerSpacer: { height: sv(40) },
+  viewers: { flexDirection: 'row', alignItems: 'center', gap: s(6), alignSelf: 'flex-start', padding: s(6) },
+  viewersText: { color: COLORS.white, fontSize: sf(14), fontWeight: '800' },
+  replyRow: { flexDirection: 'row', alignItems: 'center', gap: s(10) },
+  replyInput: {
+    flex: 1, color: COLORS.white, fontSize: sf(14), borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', borderRadius: s(22),
+    paddingHorizontal: s(16), paddingVertical: Platform.OS === 'ios' ? sv(11) : sv(7),
+  },
+});

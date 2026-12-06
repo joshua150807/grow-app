@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -141,9 +141,13 @@ export default function CommunityHomeScreen() {
           </View>
           {socialAvailable ? (
             <Pressable
-              onPress={() => router.push('/social/create-post')}
+              onPress={() => Alert.alert('Erstellen', undefined, [
+                { text: 'Beitrag', onPress: () => router.push('/social/create-post') },
+                { text: 'Story', onPress: () => router.push('/social/create-story') },
+                { text: 'Abbrechen', style: 'cancel' },
+              ])}
               style={[styles.topBarAction, { marginRight: s(8) }]}
-              accessibilityLabel="Beitrag erstellen"
+              accessibilityLabel="Beitrag oder Story erstellen"
               accessibilityRole="button"
             >
               <Ionicons name="add-circle-outline" size={s(21)} color={COLORS.softGold} />

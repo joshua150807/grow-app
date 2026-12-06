@@ -25,12 +25,13 @@ import ErrorBanner from '../../community/components/ErrorBanner';
 import PillButton from '../../community/components/PillButton';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles } from '../../community/styles/communityStyles';
-import { pickerNeedsBase64, uploadImage } from '../services/mediaUpload';
+import { pickerNeedsBase64 } from '../services/mediaUpload';
+import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import { createPost, deleteMediaUpload } from '../services/postApi';
 import { MAX_CAPTION_LENGTH, MAX_POST_IMAGES, assetKey, captionRemaining, mergeSelection, moveItem } from '../utils/postDraft';
 
 /**
- * New photo post (S5): pick up to 10 images, order them, write a caption, share. Images are
+ * New post (S5, videos S11): pick up to 10 images or videos, order them, write a caption, share. Images are
  * uploaded one after another; finished uploads are remembered so a retry does not upload twice,
  * and uploads that never became a post are deleted when the screen closes.
  */
@@ -57,7 +58,8 @@ export default function CreatePostScreen() {
       const remaining = MAX_POST_IMAGES - assets.length;
       if (remaining <= 0) return;
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
+        mediaTypes: ['images', 'videos'],
+        videoMaxDuration: MAX_VIDEO_SECONDS.post,
         allowsMultipleSelection: true,
         selectionLimit: remaining,
         orderedSelection: true,
@@ -66,7 +68,15 @@ export default function CreatePostScreen() {
         exif: false,
       });
       if (result.canceled) return;
-      setAssets((current) => mergeSelection(current, result.assets));
+      const problems = [];
+      const usable = result.assets.filter((asset) => {
+        if (!isVideoAsset(asset)) return true;
+        const problem = videoProblem(asset, 'post');
+        if (problem) problems.push(problem);
+        return !problem;
+      });
+      if (problems.length > 0) Alert.alert('Video nicht möglich', [...new Set(problems)].join('\n'));
+      setAssets((current) => mergeSelection(current, usable));
       setError(null);
     } catch (err) {
       setError(getCommunityErrorMessage(err, 'Die Fotos konnten nicht geöffnet werden.'));
@@ -104,11 +114,11 @@ export default function CreatePostScreen() {
         let upload = uploadedRef.current.get(key);
         if (!upload) {
           try {
-            upload = await uploadImage(asset, { purpose: 'post' });
+            upload = await uploadMedia(asset, { purpose: 'post' });
           } catch (err) {
             if (err?.code === 'MEDIA_BLOCKED') {
               setAssets((current) => current.filter((item) => assetKey(item) !== key));
-              Alert.alert('Bild entfernt', `Bild ${index + 1} verstößt gegen die Community-Regeln und wurde aus dem Beitrag entfernt.`);
+              Alert.alert('Medium entfernt', `${isVideoAsset(asset) ? 'Video' : 'Bild'} ${index + 1} verstößt gegen die Community-Regeln und wurde aus dem Beitrag entfernt.`);
               return;
             }
             throw err;
@@ -161,11 +171,18 @@ export default function CreatePostScreen() {
               const key = assetKey(asset);
               return (
                 <View key={key} style={styles.thumbWrap}>
-                  <Image source={{ uri: asset.uri }} style={styles.thumb} />
+                  {isVideoAsset(asset) ? (
+                    <View style={[styles.thumb, styles.videoTile]}>
+                      <Ionicons name="videocam" size={s(26)} color={COLORS.softGold} />
+                      {asset.duration ? <Text style={styles.addText}>{Math.round(asset.duration / 1000)} s</Text> : null}
+                    </View>
+                  ) : (
+                    <Image source={{ uri: asset.uri }} style={styles.thumb} />
+                  )}
                   <View style={styles.thumbIndex}><Text style={styles.thumbIndexText}>{index + 1}</Text></View>
                   {!busy ? (
                     <>
-                      <Pressable onPress={() => remove(key)} style={styles.thumbRemove} hitSlop={s(6)} accessibilityRole="button" accessibilityLabel="Bild entfernen">
+                      <Pressable onPress={() => remove(key)} style={styles.thumbRemove} hitSlop={s(6)} accessibilityRole="button" accessibilityLabel="Entfernen">
                         <Ionicons name="close" size={s(14)} color={COLORS.white} />
                       </Pressable>
                       {assets.length > 1 ? (
@@ -184,13 +201,13 @@ export default function CreatePostScreen() {
               );
             })}
             {assets.length < MAX_POST_IMAGES && !busy ? (
-              <Pressable onPress={pick} style={[styles.thumb, styles.addTile]} accessibilityRole="button" accessibilityLabel="Fotos hinzufügen">
+              <Pressable onPress={pick} style={[styles.thumb, styles.addTile]} accessibilityRole="button" accessibilityLabel="Fotos oder Videos hinzufügen">
                 <Ionicons name="add" size={s(28)} color={COLORS.softGold} />
-                <Text style={styles.addText}>{assets.length === 0 ? 'Fotos wählen' : 'Mehr'}</Text>
+                <Text style={styles.addText}>{assets.length === 0 ? 'Auswählen' : 'Mehr'}</Text>
               </Pressable>
             ) : null}
           </ScrollView>
-          <Text style={communityStyles.hint}>{assets.length}/{MAX_POST_IMAGES} Bilder · Reihenfolge mit den Pfeilen ändern</Text>
+          <Text style={communityStyles.hint}>{assets.length}/{MAX_POST_IMAGES} Fotos/Videos · Reihenfolge mit den Pfeilen ändern · Videos bis {MAX_VIDEO_SECONDS.post} s</Text>
 
           <View style={styles.captionWrap}>
             <TextInput
@@ -221,13 +238,14 @@ export default function CreatePostScreen() {
 
           <Text style={styles.notice}>
             Bilder und Text werden vor der Veröffentlichung automatisch auf Verstöße gegen die Community-Regeln geprüft.
+            Beiträge mit Video prüft zusätzlich unser Team, bevor andere sie sehen.
           </Text>
 
           {progress ? (
             <View style={styles.progress}>
               <ActivityIndicator color={COLORS.softGold} />
               <Text style={styles.progressText}>
-                {progress.finishing ? 'Beitrag wird erstellt …' : `Bild ${progress.current} von ${progress.total} wird hochgeladen und geprüft …`}
+                {progress.finishing ? 'Beitrag wird erstellt …' : `Datei ${progress.current} von ${progress.total} wird hochgeladen und geprüft …`}
               </Text>
             </View>
           ) : null}
@@ -244,6 +262,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: s(16), paddingBottom: sv(40) },
   strip: { paddingVertical: sv(12) },
   thumbWrap: { marginRight: s(8) },
+  videoTile: { alignItems: 'center', justifyContent: 'center' },
   thumb: { width: THUMB, height: THUMB * 1.25, borderRadius: s(12), backgroundColor: COLORS.darkCard },
   thumbIndex: {
     position: 'absolute', top: s(6), left: s(6), minWidth: s(20), height: s(20), borderRadius: s(10),

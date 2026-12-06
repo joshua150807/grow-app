@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import UserAvatar from '../../community/components/UserAvatar';
+import ProfileHighlights from '../components/ProfileHighlights';
 import ProfilePostGrid from '../components/ProfilePostGrid';
+import { useProfileStories } from '../hooks/useProfileStories';
 import SocialProfileHeader from '../components/SocialProfileHeader';
 import { getFollowRequests, getSocialProfile } from '../services/socialApi';
 import { isSocialUnavailableError, refreshSocialAvailability } from '../socialAvailability';
@@ -111,14 +113,30 @@ export default function MyProfileSocialView({
   }, [profile.username, userId]);
 
   const openCreate = useCallback(() => router.push('/social/create-post'), []);
+  const stories = useProfileStories(userId);
+  const openCreateMenu = useCallback(() => {
+    Alert.alert('Erstellen', undefined, [
+      { text: 'Beitrag', onPress: () => router.push('/social/create-post') },
+      { text: 'Story', onPress: () => router.push('/social/create-story') },
+      { text: 'Abbrechen', style: 'cancel' },
+    ]);
+  }, []);
+  const pressAvatar = useCallback(() => {
+    if (stories.state === 'none' || !userId) { onAvatarPress?.(); return; }
+    Alert.alert('Profilbild', undefined, [
+      { text: 'Story ansehen', onPress: () => router.push({ pathname: '/social/stories/[userId]', params: { userId } }) },
+      ...(isAvatarEditingEnabled ? [{ text: 'Profilbild ändern', onPress: () => onAvatarPress?.() }] : []),
+      { text: 'Abbrechen', style: 'cancel' },
+    ]);
+  }, [isAvatarEditingEnabled, onAvatarPress, stories.state, userId]);
 
   const avatar = (
     <Pressable
-      onPress={onAvatarPress}
-      disabled={!isAvatarEditingEnabled || isUpdatingAvatar}
+      onPress={pressAvatar}
+      disabled={(!isAvatarEditingEnabled && stories.state === 'none') || isUpdatingAvatar}
       accessibilityRole="button"
       accessibilityLabel="Profilbild ändern"
-      style={styles.avatarWrap}
+      style={[styles.avatarWrap, stories.state !== 'none' && styles.avatarStory]}
     >
       {hasRemoteAvatar ? (
         <Image source={{ uri: avatarUrl }} onError={onAvatarError} style={styles.avatarImage} />
@@ -147,7 +165,7 @@ export default function MyProfileSocialView({
       <View style={styles.topBar}>
         <Text style={styles.topTitle} numberOfLines={1}>{profile.username ? `@${profile.username}` : 'Profil'}</Text>
         <View style={styles.topIcons}>
-          <IconButton icon="add-circle-outline" label="Beitrag erstellen" onPress={openCreate} />
+          <IconButton icon="add-circle-outline" label="Beitrag oder Story erstellen" onPress={openCreateMenu} />
           <IconButton icon="chatbox-ellipses-outline" label="Feedback senden" onPress={onFeedbackPress} />
           <IconButton icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} />
         </View>
@@ -183,6 +201,8 @@ export default function MyProfileSocialView({
         </Pressable>
       ) : null}
 
+      <ProfileHighlights userId={userId} isSelf horizontalInset={s(16)} />
+
       <ProfilePostGrid profile={profile} horizontalInset={s(16)} onCreate={openCreate} />
     </ScrollView>
   );
@@ -213,6 +233,16 @@ const styles = StyleSheet.create({
   avatarWrap: {
     width: AVATAR_SIZE,
     height: AVATAR_SIZE,
+  },
+  // Gold story ring while your story is live.
+  avatarStory: {
+    width: AVATAR_SIZE + s(8),
+    height: AVATAR_SIZE + s(8),
+    borderRadius: (AVATAR_SIZE + s(8)) / 2,
+    borderWidth: s(2.5),
+    borderColor: COLORS.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarImage: {
     width: AVATAR_SIZE,

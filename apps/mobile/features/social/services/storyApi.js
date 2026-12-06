@@ -1,0 +1,77 @@
+import { requestApiV1 } from '../../../services/apiClient';
+import {
+  normalizeHighlight,
+  normalizeHighlightDetail,
+  normalizeHighlightList,
+  normalizeStory,
+  normalizeStoryList,
+  normalizeTray,
+  normalizeViewerPage,
+} from './storyNormalizers';
+
+const ignore = () => null;
+const id = (value) => encodeURIComponent(value);
+const page = (cursor) => ({ query: cursor ? { cursor } : undefined });
+
+export function createStory({ uploadId, overlays = [] }) {
+  return requestApiV1('/v1/social/stories', { method: 'POST', body: { upload_id: uploadId, overlays } }, normalizeStory);
+}
+
+export function getStoryTray() {
+  return requestApiV1('/v1/social/stories/tray', {}, normalizeTray);
+}
+
+export function getUserStories(userId) {
+  return requestApiV1(`/v1/social/users/${id(userId)}/stories`, {}, normalizeStoryList);
+}
+
+export function markStoryViewed(storyId) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/view`, { method: 'POST' }, ignore);
+}
+
+export function getStoryViewers(storyId, cursor = null) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/viewers`, page(cursor), normalizeViewerPage);
+}
+
+export function deleteStory(storyId) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}`, { method: 'DELETE' }, ignore);
+}
+
+export function replyToStory(storyId, { body, clientMessageId }) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/reply`, {
+    method: 'POST',
+    body: { client_message_id: clientMessageId, body },
+  }, (payload) => ({ conversationId: payload?.conversation_id ?? null }));
+}
+
+export function getStoryArchive(cursor = null) {
+  return requestApiV1('/v1/social/stories/archive', page(cursor), normalizeStoryList);
+}
+
+export function getUserHighlights(userId) {
+  return requestApiV1(`/v1/social/users/${id(userId)}/highlights`, {}, normalizeHighlightList);
+}
+
+export function getHighlight(highlightId) {
+  return requestApiV1(`/v1/social/highlights/${id(highlightId)}`, {}, normalizeHighlightDetail);
+}
+
+export function createHighlight({ title, storyIds }) {
+  return requestApiV1('/v1/social/highlights', { method: 'POST', body: { title, story_ids: storyIds } }, normalizeHighlight);
+}
+
+export function updateHighlight(highlightId, { title, addStoryIds, removeStoryIds, coverStoryId }) {
+  return requestApiV1(`/v1/social/highlights/${id(highlightId)}`, {
+    method: 'PATCH',
+    body: {
+      ...(title !== undefined ? { title } : {}),
+      ...(addStoryIds?.length ? { add_story_ids: addStoryIds } : {}),
+      ...(removeStoryIds?.length ? { remove_story_ids: removeStoryIds } : {}),
+      ...(coverStoryId !== undefined ? { cover_story_id: coverStoryId } : {}),
+    },
+  }, normalizeHighlight);
+}
+
+export function deleteHighlight(highlightId) {
+  return requestApiV1(`/v1/social/highlights/${id(highlightId)}`, { method: 'DELETE' }, ignore);
+}
