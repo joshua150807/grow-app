@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -17,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
+import { SUPPORT_EMAIL, buildSupportMailto } from '../../../constants/support';
 import { logoutCurrentUser } from '../../../services/authSession';
 import { useOnboarding } from '../../onboarding/context/OnboardingContext';
 import {
@@ -122,6 +124,15 @@ export default function ProfileSettingsScreen() {
     }
   }
 
+  async function openSupportMail() {
+    try {
+      await Linking.openURL(buildSupportMailto());
+    } catch {
+      // No mail app configured: show the address so it can be copied.
+      Alert.alert('Support', `Schreib uns an ${SUPPORT_EMAIL}`);
+    }
+  }
+
   function confirmLogout() {
     if (isLoggingOut) return;
     Alert.alert('Abmelden?', 'Möchtest du dich wirklich abmelden?', [
@@ -205,6 +216,13 @@ export default function ProfileSettingsScreen() {
           <SettingsRow icon="shield-checkmark-outline" label="Datenschutz" onPress={() => router.push('/(tabs)/tools/privacy')} />
           <View style={styles.divider} />
           <SettingsRow icon="information-circle-outline" label="Impressum" onPress={() => router.push('/(tabs)/tools/imprint')} />
+          <View style={styles.divider} />
+          <SettingsRow icon="people-outline" label="Community-Regeln" onPress={() => router.push('/community-guidelines')} />
+        </View>
+
+        <Text style={styles.sectionTitle}>HILFE</Text>
+        <View style={styles.card}>
+          <SettingsRow icon="mail-outline" label="Support kontaktieren" onPress={openSupportMail} />
         </View>
 
         <Text style={styles.sectionTitle}>SITZUNG</Text>

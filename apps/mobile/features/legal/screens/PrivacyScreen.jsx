@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
+import { SUPPORT_EMAIL } from '../../../constants/support';
  
 export default function PrivacyScreen() {
   return (
@@ -16,7 +17,7 @@ export default function PrivacyScreen() {
       <Text style={styles.text}>
         Dominik Vilz / GROW{'\n'}
         Neustraße 50, 53949 Dahlem{'\n'}
-        E-Mail: d.vilz2004@gmail.com
+        E-Mail: {SUPPORT_EMAIL}
       </Text>
  
       <Text style={styles.heading}>2. Allgemeines zur Datenverarbeitung</Text>
@@ -38,6 +39,15 @@ export default function PrivacyScreen() {
         • Angesehene Videos{'\n'}
         • Interaktionen (z. B. Likes){'\n'}
         • Nutzungsdauer (zur Verbesserung der App){'\n\n'}
+        <Text style={styles.subheading}>Bei Nutzung der Community:{'\n'}</Text>
+        • Benutzername, Profilbild und Bio (für andere eingeloggte Nutzer über die Suche auffindbar){'\n'}
+        • Freundschaften und Freundschaftsanfragen{'\n'}
+        • von dir blockierte Personen (nur für dich sichtbar){'\n'}
+        • Chats und Gruppen mit den darin gesendeten Nachrichten und geteilten Videos sowie dein Lesestatus{'\n'}
+        • Meldungen, die du abgibst, zusammen mit einer Kopie des gemeldeten Inhalts{'\n'}
+        • Zeitpunkt und Version deiner Zustimmung zu den Community-Regeln{'\n\n'}
+        <Text style={styles.subheading}>Bei Push-Benachrichtigungen:{'\n'}</Text>
+        • gerätebezogener Push-Token, Plattform und App-Version (nur wenn du Benachrichtigungen erlaubst){'\n\n'}
         <Text style={styles.subheading}>Technische Daten:{'\n'}</Text>
         • Gerätetyp{'\n'}
         • Betriebssystem{'\n'}
@@ -49,6 +59,8 @@ export default function PrivacyScreen() {
         • Bereitstellung und Betrieb der App{'\n'}
         • Verbesserung der Inhalte und Nutzererfahrung{'\n'}
         • Personalisierung von Inhalten{'\n'}
+        • Bereitstellung der Community (Freunde, Chats, Gruppen) und von Push-Benachrichtigungen{'\n'}
+        • Moderation von Meldungen und Schutz vor Missbrauch{'\n'}
         • Gewährleistung der Sicherheit der Plattform
       </Text>
  
@@ -63,7 +75,12 @@ export default function PrivacyScreen() {
       <Text style={styles.text}>
         Ihre personenbezogenen Daten werden nur so lange gespeichert, wie dies für die jeweiligen
         Zwecke erforderlich ist. Sie können jederzeit die Löschung Ihres Accounts und Ihrer Daten
-        verlangen.
+        verlangen.{'\n\n'}
+        • Community-Daten (Freundschaften, Chats, Nachrichten) speichern wir, bis du deinen
+        Account löschst; sie werden dann automatisch mitgelöscht.{'\n'}
+        • Gelöschte Nachrichten werden sofort unkenntlich gemacht.{'\n'}
+        • Meldungen bewahren wir zur Moderation bis zu 12 Monate nach ihrer Bearbeitung auf.{'\n'}
+        • Push-Tokens löschen wir beim Logout und wenn ein Gerät nicht mehr erreichbar ist.
       </Text>
  
       <Text style={styles.heading}>7. Weitergabe von Daten</Text>
@@ -72,7 +89,16 @@ export default function PrivacyScreen() {
         es sei denn:{'\n'}
         • Sie haben ausdrücklich eingewilligt{'\n'}
         • Es besteht eine gesetzliche Verpflichtung{'\n'}
-        • Es ist zur technischen Bereitstellung der App notwendig (z. B. Hosting-Dienstleister)
+        • Es ist zur technischen Bereitstellung der App notwendig (z. B. Hosting-Dienstleister){'\n\n'}
+        Für die technische Bereitstellung setzen wir folgende Dienstleister ein:{'\n'}
+        • Supabase (Datenbank und Anmeldung){'\n'}
+        • Railway (Betrieb unseres Servers){'\n'}
+        • Cloudflare R2 (Speicherung von Videos und Vorschaubildern){'\n'}
+        • Expo Push Service (650 Industries, Inc., USA) für Push-Benachrichtigungen. Expo gibt die
+        Benachrichtigung an Apple (APNs) bzw. Google (Firebase Cloud Messaging) weiter. Übermittelt
+        werden der Push-Token sowie Titel und Text der Benachrichtigung (z. B. Absendername und eine
+        Nachrichtenvorschau). Du kannst Benachrichtigungen jederzeit in den Einstellungen deines
+        Geräts deaktivieren.
       </Text>
  
       <Text style={styles.heading}>8. Rechte der Nutzer</Text>
@@ -102,13 +128,15 @@ export default function PrivacyScreen() {
       <Text style={styles.heading}>11. Änderungen dieser Datenschutzerklärung</Text>
       <Text style={styles.text}>
         Wir behalten uns vor, diese Datenschutzerklärung bei Bedarf anzupassen, um sie an aktuelle
-        rechtliche Anforderungen oder Änderungen unserer Leistungen anzupassen.
+        rechtliche Anforderungen oder Änderungen unserer Leistungen anzupassen.{'\n\n'}
+        Stand: Dezember 2026
       </Text>
  
       <Text style={styles.heading}>12. Kontakt</Text>
       <Text style={styles.text}>
-        Bei Fragen zum Datenschutz können Sie uns jederzeit kontaktieren:{'\n'}
-        E-Mail: d.vilz2004@gmail.com
+        Bei Fragen zum Datenschutz, für Support und für Meldungen aus der Community erreichen Sie
+        uns jederzeit:{'\n'}
+        E-Mail: {SUPPORT_EMAIL}
       </Text>
  
       {/* Nutzerrechte */}
@@ -175,7 +203,7 @@ export default function PrivacyScreen() {
       <Text style={styles.heading}>Kontakt für Datenschutzanfragen</Text>
       <Text style={styles.text}>
         Für alle Anfragen zu deinen Daten kannst du uns jederzeit kontaktieren:{'\n'}
-        E-Mail: d.vilz2004@gmail.com{'\n\n'}
+        E-Mail: {SUPPORT_EMAIL}{'\n\n'}
         Für bestimmte Anfragen (z. B. Datenauskunft oder Datenübertragbarkeit) kann es
         erforderlich sein, dass du uns direkt kontaktierst. Wir bearbeiten solche Anfragen
         zeitnah im Rahmen der gesetzlichen Vorgaben.
