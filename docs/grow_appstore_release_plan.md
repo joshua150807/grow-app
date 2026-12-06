@@ -1,6 +1,6 @@
 # Grow App Store Release Plan
 
-Stand: 30.06.2026
+Stand: 30.06.2026 · aktualisiert 06.12.2026 (Community, Social-Profil und Shop vor Release)
 Ziel: Erster öffentlicher App Store Release von Grow, sodass jeder Mensch die App herunterladen kann.
 
 ---
@@ -17,7 +17,9 @@ Deshalb gilt:
 - KI Mentor ist Pflichtfeature für Release
 - Creator Upload kommt kontrolliert, nicht offen für alle
 - Werbung/Affiliate wird vorbereitet, aber erst nach öffentlichem Release aktiviert
-- Community/Chats sind Wunschfeatures und werden geschnitten, falls der Aufwand zu groß wird
+- Community, Chats und Social-Profil (Folgen, Beiträge, Stories, Highlights) kommen vor Release (Entscheidung 06.12.2026)
+- Store/Shop-Funktionen kommen vor Release (eigener Plan)
+- Grow soll beim Release mit allen geplanten Kernfunktionen komplett stehen; jeder große Bereich bekommt ein eigenes Feature-Flag mit Kill-Switch
 
 ---
 
@@ -34,6 +36,9 @@ Deshalb gilt:
 - KI-Empfehlung + manuelle Video-Freigabe
 - Admin/CEO Dashboard für Moderation
 - Feed stabilisieren
+- Community V1 (Freunde, Chats, Gruppen, Videos teilen, Melden/Blockieren) – siehe `docs/community/v1-scope.md`
+- Social-Profil V1 (Folgen, Beiträge, Likes, Kommentare, Stories, Highlights, Gefolgt-Feed) – siehe `docs/profile-social/v1-scope.md`
+- Store/Shop V1 – eigener Plan
 - App Store Pflichtkram
 - Finales Testing
 
@@ -42,16 +47,16 @@ Deshalb gilt:
 - Bestehende Tools vertiefen
 - Kalorientracker V1, wenn realistisch
 - Werbung/Affiliate technisch vorbereiten
-- Challenges/Rangliste als Community V1, wenn realistisch
+- Challenges/Rangliste
 
 ### Kann falls Zeit ist vor Release
 
-- Private Chats
-- Videos in Chats senden
-- automatische Video-Freigabe
-- große Community-Funktionen
-- Werbung/Affiliate aktivieren
 - mehr Tools
+
+### Bewusst erst nach Release
+
+- automatische Freigabe von Creator-Videos (Fotos, Stories und Kommentare im Social-Profil werden automatisch per KI geprüft, siehe `docs/profile-social/v1-scope.md`)
+- Werbung/Affiliate aktivieren
 
 ---
 
@@ -380,25 +385,34 @@ Ziel: technisch vorbereitet, aber nicht vor Release aggressiv aktivieren.
 
 ---
 
-## 16. Community V1
+## 16. Community V1 & Social-Profil V1
 
-Status: Wunschfeature, falls realistisch.
+Status: Muss vor Release (Entscheidung 06.12.2026).
 
-### Vor Release möglich
+### Community V1 (gebaut, Abschluss T7–T9 offen)
+
+- Freunde, Suche, Blockieren
+- private Chats und Gruppen-Chats
+- Videos in Chats senden
+- Melden und Admin-Moderation
+- Push-Benachrichtigungen
+- Details: `docs/community/v1-scope.md`
+
+### Social-Profil V1
+
+- Folgen, Follower-Listen, öffentliche/private Profile
+- Profil-Tab im Instagram-Aufbau, Statistiken als Button
+- Beiträge (Fotos/Videos), Likes, Kommentare, Beiträge in Chats senden
+- Stories, Story-Editor, Highlights
+- Gefolgt-Feed im Community-Tab
+- automatische KI-Prüfung von Bildern und Kommentaren, Admin-Queue
+- Details: `docs/profile-social/v1-scope.md`
+
+### Ebenfalls vor Release
 
 - Challenges
 - Rangliste
-- einfache Teilnahme
 - Punkte/Status sichtbar
-
-### Eher nach Release
-
-- private Chats
-- Gruppen-Chats
-- Videos in Chats senden
-- Meldesystem für Nachrichten
-- Blockieren von Usern
-- große Moderation
 
 ---
 
@@ -538,10 +552,7 @@ Ziel: ab hier keine riskanten Feature-Änderungen mehr.
 
 - Werbung aktivieren
 - Affiliate aktivieren
-- private Chats
-- Videos in Chats senden
-- automatische Video-Freigabe
-- größere Community
+- automatische Freigabe von Creator-Videos
 - mehr Tools
 - KI Mentor tiefer personalisieren
 - Creator-System ausbauen
@@ -565,7 +576,8 @@ Wenn diese Datei in einen neuen Chat geschickt wird, gilt:
 
 ## Merksatz
 
-Grow 1.0 soll nicht alles können, sondern öffentlich stabil, sicher und stark genug sein.
+Grow 1.0 soll komplett stehen – und dabei öffentlich stabil und sicher sein.
 KI Mentor ist Pflicht.
 Creator Upload kommt kontrolliert.
-Community und Monetarisierung werden vorbereitet, aber notfalls nach Release größer gemacht.
+Community, Social-Profil und Shop kommen vor Release, jeder Bereich mit eigenem Kill-Switch.
+Werbung/Affiliate werden vorbereitet und erst nach Release aktiviert.
