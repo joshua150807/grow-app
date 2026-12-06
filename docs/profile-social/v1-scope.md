@@ -146,7 +146,7 @@ Ohne Flag bleibt der Profil-Tab wie bisher. So lässt sich kurz vor dem Release 
 ## Tickets
 | Ticket | Inhalt | Status |
 |---|---|---|
-| S0 | Dieses Dokument, Entscheidungen 1–5 klären, Preflight-SQL | fast fertig: Preflight 1+2 und OpenAI-Key offen |
+| S0 | Dieses Dokument, Entscheidungen 1–5 klären, Preflight-SQL | fertig bis auf OpenAI-Key (Gründer) |
 | S1 | Fundament: Flags (auch im EAS-Profil `community-testflight` und auf `community-test`), Modul `social`, nativer Build mit allen neuen Modulen, Migration `social_profile_settings` + `follows` | offen |
 | S2 | Medien und Moderation: Upload-Freigabe, signierte URLs, Löschung, Moderations-Baustein mit OpenAI-Adapter und Wortfilter, Admin-Ansicht „Automatisch blockiert“ | offen |
 | S3 | Folgen und Privatsphäre: API, Folgen-Button, Anfragen, Follower- und Gefolgt-Listen, Follower entfernen, Wechsel öffentlich/privat, Zusammenspiel mit Blockieren | offen |
@@ -185,6 +185,6 @@ where conname = 'content_reports_target_type_check';
 
 | Check | Ergebnis |
 |---|---|
-| Anzahl Profile | offen |
-| Namenskonflikte | offen |
+| Anzahl Profile | 26 (06.12.2026) – Moderations- und Speicherkosten vorerst vernachlässigbar |
+| Namenskonflikte | keine (06.12.2026) |
 | `content_reports_target_type_check` | `CHECK (target_type = ANY (ARRAY['user','message','conversation']))` (06.12.2026) – S7 ersetzt den Constraint additiv um `post`, `comment`, `story` |
