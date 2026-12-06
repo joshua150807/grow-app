@@ -1,5 +1,7 @@
 import {
   DeleteObjectCommand,
+  DeleteObjectsCommand,
+  ListObjectsV2Command,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -22,8 +24,13 @@ export type MediaStorage = {
   headObject(key: string): Promise<StoredObjectInfo | null>;
   /** First bytes of an object (for file signature checks). */
   readPrefix(key: string, bytes: number): Promise<Uint8Array>;
+  /** Whole object; refuses objects larger than maxBytes. */
+  getObject(key: string, maxBytes: number): Promise<Uint8Array>;
+  putObject(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** Idempotent: deleting a missing object succeeds. */
   deleteObject(key: string): Promise<void>;
+  /** Deletes every object under a prefix (account deletion). Returns the number deleted. */
+  deletePrefix(prefix: string): Promise<number>;
 };
 
 export type R2Settings = {
@@ -112,6 +119,35 @@ export function createR2Storage(settings: R2Settings): MediaStorage {
       if (!result.Body) return new Uint8Array();
       const data = await result.Body.transformToByteArray();
       return data.subarray(0, bytes);
+    },
+
+    async getObject(key, maxBytes) {
+      const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (Number(result.ContentLength ?? 0) > maxBytes) throw new Error('Object too large');
+      if (!result.Body) return new Uint8Array();
+      const data = await result.Body.transformToByteArray();
+      if (data.byteLength > maxBytes) throw new Error('Object too large');
+      return data;
+    },
+
+    async putObject(key, body, contentType) {
+      await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }));
+    },
+
+    async deletePrefix(prefix) {
+      if (!prefix.startsWith('social/') || prefix.length < 'social/'.length + 10) throw new Error('Refusing to delete a broad prefix');
+      let deleted = 0;
+      let token: string | undefined;
+      do {
+        const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
+        const keys = (page.Contents ?? []).map((item) => item.Key).filter((key): key is string => Boolean(key));
+        if (keys.length) {
+          await client.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true } }));
+          deleted += keys.length;
+        }
+        token = page.IsTruncated ? page.NextContinuationToken : undefined;
+      } while (token);
+      return deleted;
     },
 
     async deleteObject(key) {

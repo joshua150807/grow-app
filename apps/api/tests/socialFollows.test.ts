@@ -23,6 +23,7 @@ const profileRow: SocialProfileRow = {
   friendship_requester_id: null,
   followers_count: 3,
   following_count: 5,
+  posts_count: 2,
 };
 
 function repository(overrides: Partial<FollowRepository> = {}): FollowRepository {
@@ -99,7 +100,7 @@ describe('social follows API', () => {
       requested_you: false,
       friendship: 'none',
       can_view_content: false,
-      counts: { posts: 0, followers: 3, following: 5 },
+      counts: { posts: 2, followers: 3, following: 5 },
     });
   });
 

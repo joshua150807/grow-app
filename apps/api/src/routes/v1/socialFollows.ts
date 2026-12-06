@@ -31,6 +31,11 @@ export const socialFollowRoutes: FastifyPluginAsync<SocialFollowRoutesOptions> =
 
   app.post('/social/follows', { preHandler: followMutation }, async (request, reply) => {
     const follow = await getService().follow(request.auth.user!, request.body);
+    void app.communityNotifier.notifySocialActivity({
+      type: follow.status === 'accepted' ? 'follow' : 'follow_request',
+      actorId: request.auth.user!.id,
+      recipientId: follow.user_id,
+    });
     return reply.code(201).send({ follow });
   });
 
@@ -43,9 +48,11 @@ export const socialFollowRoutes: FastifyPluginAsync<SocialFollowRoutesOptions> =
     getService().listFollowRequests(request.auth.user!, request.query)
   ));
 
-  app.post('/social/follow-requests/:userId/accept', { preHandler: requestMutation }, async (request) => ({
-    follow: await getService().acceptFollowRequest(request.auth.user!, request.params),
-  }));
+  app.post('/social/follow-requests/:userId/accept', { preHandler: requestMutation }, async (request) => {
+    const follow = await getService().acceptFollowRequest(request.auth.user!, request.params);
+    void app.communityNotifier.notifySocialActivity({ type: 'follow_accepted', actorId: request.auth.user!.id, recipientId: follow.user_id });
+    return { follow };
+  });
 
   app.post('/social/follow-requests/:userId/decline', { preHandler: requestMutation }, async (request, reply) => {
     await getService().declineFollowRequest(request.auth.user!, request.params);

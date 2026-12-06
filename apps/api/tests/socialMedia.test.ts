@@ -3,6 +3,7 @@ import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier } from '../src/auth/types.js';
 import type { CommunityNotifier } from '../src/modules/community/communityNotifier.js';
 import type { MediaStorage } from '../src/modules/media/r2Storage.js';
+import type { ImageProcessor } from '../src/modules/media/imageProcessor.js';
 import type { ModerationService } from '../src/modules/moderation/moderationService.js';
 import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
 import { MAX_IMAGE_BYTES } from '../src/modules/social/mediaSchemas.js';
@@ -32,6 +33,11 @@ function uploadRow(overrides: Partial<MediaUploadRow> = {}): MediaUploadRow {
     moderation_status: 'unchecked',
     created_at: '2026-12-08T11:55:00.000Z',
     ready_at: null,
+    display_key: null,
+    thumb_key: null,
+    width: null,
+    height: null,
+    attached_at: null,
     ...overrides,
   };
 }
@@ -43,8 +49,16 @@ function repository(overrides: Partial<MediaUploadRepository> = {}): MediaUpload
     getUpload: vi.fn(async () => uploadRow()),
     claimForProcessing: vi.fn(async () => uploadRow({ status: 'processing' })),
     releaseProcessing: vi.fn(async () => undefined),
-    markReady: vi.fn(async (row, byteSize, outcome) => ({
-      ...row, status: 'ready' as const, byte_size: byteSize, moderation_status: outcome.decision, ready_at: NOW.toISOString(),
+    markReady: vi.fn(async (row, files, outcome) => ({
+      ...row,
+      status: 'ready' as const,
+      byte_size: files.byteSize,
+      display_key: files.displayKey,
+      thumb_key: files.thumbKey,
+      width: files.width,
+      height: files.height,
+      moderation_status: outcome.decision,
+      ready_at: NOW.toISOString(),
     })),
     markDeleted: vi.fn(async () => undefined),
     listReviewQueue: vi.fn(async () => []),
@@ -64,7 +78,10 @@ function storage(overrides: Partial<MediaStorage> = {}): MediaStorage {
     createReadUrl: vi.fn(async (key) => `https://r2/get/${key}`),
     headObject: vi.fn(async () => ({ size: 2048, contentType: 'image/jpeg' })),
     readPrefix: vi.fn(async () => JPEG),
+    getObject: vi.fn(async () => JPEG),
+    putObject: vi.fn(async () => undefined),
     deleteObject: vi.fn(async () => undefined),
+    deletePrefix: vi.fn(async () => 0),
     ...overrides,
   };
 }
@@ -84,6 +101,7 @@ function notifier(): CommunityNotifier {
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),
     notifyModerationQueued: vi.fn(async () => undefined),
+    notifySocialActivity: vi.fn(async () => undefined),
   };
 }
 
@@ -93,9 +111,14 @@ type Setup = {
   mod?: ModerationService;
   socialEnabled?: boolean;
   push?: CommunityNotifier;
+  process?: ImageProcessor;
 };
 
-function app({ repo = repository(), store = storage(), mod = moderation(), socialEnabled = true, push = notifier() }: Setup = {}) {
+const processed = vi.fn<ImageProcessor>(async () => ({
+  display: Uint8Array.from([1, 2, 3]), thumb: Uint8Array.from([4]), width: 1440, height: 1080,
+}));
+
+function app({ repo = repository(), store = storage(), mod = moderation(), socialEnabled = true, push = notifier(), process = processed }: Setup = {}) {
   return buildApp({
     authTokenVerifier: verify,
     socialEnabled,
@@ -106,6 +129,7 @@ function app({ repo = repository(), store = storage(), mod = moderation(), socia
       storage: store,
       moderation: mod,
       lookupRole: async (userId) => (userId === admin.id ? 'ceo' : 'user'),
+      processImage: process,
       now: () => NOW,
     }),
   });
@@ -195,10 +219,18 @@ describe('social media uploads API', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json().upload).toMatchObject({ id: uploadId, status: 'ready', moderation_status: 'approved' });
-    expect(response.json().upload.url).toContain('https://r2/get/');
     expect(repo.claimForProcessing).toHaveBeenCalledWith(uploadId, me.id);
-    expect(mod.moderateImage).toHaveBeenCalledWith(`https://r2/get/${uploadRow().object_key}`);
-    expect(vi.mocked(repo.markReady).mock.calls[0]![1]).toBe(2048);
+    const key = uploadRow().object_key;
+    const displayKey = key.replace('.jpg', '_d.jpg');
+    // Only the re-encoded files are kept and checked; the original is deleted.
+    expect(store.putObject).toHaveBeenCalledWith(displayKey, Uint8Array.from([1, 2, 3]), 'image/jpeg');
+    expect(store.putObject).toHaveBeenCalledWith(key.replace('.jpg', '_t.jpg'), Uint8Array.from([4]), 'image/jpeg');
+    expect(store.deleteObject).toHaveBeenCalledWith(key);
+    expect(mod.moderateImage).toHaveBeenCalledWith(`https://r2/get/${displayKey}`);
+    expect(vi.mocked(repo.markReady).mock.calls[0]![1]).toEqual({
+      byteSize: 2048, displayKey, thumbKey: key.replace('.jpg', '_t.jpg'), width: 1440, height: 1080,
+    });
+    expect(response.json().upload).toMatchObject({ width: 1440, height: 1080, url: `https://r2/get/${displayKey}` });
     expect(push.notifyModerationQueued).not.toHaveBeenCalled();
   });
 
@@ -246,6 +278,24 @@ describe('social media uploads API', () => {
     expect(mod.moderateImage).not.toHaveBeenCalled();
   });
 
+  it('voids uploads that cannot be decoded as images', async () => {
+    const repo = repository();
+    const store = storage();
+    const broken = vi.fn<ImageProcessor>(async () => { throw new Error('corrupt'); });
+    const response = await app({ repo, store, process: broken }).inject({ method: 'POST', url: `/v1/social/media/uploads/${uploadId}/complete`, headers });
+    expect(response.statusCode).toBe(422);
+    expect(repo.markDeleted).toHaveBeenCalledWith(uploadId);
+    expect(store.putObject).not.toHaveBeenCalled();
+  });
+
+  it('refuses to delete an upload that belongs to a post', async () => {
+    const repo = repository({ getUpload: vi.fn(async () => uploadRow({ status: 'ready', attached_at: NOW.toISOString() })) });
+    const store = storage();
+    const response = await app({ repo, store }).inject({ method: 'DELETE', url: `/v1/social/media/uploads/${uploadId}`, headers });
+    expect(response.statusCode).toBe(409);
+    expect(store.deleteObject).not.toHaveBeenCalled();
+  });
+
   it('expires uploads that were not confirmed within an hour', async () => {
     const repo = repository({ getUpload: vi.fn(async () => uploadRow({ created_at: '2026-12-08T10:00:00.000Z' })) });
     const store = storage();
@@ -282,9 +332,11 @@ describe('social media uploads API', () => {
     const pending = await app().inject({ method: 'GET', url: `/v1/social/media/uploads/${uploadId}`, headers });
     expect(pending.json().upload.url).toBeNull();
 
-    const repo = repository({ getUpload: vi.fn(async () => uploadRow({ status: 'ready', moderation_status: 'approved' })) });
+    const repo = repository({ getUpload: vi.fn(async () => uploadRow({
+      status: 'ready', moderation_status: 'approved', display_key: 'social/x_d.jpg', thumb_key: 'social/x_t.jpg',
+    })) });
     const ready = await app({ repo }).inject({ method: 'GET', url: `/v1/social/media/uploads/${uploadId}`, headers });
-    expect(ready.json().upload.url).toBe(`https://r2/get/${uploadRow().object_key}`);
+    expect(ready.json().upload).toMatchObject({ url: 'https://r2/get/social/x_d.jpg', thumb_url: 'https://r2/get/social/x_t.jpg' });
   });
 
   it('deletes file and record for the owner, idempotently', async () => {

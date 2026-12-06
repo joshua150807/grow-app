@@ -32,6 +32,7 @@ export const moderationQueueQuerySchema = z.object({
 }).strict();
 
 export const moderationReviewSchema = z.object({
+  target_type: z.enum(['media_upload', 'post', 'comment']).default('media_upload'),
   action: z.enum(['approve', 'remove']),
   note: z.string().trim().max(1000).optional(),
 }).strict();
@@ -48,6 +49,9 @@ export type MediaUpload = {
   moderation_status: ModerationStatus;
   /** Short-lived read URL; only while the file exists. */
   url: string | null;
+  thumb_url: string | null;
+  width: number | null;
+  height: number | null;
   created_at: string;
 };
 

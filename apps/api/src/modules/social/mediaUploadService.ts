@@ -6,6 +6,7 @@ import { config } from '../../config/index.js';
 import { AppError } from '../../errors/appError.js';
 import { detectImageType, IMAGE_EXTENSIONS, SIGNATURE_BYTES } from '../media/fileSignature.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
+import { processImage, type ImageProcessor } from '../media/imageProcessor.js';
 import { getConfiguredModerationService, type ModerationService } from '../moderation/moderationService.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
 import {
@@ -46,11 +47,21 @@ export type MediaUploadServiceDeps = {
   storage?: MediaStorage | null;
   moderation?: ModerationService;
   lookupRole?: ProfileRoleLookup;
+  processImage?: ImageProcessor;
   now?: () => Date;
   warn?: (context: Record<string, unknown>, message: string) => void;
 };
 
 const NOT_FOUND = () => new AppError(404, 'MEDIA_UPLOAD_NOT_FOUND', 'Upload not found.');
+
+/** Every file that belongs to an upload (original, display, thumbnail). */
+export function uploadFileKeys(row: Pick<MediaUploadRow, 'object_key' | 'display_key' | 'thumb_key'>): string[] {
+  return [row.object_key, row.display_key, row.thumb_key].filter((key): key is string => Boolean(key));
+}
+
+export async function deleteUploadFiles(storage: MediaStorage, row: Pick<MediaUploadRow, 'object_key' | 'display_key' | 'thumb_key'>) {
+  await Promise.all(uploadFileKeys(row).map((key) => storage.deleteObject(key)));
+}
 
 export function objectKeyFor(ownerId: string, uploadId: string, contentType: keyof typeof IMAGE_EXTENSIONS): string {
   return `social/${ownerId}/${uploadId}.${IMAGE_EXTENSIONS[contentType]}`;
@@ -62,6 +73,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
   const moderation = deps.moderation ?? getConfiguredModerationService();
   const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
   const now = deps.now ?? (() => new Date());
+  const process = deps.processImage ?? processImage;
   const warn = deps.warn ?? (() => undefined);
 
   function storage(): MediaStorage {
@@ -72,9 +84,13 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
   }
 
   async function view(row: MediaUploadRow): Promise<MediaUpload> {
-    const url = row.status === 'ready' && storageOrNull
-      ? await storageOrNull.createReadUrl(row.object_key, READ_URL_TTL_SECONDS)
-      : null;
+    const ready = row.status === 'ready' && storageOrNull;
+    const [url, thumbUrl] = ready
+      ? await Promise.all([
+        storageOrNull.createReadUrl(row.display_key ?? row.object_key, READ_URL_TTL_SECONDS),
+        storageOrNull.createReadUrl(row.thumb_key ?? row.display_key ?? row.object_key, READ_URL_TTL_SECONDS),
+      ])
+      : [null, null];
     return {
       id: row.id,
       purpose: row.purpose,
@@ -83,6 +99,9 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
       status: row.status,
       moderation_status: row.moderation_status,
       url,
+      thumb_url: thumbUrl,
+      width: row.width,
+      height: row.height,
       created_at: row.created_at,
     };
   }
@@ -101,7 +120,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
 
   /** Removes a file that failed the checks and voids the upload. */
   async function reject(row: MediaUploadRow, message: string): Promise<never> {
-    await storage().deleteObject(row.object_key);
+    await deleteUploadFiles(storage(), row);
     await repository.markDeleted(row.id);
     throw new AppError(422, 'MEDIA_UPLOAD_INVALID', message);
   }
@@ -157,7 +176,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
       // Another request is checking this upload right now.
       if (!row) return view((await repository.getUpload(existing.id)) ?? existing);
 
-      let byteSize: number;
+      let files: { byteSize: number; displayKey: string; thumbKey: string; width: number; height: number };
       try {
         const head = await store.headObject(row.object_key);
         if (!head) {
@@ -171,7 +190,20 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
         if (detectImageType(prefix) !== row.content_type) {
           return await reject(row, 'The uploaded file is not a valid image of the announced type.');
         }
-        byteSize = head.size;
+        const original = await store.getObject(row.object_key, MAX_IMAGE_BYTES);
+        let processed;
+        try {
+          processed = await process(original);
+        } catch {
+          return await reject(row, 'The uploaded image could not be read.');
+        }
+        const displayKey = row.object_key.replace(/\.[a-z]+$/, '_d.jpg');
+        const thumbKey = row.object_key.replace(/\.[a-z]+$/, '_t.jpg');
+        await store.putObject(displayKey, processed.display, 'image/jpeg');
+        await store.putObject(thumbKey, processed.thumb, 'image/jpeg');
+        // Only the re-encoded files (without metadata) are kept.
+        await store.deleteObject(row.object_key);
+        files = { byteSize: head.size, displayKey, thumbKey, width: processed.width, height: processed.height };
       } catch (error) {
         if (error instanceof AppError) throw error;
         // Storage hiccup: let the app retry the confirm.
@@ -181,7 +213,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
 
       let outcome: ModerationOutcome;
       try {
-        const moderationUrl = await store.createReadUrl(row.object_key, MODERATION_URL_TTL_SECONDS);
+        const moderationUrl = await store.createReadUrl(files.displayKey, MODERATION_URL_TTL_SECONDS);
         outcome = await moderation.moderateImage(moderationUrl);
       } catch {
         // Fail closed: without a check the upload goes to the admin queue.
@@ -195,7 +227,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
           'Moderation unavailable, upload queued for review');
       }
 
-      return view(await repository.markReady(row, byteSize, outcome));
+      return view(await repository.markReady(row, files, outcome));
     },
 
     async getUpload(user, params) {
@@ -207,7 +239,10 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
     async deleteUpload(user, params) {
       const row = await loadOwned(user.id, params);
       if (row.status === 'deleted') return;
-      await storage().deleteObject(row.object_key);
+      if (row.attached_at) {
+        throw new AppError(409, 'MEDIA_UPLOAD_ATTACHED', 'This file belongs to a post. Delete the post instead.');
+      }
+      await deleteUploadFiles(storage(), row);
       await repository.markDeleted(row.id);
     },
 
@@ -229,7 +264,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
         provider: row.provider,
         categories: row.categories ?? [],
         error: row.error,
-        preview_url: storageOrNull ? await storageOrNull.createReadUrl(row.object_key, READ_URL_TTL_SECONDS) : null,
+        preview_url: storageOrNull ? await storageOrNull.createReadUrl(row.display_key ?? row.object_key, READ_URL_TTL_SECONDS) : null,
         created_at: row.created_at,
         checked_at: row.ready_at,
       })));
@@ -247,7 +282,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
 
       if (input.action === 'remove') {
         try {
-          await storage().deleteObject(row.object_key);
+          await deleteUploadFiles(storage(), row);
         } catch {
           // The upload is already void in the database; the file goes with the account/prefix cleanup.
           warn({ event: 'social_media_delete_failed', upload_id: row.id }, 'Removed media file could not be deleted');

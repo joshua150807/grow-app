@@ -126,8 +126,8 @@ export function createFollowService(
         requested_you: row.follows_you_status === 'pending',
         friendship: friendshipFor(user.id, row),
         can_view_content: canViewContent(user.id, row),
-        // Posts arrive with S5; the field is already part of the contract.
-        counts: { posts: 0, followers: row.followers_count, following: row.following_count },
+        // Post count is public like the follower counts, even on private profiles.
+        counts: { posts: row.posts_count, followers: row.followers_count, following: row.following_count },
       };
     },
 

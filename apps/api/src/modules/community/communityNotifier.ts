@@ -8,6 +8,22 @@ export type CommunityNotifier = {
   notifyNewReport(reportId: string): Promise<void>;
   /** Admin/CEO alert: an upload landed in the social moderation queue. */
   notifyModerationQueued(decision: 'pending_review' | 'blocked'): Promise<void>;
+  /** Social-Profil pushes (S14). Likes are not pushed one by one (scope); callers pass them anyway. */
+  notifySocialActivity(event: SocialActivityEvent): Promise<void>;
+};
+
+export type SocialActivityEvent =
+  | { type: 'like'; actorId: string; recipientId: string; postId: string }
+  | { type: 'comment'; actorId: string; recipientId: string; postId: string; commentId: string }
+  | { type: 'follow'; actorId: string; recipientId: string }
+  | { type: 'follow_request'; actorId: string; recipientId: string }
+  | { type: 'follow_accepted'; actorId: string; recipientId: string };
+
+const SOCIAL_PUSH: Record<Exclude<SocialActivityEvent['type'], 'like'>, { title: string; body: (name: string) => string }> = {
+  comment: { title: 'Neuer Kommentar', body: (name) => `${name} hat deinen Beitrag kommentiert.` },
+  follow: { title: 'Neuer Follower', body: (name) => `${name} folgt dir jetzt.` },
+  follow_request: { title: 'Neue Follow-Anfrage', body: (name) => `${name} möchte dir folgen.` },
+  follow_accepted: { title: 'Anfrage angenommen', body: (name) => `${name} hat deine Follow-Anfrage angenommen.` },
 };
 
 type Log = (context: Record<string, unknown>, message: string) => void;
@@ -120,6 +136,26 @@ export function createCommunityNotifier(
       }));
     }),
 
+    notifySocialActivity: (event) => safely('social_push_activity_failed', async () => {
+      // Likes are bundled in the activity list instead of being pushed one by one.
+      if (event.type === 'like' || event.actorId === event.recipientId) return;
+      const recipients = await repository.getUserTokensUnlessBlocked(event.recipientId, event.actorId);
+      if (!recipients.length) return;
+      const username = await repository.getUsername(event.actorId);
+      const copy = SOCIAL_PUSH[event.type];
+      await deliver(recipients, () => ({
+        title: copy.title,
+        // No comment text in the push: it may still be under review.
+        body: copy.body(at(username)),
+        data: {
+          type: `social_${event.type}`,
+          user_id: event.actorId,
+          ...('postId' in event ? { post_id: event.postId } : {}),
+        },
+        channelId: 'social',
+      }));
+    }),
+
     // No content and no user in the push, only that the queue needs a look.
     notifyModerationQueued: (decision) => safely('social_push_moderation_failed', async () => {
       const recipients = await repository.getAdminTokens();
@@ -143,4 +179,5 @@ export const silentNotifier: CommunityNotifier = {
   notifyFriendRequestAccepted: async () => undefined,
   notifyNewReport: async () => undefined,
   notifyModerationQueued: async () => undefined,
+  notifySocialActivity: async () => undefined,
 };

@@ -43,7 +43,7 @@ describe('social media uploads (PostgreSQL)', () => {
   async function readyUpload(decision: ModerationOutcome['decision'], extra: Partial<ModerationOutcome> = {}) {
     const row = await newUpload();
     const claimed = await repo.claimForProcessing(row.id, me);
-    return repo.markReady(claimed!, 2048, outcome(decision, extra));
+    return repo.markReady(claimed!, { byteSize: 2048, displayKey: `${row.object_key}_d`, thumbKey: `${row.object_key}_t`, width: 1440, height: 1080 }, outcome(decision, extra));
   }
 
   beforeAll(async () => {
@@ -158,6 +158,8 @@ describe('social media uploads (PostgreSQL)', () => {
 
   it('rollback removes both tables and allows re-applying', async () => {
     await readyUpload('approved');
+    // Later migrations reference the uploads, so their rollbacks run first (documented in the scripts).
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_posts.sql', import.meta.url), 'utf8'));
     const rollback = await readFile(new URL('../../../docs/profile-social/rollback_social_media_moderation.sql', import.meta.url), 'utf8');
     await pool.query(rollback);
     const { rows } = await pool.query(`select to_regclass('public.social_media_uploads') as uploads, to_regclass('public.moderation_checks') as checks,
@@ -166,6 +168,7 @@ describe('social media uploads (PostgreSQL)', () => {
 
     const migration = await readFile(new URL('../../../supabase/migrations/20261208120000_social_media_moderation.sql', import.meta.url), 'utf8');
     await pool.query(migration);
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261209120000_social_posts.sql', import.meta.url), 'utf8'));
     expect(await newUpload()).toMatchObject({ status: 'pending' });
   });
 });

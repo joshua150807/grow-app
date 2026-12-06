@@ -45,15 +45,4 @@ export const socialMediaRoutes: FastifyPluginAsync<SocialMediaRoutesOptions> = a
     await getService().deleteUpload(request.auth.user!, request.params);
     return reply.code(204).send();
   });
-
-  // Moderation stays available even when the social kill switch is off (like /admin/reports).
-  app.get('/admin/social/moderation', {
-    preHandler: [app.requireAuth, app.rateLimit({ name: 'admin.social_moderation.list', max: 120, windowMs: MINUTE })],
-  }, async (request) => getService().listModerationQueue(request.auth.user!, request.query));
-
-  app.patch('/admin/social/moderation/:id', {
-    preHandler: [app.requireAuth, app.rateLimit({ name: 'admin.social_moderation.review', max: 300, windowMs: HOUR })],
-  }, async (request) => ({
-    item: await getService().reviewModerationItem(request.auth.user!, request.params, request.body),
-  }));
 };

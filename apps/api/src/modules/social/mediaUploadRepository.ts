@@ -17,6 +17,19 @@ export type MediaUploadRow = {
   moderation_status: ModerationStatus;
   created_at: string;
   ready_at: string | null;
+  display_key: string | null;
+  thumb_key: string | null;
+  width: number | null;
+  height: number | null;
+  attached_at: string | null;
+};
+
+export type ProcessedFiles = {
+  byteSize: number;
+  displayKey: string;
+  thumbKey: string;
+  width: number;
+  height: number;
 };
 
 export type ReviewQueueRow = MediaUploadRow & {
@@ -45,7 +58,7 @@ export type MediaUploadRepository = {
   claimForProcessing(id: string, ownerId: string): Promise<MediaUploadRow | null>;
   /** Back to pending after a transient storage error, so the app can retry. */
   releaseProcessing(id: string): Promise<void>;
-  markReady(row: MediaUploadRow, byteSize: number, outcome: ModerationOutcome): Promise<MediaUploadRow>;
+  markReady(row: MediaUploadRow, files: ProcessedFiles, outcome: ModerationOutcome): Promise<MediaUploadRow>;
   markDeleted(id: string): Promise<void>;
   listReviewQueue(statuses: ModerationStatus[], limit: number, offset: number): Promise<ReviewQueueRow[]>;
   countReviewQueue(): Promise<number>;
@@ -58,7 +71,8 @@ type Queryable = Pick<pg.Pool, 'query' | 'connect'>;
 function columns(alias = ''): string {
   const p = alias ? `${alias}.` : '';
   return `${p}id, ${p}owner_id, ${p}purpose, ${p}kind, ${p}object_key, ${p}content_type, ${p}declared_bytes,
-    ${p}byte_size, ${p}status, ${p}moderation_status, ${p}created_at::text as created_at, ${p}ready_at::text as ready_at`;
+    ${p}byte_size, ${p}status, ${p}moderation_status, ${p}created_at::text as created_at, ${p}ready_at::text as ready_at,
+    ${p}display_key, ${p}thumb_key, ${p}width, ${p}height, ${p}attached_at::text as attached_at`;
 }
 
 const COLUMNS = columns();
@@ -174,14 +188,15 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
       );
     },
 
-    markReady(row, byteSize, outcome) {
+    markReady(row, files, outcome) {
       return inTransaction(pool(), async (client) => {
         const updated = await client.query<MediaUploadRow>(
           `update public.social_media_uploads
-           set status = 'ready', moderation_status = $2, byte_size = $3, ready_at = now()
+           set status = 'ready', moderation_status = $2, byte_size = $3, ready_at = now(),
+               display_key = $4, thumb_key = $5, width = $6, height = $7
            where id = $1 and status = 'processing'
            returning ${COLUMNS}`,
-          [row.id, outcome.decision, byteSize],
+          [row.id, outcome.decision, files.byteSize, files.displayKey, files.thumbKey, files.width, files.height],
         );
         const next = updated.rows[0];
         if (!next) throw new Error('Upload left processing while it was checked');
@@ -226,7 +241,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
            order by check_row.created_at desc
            limit 1
          ) as latest on true
-         where upload.status = 'ready' and upload.moderation_status = any($1::text[])
+         where upload.status = 'ready' and upload.moderation_status = any($1::text[]) and upload.attached_at is null
          order by (upload.moderation_status = 'blocked') desc, upload.ready_at asc, upload.id
          limit $2 offset $3`,
         [statuses, limit, offset],
@@ -237,7 +252,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
     async countReviewQueue() {
       const result = await pool().query<{ count: string }>(
         `select count(*) as count from public.social_media_uploads
-         where status = 'ready' and moderation_status in ('pending_review', 'blocked')`,
+         where status = 'ready' and moderation_status in ('pending_review', 'blocked') and attached_at is null`,
       );
       return Number(result.rows[0]?.count ?? 0);
     },
@@ -246,7 +261,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
       return inTransaction(pool(), async (client) => {
         const locked = await client.query<MediaUploadRow>(
           `select ${COLUMNS} from public.social_media_uploads
-           where id = $1 and status = 'ready' and moderation_status in ('pending_review', 'blocked')
+           where id = $1 and status = 'ready' and moderation_status in ('pending_review', 'blocked') and attached_at is null
            for update`,
           [id],
         );

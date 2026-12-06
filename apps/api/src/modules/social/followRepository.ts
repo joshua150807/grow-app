@@ -18,6 +18,7 @@ export type SocialProfileRow = {
   friendship_requester_id: string | null;
   followers_count: number;
   following_count: number;
+  posts_count: number;
 };
 
 export type FollowListRow = {
@@ -78,7 +79,10 @@ export function createFollowRepository(db: Queryable | null = null): FollowRepos
           friendship.status as friendship_status,
           friendship.requester_id as friendship_requester_id,
           (select count(*)::int from public.follows as f where f.followee_id = profile.id and f.status = 'accepted') as followers_count,
-          (select count(*)::int from public.follows as f where f.follower_id = profile.id and f.status = 'accepted') as following_count
+          (select count(*)::int from public.follows as f where f.follower_id = profile.id and f.status = 'accepted') as following_count,
+          (select count(*)::int from public.posts as p
+            where p.author_id = profile.id
+              and (p.status = 'published' or (profile.id = $1 and p.status = 'pending_review'))) as posts_count
         from public.profiles as profile
         left join public.social_profile_settings as settings on settings.user_id = profile.id
         left join public.follows as outgoing on outgoing.follower_id = $1 and outgoing.followee_id = profile.id
