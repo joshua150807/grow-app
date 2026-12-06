@@ -75,6 +75,9 @@ export function normalizeStoryData(raw) {
     isOwn: raw.is_own === true,
     seenByMe: raw.seen_by_me === true,
     viewCount: raw.view_count === null || raw.view_count === undefined ? null : count(raw.view_count),
+    // S18a: likes are private; only the author gets a number.
+    likedByMe: raw.liked_by_me === true,
+    likeCount: raw.like_count === null || raw.like_count === undefined ? null : count(raw.like_count),
   };
 }
 
@@ -111,9 +114,10 @@ export function normalizeViewerPage(payload) {
   return {
     viewers: payload.viewers.map((raw) => {
       const author = normalizeAuthor(raw);
-      return author ? { ...author, viewedAt: text(raw.viewed_at) } : null;
+      return author ? { ...author, viewedAt: text(raw.viewed_at), liked: raw.liked === true } : null;
     }).filter(Boolean),
     viewCount: count(payload.view_count),
+    likeCount: count(payload.like_count),
     nextCursor: text(payload.next_cursor),
   };
 }

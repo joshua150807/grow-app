@@ -17,6 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
@@ -27,13 +28,24 @@ import { getCommunityErrorMessage } from '../../community/utils/communityErrors'
 import PostVideo from '../components/PostVideo';
 import StoryOverlayLayer from '../components/StoryOverlayLayer';
 import { formatRelativeTime } from '../services/postNormalizers';
-import { deleteStory, getHighlight, getUserStories, markStoryViewed, replyToStory, updateHighlight } from '../services/storyApi';
+import {
+  STORY_REACTIONS,
+  deleteStory,
+  getHighlight,
+  getUserStories,
+  likeStory,
+  markStoryViewed,
+  replyToStory,
+  unlikeStory,
+  updateHighlight,
+} from '../services/storyApi';
 import { MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '../utils/storyState';
 
 /**
  * Story viewer (S10, S13): a user's active stories (`userId`) or a highlight (`highlightId`).
- * Tap right/left to skip, hold to pause. Authors see viewers and can delete; others can reply
- * (lands in the direct chat, friends only) or report.
+ * Tap right/left to skip, hold to pause. Authors see viewers and likes and can delete; others can
+ * like (S18a, only the author sees it), react with a quick emoji or reply (both land in the direct
+ * chat with a story preview, friends only until message requests arrive in S18b) or report.
  */
 export default function StoryViewerScreen() {
   const params = useLocalSearchParams();
@@ -48,6 +60,9 @@ export default function StoryViewerScreen() {
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
   const [reportTarget, setReportTarget] = useState(null);
+  const [replyFocused, setReplyFocused] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const noticeOpacity = useRef(new Animated.Value(0)).current;
   const progress = useRef(new Animated.Value(0)).current;
   const progressValue = useRef(0);
   const viewedRef = useRef(new Set());
@@ -186,23 +201,47 @@ export default function StoryViewerScreen() {
     ]);
   }, [highlight, remove, stories, story]);
 
-  const sendReply = useCallback(async () => {
-    const body = reply.trim();
+  // Short confirmation on the story instead of a dialog, so watching goes on.
+  const showNotice = useCallback((text) => {
+    setNotice(text);
+    noticeOpacity.setValue(1);
+    Animated.timing(noticeOpacity, { toValue: 0, duration: 400, delay: 1300, useNativeDriver: true }).start();
+  }, [noticeOpacity]);
+
+  const send = useCallback(async (body, { reaction = false } = {}) => {
     if (!story || !body || sending) return;
     setSending(true);
     try {
       await replyToStory(story.id, { body, clientMessageId: createClientMessageId() });
-      setReply('');
-      Alert.alert('Gesendet', `Deine Antwort ist im Chat mit ${story.author.username}.`);
+      if (!reaction) setReply('');
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => null);
+      showNotice(reaction ? `${body} gesendet` : 'Gesendet');
     } catch (err) {
       Alert.alert('Nicht gesendet', err?.code === 'NOT_FRIENDS' || err?.code === 'CONVERSATION_FORBIDDEN'
-        ? 'Auf Stories antworten kannst du nur Freunden.'
+        ? 'Auf Stories antworten kannst du im Moment nur Freunden.'
         : getCommunityErrorMessage(err, 'Die Antwort konnte nicht gesendet werden.'));
     } finally {
       setSending(false);
+      setReplyFocused(false);
       setPaused(false);
     }
-  }, [reply, sending, story]);
+  }, [sending, showNotice, story]);
+
+  const sendReply = useCallback(() => send(reply.trim()), [reply, send]);
+
+  const toggleLike = useCallback(async () => {
+    if (!story) return;
+    const liked = !story.likedByMe;
+    const setLiked = (value) => setStories((items) => items?.map((item) => (item.id === story.id ? { ...item, likedByMe: value } : item)) ?? items);
+    setLiked(liked);
+    if (liked) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => null);
+    try {
+      await (liked ? likeStory(story.id) : unlikeStory(story.id));
+    } catch (err) {
+      setLiked(!liked);
+      Alert.alert('Fehler', getCommunityErrorMessage(err, 'Das hat nicht geklappt. Bitte versuch es erneut.'));
+    }
+  }, [story]);
 
   if (error || (stories && stories.length === 0)) {
     return (
@@ -255,6 +294,12 @@ export default function StoryViewerScreen() {
             ) : null}
             <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} />
 
+            {notice ? (
+              <Animated.View pointerEvents="none" style={[styles.notice, { opacity: noticeOpacity }]}>
+                <Text style={styles.noticeText}>{notice}</Text>
+              </Animated.View>
+            ) : null}
+
             <View style={styles.header} pointerEvents="box-none">
               <View style={styles.bars}>
                 {stories.map((item, itemIndex) => (
@@ -290,24 +335,47 @@ export default function StoryViewerScreen() {
           </Pressable>
         </View>
 
+        {canReply && replyFocused && !reply.trim() ? (
+          <View style={styles.reactions} accessibilityLabel="Schnelle Reaktionen">
+            {STORY_REACTIONS.map((emoji) => (
+              <Pressable
+                key={emoji}
+                onPress={() => send(emoji, { reaction: true })}
+                disabled={sending}
+                style={({ pressed }) => [styles.reaction, pressed && styles.reactionPressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`Mit ${emoji} reagieren`}
+              >
+                <Text style={styles.reactionText}>{emoji}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
         <View style={styles.footer}>
           {story.isOwn ? (
             <Pressable
               style={styles.viewers}
               onPress={() => router.push({ pathname: '/social/stories/viewers/[storyId]', params: { storyId: story.id } })}
               accessibilityRole="button"
-              accessibilityLabel="Wer hat die Story gesehen"
+              accessibilityLabel={`Gesehen von ${story.viewCount ?? 0}, ${story.likeCount ?? 0} Likes`}
             >
               <Ionicons name="eye-outline" size={s(18)} color={COLORS.white} />
               <Text style={styles.viewersText}>{story.viewCount ?? 0}</Text>
+              {story.likeCount ? (
+                <>
+                  <Ionicons name="heart" size={s(16)} color={COLORS.errorLight} style={styles.likeIcon} />
+                  <Text style={styles.viewersText}>{story.likeCount}</Text>
+                </>
+              ) : null}
             </Pressable>
           ) : canReply ? (
             <View style={styles.replyRow}>
               <TextInput
                 value={reply}
                 onChangeText={setReply}
-                onFocus={() => setPaused(true)}
-                onBlur={() => { if (!reply.trim()) setPaused(false); }}
+                onFocus={() => { setPaused(true); setReplyFocused(true); }}
+                onBlur={() => { setReplyFocused(false); if (!reply.trim()) setPaused(false); }}
                 placeholder={`Antworten an ${story.author.username} …`}
                 placeholderTextColor="rgba(255,255,255,0.55)"
                 style={styles.replyInput}
@@ -315,9 +383,21 @@ export default function StoryViewerScreen() {
                 returnKeyType="send"
                 onSubmitEditing={sendReply}
               />
-              <Pressable onPress={sendReply} disabled={!reply.trim() || sending} hitSlop={s(8)} accessibilityRole="button" accessibilityLabel="Antwort senden">
-                {sending ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="paper-plane" size={s(22)} color={reply.trim() ? COLORS.gold : COLORS.textDim} />}
-              </Pressable>
+              {reply.trim() ? (
+                <Pressable onPress={sendReply} disabled={sending} hitSlop={s(8)} accessibilityRole="button" accessibilityLabel="Antwort senden">
+                  {sending ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="paper-plane" size={s(22)} color={COLORS.gold} />}
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={toggleLike}
+                  hitSlop={s(8)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: story.likedByMe }}
+                  accessibilityLabel={story.likedByMe ? 'Gefällt mir nicht mehr' : 'Gefällt mir'}
+                >
+                  <Ionicons name={story.likedByMe ? 'heart' : 'heart-outline'} size={s(26)} color={story.likedByMe ? COLORS.errorLight : COLORS.white} />
+                </Pressable>
+              )}
             </View>
           ) : <View style={styles.footerSpacer} />}
         </View>
@@ -350,6 +430,19 @@ const styles = StyleSheet.create({
   viewers: { flexDirection: 'row', alignItems: 'center', gap: s(6), alignSelf: 'flex-start', padding: s(6) },
   viewersText: { color: COLORS.white, fontSize: sf(14), fontWeight: '800' },
   replyRow: { flexDirection: 'row', alignItems: 'center', gap: s(10) },
+  likeIcon: { marginLeft: s(10) },
+  reactions: {
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: s(6),
+    paddingHorizontal: s(14), paddingTop: sv(6),
+  },
+  reaction: { width: s(52), height: s(52), alignItems: 'center', justifyContent: 'center', borderRadius: s(26) },
+  reactionPressed: { backgroundColor: 'rgba(255,255,255,0.15)', transform: [{ scale: 1.15 }] },
+  reactionText: { fontSize: sf(32) },
+  notice: {
+    position: 'absolute', alignSelf: 'center', top: '45%', backgroundColor: 'rgba(0,0,0,0.65)',
+    borderRadius: s(18), paddingHorizontal: s(16), paddingVertical: sv(8),
+  },
+  noticeText: { color: COLORS.white, fontSize: sf(15), fontWeight: '800' },
   replyInput: {
     flex: 1, color: COLORS.white, fontSize: sf(14), borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', borderRadius: s(22),
     paddingHorizontal: s(16), paddingVertical: Platform.OS === 'ios' ? sv(11) : sv(7),

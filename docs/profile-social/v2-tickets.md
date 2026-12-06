@@ -64,7 +64,26 @@ Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur
 
 ---
 
-## S18 – Story-Interaktionen
+## S18 – Story-Interaktionen  (S18a ✅ Code fertig – Gerätetest offen · S18b offen)
+
+### S18a umgesetzt (06.12.2026)
+- Herz unten rechts im Story-Viewer (statt Senden-Pfeil, solange nichts getippt ist). Liken nur bei fremden, laufenden Stories, die man sehen darf. Nur die Person mit der Story sieht Likes: Zahl neben „Gesehen von“ und Herz in der Zuschauer-Liste. Aktivität: „gefällt deine Story.“ (öffnet die Zuschauer-Liste)
+- Schnell-Reaktionen 😂 😮 😍 😢 👏 🔥 🎉 💯 erscheinen, sobald man ins Antwortfeld tippt. Eine Reaktion ist eine Story-Antwort mit genau diesem Emoji; im Chat groß dargestellt, Push „hat auf deine Story reagiert: 🔥“
+- Antworten und Reaktionen landen als neue Nachrichtenart `story_reply` im Direkt-Chat, mit Story-Vorschau („Hat auf deine Story geantwortet“). Tippen öffnet die Stories, solange die Story läuft. Danach „Story nicht mehr verfügbar“ (die Person mit der Story sieht ihr Bild weiter, abgedunkelt). Bestätigung „Gesendet“ direkt auf der Story statt Dialog
+- Alte App-Versionen zeigen `story_reply` als normalen Text (ohne den früheren Vorsatz „Story-Antwort:“)
+- Weiterhin nur unter Freunden; Nachrichtenanfragen folgen mit S18b
+
+**Freischalten S18a in der Testumgebung:**
+1. Migration im Supabase SQL Editor ausführen: `supabase/migrations/20261212120000_social_story_interactions.sql`. Kontrolle: `select to_regclass('public.story_likes'), (select count(*) from information_schema.columns where table_name = 'messages' and column_name = 'story_id');` liefert `story_likes` und `1`. **Vorher schlagen auf `community-test` alle Chats fehl** (die API liest `messages.story_id`). Die Prod-API ist nicht betroffen.
+   Notfall: `docs/profile-social/rollback_social_story_interactions.sql` (vor `rollback_social_stories_videos.sql`). Story-Antworten bleiben dabei als Text erhalten.
+2. Railway `community-test` deployt den Branch automatisch.
+3. OTA aus `apps/mobile`: `npm run update:community -- "S18a: Story-Likes und Reaktionen"`
+4. Testen mit A und B (befreundet, A folgt B):
+   - B öffnet A's Story → Herz → A sieht in der Zuschauer-Liste „1 Like“ und das Herz bei B; Aktivität von A zeigt „gefällt deine Story.“
+   - B tippt ins Antwortfeld → Reaktionen erscheinen → 🔥 → „🔥 gesendet“; A bekommt Push und sieht im Chat die Story-Vorschau mit großem 🔥
+   - B schreibt eine Antwort → Chat zeigt Vorschau + Text; Tippen auf die Vorschau öffnet A's Stories
+   - Story löschen → im Chat steht „Story nicht mehr verfügbar“, der Text bleibt
+
 - [ ] **Story liken** (Herz unten rechts). Nur die Person, die die Story erstellt hat, sieht die Likes (in der Zuschauer-Liste mit Herz); keine öffentliche Zahl, wie bei Instagram
 - [ ] **Schnell-Reaktionen** (😂 😮 😍 😢 👏 🔥, Grow-Auswahl offen): gehen als Nachricht in den privaten Chat
 - [ ] **Antwort im Chat mit Story-Vorschau:** die Nachricht zeigt ein kleines Bild der Story („Hat auf deine Story geantwortet“). Nach 24 h steht dort „Story nicht mehr verfügbar“, außer sie ist in einem Highlight

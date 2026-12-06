@@ -72,3 +72,22 @@ test('normalizes shared posts (S7) with and without a visible preview', () => {
   assert.equal(page.messages[2].post.available, false);
   assert.equal(page.messages[0].video, null);
 });
+
+test('normalizes story replies (S18a) with and without a visible story', () => {
+  const page = normalizers.normalizeMessagePage({
+    messages: [
+      {
+        id: 'm1', kind: 'story_reply', created_at: 't1', body: '🔥',
+        story: { id: 's1', available: true, preview: { id: 's1', author_id: 'u1', media_kind: 'video', thumb_url: 'https://t', is_active: true } },
+      },
+      { id: 'm2', kind: 'story_reply', created_at: 't2', body: 'Hi', story: { id: 's2', available: false, preview: null } },
+      { id: 'm3', kind: 'text', created_at: 't3', body: 'x', story: { id: 's3', available: true, preview: { id: 's3' } } },
+    ],
+  });
+  assert.deepEqual(page.messages[0].story, {
+    id: 's1', available: true, preview: { id: 's1', authorId: 'u1', mediaKind: 'video', thumbUrl: 'https://t', isActive: true },
+  });
+  assert.equal(page.messages[0].body, '🔥');
+  assert.equal(page.messages[1].story.available, false);
+  assert.equal(page.messages[2].story, null);
+});

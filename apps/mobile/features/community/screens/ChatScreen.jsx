@@ -107,6 +107,12 @@ export default function ChatScreen() {
     if (message.post?.id) router.push({ pathname: '/social/post/[postId]', params: { postId: message.post.id } });
   }, []);
 
+  // Story replies (S18a): open the author's stories while the story still runs.
+  const handleStoryPress = useCallback((message) => {
+    const authorId = message.story?.preview?.authorId;
+    if (authorId) router.push({ pathname: '/social/stories/[userId]', params: { userId: authorId } });
+  }, []);
+
   const renderItem = useCallback(({ item }) => {
     const mine = item.status !== 'sent' || (currentUserId && item.sender?.id === currentUserId);
     return (
@@ -119,9 +125,10 @@ export default function ChatScreen() {
         onPressFailed={handleFailedPress}
         onPressVideo={handleVideoPress}
         onPressPost={handlePostPress}
+        onPressStory={handleStoryPress}
       />
     );
-  }, [currentUserId, handleFailedPress, handleLongPress, handlePostPress, handleVideoPress, isGroup]);
+  }, [currentUserId, handleFailedPress, handleLongPress, handlePostPress, handleStoryPress, handleVideoPress, isGroup]);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top', 'bottom']}>

@@ -4,7 +4,7 @@ import { requestApiV1 } from '../../../services/apiClient';
 import { parseTimestamp } from './postNormalizers';
 import { SocialResponseError } from './socialNormalizers';
 
-const TYPES = new Set(['like', 'comment', 'follow', 'follow_request', 'follow_accepted']);
+const TYPES = new Set(['like', 'comment', 'follow', 'follow_request', 'follow_accepted', 'story_like']);
 const SEEN_KEY = 'grow.social.activitySeenAt.v1';
 
 function text(value) {
@@ -17,11 +17,12 @@ export function normalizeActivityPage(payload) {
     items: payload.items
       .filter((raw) => raw && TYPES.has(raw.type) && typeof raw.actor?.id === 'string')
       .map((raw) => ({
-        key: `${raw.type}:${raw.actor.id}:${raw.comment_id ?? raw.post_id ?? ''}:${raw.created_at}`,
+        key: `${raw.type}:${raw.actor.id}:${raw.comment_id ?? raw.post_id ?? raw.story_id ?? ''}:${raw.created_at}`,
         type: raw.type,
         createdAt: text(raw.created_at),
         actor: { id: raw.actor.id, username: typeof raw.actor.username === 'string' ? raw.actor.username : '', avatarUrl: text(raw.actor.avatar_url) },
         postId: text(raw.post_id),
+        storyId: text(raw.story_id),
         commentId: text(raw.comment_id),
         comment: text(raw.comment),
         thumbUrl: text(raw.thumb_url),
@@ -38,6 +39,7 @@ export function activityText(item) {
     case 'follow': return 'folgt dir jetzt.';
     case 'follow_request': return 'möchte dir folgen.';
     case 'follow_accepted': return 'hat deine Follow-Anfrage angenommen.';
+    case 'story_like': return 'gefällt deine Story.';
     default: return '';
   }
 }

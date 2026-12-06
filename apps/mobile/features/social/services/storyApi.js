@@ -37,6 +37,17 @@ export function deleteStory(storyId) {
   return requestApiV1(`/v1/social/stories/${id(storyId)}`, { method: 'DELETE' }, ignore);
 }
 
+/** S18a: only the story's author sees likes (in the viewer list). */
+export function likeStory(storyId) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/like`, { method: 'PUT' }, ignore);
+}
+
+export function unlikeStory(storyId) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/like`, { method: 'DELETE' }, ignore);
+}
+
+export { STORY_REACTIONS, isStoryReaction } from '../utils/storyReactions';
+
 export function replyToStory(storyId, { body, clientMessageId }) {
   return requestApiV1(`/v1/social/stories/${id(storyId)}/reply`, {
     method: 'POST',

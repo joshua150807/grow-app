@@ -217,3 +217,44 @@ test('avatar preview props are empty without a picture', () => {
   assert.deepEqual(avatarPreview.avatarPreviewProps(null, 'alpha'), {});
   assert.deepEqual(avatarPreview.avatarPreviewProps('', 'alpha'), {});
 });
+
+// S18a: story likes, reactions, viewer hearts, activity
+test('story likes stay private: only the author gets a number', () => {
+  const foreign = stories.normalizeStoryData({ ...rawStory, is_own: false, liked_by_me: true, like_count: null });
+  assert.equal(foreign.likedByMe, true);
+  assert.equal(foreign.likeCount, null);
+  const own = stories.normalizeStoryData({ ...rawStory, like_count: 4 });
+  assert.equal(own.likedByMe, false);
+  assert.equal(own.likeCount, 4);
+
+  const viewers = stories.normalizeViewerPage({
+    viewers: [{ id: 'u2', username: 'b', viewed_at: 't', liked: true }, { id: 'u3', username: 'c', viewed_at: 't' }],
+    view_count: 2, like_count: 1, next_cursor: null,
+  });
+  assert.deepEqual(viewers.viewers.map((viewer) => viewer.liked), [true, false]);
+  assert.equal(viewers.likeCount, 1);
+});
+
+test('quick reactions match the API list', () => {
+  const reactions = loadModule(path.resolve(__dirname, './utils/storyReactions.js'));
+  assert.deepEqual(reactions.STORY_REACTIONS, ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯']);
+  assert.equal(reactions.isStoryReaction('🔥'), true);
+  assert.equal(reactions.isStoryReaction(' 👏 '), true);
+  assert.equal(reactions.isStoryReaction('🔥🔥'), false);
+  assert.equal(reactions.isStoryReaction(undefined), false);
+});
+
+test('activity shows story likes', () => {
+  const activity = loadModule(path.resolve(__dirname, './services/activityApi.js'), {
+    '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => null } },
+    '../../../services/apiClient': { requestApiV1: async () => null },
+    './postNormalizers': posts,
+    './socialNormalizers': socialNormalizers,
+  });
+  const page = activity.normalizeActivityPage({
+    items: [{ type: 'story_like', created_at: '2026-12-11 10:00:00+00', actor: { id: 'u1', username: 'fan' }, post_id: null, story_id: 's1', thumb_url: 'https://t' }],
+  });
+  assert.equal(page.items[0].storyId, 's1');
+  assert.equal(page.items[0].key, 'story_like:u1:s1:2026-12-11 10:00:00+00');
+  assert.equal(activity.activityText(page.items[0]), 'gefällt deine Story.');
+});

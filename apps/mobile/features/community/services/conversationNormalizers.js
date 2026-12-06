@@ -1,6 +1,6 @@
 import { CommunityResponseError, normalizeUserSummary } from './communityNormalizers';
 
-const KINDS = new Set(['text', 'video_share', 'system', 'post_share']);
+const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply']);
 
 function nullableText(value) {
   return typeof value === 'string' && value.length ? value : null;
@@ -39,6 +39,24 @@ export function normalizeMessage(raw) {
     }
     : null;
 
+  // Story reply (S18a): the story is only shown while the reader may see it.
+  const storyPreview = raw.story?.preview;
+  const story = kind === 'story_reply'
+    ? {
+      id: nullableText(raw.story?.id),
+      available: raw.story?.available === true && Boolean(storyPreview),
+      preview: storyPreview && typeof storyPreview.id === 'string'
+        ? {
+          id: storyPreview.id,
+          authorId: nullableText(storyPreview.author_id),
+          mediaKind: storyPreview.media_kind === 'video' ? 'video' : 'image',
+          thumbUrl: nullableText(storyPreview.thumb_url),
+          isActive: storyPreview.is_active === true,
+        }
+        : null,
+    }
+    : null;
+
   return {
     id: raw.id,
     conversationId: nullableText(raw.conversation_id),
@@ -49,6 +67,7 @@ export function normalizeMessage(raw) {
     body: raw.deleted ? null : nullableText(raw.body),
     video,
     post,
+    story,
     systemEvent: raw.system_event && typeof raw.system_event === 'object' ? raw.system_event : null,
     clientMessageId: nullableText(raw.client_message_id),
     createdAt: raw.created_at,
