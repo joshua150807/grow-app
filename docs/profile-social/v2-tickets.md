@@ -78,9 +78,9 @@ Entschieden: Wer die Story sehen darf, darf antworten und reagieren (siehe Entsc
 Heute sind Chats **in der Datenbank** nur unter Freunden erlaubt (`community_get_or_create_direct`, `community_send_message`, `community_share_post` prüfen bei jeder Nachricht die Freundschaft). Antworten von Nicht-Freunden brauchen deshalb Nachrichtenanfragen wie bei Instagram:
 - Antwortet jemand ohne Freundschaft auf eine Story, entsteht ein Direkt-Chat mit Status **Anfrage**. Unter Freunden bleibt alles wie heute.
 - Die Person mit der Story sieht in der Chat-Liste oben „Anfragen (n)“, nicht in der normalen Liste. Öffnen zeigt die Nachricht mit Story-Vorschau und drei Knöpfe: **Annehmen**, **Löschen**, **Blockieren/Melden**. Lesebestätigung und „schreibt …“ gibt es erst nach dem Annehmen.
-- Bis zur Annahme kann der Absender nur weitere Story-Antworten und Reaktionen schicken (keine freien Nachrichten, keine Videos oder Beiträge), höchstens 3 offene Nachrichten.
+- Bis zur Annahme kann der Absender nur weitere Story-Antworten und Reaktionen schicken (keine freien Nachrichten, keine Videos oder Beiträge). Kein eigenes Limit (Gründer, 06.12.2026), es gilt das allgemeine Nachrichten-Limit (60 pro Minute).
 - **Annehmen** macht daraus einen normalen Chat zwischen den beiden, **ohne** Freundschaft. **Löschen** blendet die Anfrage aus; eine spätere Story-Antwort erzeugt eine neue Anfrage (wie Instagram).
-- Neue Einstellung „Story-Antworten von: Alle · Personen, denen ich folge · Niemand“ (Standard: Alle).
+- Neue Einstellung „Story-Antworten von: Alle · Personen, denen ich folge · Niemand“. Standard für neue und bestehende Nutzer: Alle (Gründer, 06.12.2026).
 - Push „Neue Nachrichtenanfrage“, ohne den Text im Sperrbildschirm.
 - Blockieren, Melden, Sperren (`community_assert_can_act`) und das Nachrichten-Limit gelten weiter.
 

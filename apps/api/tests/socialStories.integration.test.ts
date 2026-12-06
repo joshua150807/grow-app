@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
+import { createConversationRepository } from '../src/modules/community/conversationRepository.js';
+import { createActivityRepository } from '../src/modules/social/activityService.js';
 import { createFollowRepository } from '../src/modules/social/followRepository.js';
 import { createStoryRepository } from '../src/modules/social/storyRepository.js';
 import {
@@ -251,15 +253,104 @@ describe('social stories (PostgreSQL)', () => {
     expect(rows[0]).toEqual({ stories: 0, highlights: 0, views: 0, uploads: 0, others: 1 });
   });
 
+  it('stores story likes privately for the author and lists them in activity (S18a)', async () => {
+    const { storyId } = await post();
+    expect(await stories.like(storyId, follower)).toBe(true);
+    expect(await stories.like(storyId, follower)).toBe(false);
+    await stories.recordView(storyId, follower);
+
+    const forFollower = await stories.getStory(follower, storyId);
+    expect(forFollower).toMatchObject({ liked_by_me: true, like_count: 1 });
+    expect((await stories.getStory(stranger, storyId))?.liked_by_me).toBe(false);
+    expect(await stories.listViewers(storyId, null, 10)).toEqual([expect.objectContaining({ id: follower, liked: true })]);
+
+    const storyLikes = async () => (await createActivityRepository(pool).list(author, null, 10)).filter((item) => item.type === 'story_like');
+    const activity = await storyLikes();
+    expect(activity).toEqual([expect.objectContaining({ type: 'story_like', actor_id: follower, story_id: storyId, post_id: null })]);
+    expect(activity[0]!.thumb_key).toMatch(/_t\.jpg$/);
+
+    await stories.unlike(storyId, follower);
+    expect((await stories.getStory(follower, storyId))?.like_count).toBe(0);
+    expect(await storyLikes()).toEqual([]);
+
+    // Removing the story drops the likes with it.
+    await stories.like(storyId, follower);
+    await stories.deleteStory(storyId, author);
+    const { rows } = await pool.query('select count(*)::int as likes from public.story_likes');
+    expect(rows[0].likes).toBe(0);
+  });
+
+  it('sends story replies with the story attached into friends-only chats (S18a)', async () => {
+    const chats = createConversationRepository(pool);
+    await pool.query(
+      `insert into public.friendships (user_low, user_high, requester_id, status) values ($1, $2, $1, 'accepted')`,
+      [author < follower ? author : follower, author < follower ? follower : author],
+    );
+    const { storyId } = await post();
+    const conversationId = await chats.getOrCreateDirect(follower, author);
+    const sent = await chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0001:0', story_id: storyId, body: ' 🔥 ' });
+    expect(sent.inserted).toBe(true);
+    expect(await chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0001:0', story_id: storyId, body: '🔥' }))
+      .toEqual({ message_id: sent.message_id, inserted: false });
+    expect(await chats.getMessage(author, sent.message_id)).toMatchObject({ kind: 'story_reply', story_id: storyId, body: '🔥' });
+    const { rows } = await pool.query('select last_message_id from public.conversations where id = $1', [conversationId]);
+    expect(rows[0].last_message_id).toBe(sent.message_id);
+
+    // Empty text, held or expired stories are refused.
+    expect(await errorCode(chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0002:0', story_id: storyId, body: '   ' }))).toBe('22023');
+    const heldStory = await post(author, flagged);
+    expect(await errorCode(chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0003:0', story_id: heldStory.storyId, body: 'hi' }))).toBe('P0002');
+    await pool.query(`update public.stories set created_at = now() - interval '25 hours', expires_at = now() - interval '1 hour' where id = $1`, [storyId]);
+    expect(await errorCode(chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0004:0', story_id: storyId, body: 'hi' }))).toBe('P0002');
+
+    // Not friends: no chat. A block stops replies in an existing chat.
+    expect(await errorCode(chats.getOrCreateDirect(stranger, author))).toBeTruthy();
+    const fresh = await post();
+    await pool.query('insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)', [author, follower]);
+    expect(await errorCode(chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0005:0', story_id: fresh.storyId, body: 'hi' }))).toBe('GRBLK');
+
+    // Deleting the story keeps the message but clears the link; other kinds cannot carry a story.
+    await stories.deleteStory(fresh.storyId, author);
+    await stories.deleteStory(storyId, author);
+    expect((await chats.getMessage(author, sent.message_id))?.story_id).toBeNull();
+    expect(await errorCode(pool.query(
+      `insert into public.messages (conversation_id, sender_id, kind, body, story_id) values ($1, $2, 'text', 'x', $3)`,
+      [conversationId, author, heldStory.storyId],
+    ))).toBe('23514');
+  });
+
+  it('story interactions rollback keeps replies as text and allows re-applying (S18a)', async () => {
+    const chats = createConversationRepository(pool);
+    await pool.query(
+      `insert into public.friendships (user_low, user_high, requester_id, status) values ($1, $2, $1, 'accepted')`,
+      [author < follower ? author : follower, author < follower ? follower : author],
+    );
+    const { storyId } = await post();
+    await stories.like(storyId, follower);
+    const conversationId = await chats.getOrCreateDirect(follower, author);
+    const sent = await chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0009:0', story_id: storyId, body: 'Stark' });
+
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
+    const { rows } = await pool.query(`select to_regclass('public.story_likes') as likes,
+      (select count(*)::int from information_schema.columns where table_name = 'messages' and column_name = 'story_id') as story_column,
+      (select kind || ':' || body from public.messages where id = $1) as message`, [sent.message_id]);
+    expect(rows[0]).toEqual({ likes: null, story_column: 0, message: 'text:Stark' });
+
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
+    expect(await stories.like(storyId, follower)).toBe(true);
+  });
+
   it('rollback removes stories and video support and allows re-applying', async () => {
     await post();
     const video = await readyUpload(author, 'pending_review', { video: true });
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_stories_videos.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.stories') as stories, to_regclass('public.highlights') as highlights,
       (select count(*)::int from information_schema.columns where table_name = 'social_media_uploads' and column_name = 'duration_ms') as duration,
       (select count(*)::int from public.social_media_uploads where id = $1) as video`, [video]);
     expect(rows[0]).toEqual({ stories: null, highlights: null, duration: 0, video: 0 });
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261211120000_social_stories_videos.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
     expect((await post()).status).toBe('published');
   });
 });

@@ -78,6 +78,7 @@ declare module 'fastify' {
     requireSocial: (request: import('fastify').FastifyRequest, reply: import('fastify').FastifyReply) => Promise<void>;
     /** Runtime state of the SOCIAL_ENABLED kill switch, for routes outside /social. */
     isSocialEnabled: () => boolean;
+    isStoriesEnabled: () => boolean;
     /** STORIES_ENABLED kill switch (stories and highlights), checked after requireSocial. */
     requireStories: (request: import('fastify').FastifyRequest, reply: import('fastify').FastifyReply) => Promise<void>;
   }

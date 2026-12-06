@@ -62,6 +62,8 @@ export type MessageView = {
   video: { id: string | null; title: string | null; thumbnail_url: string | null; available: boolean } | null;
   /** Shared post (S7). preview is null when the post is gone or the viewer may not see it. */
   post: { id: string | null; available: boolean; preview: SharedPostPreview | null } | null;
+  /** Story reply (S18a). preview is null when the story is gone or the viewer may not see it. */
+  story: { id: string | null; available: boolean; preview: SharedStoryPreviewView | null } | null;
   system_event: Record<string, unknown> | null;
   client_message_id: string | null;
   created_at: string;
@@ -76,6 +78,17 @@ export type SharedPostPreview = {
   thumb_url: string | null;
   media_count: number;
 };
+
+export type SharedStoryPreviewView = {
+  id: string;
+  author_id: string;
+  media_kind: 'image' | 'video';
+  thumb_url: string | null;
+  is_active: boolean;
+};
+
+/** Resolves previews of replied-to stories for one viewer; missing ids mean "not visible". */
+export type SharedStoryPreviewResolver = (viewerId: string, storyIds: string[]) => Promise<Map<string, SharedStoryPreviewView>>;
 
 /** Resolves previews of shared posts for one viewer; missing ids mean "not visible". */
 export type SharedPostPreviewResolver = (viewerId: string, postIds: string[]) => Promise<Map<string, SharedPostPreview>>;
@@ -144,6 +157,7 @@ export function toMessageView(row: MessageRow): MessageView {
       }
       : null,
     post: row.kind === 'post_share' ? { id: row.post_id, available: false, preview: null } : null,
+    story: row.kind === 'story_reply' ? { id: row.story_id ?? null, available: false, preview: null } : null,
     system_event: row.system_event,
     client_message_id: row.client_message_id,
     created_at: row.created_at,
@@ -164,7 +178,26 @@ export function createConversationService(
   repository: ConversationRepository = createConversationRepository(),
   signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
   resolvePostPreviews: SharedPostPreviewResolver | null = null,
+  resolveStoryPreviews: SharedStoryPreviewResolver | null = null,
 ): ConversationService {
+  /** Fills in story previews for replies; failures leave them "not available". */
+  async function withStoryPreviews(viewerId: string, messages: MessageView[]): Promise<MessageView[]> {
+    const ids = [...new Set(messages
+      .filter((message) => message.story?.id && !message.deleted)
+      .map((message) => message.story!.id as string))];
+    if (ids.length === 0 || !resolveStoryPreviews) return messages;
+    let previews: Map<string, SharedStoryPreviewView>;
+    try {
+      previews = await resolveStoryPreviews(viewerId, ids);
+    } catch {
+      return messages;
+    }
+    return messages.map((message) => {
+      const preview = message.story?.id && !message.deleted ? previews.get(message.story.id) ?? null : null;
+      return preview ? { ...message, story: { id: message.story!.id, available: true, preview } } : message;
+    });
+  }
+
   /** Fills in shared-post previews the viewer may see; failures leave them "not available". */
   async function withPostPreviews(viewerId: string, messages: MessageView[]): Promise<MessageView[]> {
     const ids = [...new Set(messages
@@ -278,7 +311,7 @@ export function createConversationService(
 
       const direction = after ? 'after' : before ? 'before' : 'latest';
       const rows = await repository.listMessages(user.id, id, { direction, cursor: after ?? before }, input.limit + 1);
-      const page = await withPostPreviews(user.id, rows.slice(0, input.limit).map(toMessageView));
+      const page = await withStoryPreviews(user.id, await withPostPreviews(user.id, rows.slice(0, input.limit).map(toMessageView)));
       const edge = page[page.length - 1];
       return {
         messages: page,
@@ -292,7 +325,7 @@ export function createConversationService(
       const result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
       const row = await repository.getMessage(user.id, result.message_id);
       if (!row) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
-      const [message] = await withPostPreviews(user.id, [toMessageView(row)]);
+      const [message] = await withStoryPreviews(user.id, await withPostPreviews(user.id, [toMessageView(row)]));
       return { message: message!, inserted: result.inserted };
     },
 

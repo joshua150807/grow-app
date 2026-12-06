@@ -108,6 +108,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   await app.register(communityConversationRoutes, {
     conversationService: options.conversationService,
     postService: options.postService,
+    storyService: options.storyService,
   });
   await app.register(communityVideoRoutes, {
     videoShareService: options.videoShareService,

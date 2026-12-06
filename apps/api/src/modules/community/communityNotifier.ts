@@ -1,5 +1,6 @@
 import { createExpoPushClient, type ExpoPushClient, type ExpoPushMessage } from './expoPushClient.js';
 import { createPushRepository, type PushRecipient, type PushRepository } from './pushRepository.js';
+import { isStoryReaction } from '../social/storySchemas.js';
 
 export type CommunityNotifier = {
   notifyNewMessage(messageId: string): Promise<void>;
@@ -49,6 +50,13 @@ const TARGET_LABELS: Record<string, string> = {
   story: 'Story',
 };
 
+/** Story replies (S18a): "reagierte auf deine Story: 🔥" or the reply text. */
+export function storyReplyPushText(body: string | null): string {
+  const text = (body ?? '').trim();
+  if (isStoryReaction(text)) return `hat auf deine Story reagiert: ${text}`;
+  return `hat auf deine Story geantwortet: ${truncatePushText(text, PUSH_BODY_MAX_LENGTH - 32)}`;
+}
+
 export function truncatePushText(value: string, max = PUSH_BODY_MAX_LENGTH): string {
   const clean = value.replace(/\s+/g, ' ').trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
@@ -91,6 +99,7 @@ export function createCommunityNotifier(
       const recipients = await repository.getMessageRecipients(context.conversation_id, context.sender_id);
       const text = context.kind === 'video_share' ? 'hat ein Video geteilt'
         : context.kind === 'post_share' ? 'hat einen Beitrag geteilt'
+        : context.kind === 'story_reply' ? storyReplyPushText(context.body)
         : truncatePushText(context.body ?? '');
       const isGroup = context.conversation_type === 'group';
 

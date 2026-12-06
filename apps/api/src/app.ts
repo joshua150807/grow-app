@@ -110,6 +110,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
   app.decorate('requireSocial', createCommunityGate(() => options.socialEnabled ?? config.SOCIAL_ENABLED));
   app.decorate('isSocialEnabled', () => options.socialEnabled ?? config.SOCIAL_ENABLED);
+  app.decorate('isStoriesEnabled', () => options.storiesEnabled ?? config.STORIES_ENABLED);
   app.decorate('requireStories', createCommunityGate(() => options.storiesEnabled ?? config.STORIES_ENABLED));
   app.register(usernameLoginRoutes, {
     prefix: '/v1',

@@ -8,7 +8,8 @@ import type { ModerationService } from '../src/modules/moderation/moderationServ
 import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
 import type { FollowRepository, SocialProfileRow } from '../src/modules/social/followRepository.js';
 import type { StoryRepository, StoryRow } from '../src/modules/social/storyRepository.js';
-import { createStoryService, overlayText, storyReplyBody } from '../src/modules/social/storyService.js';
+import { createStoryService, overlayText } from '../src/modules/social/storyService.js';
+import { isStoryReaction } from '../src/modules/social/storySchemas.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const authorId = '22222222-2222-4222-8222-222222222222';
@@ -37,6 +38,8 @@ function storyRow(overrides: Partial<StoryRow> = {}): StoryRow {
     is_active: true,
     seen_by_me: false,
     view_count: 3,
+    liked_by_me: false,
+    like_count: 2,
     kind: 'image',
     object_key: 'social/s.jpg',
     display_key: 'social/s_d.jpg',
@@ -66,6 +69,9 @@ function repository(overrides: Partial<StoryRepository> = {}): StoryRepository {
     listActiveStories: vi.fn(async () => [storyRow()]),
     listTray: vi.fn(async () => []),
     recordView: vi.fn(async () => undefined),
+    like: vi.fn(async () => true),
+    unlike: vi.fn(async () => undefined),
+    getStories: vi.fn(async () => [storyRow()]),
     listViewers: vi.fn(async () => []),
     listArchive: vi.fn(async () => []),
     deleteStory: vi.fn(async () => ({ object_key: 'social/s.jpg', display_key: 'social/s_d.jpg', thumb_key: 'social/s_t.jpg' })),
@@ -92,6 +98,7 @@ function conversations(overrides: Partial<ConversationRepository> = {}): Convers
   return {
     getOrCreateDirect: vi.fn(async () => conversationId),
     sendMessage: vi.fn(async () => ({ message_id: '88888888-8888-4888-8888-888888888888', inserted: true })),
+    sendStoryReply: vi.fn(async () => ({ message_id: '88888888-8888-4888-8888-888888888888', inserted: true })),
     ...overrides,
   } as unknown as ConversationRepository;
 }
@@ -154,6 +161,8 @@ const ROUTES: Array<['GET' | 'POST' | 'PATCH' | 'DELETE', string]> = [
   ['POST', `/v1/social/stories/${storyId}/view`],
   ['GET', `/v1/social/stories/${storyId}/viewers`],
   ['DELETE', `/v1/social/stories/${storyId}`],
+  ['PUT' as 'PATCH', `/v1/social/stories/${storyId}/like`],
+  ['DELETE', `/v1/social/stories/${storyId}/like`],
   ['GET', `/v1/social/users/${authorId}/highlights`],
   ['GET', `/v1/social/highlights/${highlightId}`],
   ['POST', '/v1/social/highlights'],
@@ -316,10 +325,10 @@ describe('watching stories', () => {
   it('lists viewers for the author only', async () => {
     const repo = repository({
       getStory: vi.fn(async () => storyRow({ author_id: me.id })),
-      listViewers: vi.fn(async () => [{ id: authorId, username: 'bravo', avatar_path: null, viewed_at: '2026-12-11 11:00:00+00' }]),
+      listViewers: vi.fn(async () => [{ id: authorId, username: 'bravo', avatar_path: null, viewed_at: '2026-12-11 11:00:00+00', liked: true }]),
     });
     const response = await app({ repo }).inject({ method: 'GET', url: `/v1/social/stories/${storyId}/viewers`, headers });
-    expect(response.json()).toEqual({ viewers: [expect.objectContaining({ username: 'bravo' })], view_count: 3, next_cursor: null });
+    expect(response.json()).toEqual({ viewers: [expect.objectContaining({ username: 'bravo', liked: true })], view_count: 3, like_count: 2, next_cursor: null });
 
     const foreign = await app().inject({ method: 'GET', url: `/v1/social/stories/${storyId}/viewers`, headers });
     expect(foreign.statusCode).toBe(404);
@@ -350,14 +359,24 @@ describe('watching stories', () => {
 describe('story replies', () => {
   const payload = { client_message_id: 'reply-12345678', body: 'Stark!' };
 
-  it('sends a text into the direct chat', async () => {
+  it('sends a story reply with the story attached into the direct chat', async () => {
     const chats = conversations();
     const push = notifier();
     const response = await app({ chats, push }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
     expect(response.statusCode).toBe(200);
     expect(chats.getOrCreateDirect).toHaveBeenCalledWith(me.id, authorId);
-    expect(chats.sendMessage).toHaveBeenCalledWith(me.id, conversationId, { client_message_id: 'reply-12345678', kind: 'text', body: 'Story-Antwort: Stark!' });
+    expect(chats.sendStoryReply).toHaveBeenCalledWith(me.id, conversationId, { client_message_id: 'reply-12345678', story_id: storyId, body: 'Stark!' });
+    expect(chats.sendMessage).not.toHaveBeenCalled();
     expect(push.notifyNewMessage).toHaveBeenCalled();
+  });
+
+  it('sends a quick reaction like any reply', async () => {
+    const chats = conversations();
+    const response = await app({ chats }).inject({
+      method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload: { client_message_id: 'react-12345678', body: '🔥' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(chats.sendStoryReply).toHaveBeenCalledWith(me.id, conversationId, expect.objectContaining({ body: '🔥' }));
   });
 
   it('refuses own stories, hidden stories and non-friends', async () => {
@@ -370,11 +389,14 @@ describe('story replies', () => {
     const notFriends = conversations({ getOrCreateDirect: vi.fn(async () => { throw Object.assign(new Error('not friends'), { code: 'GRFRD' }); }) });
     const response = await app({ chats: notFriends }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
     expect(response.statusCode).toBeGreaterThanOrEqual(400);
-    expect(notFriends.sendMessage).not.toHaveBeenCalled();
+    expect(notFriends.sendStoryReply).not.toHaveBeenCalled();
   });
 
-  it('builds the reply text', () => {
-    expect(storyReplyBody('Hi')).toBe('Story-Antwort: Hi');
+  it('recognises quick reactions and reads overlay text', () => {
+    expect(isStoryReaction('🔥')).toBe(true);
+    expect(isStoryReaction(' 😂 ')).toBe(true);
+    expect(isStoryReaction('🔥 stark')).toBe(false);
+    expect(isStoryReaction(null)).toBe(false);
     expect(overlayText([{ type: 'emoji', emoji: '💪', x: 0, y: 0, scale: 1, rotation: 0 }])).toBe('💪');
   });
 });
@@ -509,5 +531,113 @@ describe('story reports', () => {
       conversations: conversations(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(), lookupRole: async () => 'user',
     });
     expect(await own.reportTarget(me.id, storyId)).toBeNull();
+  });
+});
+
+describe('story likes (S18a)', () => {
+  it('likes a visible story of someone else', async () => {
+    const repo = repository();
+    const response = await app({ repo }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/like`, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ liked: true });
+    expect(repo.assertCanAct).toHaveBeenCalledWith(me.id);
+    expect(repo.like).toHaveBeenCalledWith(storyId, me.id);
+  });
+
+  it('refuses own, expired and hidden stories', async () => {
+    const own = repository({ getStory: vi.fn(async () => storyRow({ author_id: me.id })) });
+    expect((await app({ repo: own }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/like`, headers })).statusCode).toBe(400);
+    expect(own.like).not.toHaveBeenCalled();
+
+    const expired = repository({ getStory: vi.fn(async () => storyRow({ is_active: false })) });
+    expect((await app({ repo: expired }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/like`, headers })).statusCode).toBe(404);
+
+    const hidden = repository();
+    const privateProfile = followRepo(profile({ is_private: true }));
+    expect((await app({ repo: hidden, follows: privateProfile }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/like`, headers })).statusCode).toBe(404);
+    expect(hidden.like).not.toHaveBeenCalled();
+  });
+
+  it('unlikes without a visibility check', async () => {
+    const repo = repository({ getStory: vi.fn(async () => null) });
+    const response = await app({ repo }).inject({ method: 'DELETE', url: `/v1/social/stories/${storyId}/like`, headers });
+    expect(response.json()).toEqual({ liked: false });
+    expect(repo.unlike).toHaveBeenCalledWith(storyId, me.id);
+  });
+
+  it('shows the like count only to the author', async () => {
+    const foreign = await app({ repo: repository({ listActiveStories: vi.fn(async () => [storyRow({ liked_by_me: true })]) }) })
+      .inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(foreign.json().stories[0]).toEqual(expect.objectContaining({ liked_by_me: true, like_count: null, view_count: null }));
+
+    const own = await app({ repo: repository({ listActiveStories: vi.fn(async () => [storyRow({ author_id: me.id })]) }) })
+      .inject({ method: 'GET', url: `/v1/social/users/${me.id}/stories`, headers });
+    expect(own.json().stories[0]).toEqual(expect.objectContaining({ like_count: 2, view_count: 3 }));
+  });
+});
+
+describe('story previews for chat replies (S18a)', () => {
+  function service(repo: StoryRepository, follows = followRepo()) {
+    return createStoryService({
+      repository: repo, followRepository: follows, conversations: conversations(), storage: storage(),
+      moderation: moderation(), signAvatars: async () => new Map(), lookupRole: async () => 'user',
+    });
+  }
+
+  it('previews active stories the viewer may see', async () => {
+    const previews = await service(repository()).sharePreviews(me.id, [storyId]);
+    expect(previews.get(storyId)).toEqual({
+      id: storyId, author_id: authorId, media_kind: 'image', thumb_url: 'https://r2/get/social/s_t.jpg', is_active: true,
+    });
+  });
+
+  it('hides expired, removed and private stories from others, but not from the author', async () => {
+    const expired = await service(repository({ getStories: vi.fn(async () => [storyRow({ is_active: false })]) })).sharePreviews(me.id, [storyId]);
+    expect(expired.size).toBe(0);
+    const removed = await service(repository({ getStories: vi.fn(async () => [storyRow({ status: 'removed', is_active: false })]) })).sharePreviews(me.id, [storyId]);
+    expect(removed.size).toBe(0);
+    const hidden = await service(repository(), followRepo(profile({ is_private: true }))).sharePreviews(me.id, [storyId]);
+    expect(hidden.size).toBe(0);
+    const ownExpired = await service(repository({ getStories: vi.fn(async () => [storyRow({ author_id: me.id, is_active: false })]) })).sharePreviews(me.id, [storyId]);
+    expect(ownExpired.get(storyId)?.is_active).toBe(false);
+  });
+
+  it('uses the poster for video stories', async () => {
+    const repo = repository({ getStories: vi.fn(async () => [storyRow({ kind: 'video', display_key: null, thumb_key: null, poster_key: 'social/p.jpg' })]) });
+    const previews = await service(repo).sharePreviews(me.id, [storyId]);
+    expect(previews.get(storyId)).toEqual(expect.objectContaining({ media_kind: 'video', thumb_url: 'https://r2/get/social/p.jpg' }));
+  });
+});
+
+describe('story replies in chats (S18a)', () => {
+  it('words the push for replies and reactions', async () => {
+    const { storyReplyPushText } = await import('../src/modules/community/communityNotifier.js');
+    expect(storyReplyPushText('🔥')).toBe('hat auf deine Story reagiert: 🔥');
+    expect(storyReplyPushText('Stark gemacht!')).toBe('hat auf deine Story geantwortet: Stark gemacht!');
+  });
+
+  it('attaches story previews the reader may see and marks the rest unavailable', async () => {
+    const { createConversationService } = await import('../src/modules/community/conversationService.js');
+    const row = {
+      id: '99999999-9999-4999-8999-999999999999', conversation_id: conversationId, sender_id: me.id, sender_username: 'alpha',
+      kind: 'story_reply' as const, body: '🔥', video_id: null, video_title: null, video_thumbnail_url: null, video_available: false,
+      post_id: null, story_id: storyId, system_event: null, client_message_id: null, created_at: '2026-12-11 10:00:00+00', deleted: false,
+    };
+    const repo = {
+      getMessage: vi.fn(async () => row),
+      sendMessage: vi.fn(async () => ({ message_id: row.id, inserted: true })),
+    } as unknown as ConversationRepository;
+    const preview = { id: storyId, author_id: authorId, media_kind: 'image' as const, thumb_url: 'https://r2/t.jpg', is_active: true };
+    const visible = createConversationService(repo, async () => new Map(), null, async () => new Map([[storyId, preview]]));
+    const hidden = createConversationService(repo, async () => new Map(), null, async () => new Map());
+    const failing = createConversationService(repo, async () => new Map(), null, async () => { throw new Error('down'); });
+
+    // sendMessage returns the stored message as the reader sees it (loaded via getMessage).
+    const load = async (service: ReturnType<typeof createConversationService>) => (
+      await service.sendMessage(me, { id: conversationId }, { client_message_id: 'msg-12345678', kind: 'text', body: 'x' })
+    ).message;
+    expect((await load(visible)).story).toEqual({ id: storyId, available: true, preview });
+    expect((await load(hidden)).story).toEqual({ id: storyId, available: false, preview: null });
+    expect((await load(failing)).story).toEqual({ id: storyId, available: false, preview: null });
   });
 });

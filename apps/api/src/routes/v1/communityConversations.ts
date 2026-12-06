@@ -6,10 +6,12 @@ import {
 import { createAvatarUrlSigner } from '../../modules/community/avatarUrls.js';
 import { createConversationRepository } from '../../modules/community/conversationRepository.js';
 import { createPostService, type PostService } from '../../modules/social/postService.js';
+import { createStoryService, type StoryService } from '../../modules/social/storyService.js';
 
 export type CommunityConversationRoutesOptions = {
   conversationService?: ConversationService;
   postService?: PostService;
+  storyService?: StoryService;
 };
 
 const MINUTE = 60_000;
@@ -22,8 +24,13 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
   const resolvePostPreviews = (viewerId: string, postIds: string[]) => (app.isSocialEnabled()
     ? (options.postService ?? (posts ??= createPostService())).sharePreviews(viewerId, postIds)
     : Promise.resolve(new Map()));
+  // Story replies (S18a) show the story only while Social and Stories are on.
+  let stories: StoryService | null = null;
+  const resolveStoryPreviews = (viewerId: string, storyIds: string[]) => (app.isSocialEnabled() && app.isStoriesEnabled()
+    ? (options.storyService ?? (stories ??= createStoryService())).sharePreviews(viewerId, storyIds)
+    : Promise.resolve(new Map()));
   const getService = () => options.conversationService
-    ?? (runtimeService ??= createConversationService(createConversationRepository(), createAvatarUrlSigner(), resolvePostPreviews));
+    ?? (runtimeService ??= createConversationService(createConversationRepository(), createAvatarUrlSigner(), resolvePostPreviews, resolveStoryPreviews));
 
   const base = [app.requireCommunity, app.requireAuth];
   const limited = (name: string, max: number, windowMs: number) => [...base, app.rateLimit({ name, max, windowMs })];

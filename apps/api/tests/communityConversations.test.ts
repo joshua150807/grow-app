@@ -68,6 +68,7 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     getOrCreateDirect: vi.fn(async () => conversationId),
     sendMessage: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     sendPostShare: vi.fn(async () => ({ message_id: messageId, inserted: true })),
+    sendStoryReply: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     markRead: vi.fn(async () => undefined),
     setMute: vi.fn(async () => undefined),
     deleteMessage: vi.fn(async () => conversationId),

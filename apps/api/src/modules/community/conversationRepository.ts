@@ -4,7 +4,7 @@ import { callCommunityFunction } from './dbFunctions.js';
 import type { KeysetCursor } from './cursor.js';
 import type { SendMessageInput } from './conversationSchemas.js';
 
-export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share';
+export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply';
 
 export type LastMessagePayload = {
   id: string;
@@ -53,6 +53,7 @@ export type MessageRow = {
   video_thumbnail_url: string | null;
   video_available: boolean;
   post_id: string | null;
+  story_id?: string | null;
   system_event: Record<string, unknown> | null;
   client_message_id: string | null;
   created_at: string;
@@ -75,6 +76,7 @@ export type ConversationRepository = {
   sendMessage(userId: string, conversationId: string, input: SendMessageInput): Promise<SendMessageResult>;
   /** Shares a published post (S7); the caller checks that the sender may see it. */
   sendPostShare(userId: string, conversationId: string, input: { client_message_id: string; post_id: string; body?: string }): Promise<SendMessageResult>;
+  sendStoryReply(userId: string, conversationId: string, input: { client_message_id: string; story_id: string; body: string }): Promise<SendMessageResult>;
   markRead(userId: string, conversationId: string, messageId: string): Promise<void>;
   setMute(userId: string, conversationId: string, mutedUntil: string | null): Promise<void>;
   deleteMessage(userId: string, messageId: string): Promise<string>;
@@ -169,6 +171,7 @@ const MESSAGE_SELECT = `
     video.thumbnail_url as video_thumbnail_url,
     (video.id is not null and video.is_active is true) as video_available,
     message.post_id,
+    message.story_id,
     message.system_event,
     case when message.sender_id = $1 then message.client_message_id end as client_message_id,
     message.created_at::text as created_at,
@@ -309,6 +312,16 @@ export function createConversationRepository(db: Queryable | null = null): Conve
         input_client_message_id: input.client_message_id,
         input_post_id: input.post_id,
         input_body: input.body ?? null,
+      });
+    },
+
+    async sendStoryReply(userId, conversationId, input) {
+      return rpc<SendMessageResult>('community_send_story_reply', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_client_message_id: input.client_message_id,
+        input_story_id: input.story_id,
+        input_body: input.body,
       });
     },
 

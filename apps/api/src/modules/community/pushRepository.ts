@@ -6,7 +6,7 @@ export type PushRecipient = { user_id: string; token: string };
 
 export type MessagePushContext = {
   id: string;
-  kind: 'text' | 'video_share' | 'post_share';
+  kind: 'text' | 'video_share' | 'post_share' | 'story_reply';
   body: string | null;
   conversation_id: string;
   sender_id: string;
@@ -79,7 +79,7 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
         left join public.profiles as sender on sender.id = message.sender_id
         where message.id = $1
           and message.deleted_at is null
-          and message.kind in ('text', 'video_share', 'post_share')
+          and message.kind in ('text', 'video_share', 'post_share', 'story_reply')
           and message.sender_id is not null
       `, [messageId]);
       return result.rows[0] ?? null;

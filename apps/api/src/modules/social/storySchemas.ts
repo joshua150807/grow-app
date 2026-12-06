@@ -12,6 +12,13 @@ export const STORY_ARCHIVE_PAGE_SIZE = 30;
 export const STORY_URL_TTL_SECONDS = 60 * 60;
 export const MAX_STORY_REPLY_LENGTH = 500;
 
+/** Quick reactions offered in the viewer; a reply with exactly one of these reads as a reaction. */
+export const STORY_REACTIONS = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'] as const;
+
+export function isStoryReaction(body: string | null | undefined): boolean {
+  return typeof body === 'string' && (STORY_REACTIONS as readonly string[]).includes(body.trim());
+}
+
 const position = z.number().finite().min(0).max(1);
 const common = {
   x: position,
@@ -91,6 +98,9 @@ export type Story = {
   seen_by_me: boolean;
   /** Author only. */
   view_count: number | null;
+  liked_by_me: boolean;
+  /** Author only (S18a); others never see a number. */
+  like_count: number | null;
 };
 
 export type StoryTrayItem = {

@@ -33,7 +33,17 @@ import {
   type StoryTrayItem,
 } from './storySchemas.js';
 
-export type StoryViewer = { id: string; username: string; avatar_url: string | null; viewed_at: string };
+export type StoryViewer = { id: string; username: string; avatar_url: string | null; viewed_at: string; liked: boolean };
+
+/** Story shown above a reply in the chat (S18a). */
+export type SharedStoryPreview = {
+  id: string;
+  author_id: string;
+  media_kind: 'image' | 'video';
+  thumb_url: string | null;
+  is_active: boolean;
+};
+
 
 export type StoryQueueItem = {
   id: string;
@@ -52,9 +62,14 @@ export type StoryService = {
   tray(user: AuthUser): Promise<{ items: StoryTrayItem[] }>;
   listUserStories(user: AuthUser, params: unknown): Promise<{ stories: Story[] }>;
   markViewed(user: AuthUser, params: unknown): Promise<void>;
-  listViewers(user: AuthUser, params: unknown, query: unknown): Promise<{ viewers: StoryViewer[]; view_count: number; next_cursor: string | null }>;
+  listViewers(user: AuthUser, params: unknown, query: unknown): Promise<{ viewers: StoryViewer[]; view_count: number; like_count: number; next_cursor: string | null }>;
+  /** S18a: only the author ever sees who liked a story. */
+  like(user: AuthUser, params: unknown): Promise<{ liked: true }>;
+  unlike(user: AuthUser, params: unknown): Promise<{ liked: false }>;
+  /** Previews for story replies in chats; missing ids mean "not available" for this viewer. */
+  sharePreviews(viewerId: string, storyIds: string[]): Promise<Map<string, SharedStoryPreview>>;
   deleteStory(user: AuthUser, params: unknown): Promise<void>;
-  /** Text reply into the direct chat (friends only, like every chat). */
+  /** Reply or reaction into the direct chat with a story preview (friends only for now, S18b adds requests). */
   reply(user: AuthUser, params: unknown, body: unknown): Promise<{ conversation_id: string; message_id: string; inserted: boolean }>;
   archive(user: AuthUser, query: unknown): Promise<{ stories: Story[]; next_cursor: string | null }>;
   listHighlights(user: AuthUser, params: unknown): Promise<{ highlights: Highlight[] }>;
@@ -90,10 +105,6 @@ export function overlayText(overlays: StoryOverlay[]): string {
     .map((overlay) => (overlay.type === 'text' ? overlay.text : overlay.emoji))
     .join('\n')
     .trim();
-}
-
-export function storyReplyBody(body: string): string {
-  return `Story-Antwort: ${body}`;
 }
 
 async function guard<T>(operation: () => Promise<T>): Promise<T> {
@@ -150,6 +161,8 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       is_own: isOwn,
       seen_by_me: row.seen_by_me,
       view_count: isOwn ? row.view_count : null,
+      liked_by_me: Boolean(row.liked_by_me),
+      like_count: isOwn ? row.like_count ?? 0 : null,
     };
   }
 
@@ -285,10 +298,46 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
           username: viewer.username,
           avatar_url: viewer.avatar_path ? avatars.get(viewer.avatar_path) ?? null : null,
           viewed_at: viewer.viewed_at,
+          liked: Boolean(viewer.liked),
         })),
         view_count: row.view_count,
+        like_count: row.like_count ?? 0,
         next_cursor: rows.length > STORY_VIEWERS_PAGE_SIZE && last ? encodeCursor({ t: last.viewed_at, id: last.id }) : null,
       };
+    },
+
+    async like(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      const row = await loadVisible(user.id, id, true);
+      if (row.author_id === user.id) throw new AppError(400, 'VALIDATION_ERROR', 'You cannot like your own story.');
+      await guard(() => repository.assertCanAct(user.id));
+      await repository.like(id, user.id);
+      return { liked: true };
+    },
+
+    async unlike(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      await repository.unlike(id, user.id);
+      return { liked: false };
+    },
+
+    async sharePreviews(viewerId, storyIds) {
+      const previews = new Map<string, SharedStoryPreview>();
+      const rows = await repository.getStories(viewerId, [...new Set(storyIds)].slice(0, 100));
+      for (const row of rows) {
+        // Others see the story while it runs (and may see the profile); the author always sees it.
+        const visible = row.status !== 'removed' && (row.author_id === viewerId
+          || (row.is_active && await canViewAuthor(viewerId, row.author_id)));
+        if (!visible) continue;
+        previews.set(row.id, {
+          id: row.id,
+          author_id: row.author_id,
+          media_kind: row.kind,
+          thumb_url: await sign(row.thumb_key ?? row.poster_key ?? (row.kind === 'image' ? row.display_key : null)),
+          is_active: row.is_active,
+        });
+      }
+      return previews;
     },
 
     async deleteStory(user, params) {
@@ -305,10 +354,10 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       if (row.author_id === user.id) throw new AppError(400, 'VALIDATION_ERROR', 'You cannot reply to your own story.');
       // Chats stay friends-only: the database refuses a direct chat without a friendship.
       const conversationId = await guard(() => conversations.getOrCreateDirect(user.id, row.author_id));
-      const sent = await guard(() => conversations.sendMessage(user.id, conversationId, {
+      const sent = await guard(() => conversations.sendStoryReply(user.id, conversationId, {
         client_message_id: input.client_message_id,
-        kind: 'text',
-        body: storyReplyBody(input.body),
+        story_id: id,
+        body: input.body,
       }));
       return { conversation_id: conversationId, message_id: sent.message_id, inserted: sent.inserted };
     },

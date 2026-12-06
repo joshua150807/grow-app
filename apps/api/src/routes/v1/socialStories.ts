@@ -48,6 +48,16 @@ export const socialStoryRoutes: FastifyPluginAsync<SocialStoryRoutesOptions> = a
     getService().listViewers(request.auth.user!, request.params, request.query)
   ));
 
+  // S18a: likes are private to the story's author (viewer list), so no count goes back here.
+  const likes = [...base, app.rateLimit({ name: 'social.stories.like', max: 300, windowMs: HOUR })];
+  app.put('/social/stories/:id/like', { preHandler: likes }, async (request) => (
+    getService().like(request.auth.user!, request.params)
+  ));
+
+  app.delete('/social/stories/:id/like', { preHandler: likes }, async (request) => (
+    getService().unlike(request.auth.user!, request.params)
+  ));
+
   app.delete('/social/stories/:id', { preHandler: writes }, async (request, reply) => {
     await getService().deleteStory(request.auth.user!, request.params);
     return reply.code(204).send();

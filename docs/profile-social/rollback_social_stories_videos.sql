@@ -2,7 +2,8 @@
 -- DELETES ALL STORIES, STORY VIEWS AND HIGHLIGHTS, and every post that contains a video.
 -- Video upload records are deleted; their files stay in R2 until the
 -- social/ prefix is cleaned up.
--- Run BEFORE rollback_social_post_shares_reports.sql and rollback_social_posts.sql.
+-- Run AFTER rollback_social_story_interactions.sql (if applied) and BEFORE
+-- rollback_social_post_shares_reports.sql and rollback_social_posts.sql.
 -- Run in the Supabase SQL editor; everything runs in one transaction.
 begin;
 

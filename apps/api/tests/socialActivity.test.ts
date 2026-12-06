@@ -42,7 +42,7 @@ describe('GET /v1/social/activity', () => {
     expect(response.json().items).toHaveLength(30);
     expect(response.json().items[0]).toEqual({
       type: 'like', created_at: '2026-12-11 10:00:00.5+00', actor: { id: actor, username: 'fan', avatar_url: null },
-      post_id: '33333333-3333-4333-8333-333333333333', comment_id: null, comment: null, thumb_url: 'https://r2/social/t.jpg',
+      post_id: '33333333-3333-4333-8333-333333333333', story_id: null, comment_id: null, comment: null, thumb_url: 'https://r2/social/t.jpg',
     });
     expect(response.json().next_cursor).toEqual(expect.any(String));
     expect(repository.list).toHaveBeenCalledWith(me.id, null, 31);

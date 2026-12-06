@@ -19,6 +19,8 @@ export type StoryRow = {
   is_active: boolean;
   seen_by_me: boolean;
   view_count: number;
+  liked_by_me: boolean;
+  like_count: number;
   kind: 'image' | 'video';
   object_key: string;
   display_key: string | null;
@@ -38,7 +40,7 @@ export type TrayRow = {
   latest_at: string;
 };
 
-export type ViewerRow = { id: string; username: string; avatar_path: string | null; viewed_at: string };
+export type ViewerRow = { id: string; username: string; avatar_path: string | null; viewed_at: string; liked: boolean };
 
 export type HighlightRow = {
   id: string;
@@ -73,6 +75,11 @@ export type StoryRepository = {
   /** Authors with active stories: the viewer and the accounts the viewer follows (accepted), no blocks. */
   listTray(viewerId: string): Promise<TrayRow[]>;
   recordView(storyId: string, viewerId: string): Promise<void>;
+  /** S18a: true when the like is new. */
+  like(storyId: string, userId: string): Promise<boolean>;
+  unlike(storyId: string, userId: string): Promise<void>;
+  /** Stories by id for chat previews (S18a); the service decides what the viewer may see. */
+  getStories(viewerId: string, storyIds: string[]): Promise<StoryRow[]>;
   listViewers(storyId: string, cursor: KeysetCursor | null, limit: number): Promise<ViewerRow[]>;
   listArchive(authorId: string, cursor: KeysetCursor | null, limit: number): Promise<StoryRow[]>;
   /** Deletes the author's story; returns the files to remove, null if not theirs. */
@@ -143,6 +150,8 @@ const STORY_SELECT = `
     (story.status = 'published' and story.expires_at > now()) as is_active,
     exists (select 1 from public.story_views as v where v.story_id = story.id and v.viewer_id = $1) as seen_by_me,
     (select count(*)::int from public.story_views as v where v.story_id = story.id) as view_count,
+    exists (select 1 from public.story_likes as l where l.story_id = story.id and l.user_id = $1) as liked_by_me,
+    (select count(*)::int from public.story_likes as l where l.story_id = story.id) as like_count,
     upload.kind,
     upload.object_key,
     upload.display_key,
@@ -275,9 +284,28 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
       );
     },
 
+    async like(storyId, userId) {
+      const result = await pool().query(
+        `insert into public.story_likes (story_id, user_id) values ($1, $2) on conflict do nothing`,
+        [storyId, userId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async unlike(storyId, userId) {
+      await pool().query(`delete from public.story_likes where story_id = $1 and user_id = $2`, [storyId, userId]);
+    },
+
+    async getStories(viewerId, storyIds) {
+      if (storyIds.length === 0) return [];
+      const result = await pool().query<StoryRow>(`${STORY_SELECT} where story.id = any($2::uuid[])`, [viewerId, storyIds]);
+      return result.rows;
+    },
+
     async listViewers(storyId, cursor, limit) {
       const result = await pool().query<ViewerRow>(
-        `select profile.id, profile.username, profile.avatar_path, view.viewed_at::text as viewed_at
+        `select profile.id, profile.username, profile.avatar_path, view.viewed_at::text as viewed_at,
+                exists (select 1 from public.story_likes as l where l.story_id = view.story_id and l.user_id = view.viewer_id) as liked
          from public.story_views as view
          join public.profiles as profile on profile.id = view.viewer_id
          where view.story_id = $1
