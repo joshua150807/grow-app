@@ -90,6 +90,7 @@ test('formats conversation titles, previews and times in German', () => {
   assert.equal(format.getLastMessagePreview(base, 'me'), 'Du: Hi there');
   assert.equal(format.getLastMessagePreview({ ...base, lastMessage: { ...base.lastMessage, deleted: true } }, 'me'), 'Nachricht gelöscht');
   assert.equal(format.getLastMessagePreview({ ...base, lastMessage: { ...base.lastMessage, kind: 'video_share', senderId: 'x' } }, 'me'), 'Video geteilt');
+  assert.equal(format.getLastMessagePreview({ ...base, lastMessage: { ...base.lastMessage, kind: 'post_share', senderId: 'me' } }, 'me'), 'Du: Beitrag geteilt');
   assert.equal(
     format.getLastMessagePreview({ type: 'group', lastMessage: { kind: 'system', systemEvent: { type: 'renamed', actor_id: 'me', title: 'Gym' } } }, 'me'),
     'Du hast die Gruppe in „Gym“ umbenannt.',

@@ -103,6 +103,10 @@ export default function ChatScreen() {
     if (message.video?.id) router.push(`/video/${message.video.id}`);
   }, []);
 
+  const handlePostPress = useCallback((message) => {
+    if (message.post?.id) router.push({ pathname: '/social/post/[postId]', params: { postId: message.post.id } });
+  }, []);
+
   const renderItem = useCallback(({ item }) => {
     const mine = item.status !== 'sent' || (currentUserId && item.sender?.id === currentUserId);
     return (
@@ -114,9 +118,10 @@ export default function ChatScreen() {
         onLongPress={handleLongPress}
         onPressFailed={handleFailedPress}
         onPressVideo={handleVideoPress}
+        onPressPost={handlePostPress}
       />
     );
-  }, [currentUserId, handleFailedPress, handleLongPress, handleVideoPress, isGroup]);
+  }, [currentUserId, handleFailedPress, handleLongPress, handlePostPress, handleVideoPress, isGroup]);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top', 'bottom']}>

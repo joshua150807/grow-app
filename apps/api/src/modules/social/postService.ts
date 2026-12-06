@@ -4,6 +4,7 @@ import type { AuthUser } from '../../auth/types.js';
 import { config } from '../../config/index.js';
 import { AppError } from '../../errors/appError.js';
 import { createAvatarUrlSigner, type AvatarUrlSigner } from '../community/avatarUrls.js';
+import type { SharedPostPreview } from '../community/conversationService.js';
 import { throwCommunityDbError } from '../community/communityErrors.js';
 import { decodeOptionalCursor, encodeCursor } from '../community/cursor.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
@@ -59,13 +60,21 @@ export type PostService = {
   feed(user: AuthUser, query: unknown): Promise<FeedPage>;
   /** For other modules (chat shares, reports): the post if the viewer may see it, else null. */
   findVisiblePost(viewerId: string, postId: string): Promise<Post | null>;
+  /** Previews of shared posts in chats (S7); posts the viewer may not see are left out. */
+  sharePreviews(viewerId: string, postIds: string[]): Promise<Map<string, SharedPostPreview>>;
   listQueue(user: AuthUser, limit: number, offset: number): Promise<{ posts: PostQueueItem[]; comments: CommentQueueItem[]; counts: { posts: number; comments: number } }>;
   reviewPost(user: AuthUser, postId: string, action: 'approve' | 'remove', note: string | null): Promise<boolean>;
   reviewComment(user: AuthUser, commentId: string, action: 'approve' | 'remove', note: string | null): Promise<boolean>;
   /** Admin removal from a report (any status). */
   removePostAsAdmin(adminId: string, postId: string, note: string | null): Promise<boolean>;
   removeCommentAsAdmin(commentId: string): Promise<boolean>;
+  /** What a report on a post or comment stores (S7); null if the reporter may not see it or it is their own. */
+  reportTarget(viewerId: string, type: 'post' | 'comment', id: string): Promise<SocialReportTarget | null>;
+  /** Current thumbnails of a reported post (or the post of a reported comment) for the admin view. */
+  reportPreviewUrls(type: 'post' | 'comment', id: string, snapshot: Record<string, unknown>): Promise<string[]>;
 };
+
+export type SocialReportTarget = { target_user_id: string; snapshot: Record<string, unknown> };
 
 export type PostQueueItem = {
   id: string;
@@ -385,6 +394,24 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       return toPost(viewerId, row);
     },
 
+    async sharePreviews(viewerId, postIds) {
+      const previews = new Map<string, SharedPostPreview>();
+      // Chat pages hold at most 50 messages and shares are rare; one lookup per distinct post is fine.
+      await Promise.all([...new Set(postIds)].slice(0, 50).map(async (postId) => {
+        const row = await repository.getPost(viewerId, postId);
+        if (!row || row.status !== 'published' || !(await canSee(viewerId, row))) return;
+        const post = await toPost(viewerId, row);
+        previews.set(postId, {
+          id: post.id,
+          author: post.author,
+          caption: post.caption.slice(0, 140),
+          thumb_url: post.media[0]?.thumb_url ?? post.media[0]?.url ?? null,
+          media_count: post.media.length,
+        });
+      }));
+      return previews;
+    },
+
     async listQueue(user, limit, offset) {
       await requireAdmin(user);
       const [posts, comments, counts] = await Promise.all([
@@ -436,6 +463,45 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       if (!files) return false;
       await removeFiles(files);
       return true;
+    },
+
+    async reportTarget(viewerId, type, id) {
+      if (type === 'post') {
+        const row = await repository.getPost(viewerId, id);
+        if (!row || row.author_id === viewerId || row.status !== 'published' || !(await canSee(viewerId, row))) return null;
+        return {
+          target_user_id: row.author_id,
+          snapshot: {
+            post_id: row.id,
+            caption: row.caption,
+            author_username: row.author_username,
+            media_count: row.media.length,
+            post_created_at: row.created_at,
+          },
+        };
+      }
+      const comment = await repository.getComment(id);
+      if (!comment || comment.author_id === viewerId || comment.status !== 'published') return null;
+      const post = await repository.getPost(viewerId, comment.post_id);
+      if (!post || post.status !== 'published' || !(await canSee(viewerId, post))) return null;
+      return {
+        target_user_id: comment.author_id,
+        snapshot: {
+          post_id: comment.post_id,
+          body: comment.body,
+          author_username: comment.author_username,
+          comment_created_at: comment.created_at,
+        },
+      };
+    },
+
+    async reportPreviewUrls(type, id, snapshot) {
+      const postId = type === 'post' ? id : typeof snapshot.post_id === 'string' ? snapshot.post_id : null;
+      if (!postId) return [];
+      const row = await repository.getPost(postId, postId);
+      if (!row) return [];
+      const urls = await Promise.all(row.media.map((item) => sign(item.thumb_key ?? item.display_key)));
+      return urls.filter((url): url is string => Boolean(url));
     },
 
     async removeCommentAsAdmin(commentId) {

@@ -76,5 +76,7 @@ export const socialFollowRoutes: FastifyPluginAsync<SocialFollowRoutesOptions> =
 declare module 'fastify' {
   interface FastifyInstance {
     requireSocial: (request: import('fastify').FastifyRequest, reply: import('fastify').FastifyReply) => Promise<void>;
+    /** Runtime state of the SOCIAL_ENABLED kill switch, for routes outside /social. */
+    isSocialEnabled: () => boolean;
   }
 }

@@ -6,7 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import UserAvatar from '../../community/components/UserAvatar';
-import ProfileContentPlaceholder from '../components/ProfileContentPlaceholder';
+import ProfilePostGrid from '../components/ProfilePostGrid';
 import SocialProfileHeader from '../components/SocialProfileHeader';
 import { getFollowRequests, getSocialProfile } from '../services/socialApi';
 import { isSocialUnavailableError, refreshSocialAvailability } from '../socialAvailability';
@@ -110,6 +110,8 @@ export default function MyProfileSocialView({
     router.push({ pathname: '/social/follows/[userId]', params: { userId, type, username: profile.username } });
   }, [profile.username, userId]);
 
+  const openCreate = useCallback(() => router.push('/social/create-post'), []);
+
   const avatar = (
     <Pressable
       onPress={onAvatarPress}
@@ -145,7 +147,7 @@ export default function MyProfileSocialView({
       <View style={styles.topBar}>
         <Text style={styles.topTitle} numberOfLines={1}>{profile.username ? `@${profile.username}` : 'Profil'}</Text>
         <View style={styles.topIcons}>
-          <IconButton icon="stats-chart-outline" label="Statistiken" onPress={onOpenStatistics} />
+          <IconButton icon="add-circle-outline" label="Beitrag erstellen" onPress={openCreate} />
           <IconButton icon="chatbox-ellipses-outline" label="Feedback senden" onPress={onFeedbackPress} />
           <IconButton icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} />
         </View>
@@ -181,7 +183,7 @@ export default function MyProfileSocialView({
         </Pressable>
       ) : null}
 
-      <ProfileContentPlaceholder profile={profile} />
+      <ProfilePostGrid profile={profile} horizontalInset={s(16)} onCreate={openCreate} />
     </ScrollView>
   );
 }

@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
+import { createConversationRepository } from '../src/modules/community/conversationRepository.js';
+import { createReportRepository } from '../src/modules/community/reportService.js';
 import { createFollowRepository } from '../src/modules/social/followRepository.js';
 import { createPostRepository } from '../src/modules/social/postRepository.js';
 import {
@@ -262,14 +264,64 @@ describe('social posts (PostgreSQL)', () => {
     }
   });
 
+  it('shares published posts into friends-only chats with idempotent client ids (S7)', async () => {
+    const chats = createConversationRepository(pool);
+    await pool.query(
+      `insert into public.friendships (user_low, user_high, requester_id, status) values ($1, $2, $1, 'accepted')`,
+      [author < follower ? author : follower, author < follower ? follower : author],
+    );
+    const postId = await publish();
+    const conversationId = await chats.getOrCreateDirect(follower, author);
+    const sent = await chats.sendPostShare(follower, conversationId, { client_message_id: 'share-0001:0', post_id: postId, body: ' wow ' });
+    expect(sent.inserted).toBe(true);
+    expect(await chats.sendPostShare(follower, conversationId, { client_message_id: 'share-0001:0', post_id: postId })).toEqual({ message_id: sent.message_id, inserted: false });
+
+    const message = await chats.getMessage(author, sent.message_id);
+    expect(message).toMatchObject({ kind: 'post_share', post_id: postId, body: 'wow' });
+    const { rows } = await pool.query('select last_message_id from public.conversations where id = $1', [conversationId]);
+    expect(rows[0].last_message_id).toBe(sent.message_id);
+
+    // Not friends: no direct chat share. Pending posts cannot be shared.
+    expect(await errorCode(chats.getOrCreateDirect(stranger, author))).toBeTruthy();
+    const pending = await posts.createPost({ authorId: author, uploadIds: [await readyUpload()], caption: 'x', commentsEnabled: true, captionOutcome: flagged });
+    if (!pending.ok) throw new Error('post not created');
+    expect(await errorCode(chats.sendPostShare(follower, conversationId, { client_message_id: 'share-0002:0', post_id: pending.postId }))).toBe('P0002');
+
+    // Deleting the post keeps the message but clears the link.
+    await posts.deletePost(postId, author);
+    expect((await chats.getMessage(author, sent.message_id))?.post_id).toBeNull();
+    // Old message kinds stay valid; a non-share message cannot carry a post.
+    expect(await errorCode(pool.query(
+      `insert into public.messages (conversation_id, sender_id, kind, body, post_id) values ($1, $2, 'text', 'x', $3)`,
+      [conversationId, author, pending.postId],
+    ))).toBe('23514');
+  });
+
+  it('stores reports on posts and comments and the remove_content action (S7)', async () => {
+    const reports = createReportRepository(pool);
+    const postId = await publish();
+    const input = { target_type: 'post' as const, target_id: postId, reason: 'spam' as const };
+    const target = { target_user_id: author, snapshot: { caption: 'Leg day' } };
+    const first = await reports.createSocialReport(follower, input, target);
+    expect(first.created).toBe(true);
+    expect(await reports.createSocialReport(follower, input, target)).toEqual({ report_id: first.report_id, created: false });
+    await reports.createSocialReport(follower, { ...input, target_type: 'comment', target_id: randomUUID() }, target);
+    await reports.setResolutionAction(first.report_id, 'remove_content');
+    const row = await reports.getReport(first.report_id);
+    expect(row).toMatchObject({ target_type: 'post', target_user_id: author, resolution_action: 'remove_content', snapshot: { caption: 'Leg day' } });
+    expect(await errorCode(pool.query(`update public.content_reports set target_type = 'video' where id = $1`, [first.report_id]))).toBe('23514');
+  });
+
   it('rollback removes the post tables and columns and allows re-applying', async () => {
     await publish();
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_post_shares_reports.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_posts.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.posts') as posts, to_regclass('public.post_comments') as comments,
       (select count(*)::int from information_schema.columns where table_name = 'social_media_uploads' and column_name = 'display_key') as display_key,
       (select count(*)::int from public.social_media_uploads) as uploads`);
     expect(rows[0]).toEqual({ posts: null, comments: null, display_key: 0, uploads: 1 });
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261209120000_social_posts.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261210120000_social_post_shares_reports.sql', import.meta.url), 'utf8'));
     expect(await publish()).toBeTruthy();
   });
 });

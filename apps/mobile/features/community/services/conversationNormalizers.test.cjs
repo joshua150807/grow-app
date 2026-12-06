@@ -54,3 +54,21 @@ test('normalizes conversations with peers, previews and members', () => {
   assert.equal(normalizers.normalizeUnreadCount({ unread_count: 4 }), 4);
   assert.equal(normalizers.normalizeUnreadCount({ unread_count: 'x' }), 0);
 });
+
+test('normalizes shared posts (S7) with and without a visible preview', () => {
+  const page = normalizers.normalizeMessagePage({
+    messages: [
+      {
+        id: 'm1', kind: 'post_share', created_at: 't1',
+        post: { id: 'p1', available: true, preview: { id: 'p1', author: { id: 'u1', username: 'alpha', avatar_url: null }, caption: 'Hi', thumb_url: 'https://t', media_count: 3 } },
+      },
+      { id: 'm2', kind: 'post_share', created_at: 't2', post: { id: 'p2', available: false, preview: null } },
+      { id: 'm3', kind: 'post_share', created_at: 't3', post: { id: 'p3', available: true } },
+    ],
+  });
+  assert.equal(page.messages[0].post.available, true);
+  assert.deepEqual(page.messages[0].post.preview, { id: 'p1', authorId: 'u1', username: 'alpha', avatarUrl: null, caption: 'Hi', thumbUrl: 'https://t', mediaCount: 3 });
+  assert.equal(page.messages[1].post.available, false);
+  assert.equal(page.messages[2].post.available, false);
+  assert.equal(page.messages[0].video, null);
+});

@@ -18,6 +18,9 @@ export const REPORT_TARGET_LABELS = {
   user: 'Profil',
   message: 'Nachricht',
   conversation: 'Chat',
+  post: 'Beitrag',
+  comment: 'Kommentar',
+  story: 'Story',
 };
 
 export function getReportTitle(targetType) {
@@ -26,6 +29,12 @@ export function getReportTitle(targetType) {
       return 'Nachricht melden';
     case 'conversation':
       return 'Gruppe melden';
+    case 'post':
+      return 'Beitrag melden';
+    case 'comment':
+      return 'Kommentar melden';
+    case 'story':
+      return 'Story melden';
     default:
       return 'Profil melden';
   }

@@ -3,9 +3,13 @@ import {
   createConversationService,
   type ConversationService,
 } from '../../modules/community/conversationService.js';
+import { createAvatarUrlSigner } from '../../modules/community/avatarUrls.js';
+import { createConversationRepository } from '../../modules/community/conversationRepository.js';
+import { createPostService, type PostService } from '../../modules/social/postService.js';
 
 export type CommunityConversationRoutesOptions = {
   conversationService?: ConversationService;
+  postService?: PostService;
 };
 
 const MINUTE = 60_000;
@@ -13,8 +17,13 @@ const HOUR = 60 * MINUTE;
 
 export const communityConversationRoutes: FastifyPluginAsync<CommunityConversationRoutesOptions> = async (app, options) => {
   let runtimeService: ConversationService | null = null;
+  let posts: PostService | null = null;
+  // Shared posts (S7) only get a preview while Social is switched on; otherwise "not available".
+  const resolvePostPreviews = (viewerId: string, postIds: string[]) => (app.isSocialEnabled()
+    ? (options.postService ?? (posts ??= createPostService())).sharePreviews(viewerId, postIds)
+    : Promise.resolve(new Map()));
   const getService = () => options.conversationService
-    ?? (runtimeService ??= createConversationService());
+    ?? (runtimeService ??= createConversationService(createConversationRepository(), createAvatarUrlSigner(), resolvePostPreviews));
 
   const base = [app.requireCommunity, app.requireAuth];
   const limited = (name: string, max: number, windowMs: number) => [...base, app.rateLimit({ name, max, windowMs })];

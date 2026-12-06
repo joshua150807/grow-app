@@ -1,8 +1,10 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { createPostService, type PostService } from '../../modules/social/postService.js';
+import { createPostShareService, type PostShareService } from '../../modules/social/postShareService.js';
 
 export type SocialPostRoutesOptions = {
   postService?: PostService;
+  postShareService?: PostShareService;
 };
 
 const MINUTE = 60_000;
@@ -14,6 +16,13 @@ export const socialPostRoutes: FastifyPluginAsync<SocialPostRoutesOptions> = asy
   const getService = () => options.postService ?? (runtimeService ??= createPostService({
     warn: (context, message) => app.log.warn(context, message),
   }));
+
+  let runtimeShareService: PostShareService | null = null;
+  const getShareService = () => options.postShareService ?? (runtimeShareService ??= createPostShareService(
+    getService(),
+    undefined,
+    (context, message) => app.log.warn(context, message),
+  ));
 
   const base = [app.requireSocial, app.requireAuth];
   const reads = [...base, app.rateLimit({ name: 'social.posts.read', max: 240, windowMs: MINUTE })];
@@ -31,6 +40,17 @@ export const socialPostRoutes: FastifyPluginAsync<SocialPostRoutesOptions> = asy
   app.get('/social/profiles/:id/posts', { preHandler: reads }, async (request) => (
     getService().listProfilePosts(request.auth.user!, request.params, request.query)
   ));
+
+  // Send a post into chats (S7). Chats need Community too; same limits as video shares.
+  app.post('/social/posts/:id/share', {
+    preHandler: [app.requireCommunity, ...base, app.rateLimit({ name: 'social.posts.share', max: 10, windowMs: MINUTE })],
+  }, async (request) => {
+    const result = await getShareService().share(request.auth.user!, request.params, request.body);
+    for (const item of result.results) {
+      if (item.status === 'sent' && item.message_id && item.inserted) void app.communityNotifier.notifyNewMessage(item.message_id);
+    }
+    return { results: result.results.map(({ inserted: _inserted, ...rest }) => rest), sent_count: result.sent_count };
+  });
 
   app.get('/social/posts/:id', { preHandler: reads }, async (request) => ({
     post: await getService().getPost(request.auth.user!, request.params),

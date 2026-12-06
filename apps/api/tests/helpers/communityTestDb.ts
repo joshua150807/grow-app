@@ -9,6 +9,7 @@ export const SOCIAL_MIGRATIONS = [
   '20261207120000_social_follows.sql',
   '20261208120000_social_media_moderation.sql',
   '20261209120000_social_posts.sql',
+  '20261210120000_social_post_shares_reports.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */

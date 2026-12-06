@@ -31,6 +31,7 @@ import type { PushTokenService } from './modules/community/pushTokenService.js';
 import type { FollowService } from './modules/social/followService.js';
 import type { MediaUploadService } from './modules/social/mediaUploadService.js';
 import type { PostService } from './modules/social/postService.js';
+import type { PostShareService } from './modules/social/postShareService.js';
 import {
   createCommunityNotifier,
   silentNotifier,
@@ -65,6 +66,7 @@ export type BuildAppOptions = {
   followService?: FollowService;
   mediaUploadService?: MediaUploadService;
   postService?: PostService;
+  postShareService?: PostShareService;
   /** Push notifications for community events. Defaults to silent in tests. */
   communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
@@ -101,6 +103,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   ));
   app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
   app.decorate('requireSocial', createCommunityGate(() => options.socialEnabled ?? config.SOCIAL_ENABLED));
+  app.decorate('isSocialEnabled', () => options.socialEnabled ?? config.SOCIAL_ENABLED);
   app.register(usernameLoginRoutes, {
     prefix: '/v1',
     enabled: options.usernameLoginEnabled ?? config.USERNAME_LOGIN_V1_ENABLED === 'true',
@@ -126,6 +129,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     followService: options.followService,
     mediaUploadService: options.mediaUploadService,
     postService: options.postService,
+    postShareService: options.postShareService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,
     trainingTemplateService: options.trainingTemplateService,

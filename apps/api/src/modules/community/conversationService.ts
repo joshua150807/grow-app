@@ -7,6 +7,7 @@ import {
   type ConversationRepository,
   type ConversationRow,
   type MemberRow,
+  type MessageKind,
   type MessageRow,
 } from './conversationRepository.js';
 import {
@@ -33,7 +34,7 @@ export type ConversationSummary = {
   member_count: number;
   last_message: {
     id: string;
-    kind: 'text' | 'video_share' | 'system';
+    kind: MessageKind;
     body_preview: string | null;
     sender_id: string | null;
     created_at: string;
@@ -56,15 +57,28 @@ export type MessageView = {
   id: string;
   conversation_id: string;
   sender: { id: string; username: string | null } | null;
-  kind: 'text' | 'video_share' | 'system';
+  kind: MessageKind;
   body: string | null;
   video: { id: string | null; title: string | null; thumbnail_url: string | null; available: boolean } | null;
+  /** Shared post (S7). preview is null when the post is gone or the viewer may not see it. */
+  post: { id: string | null; available: boolean; preview: SharedPostPreview | null } | null;
   system_event: Record<string, unknown> | null;
   client_message_id: string | null;
   created_at: string;
   cursor: string;
   deleted: boolean;
 };
+
+export type SharedPostPreview = {
+  id: string;
+  author: { id: string; username: string; avatar_url: string | null };
+  caption: string;
+  thumb_url: string | null;
+  media_count: number;
+};
+
+/** Resolves previews of shared posts for one viewer; missing ids mean "not visible". */
+export type SharedPostPreviewResolver = (viewerId: string, postIds: string[]) => Promise<Map<string, SharedPostPreview>>;
 
 export type ConversationService = {
   listConversations(user: AuthUser, query: unknown): Promise<{ conversations: ConversationSummary[]; next_cursor: string | null }>;
@@ -129,6 +143,7 @@ export function toMessageView(row: MessageRow): MessageView {
         available: Boolean(row.video_available) && !row.deleted,
       }
       : null,
+    post: row.kind === 'post_share' ? { id: row.post_id, available: false, preview: null } : null,
     system_event: row.system_event,
     client_message_id: row.client_message_id,
     created_at: row.created_at,
@@ -148,7 +163,26 @@ async function guard<T>(operation: () => Promise<T>, context?: CommunityErrorCon
 export function createConversationService(
   repository: ConversationRepository = createConversationRepository(),
   signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
+  resolvePostPreviews: SharedPostPreviewResolver | null = null,
 ): ConversationService {
+  /** Fills in shared-post previews the viewer may see; failures leave them "not available". */
+  async function withPostPreviews(viewerId: string, messages: MessageView[]): Promise<MessageView[]> {
+    const ids = [...new Set(messages
+      .filter((message) => message.post?.id && !message.deleted)
+      .map((message) => message.post!.id as string))];
+    if (ids.length === 0 || !resolvePostPreviews) return messages;
+    let previews: Map<string, SharedPostPreview>;
+    try {
+      previews = await resolvePostPreviews(viewerId, ids);
+    } catch {
+      return messages;
+    }
+    return messages.map((message) => {
+      const preview = message.post?.id && !message.deleted ? previews.get(message.post.id) ?? null : null;
+      return preview ? { ...message, post: { id: message.post!.id, available: true, preview } } : message;
+    });
+  }
+
   function toSummary(row: ConversationRow, avatars: Map<string, string>): ConversationSummary {
     const last = row.last_message;
     return {
@@ -244,7 +278,7 @@ export function createConversationService(
 
       const direction = after ? 'after' : before ? 'before' : 'latest';
       const rows = await repository.listMessages(user.id, id, { direction, cursor: after ?? before }, input.limit + 1);
-      const page = rows.slice(0, input.limit).map(toMessageView);
+      const page = await withPostPreviews(user.id, rows.slice(0, input.limit).map(toMessageView));
       const edge = page[page.length - 1];
       return {
         messages: page,
@@ -258,7 +292,8 @@ export function createConversationService(
       const result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
       const row = await repository.getMessage(user.id, result.message_id);
       if (!row) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
-      return { message: toMessageView(row), inserted: result.inserted };
+      const [message] = await withPostPreviews(user.id, [toMessageView(row)]);
+      return { message: message!, inserted: result.inserted };
     },
 
     async markRead(user, params, body) {

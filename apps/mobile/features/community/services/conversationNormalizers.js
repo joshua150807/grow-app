@@ -1,6 +1,6 @@
 import { CommunityResponseError, normalizeUserSummary } from './communityNormalizers';
 
-const KINDS = new Set(['text', 'video_share', 'system']);
+const KINDS = new Set(['text', 'video_share', 'system', 'post_share']);
 
 function nullableText(value) {
   return typeof value === 'string' && value.length ? value : null;
@@ -20,6 +20,24 @@ export function normalizeMessage(raw) {
       available: raw.video.available === true,
     }
     : null;
+  const preview = raw.post?.preview;
+  const post = kind === 'post_share'
+    ? {
+      id: nullableText(raw.post?.id),
+      available: raw.post?.available === true && Boolean(preview),
+      preview: preview && typeof preview.id === 'string'
+        ? {
+          id: preview.id,
+          authorId: nullableText(preview.author?.id),
+          username: nullableText(preview.author?.username),
+          avatarUrl: nullableText(preview.author?.avatar_url),
+          caption: typeof preview.caption === 'string' ? preview.caption : '',
+          thumbUrl: nullableText(preview.thumb_url),
+          mediaCount: Number.isFinite(preview.media_count) ? preview.media_count : 1,
+        }
+        : null,
+    }
+    : null;
 
   return {
     id: raw.id,
@@ -30,6 +48,7 @@ export function normalizeMessage(raw) {
     kind,
     body: raw.deleted ? null : nullableText(raw.body),
     video,
+    post,
     systemEvent: raw.system_event && typeof raw.system_event === 'object' ? raw.system_event : null,
     clientMessageId: nullableText(raw.client_message_id),
     createdAt: raw.created_at,

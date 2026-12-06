@@ -20,7 +20,7 @@ import { openDirectConversation } from '../services/conversationApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { applyRelationshipResult, getRelationshipAction } from '../utils/relationshipActions';
 import { communityStyles } from '../styles/communityStyles';
-import ProfileContentPlaceholder from '../../social/components/ProfileContentPlaceholder';
+import ProfilePostGrid from '../../social/components/ProfilePostGrid';
 import SocialProfileHeader from '../../social/components/SocialProfileHeader';
 import { useFollowActions } from '../../social/hooks/useFollowActions';
 import { acceptFollowRequest, declineFollowRequest, getSocialProfile } from '../../social/services/socialApi';
@@ -259,8 +259,6 @@ export default function UserProfileScreen() {
               <Text style={styles.blockedNote}>Du hast diese Person blockiert.</Text>
             ) : null}
 
-            {social ? <ProfileContentPlaceholder profile={{ ...social, blockedByMe: user.blockedByMe }} /> : null}
-
             {!user.isSelf ? (
               <View style={communityStyles.card}>
                 {user.relationship === 'friends' ? (
@@ -290,6 +288,13 @@ export default function UserProfileScreen() {
                   </Text>
                 </Pressable>
               </View>
+            ) : null}
+
+            {social ? (
+              <ProfilePostGrid
+                profile={{ ...social, blockedByMe: user.blockedByMe, canViewContent: social.canViewContent && !user.blockedByMe }}
+                horizontalInset={s(16)}
+              />
             ) : null}
           </View>
         ) : null}

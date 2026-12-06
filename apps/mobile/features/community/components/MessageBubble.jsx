@@ -7,7 +7,7 @@ import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
 import { getVideoDisplayTitle } from '../utils/videoTitle';
 
-function MessageBubble({ message, mine, showSender, systemText, onLongPress, onPressFailed, onPressVideo }) {
+function MessageBubble({ message, mine, showSender, systemText, onLongPress, onPressFailed, onPressVideo, onPressPost }) {
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
 
@@ -49,6 +49,38 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
           </Text>
         </View>
       ) : null}
+    </Pressable>
+  ) : message.kind === 'post_share' ? (
+    <Pressable
+      onPress={message.post?.available ? () => onPressPost?.(message) : undefined}
+      style={styles.videoBlock}
+      accessibilityRole="button"
+      accessibilityLabel={message.post?.available ? 'Geteilten Beitrag ansehen' : 'Beitrag nicht verfügbar'}
+    >
+      {message.post?.available && message.post.preview ? (
+        <>
+          <View style={styles.postHeader}>
+            {message.post.preview.avatarUrl ? <Image source={{ uri: message.post.preview.avatarUrl }} style={styles.postAvatar} /> : null}
+            <Text style={styles.postAuthor} numberOfLines={1}>{message.post.preview.username}</Text>
+          </View>
+          {message.post.preview.thumbUrl ? (
+            <View style={styles.thumbnailWrap}>
+              <Image source={{ uri: message.post.preview.thumbUrl }} style={styles.postThumb} resizeMode="cover" />
+              {message.post.preview.mediaCount > 1 ? (
+                <Ionicons name="copy" size={s(14)} color={COLORS.white} style={styles.postMulti} />
+              ) : null}
+            </View>
+          ) : null}
+          {message.post.preview.caption ? (
+            <Text style={styles.postCaption} numberOfLines={2}>{message.post.preview.caption}</Text>
+          ) : null}
+        </>
+      ) : (
+        <View style={styles.videoCard}>
+          <Ionicons name="lock-closed-outline" size={s(20)} color={COLORS.softGold} />
+          <Text style={styles.videoText} numberOfLines={2}>Beitrag nicht verfügbar</Text>
+        </View>
+      )}
     </Pressable>
   ) : null;
 
@@ -131,6 +163,12 @@ const styles = StyleSheet.create({
   videoBlock: {
     marginBottom: sv(2),
   },
+  postHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: sv(6) },
+  postAvatar: { width: s(20), height: s(20), borderRadius: s(10), marginRight: s(6) },
+  postAuthor: { color: COLORS.textPrimary, fontSize: sf(13), fontWeight: '800', flexShrink: 1 },
+  postThumb: { width: '100%', height: '100%' },
+  postMulti: { position: 'absolute', top: s(8), right: s(8) },
+  postCaption: { color: COLORS.textSecondary, fontSize: sf(13), marginTop: sv(6), maxWidth: s(180) },
   thumbnailWrap: {
     width: s(180),
     height: s(240),

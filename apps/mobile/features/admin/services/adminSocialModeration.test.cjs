@@ -59,6 +59,24 @@ test('loads the queue and sends review decisions', async () => {
   await reviewSocialModerationItem('c', { action: 'approve', note: 'Fehlalarm' });
 
   assert.deepEqual(calls[0], { pathname: '/v1/admin/social/moderation', options: { query: { status: 'blocked', page: 0, limit: 50 } } });
-  assert.deepEqual(calls[1], { pathname: '/v1/admin/social/moderation/a%20b', options: { method: 'PATCH', body: { action: 'remove' } } });
-  assert.deepEqual(calls[2].options.body, { action: 'approve', note: 'Fehlalarm' });
+  assert.deepEqual(calls[1], { pathname: '/v1/admin/social/moderation/a%20b', options: { method: 'PATCH', body: { target_type: 'media_upload', action: 'remove' } } });
+  assert.deepEqual(calls[2].options.body, { target_type: 'media_upload', action: 'approve', note: 'Fehlalarm' });
+});
+
+test('normalizes post and comment items and sends their target type (S5/S6)', async () => {
+  const calls = [];
+  const { normalizeModerationItem, reviewSocialModerationItem } = load(async (pathname, options) => { calls.push({ pathname, options }); return {}; });
+  const post = normalizeModerationItem({
+    id: 'p1', target_type: 'post', moderation_status: 'pending_review', caption: 'Hallo', preview_urls: ['https://a', 'https://b', 5],
+    owner: { id: 'u1', username: 'alpha' }, categories: ['word_filter'],
+  });
+  assert.equal(post.targetType, 'post');
+  assert.equal(post.text, 'Hallo');
+  assert.equal(post.previewUrl, 'https://a');
+  assert.equal(post.previewCount, 2);
+  const comment = normalizeModerationItem({ id: 'c1', target_type: 'comment', moderation_status: 'pending_review', body: 'böse', owner: {} });
+  assert.equal(comment.text, 'böse');
+  assert.equal(comment.previewUrl, null);
+  await reviewSocialModerationItem('c1', { action: 'remove', targetType: 'comment' });
+  assert.deepEqual(calls[0].options.body, { target_type: 'comment', action: 'remove' });
 });

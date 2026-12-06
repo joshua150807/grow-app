@@ -1,8 +1,16 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { createReportService, type ReportService } from '../../modules/community/reportService.js';
+import { createProfileRoleLookup } from '../../auth/profileRoleRepository.js';
+import {
+  createReportRepository,
+  createReportService,
+  type ReportService,
+  type SocialReportTargets,
+} from '../../modules/community/reportService.js';
+import { createPostService, type PostService } from '../../modules/social/postService.js';
 
 export type CommunityReportRoutesOptions = {
   reportService?: ReportService;
+  postService?: PostService;
 };
 
 const MINUTE = 60_000;
@@ -10,7 +18,27 @@ const HOUR = 60 * MINUTE;
 
 export const communityReportRoutes: FastifyPluginAsync<CommunityReportRoutesOptions> = async (app, options) => {
   let runtimeService: ReportService | null = null;
-  const getService = () => options.reportService ?? (runtimeService ??= createReportService());
+  let posts: PostService | null = null;
+  const postService = () => options.postService ?? (posts ??= createPostService({ warn: (context, message) => app.log.warn(context, message) }));
+  // Reports on posts and comments (S7). Stories follow with S9. New reports need Social switched
+  // on; removing reported content keeps working for admins either way.
+  const socialTargets: SocialReportTargets = {
+    async resolve(reporterId, type, targetId) {
+      if (!app.isSocialEnabled() || type === 'story') return null;
+      return postService().reportTarget(reporterId, type, targetId);
+    },
+    async remove(adminId, type, targetId, note) {
+      if (type === 'post') return postService().removePostAsAdmin(adminId, targetId, note);
+      if (type === 'comment') return postService().removeCommentAsAdmin(targetId);
+      return false;
+    },
+    async previewUrls(type, targetId, snapshot) {
+      if (type === 'story') return [];
+      return postService().reportPreviewUrls(type, targetId, snapshot);
+    },
+  };
+  const getService = () => options.reportService
+    ?? (runtimeService ??= createReportService(createReportRepository(), createProfileRoleLookup(), socialTargets));
 
   app.post('/reports', {
     preHandler: [app.requireCommunity, app.requireAuth, app.rateLimit({ name: 'community.reports.create', max: 10, windowMs: HOUR })],

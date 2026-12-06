@@ -29,8 +29,15 @@ function text(value) {
 export function normalizeModerationItem(raw) {
   if (!raw || typeof raw.id !== 'string') return null;
   if (raw.moderation_status !== 'blocked' && raw.moderation_status !== 'pending_review') return null;
+  const targetType = raw.target_type === 'post' || raw.target_type === 'comment' ? raw.target_type : 'media_upload';
+  const previewUrls = Array.isArray(raw.preview_urls)
+    ? raw.preview_urls.filter((url) => typeof url === 'string' && url.length)
+    : [];
   return {
     id: raw.id,
+    // media_upload: a single image · post: caption or image held back · comment: text held back.
+    targetType,
+    text: targetType === 'post' ? text(raw.caption) : targetType === 'comment' ? text(raw.body) : null,
     purpose: raw.purpose === 'story' ? 'story' : 'post',
     kind: raw.kind,
     status: raw.moderation_status,
@@ -42,7 +49,8 @@ export function normalizeModerationItem(raw) {
     categories: Array.isArray(raw.categories) ? raw.categories.filter((item) => typeof item === 'string') : [],
     // Without a check (provider down / no key) the reason is shown instead of categories.
     error: text(raw.error),
-    previewUrl: text(raw.preview_url),
+    previewUrl: text(raw.preview_url) ?? previewUrls[0] ?? null,
+    previewCount: previewUrls.length || (text(raw.preview_url) ? 1 : 0),
     createdAt: text(raw.created_at),
     checkedAt: text(raw.checked_at),
   };
@@ -61,10 +69,10 @@ export function loadSocialModerationQueue({ status = 'all', page = 0, limit = 50
   return requestApiV1('/v1/admin/social/moderation', { query: { status, page, limit } }, normalizeModerationQueue);
 }
 
-/** action: 'approve' | 'remove' */
-export function reviewSocialModerationItem(itemId, { action, note }) {
+/** action: 'approve' | 'remove'; targetType: 'media_upload' | 'post' | 'comment' */
+export function reviewSocialModerationItem(itemId, { action, note, targetType = 'media_upload' }) {
   return requestApiV1(`/v1/admin/social/moderation/${encodeURIComponent(itemId)}`, {
     method: 'PATCH',
-    body: { action, ...(note ? { note } : {}) },
+    body: { target_type: targetType, action, ...(note ? { note } : {}) },
   }, (payload) => payload?.item ?? null);
 }

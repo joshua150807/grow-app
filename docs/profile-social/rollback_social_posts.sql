@@ -1,6 +1,7 @@
 -- Emergency rollback for supabase/migrations/20261209120000_social_posts.sql.
 -- Removes posts, media links, likes and comments. DELETES ALL POSTS, LIKES AND COMMENTS. Upload records stay (S2).
 -- The files in the R2 bucket stay; remove the prefix social/ in the bucket if needed.
+-- If 20261210120000_social_post_shares_reports.sql is applied, run rollback_social_post_shares_reports.sql first.
 -- Run in the Supabase SQL editor; everything runs in one transaction.
 begin;
 

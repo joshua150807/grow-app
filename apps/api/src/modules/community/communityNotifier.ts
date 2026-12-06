@@ -44,6 +44,9 @@ const TARGET_LABELS: Record<string, string> = {
   user: 'Profil',
   message: 'Nachricht',
   conversation: 'Chat',
+  post: 'Beitrag',
+  comment: 'Kommentar',
+  story: 'Story',
 };
 
 export function truncatePushText(value: string, max = PUSH_BODY_MAX_LENGTH): string {
@@ -86,7 +89,9 @@ export function createCommunityNotifier(
       const context = await repository.getMessageContext(messageId);
       if (!context) return;
       const recipients = await repository.getMessageRecipients(context.conversation_id, context.sender_id);
-      const text = context.kind === 'video_share' ? 'hat ein Video geteilt' : truncatePushText(context.body ?? '');
+      const text = context.kind === 'video_share' ? 'hat ein Video geteilt'
+        : context.kind === 'post_share' ? 'hat einen Beitrag geteilt'
+        : truncatePushText(context.body ?? '');
       const isGroup = context.conversation_type === 'group';
 
       await deliver(recipients, () => ({

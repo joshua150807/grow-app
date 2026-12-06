@@ -59,10 +59,13 @@ function ModerationCard({ item, busy, onApprove, onRemove }) {
           </Text>
         </View>
         <Text style={styles.cardMeta}>
-          {item.purpose === 'story' ? 'Story' : 'Beitrag'} · {formatDate(item.checkedAt ?? item.createdAt)}
+          {item.targetType === 'comment' ? 'Kommentar' : item.targetType === 'post' ? 'Ganzer Beitrag' : item.purpose === 'story' ? 'Story-Bild' : 'Bild'}
+          {' · '}{formatDate(item.checkedAt ?? item.createdAt)}
         </Text>
       </View>
 
+      {item.text ? <Text style={styles.itemText}>„{item.text}“</Text> : null}
+      {item.targetType === 'comment' ? null : (
       <Pressable
         onPress={() => setRevealed((value) => !value)}
         accessibilityRole="button"
@@ -85,7 +88,9 @@ function ModerationCard({ item, busy, onApprove, onRemove }) {
             <Text style={styles.previewHintText}>Tippen zum Anzeigen</Text>
           </View>
         ) : null}
+        {item.previewCount > 1 ? <Text style={styles.previewCount}>+{item.previewCount - 1}</Text> : null}
       </Pressable>
+      )}
 
       <Text style={styles.reason}>{reason}</Text>
       <Text style={styles.owner}>von @{item.owner.username ?? 'unbekannt'}</Text>
@@ -169,7 +174,7 @@ export default function AdminSocialModerationScreen() {
   const decide = useCallback(async (item, action) => {
     setBusyId(item.id);
     try {
-      await reviewSocialModerationItem(item.id, { action });
+      await reviewSocialModerationItem(item.id, { action, targetType: item.targetType });
       setItems((current) => current.filter((entry) => entry.id !== item.id));
       setOpenCount((value) => Math.max(0, value - 1));
     } catch (error) {
@@ -266,6 +271,11 @@ export default function AdminSocialModerationScreen() {
 }
 
 const styles = StyleSheet.create({
+  itemText: { color: COLORS.textPrimary, fontSize: sf(14), lineHeight: sf(20), marginBottom: sv(10) },
+  previewCount: {
+    position: 'absolute', top: s(8), right: s(8), color: COLORS.white, fontWeight: '800', fontSize: sf(12),
+    backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: s(8), paddingHorizontal: s(6), paddingVertical: sv(2), overflow: 'hidden',
+  },
   screen: { flex: 1, backgroundColor: COLORS.background },
   content: { paddingHorizontal: s(20), paddingTop: sv(56), paddingBottom: sv(34) },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: s(14), marginBottom: sv(22) },

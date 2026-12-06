@@ -159,6 +159,7 @@ describe('social media uploads (PostgreSQL)', () => {
   it('rollback removes both tables and allows re-applying', async () => {
     await readyUpload('approved');
     // Later migrations reference the uploads, so their rollbacks run first (documented in the scripts).
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_post_shares_reports.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_posts.sql', import.meta.url), 'utf8'));
     const rollback = await readFile(new URL('../../../docs/profile-social/rollback_social_media_moderation.sql', import.meta.url), 'utf8');
     await pool.query(rollback);

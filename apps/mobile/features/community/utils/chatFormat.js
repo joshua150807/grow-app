@@ -39,6 +39,7 @@ export function getLastMessagePreview(conversation, currentUserId) {
   if (last.deleted) return 'Nachricht gelöscht';
   const prefix = last.senderId && last.senderId === currentUserId ? 'Du: ' : '';
   if (last.kind === 'video_share') return `${prefix}Video geteilt`;
+  if (last.kind === 'post_share') return `${prefix}Beitrag geteilt`;
   if (last.kind === 'system') return formatSystemEvent(last.systemEvent, currentUserId);
   return `${prefix}${(last.bodyPreview || '').replace(/\s+/g, ' ').trim()}`;
 }
