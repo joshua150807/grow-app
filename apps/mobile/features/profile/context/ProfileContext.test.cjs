@@ -52,7 +52,8 @@ test('confirmed profile for another user is rejected byte-identically', () => {
 
 test('root applyProfile reads the latest auth identity from the auth-state ref', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../../app/_layout.jsx'), 'utf8');
-  assert.match(source, /activeSessionUserIdRef\.current = newSession\?\.user\?\.id \?\? null/);
+  assert.match(source, /const nextUserId = nextSession\?\.user\?\.id \?\? null;\s+activeSessionUserIdRef\.current = nextUserId;/);
+  assert.match(source, /onAuthStateChange\(\(event, newSession\)[\s\S]*applySession\(newSession \?\? null\)/);
   assert.match(source, /const expectedUserId = activeSessionUserIdRef\.current/);
   assert.doesNotMatch(source, /const expectedUserId = session\?\.user\?\.id/);
 });

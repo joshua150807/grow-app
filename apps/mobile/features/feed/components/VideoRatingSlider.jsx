@@ -54,6 +54,12 @@ export default function VideoRatingSlider({
   const [isDragging, setIsDragging] = useState(false);
   const [flyoutIcon, setFlyoutIcon] = useState(null);
 
+  // Latest props for the PanResponder. It is created once (per `disabled`), because recreating it
+  // mid-drag (e.g. when a caller passes inline callbacks) resets its gesture state and makes the
+  // thumb jump or the rating get lost.
+  const propsRef = useRef({ currentRating, onRatingSubmit, onRatingClear, onDragStart, onDragEnd });
+  propsRef.current = { currentRating, onRatingSubmit, onRatingClear, onDragStart, onDragEnd };
+
   const latestThumbYRef = useRef(thumbY);
   const dragStartYRef = useRef(thumbY);
   const flyoutY = useRef(new Animated.Value(0)).current;
@@ -133,8 +139,8 @@ export default function VideoRatingSlider({
       setPreviewIndex(getZoneIndexFromY(TRACK_HEIGHT / 2));
       setIsDragging(false);
 
-      if (currentRating) {
-        onRatingClear();
+      if (propsRef.current.currentRating) {
+        propsRef.current.onRatingClear();
       }
 
       return;
@@ -148,9 +154,9 @@ export default function VideoRatingSlider({
     setPreviewIndex(nextIndex);
     setIsDragging(false);
 
-    if (nextRating?.key && nextRating.key !== currentRating) {
+    if (nextRating?.key && nextRating.key !== propsRef.current.currentRating) {
       startRatingFlyout(nextRating);
-      onRatingSubmit(nextRating.key);
+      propsRef.current.onRatingSubmit(nextRating.key);
     }
   };
 
@@ -178,7 +184,7 @@ export default function VideoRatingSlider({
           setPreviewIndex(getZoneIndexFromY(touchY));
           setIsDragging(true);
 
-          onDragStart();
+          propsRef.current.onDragStart();
         },
 
         onPanResponderMove: (_, gestureState) => {
@@ -192,15 +198,16 @@ export default function VideoRatingSlider({
 
         onPanResponderRelease: () => {
           commitRating(latestThumbYRef.current);
-          onDragEnd();
+          propsRef.current.onDragEnd();
         },
 
         onPanResponderTerminate: () => {
           commitRating(latestThumbYRef.current);
-          onDragEnd();
+          propsRef.current.onDragEnd();
         },
       }),
-    [currentRating, disabled, onDragStart, onDragEnd],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers read propsRef
+    [disabled],
   );
 
   return (

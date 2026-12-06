@@ -1,5 +1,11 @@
 import { supabase } from "../../../services/supabaseClient";
 import { getCurrentUserId } from '../../../services/authUser';
+import { getPreloadedToolData, setPreloadedToolData } from "../../../lib/preloadedTools";
+import { isOfflineNow, shouldKeepCachedDataOnError } from "../../../lib/offline/offlineGuard";
+
+// Liste der gespeicherten Videos pro Nutzer im Tool-Cache (offline sichtbar;
+// das Abspielen selbst braucht weiterhin Netz).
+const SAVED_VIDEOS_OFFLINE_KEY = "savedVideos";
 
 const SAVED_VIDEOS_CACHE_TTL_MS = 60 * 1000;
 let savedVideosCache = {
@@ -134,6 +140,12 @@ export async function getSavedVideos({ forceRefresh = false } = {}) {
     return savedVideosCache.data;
   }
 
+  // Offline nicht auf den (bis zu ~30 s langen) Token-Refresh warten.
+  const offlineSavedVideos = getPreloadedToolData(SAVED_VIDEOS_OFFLINE_KEY);
+  if (isOfflineNow() && Array.isArray(offlineSavedVideos)) {
+    return offlineSavedVideos;
+  }
+
   const { data, error } = await supabase
     .from("video_bookmarks")
     .select(
@@ -153,6 +165,10 @@ export async function getSavedVideos({ forceRefresh = false } = {}) {
     .order("created_at", { ascending: false });
 
   if (error) {
+    const cachedSavedVideos = getPreloadedToolData(SAVED_VIDEOS_OFFLINE_KEY);
+    if (shouldKeepCachedDataOnError(error, Array.isArray(cachedSavedVideos))) {
+      return cachedSavedVideos;
+    }
     throw error;
   }
 
@@ -176,6 +192,7 @@ export async function getSavedVideos({ forceRefresh = false } = {}) {
     data: savedVideos,
     expiresAt: now + SAVED_VIDEOS_CACHE_TTL_MS,
   };
+  setPreloadedToolData(SAVED_VIDEOS_OFFLINE_KEY, savedVideos);
 
   return savedVideos;
 }

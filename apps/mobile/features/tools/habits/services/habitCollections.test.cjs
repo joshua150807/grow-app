@@ -264,9 +264,11 @@ test('collection detail uses the same parent content padding and list spacing as
   );
 
   assert.match(detailSource, /contentContainerStyle=\{habitStyles\.content\}/);
-  assert.match(detailSource, /contentContainerStyle=\{habitStyles\.list\}/);
+  assert.match(detailSource, /ItemSeparatorComponent=\{\(\) => <View style=\{\{ height: sv\(10\) \}\} \/>\}/);
+  assert.match(detailSource, /ListFooterComponent=\{completedMemberHabits\.length/);
   assert.match(overviewSource, /contentContainerStyle=\{styles\.content\}/);
-  assert.match(overviewSource, /<View style=\{styles\.list\}>/);
+  assert.match(overviewSource, /ItemSeparatorComponent=\{\(\) => <View style=\{\{ height: s\(10\) \}\} \/>\}/);
+  assert.match(overviewSource, /ListFooterComponent=/);
 });
 
 test('collection detail resolves off-day members from the complete owner-bound habit list', () => {
@@ -291,7 +293,8 @@ test('collection detail keeps today completion state and the existing toggle wor
   );
 
   assert.match(detailSource, /const selectedDay = getTodayIndex\(\)/);
-  assert.match(detailSource, /done=\{allCompletedIds\.has\(habit\.id\)\}/);
+  assert.match(detailSource, /openMemberHabits\.filter|orderedMemberHabits\.filter\(habit => !allCompletedIds\.has\(habit\.id\)\)/);
+  assert.match(detailSource, /completedMemberHabits[\s\S]*?<HabitItem[\s\S]*?\bdone\b/);
   assert.match(detailSource, /partitionHabitsByCompletion\(memberHabits, allCompletedIds\)/);
   assert.match(detailSource, /LayoutAnimation\.configureNext\(LayoutAnimation\.Presets\.easeInEaseOut\)[\s\S]*?toggle\(habitId\)/);
   assert.match(detailSource, /onToggle=\{handleToggleMember\}/);

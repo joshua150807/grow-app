@@ -4,10 +4,14 @@ import { Alert } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 
 import { sendFeedback } from "../services/feedbackService";
+import {
+  canCompressFeedbackImages,
+  compressFeedbackImageAssets,
+} from "../services/feedbackImageCompression";
 import { supabase } from "../../../services/supabaseClient";
 
 const DEFAULT_TYPE = "Idee / Vorschlag";
-const DEFAULT_IMPORTANCE = 4;
+const DEFAULT_IMPORTANCE = 5;
 export const MAX_FEEDBACK_IMAGES = 5;
 export const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
 export const MAX_TOTAL_IMAGE_SIZE_BYTES = 15 * 1024 * 1024;
@@ -96,6 +100,7 @@ export function useFeedbackForm() {
   const [selectedImages, setSelectedImages] = useState([]);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState(null);
+  const [sentInfo, setSentInfo] = useState(null);
 
   useEffect(() => {
     return () => {
@@ -151,14 +156,22 @@ export function useFeedbackForm() {
         selectionLimit: remaining,
         allowsEditing: false,
         quality: 0.7,
-        base64: true,
+        // With the image manipulator available the base64 is produced from the downscaled
+        // image instead, so the picker does not encode the full-resolution original.
+        base64: !canCompressFeedbackImages(),
       });
 
       if (!isMountedRef.current || result.canceled) return;
 
+      const compressedAssets = await compressFeedbackImageAssets(
+        result.assets ?? [],
+      );
+
+      if (!isMountedRef.current) return;
+
       const prepared = prepareFeedbackImageSelection(
         selectedImages,
-        result.assets ?? [],
+        compressedAssets,
       );
       if (prepared.error === "malformed") {
         Alert.alert("Fehler", "Bild konnte nicht vorbereitet werden.");
@@ -239,12 +252,8 @@ export function useFeedbackForm() {
       if (!isMountedRef.current) return;
 
       resetForm();
-      Alert.alert(
-        "Feedback gesendet",
-        result?.pointsAwarded
-          ? "Danke für dein Feedback! Du hast 5 Grow Points erhalten."
-          : "Danke für dein Feedback!",
-      );
+      // Erfolg wird im eigenen Grow-Popup (FeedbackSentModal) angezeigt, nicht als System-Alert.
+      setSentInfo({ pointsAwarded: Boolean(result?.pointsAwarded) });
     } catch (error) {
       logger.debug("Fehler beim Senden von Feedback:", error);
 
@@ -269,6 +278,10 @@ export function useFeedbackForm() {
     text,
   ]);
 
+  const dismissSentInfo = useCallback(() => {
+    setSentInfo(null);
+  }, []);
+
   return {
     selectedType,
     setSelectedType,
@@ -279,6 +292,8 @@ export function useFeedbackForm() {
     selectedImages,
     sending,
     sendError,
+    sentInfo,
+    dismissSentInfo,
     handlePickImage,
     handleRemoveImage,
     handleSend,

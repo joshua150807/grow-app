@@ -1,6 +1,7 @@
 import { supabase } from '../../../../services/supabaseClient'
 import { getCurrentUserId } from '../../../../services/authUser';
 import { addCalendarDays, isValidDateString } from '../utils/plannerUtils';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 function isValidTimeString(time) {
   return typeof time === 'string' && /^\d{2}:\d{2}$/.test(time);
@@ -93,6 +94,7 @@ export async function addEvent({
   color,
   expectedUserId = null,
 }) {
+  assertOnline();
   const safeTitle = typeof title === 'string' ? title.trim() : '';
   if (!safeTitle) throw new Error('Titel fehlt.');
   if (!isValidDateString(date)) throw new Error('Ungültiges Datum.');
@@ -124,6 +126,7 @@ export async function addEvent({
 }
 
 export async function deleteEvent(id, expectedUserId = null) {
+  assertOnline();
   if (!isValidEventId(id)) return;
 
   const userId = await getCurrentUserId();
@@ -152,6 +155,7 @@ export async function updateEvent({
   color,
   expectedUserId = null,
 }) {
+  assertOnline();
   if (!id) throw new Error('Termin fehlt.');
 
   const safeTitle = typeof title === 'string' ? title.trim() : '';

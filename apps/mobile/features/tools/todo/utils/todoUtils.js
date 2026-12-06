@@ -1,3 +1,5 @@
+import { compareNewestFirst, sortOpenThenCompleted } from '../../utils/manualOrder';
+
 export function isUrgent(dueAt, completed) {
   if (!dueAt || completed) return false;
 
@@ -45,18 +47,21 @@ export function formatDueLabel(dueAt, completed) {
   return `${dateText} um ${timeText}`;
 }
 
+function dueTime(todo) {
+  const value = Date.parse(todo?.due_at ?? '');
+  return Number.isFinite(value) ? value : null;
+}
+
+// Todos the user has not placed by hand: soonest due date first, todos without
+// a due date after them (newest first).
+export function compareTodosByDueDate(a, b) {
+  const aDue = dueTime(a);
+  const bDue = dueTime(b);
+  if (aDue !== null && bDue !== null && aDue !== bDue) return aDue - bDue;
+  if ((aDue === null) !== (bDue === null)) return aDue === null ? 1 : -1;
+  return compareNewestFirst(a, b);
+}
+
 export function sortTodos(todos) {
-  const incompleteTodos = todos
-    .filter((todo) => !todo.completed)
-    .sort((a, b) => {
-      if (!a.due_at && !b.due_at) return 0;
-      if (!a.due_at) return 1;
-      if (!b.due_at) return -1;
-
-      return new Date(a.due_at) - new Date(b.due_at);
-    });
-
-  const completedTodos = todos.filter((todo) => todo.completed);
-
-  return [...incompleteTodos, ...completedTodos];
+  return sortOpenThenCompleted(todos, compareTodosByDueDate);
 }

@@ -62,7 +62,7 @@ export const tools = [
   {
     id: 'recommendations',
     title: 'Empfehlungen',
-    description: 'Bücher, Podcasts und Produkte.',
+    description: 'Bücher, Podcasts, Videos, Dokus und Produkte.',
     image: TOOL_IMAGES.recommendations,
     route: '/tools/recommendations',
   },

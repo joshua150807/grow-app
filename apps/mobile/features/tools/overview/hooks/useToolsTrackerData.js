@@ -9,7 +9,10 @@ import {
 import { getTodos } from '../../todo/services/todo';
 import { getTodayDeepWorkSeconds } from '../../deep-work/services/deepWorkStore';
 import { useSteps } from '../../../steps/hooks/useSteps';
-import { getPreloadedToolData } from '../../../../lib/preloadedTools';
+import { getPreloadedToolData, setPreloadedToolData } from '../../../../lib/preloadedTools';
+import { shouldKeepCachedDataOnError } from '../../../../lib/offline/offlineGuard';
+
+const STREAK_CACHE_KEY = 'toolsTracker:habitStreak';
 
 function formatDeepWork(seconds) {
   const safeSeconds = Math.max(0, Number(seconds) || 0);
@@ -49,7 +52,7 @@ function normalizeTodoProgress(todos) {
 }
 
 export function useToolsTrackerData() {
-  const [streak, setStreak] = useState(0);
+  const [streak, setStreak] = useState(() => Math.max(0, Number(getPreloadedToolData(STREAK_CACHE_KEY)) || 0));
   const [todoProgress, setTodoProgress] = useState({
     completed: 0,
     total: 0,
@@ -74,11 +77,20 @@ export function useToolsTrackerData() {
 
           if (!active) return;
 
-          setStreak(Math.max(0, Number(nextStreak) || 0));
+          const safeStreak = Math.max(0, Number(nextStreak) || 0);
+          setStreak(safeStreak);
+          setPreloadedToolData(STREAK_CACHE_KEY, safeStreak);
         } catch (error) {
           logger.debug('[ToolsTracker] Failed to load habit streak:', error);
 
           if (!active) return;
+
+          // Offline: zuletzt bekannten Streak anzeigen statt 0.
+          const cachedStreak = getPreloadedToolData(STREAK_CACHE_KEY);
+          if (shouldKeepCachedDataOnError(error, cachedStreak != null)) {
+            setStreak(Math.max(0, Number(cachedStreak) || 0));
+            return;
+          }
 
           setStreak(0);
         }

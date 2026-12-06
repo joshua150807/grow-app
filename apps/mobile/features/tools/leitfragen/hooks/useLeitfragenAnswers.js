@@ -72,9 +72,20 @@ async function getUserCacheKey() {
   }
 }
 
+// Nur der nutzergebundene Key: Der frühere globale Key war für alle Accounts
+// auf dem Gerät gleich (Datenschutz) und wird hier entfernt.
+async function removeLegacyGlobalCache() {
+  try {
+    await AsyncStorage.removeItem(LEITFRAGEN_CACHE_KEY);
+  } catch {
+    // ignorieren
+  }
+}
+
 async function readCachedAnswers() {
   const userCacheKey = await getUserCacheKey();
-  const cacheKeys = [...new Set([userCacheKey, LEITFRAGEN_CACHE_KEY].filter(Boolean))];
+  removeLegacyGlobalCache();
+  const cacheKeys = userCacheKey ? [userCacheKey] : [];
 
   for (const cacheKey of cacheKeys) {
     try {
@@ -99,7 +110,7 @@ async function writeCachedAnswers(answers) {
   const normalizedAnswers = normalizeAnswers(answers);
   const payload = JSON.stringify(normalizedAnswers);
   const userCacheKey = await getUserCacheKey();
-  const cacheKeys = [...new Set([LEITFRAGEN_CACHE_KEY, userCacheKey].filter(Boolean))];
+  const cacheKeys = userCacheKey ? [userCacheKey] : [];
 
   await Promise.all(
     cacheKeys.map(cacheKey => AsyncStorage.setItem(cacheKey, payload))

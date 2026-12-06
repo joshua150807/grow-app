@@ -83,6 +83,13 @@ function createHookHarness({ enabled = true, getStats, getTimeZone = () => 'Euro
     '../../../lib/logger': { logger: { debug: () => {} } },
     '../services/profileStats': service,
     '../services/profiles': { isProfileApiV1Enabled: () => enabled },
+    '../../../lib/preloadedTools': (() => {
+      const cacheMap = new Map();
+      return {
+        getPreloadedToolData: (key) => (cacheMap.has(key) ? cacheMap.get(key) : null),
+        setPreloadedToolData: (key, value) => cacheMap.set(key, value),
+      };
+    })(),
   });
   const fallback = {
     habitStreak: 2,

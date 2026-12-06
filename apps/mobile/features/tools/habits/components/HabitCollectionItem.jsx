@@ -5,14 +5,18 @@ import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
+import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
 export function HabitCollectionItem({
   collection,
   completedCount,
   total,
   onPress,
+  dragProps = null,
+  isEditing = false,
 }) {
   const isComplete = total > 0 && completedCount === total;
+  const canDrag = !isComplete && Boolean(dragProps);
 
   const handlePress = () => {
     void triggerHaptic('light');
@@ -21,8 +25,9 @@ export function HabitCollectionItem({
 
   return (
     <Pressable
-      style={[styles.card, isComplete && styles.cardDone]}
+      style={[styles.card, isComplete && styles.cardDone, canDrag && isEditing && expandedCardStyle(s(14))]}
       onPress={handlePress}
+      {...(canDrag ? dragProps : null)}
       accessibilityRole="button"
       accessibilityLabel={`${collection.name}, ${completedCount} von ${total} erledigt`}
     >
@@ -55,6 +60,7 @@ export function HabitCollectionItem({
           </Text>
         </View>
       </View>
+      {canDrag && <DragHandle visible={isEditing} />}
     </Pressable>
   );
 }

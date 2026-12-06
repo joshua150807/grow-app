@@ -1,33 +1,28 @@
-import { ActivityIndicator, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useEffect, useRef } from 'react';
+import { ActivityIndicator, Animated, Image, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
-import { GROW_AVATAR, GROW_COIN, GROW_POINTS_ICON } from '../../../constants/toolAssets';
+import {
+  GROW_AVATAR,
+  GROW_COIN,
+  GROW_POINTS_ICON,
+  PROFILE_STATS_ICONS,
+  PROFILE_STATS_PERIOD_PILL,
+} from '../../../constants/toolAssets';
+import { HAPTIC_TYPE, triggerHaptic } from '../../../lib/haptics';
+import { ART_ASPECT_RATIO, ART_WIDTH, PROFILE_LAYOUT, STATISTICS_PERIODS, frameOf } from './profileCanvasLayout';
 
-const ART_WIDTH = 855;
-const ART_HEIGHT = 1840;
-const ART_ASPECT_RATIO = ART_WIDTH / ART_HEIGHT;
 const PROFILE_BACKGROUND = require('../../../assets/images/profile_background.webp');
-
-function frame(canvasWidth, x, y, width, height) {
-  const scale = canvasWidth / ART_WIDTH;
-  return {
-    left: x * scale,
-    top: y * scale,
-    width: width * scale,
-    height: height * scale,
-  };
-}
+const MIN_TOUCH_SIZE = 44;
 
 function BalanceContent({ canvasWidth, icon, value, label, side }) {
-  const box = side === 'left'
-    ? frame(canvasWidth, 54, 628, 345, 158)
-    : frame(canvasWidth, 454, 628, 345, 158);
+  const box = frameOf(canvasWidth, side === 'left' ? PROFILE_LAYOUT.balanceLeft : PROFILE_LAYOUT.balanceRight);
   const scale = canvasWidth / ART_WIDTH;
   const iconScale = side === 'left' ? 2.2 : 2;
 
   return (
-    <View style={[styles.absoluteCenter, box, styles.balanceContent]}>
+    <View style={[styles.absolute, box, styles.balanceContent]}>
       <Image
         source={icon}
         style={{
@@ -49,44 +44,139 @@ function BalanceContent({ canvasWidth, icon, value, label, side }) {
   );
 }
 
-function PremiumStat({ canvasWidth, item, index }) {
-  const column = index % 3;
-  const row = Math.floor(index / 3);
-  const columns = [49, 300, 570];
-  const widths = [231, 240, 234];
-  const box = frame(canvasWidth, columns[column], row === 0 ? 1003 : 1240, widths[column], 230);
+function PeriodSelector({ canvasWidth, period, onPeriodChange }) {
   const scale = canvasWidth / ART_WIDTH;
+  const segments = PROFILE_LAYOUT.periodSegments;
+  const selectedIndex = Math.max(0, segments.findIndex((segment) => segment.key === period));
+  const segmentWidth = segments[0].width * scale;
+  const position = useRef(new Animated.Value(selectedIndex)).current;
+
+  useEffect(() => {
+    Animated.timing(position, { toValue: selectedIndex, duration: 180, useNativeDriver: true }).start();
+  }, [position, selectedIndex]);
+
+  const track = frameOf(canvasWidth, PROFILE_LAYOUT.periodTrack);
+  // The segments are exactly as tall as the painted track so that labels and the pill share one centre.
+  // The touch target still reaches 44 pt through hitSlop (a minHeight would push the labels down).
+  const verticalSlop = Math.max(0, Math.ceil((MIN_TOUCH_SIZE - track.height) / 2));
 
   return (
-    <View style={[styles.absoluteCenter, box, styles.statContent]}>
-      <MaterialCommunityIcons
-        name={item.icon}
-        size={Math.max(16, 34 * scale)}
-        color={COLORS.gold}
-        style={{ transform: [{ translateY: -18 * scale }, { scale: 2 }] }}
-      />
-      <Text
-        style={[styles.statValue, { fontSize: Math.max(15, 30 * scale), marginTop: 10 * scale }]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-      >
-        {item.value}
-      </Text>
-      <Text
+    <View style={[styles.absolute, track]} accessibilityRole="tablist">
+      <Animated.Image
+        source={PROFILE_STATS_PERIOD_PILL}
+        resizeMode="stretch"
         style={[
-          styles.statLabel,
-          { fontSize: Math.max(8.5, 17 * scale), lineHeight: Math.max(11, 22 * scale), marginTop: 6 * scale },
+          styles.periodPill,
+          { width: segmentWidth, height: track.height, transform: [{ translateX: Animated.multiply(position, segmentWidth) }] },
         ]}
-        numberOfLines={2}
-      >
-        {item.label}
-      </Text>
+      />
+      <View style={styles.periodRow}>
+        {segments.map((segment) => {
+          const selected = segment.key === period;
+          return (
+            <Pressable
+              key={segment.key}
+              onPress={() => {
+                if (selected) return;
+                triggerHaptic(HAPTIC_TYPE.selection);
+                onPeriodChange?.(segment.key);
+              }}
+              style={({ pressed }) => [styles.periodSegment, pressed && styles.pressed]}
+              hitSlop={{ top: verticalSlop, bottom: verticalSlop }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={segment.label}
+            >
+              <Text
+                style={[
+                  styles.periodLabel,
+                  selected && styles.periodLabelSelected,
+                  { fontSize: Math.max(11, 22 * scale) },
+                ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+              >
+                {segment.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
-function ActionContent({ canvasWidth, top, icon, label, disabled, onPress }) {
-  const box = frame(canvasWidth, 48, top, 757, 104);
+function StatisticsBox({ canvasWidth, period, onPeriodChange, onOpenOverview, onOpenTool }) {
+  const scale = canvasWidth / ART_WIDTH;
+  const periodLabel = STATISTICS_PERIODS.find((entry) => entry.key === period)?.label ?? 'Heute';
+  const iconSize = PROFILE_LAYOUT.toolIconSize * scale;
+
+  return (
+    <>
+      {/* Free area of the box: opens the full statistics as well. Interactive elements sit on top. */}
+      <Pressable
+        onPress={onOpenOverview}
+        style={[styles.absolute, frameOf(canvasWidth, PROFILE_LAYOUT.statisticsBox)]}
+        accessible={false}
+        importantForAccessibility="no"
+      />
+
+      <PeriodSelector canvasWidth={canvasWidth} period={period} onPeriodChange={onPeriodChange} />
+
+      <Text
+        style={[
+          styles.absolute,
+          styles.statisticsTitle,
+          frameOf(canvasWidth, PROFILE_LAYOUT.statisticsTitle),
+          { fontSize: Math.max(14, 27 * scale), lineHeight: PROFILE_LAYOUT.statisticsTitle.height * scale },
+        ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        accessibilityRole="header"
+      >
+        Deine Tool-Statistiken
+      </Text>
+
+      {PROFILE_LAYOUT.toolIcons.map((tool) => (
+        <Pressable
+          key={tool.key}
+          onPress={() => {
+            triggerHaptic(HAPTIC_TYPE.light);
+            onOpenTool?.(tool.key);
+          }}
+          style={({ pressed }) => [styles.absolute, frameOf(canvasWidth, tool), styles.toolIconCell, pressed && styles.toolIconPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${tool.label}-Statistik`}
+          accessibilityHint={`Zeitraum: ${periodLabel}`}
+        >
+          <Image
+            source={PROFILE_STATS_ICONS[tool.key]}
+            style={{ width: iconSize * tool.iconScale, height: iconSize * tool.iconScale }}
+            resizeMode="contain"
+          />
+        </Pressable>
+      ))}
+
+      <Pressable
+        onPress={onOpenOverview}
+        style={({ pressed }) => [styles.absolute, frameOf(canvasWidth, PROFILE_LAYOUT.overviewRow), styles.overviewRow, pressed && styles.pressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Gesamtstatistik"
+        accessibilityHint={`Zeitraum: ${periodLabel}`}
+      >
+        <View style={styles.overviewSpacer} />
+        <Text style={[styles.overviewLabel, { fontSize: Math.max(13, 24 * scale) }]} numberOfLines={1}>
+          Gesamtstatistik
+        </Text>
+        <View style={styles.overviewChevron}>
+          <Ionicons name="chevron-forward" size={Math.max(16, 28 * scale)} color={COLORS.softGold} />
+        </View>
+      </Pressable>
+    </>
+  );
+}
+
+function ActionContent({ canvasWidth, box, icon, label, disabled, onPress }) {
   const scale = canvasWidth / ART_WIDTH;
 
   return (
@@ -94,11 +184,11 @@ function ActionContent({ canvasWidth, top, icon, label, disabled, onPress }) {
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
-        styles.absoluteCenter,
-        box,
+        styles.absolute,
+        frameOf(canvasWidth, box),
         styles.actionContent,
         disabled && styles.actionDisabled,
-        pressed && styles.actionPressed,
+        pressed && styles.pressed,
       ]}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
@@ -125,23 +215,27 @@ export default function ProfilePremiumCanvas({
   onAvatarError,
   growPoints,
   growCoins,
-  stats,
+  statisticsPeriod,
+  onStatisticsPeriodChange,
+  onOpenStatistics,
+  onOpenToolStatistics,
   onEditProfile,
   onSettingsPress,
+  onFeedbackPress,
 }) {
   const canvasWidth = Math.min(availableWidth, 430);
   const canvasHeight = canvasWidth / ART_ASPECT_RATIO;
   const scale = canvasWidth / ART_WIDTH;
-  const avatarFrame = frame(canvasWidth, 305, 116, 245, 245);
-  const rawCameraFrame = frame(canvasWidth, 381, 339, 91, 91);
-  const cameraSize = Math.max(44, rawCameraFrame.width);
+  const avatarFrame = frameOf(canvasWidth, PROFILE_LAYOUT.avatar);
+  const rawCameraFrame = frameOf(canvasWidth, PROFILE_LAYOUT.camera);
+  const cameraSize = Math.max(MIN_TOUCH_SIZE, rawCameraFrame.width);
   const cameraFrame = {
     left: rawCameraFrame.left - (cameraSize - rawCameraFrame.width) / 2,
     top: rawCameraFrame.top - (cameraSize - rawCameraFrame.height) / 2,
     width: cameraSize,
     height: cameraSize,
   };
-  const identityFrame = frame(canvasWidth, 82, 465, 689, 96);
+  const [editAction, settingsAction, feedbackAction] = PROFILE_LAYOUT.actions;
 
   return (
     <View style={styles.screen}>
@@ -175,11 +269,11 @@ export default function ProfilePremiumCanvas({
             disabled={!isAvatarEditingEnabled || isUpdatingAvatar}
             onPress={onAvatarPress}
             style={({ pressed }) => [
-              styles.absoluteCenter,
+              styles.absolute,
               cameraFrame,
               styles.cameraTouch,
               { borderRadius: cameraSize / 2 },
-              pressed && styles.actionPressed,
+              pressed && styles.pressed,
             ]}
             accessibilityRole="button"
             accessibilityLabel="Avatar ändern"
@@ -188,7 +282,7 @@ export default function ProfilePremiumCanvas({
             <Ionicons name="camera-outline" size={Math.max(18, 31 * scale)} color={COLORS.softGold} />
           </Pressable>
 
-          <View style={[styles.absoluteCenter, identityFrame, styles.identity]}>
+          <View style={[styles.absolute, frameOf(canvasWidth, PROFILE_LAYOUT.identity), styles.identity]}>
             <Text
               style={[styles.username, { fontSize: Math.max(15, 40 * scale) }]}
               numberOfLines={1}
@@ -209,20 +303,27 @@ export default function ProfilePremiumCanvas({
 
           <Text
             style={[
+              styles.absolute,
               styles.statisticsHeading,
-              frame(canvasWidth, 48, 850, 759, 52),
+              frameOf(canvasWidth, PROFILE_LAYOUT.statisticsHeading),
               { fontSize: Math.max(15, 30 * scale), lineHeight: Math.max(19, 37 * scale) },
             ]}
+            accessibilityRole="header"
           >
             Statistiken
           </Text>
 
-          {stats.map((item, index) => (
-            <PremiumStat key={item.label} canvasWidth={canvasWidth} item={item} index={index} />
-          ))}
+          <StatisticsBox
+            canvasWidth={canvasWidth}
+            period={statisticsPeriod}
+            onPeriodChange={onStatisticsPeriodChange}
+            onOpenOverview={onOpenStatistics}
+            onOpenTool={onOpenToolStatistics}
+          />
 
-          <ActionContent canvasWidth={canvasWidth} top={1539} icon="person-outline" label="Profil bearbeiten" onPress={onEditProfile} />
-          <ActionContent canvasWidth={canvasWidth} top={1670} icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} disabled={!onSettingsPress} />
+          <ActionContent canvasWidth={canvasWidth} box={editAction} icon="person-outline" label="Profil bearbeiten" onPress={onEditProfile} />
+          <ActionContent canvasWidth={canvasWidth} box={settingsAction} icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} disabled={!onSettingsPress} />
+          <ActionContent canvasWidth={canvasWidth} box={feedbackAction} icon="mail-outline" label="Feedback senden" onPress={onFeedbackPress} disabled={!onFeedbackPress} />
         </ImageBackground>
       </ScrollView>
     </View>
@@ -232,7 +333,7 @@ export default function ProfilePremiumCanvas({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   scroll: { flex: 1 },
-  absoluteCenter: { position: 'absolute' },
+  absolute: { position: 'absolute' },
   avatarLayer: { position: 'absolute', overflow: 'visible', zIndex: 10, elevation: 10 },
   avatarClip: { width: '100%', height: '100%', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   remoteAvatar: { width: '100%', height: '100%' },
@@ -260,12 +361,21 @@ const styles = StyleSheet.create({
   balanceText: { justifyContent: 'center', marginLeft: 8 },
   balanceValue: { color: '#FFF5DE', fontWeight: '900' },
   balanceLabel: { marginTop: 2, color: 'rgba(231,220,235,0.72)', fontWeight: '700' },
-  statisticsHeading: { position: 'absolute', color: '#FFF5DE', fontWeight: '800', textAlign: 'center', textAlignVertical: 'center' },
-  statContent: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5 },
-  statValue: { maxWidth: '92%', color: '#FFF5DE', fontWeight: '900', textAlign: 'center' },
-  statLabel: { maxWidth: '94%', color: 'rgba(231,220,235,0.76)', fontWeight: '600', textAlign: 'center' },
+  statisticsHeading: { color: '#FFF5DE', fontWeight: '800', textAlign: 'center', textAlignVertical: 'center' },
+  periodPill: { position: 'absolute', left: 0, top: 0 },
+  periodRow: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
+  periodSegment: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  periodLabel: { color: 'rgba(239,231,242,0.82)', fontWeight: '600' },
+  periodLabelSelected: { color: '#FFF5DE', fontWeight: '800' },
+  statisticsTitle: { color: '#FFF5DE', fontWeight: '800', textAlign: 'center' },
+  toolIconCell: { alignItems: 'center', justifyContent: 'center' },
+  toolIconPressed: { opacity: 0.72, transform: [{ scale: 0.96 }] },
+  overviewRow: { flexDirection: 'row', alignItems: 'center' },
+  overviewSpacer: { width: '12%' },
+  overviewLabel: { flex: 1, color: '#FFF5DE', fontWeight: '600', textAlign: 'center' },
+  overviewChevron: { width: '12%', alignItems: 'flex-end', paddingRight: 6 },
   actionContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   actionText: { color: '#FFF5DE', fontWeight: '800' },
   actionDisabled: { opacity: 0.58 },
-  actionPressed: { opacity: 0.76 },
+  pressed: { opacity: 0.76 },
 });

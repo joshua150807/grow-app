@@ -11,8 +11,12 @@ import {
   renameTrainingDay as renameTrainingDayService,
   addTrainingDay as addTrainingDayService,
 } from '../services/trainingService';
-import { getCachedTrainingPlan, saveCachedTrainingPlan, removeCachedTrainingPlan } from '../services/trainingPlanStorage';
+import { removeCachedTrainingPlan } from '../services/trainingPlanStorage';
 import { getPreloadedToolData, setPreloadedToolData, clearPreloadedToolData } from '../../../../lib/preloadedTools';
+import {
+  offlineAwareLoadMessage,
+  shouldKeepCachedDataOnError,
+} from '../../../../lib/offline/offlineGuard';
 
 export function useTrainingPlan() {
   const preloadedPlan = getPreloadedToolData('trainingPlan');
@@ -44,21 +48,22 @@ export function useTrainingPlan() {
 
       setPlan(data);
       setPreloadedToolData('trainingPlan', data);
-      await saveCachedTrainingPlan(data);
+      // Alter, nicht nutzergebundener Plan-Cache: wird durch den persistenten
+      // Tool-Cache pro Nutzer ersetzt und hier aufgeräumt (Datenschutz).
+      await removeCachedTrainingPlan();
     } catch (e) {
       logger.error('[Training Hook] Load error:', e);
-
-      const cachedPlan = await getCachedTrainingPlan();
       if (!mountedRef.current) return;
 
-      if (cachedPlan) {
+      // Offline mit gespeichertem Stand (Tool-Cache des Nutzers): Plan anzeigen.
+      const cachedPlan = getPreloadedToolData('trainingPlan');
+      if (shouldKeepCachedDataOnError(e, cachedPlan != null)) {
         setPlan(cachedPlan);
-        setPreloadedToolData('trainingPlan', cachedPlan);
         setError(null);
         return;
       }
 
-      setError('Trainingsplan konnte nicht geladen werden. Deine vorhandenen lokalen Daten bleiben bis zum erneuten Versuch sichtbar.');
+      setError(offlineAwareLoadMessage(e, 'Trainingsplan konnte nicht geladen werden.'));
     } finally {
       if (!silent) {
         if (mountedRef.current) {
@@ -93,7 +98,6 @@ export function useTrainingPlan() {
       };
       setPlan(fallbackPlan);
       setPreloadedToolData('trainingPlan', fallbackPlan);
-      await saveCachedTrainingPlan(fallbackPlan);
     }
   }, [loadPlan]);
 

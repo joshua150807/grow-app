@@ -2,6 +2,7 @@ import { logger } from '../../../../lib/logger';
 import { supabase } from '../../../../services/supabaseClient';
 import { resolveMuscleGroup } from '../utils/muscleGroupUtils';
 import { getCurrentUserId } from '../../../../services/authUser';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 function safeText(value, fallback = '') {
   if (value === null || value === undefined) return fallback;
@@ -301,6 +302,7 @@ async function cleanupCreatedPlan(planId, userId) {
 }
 
 export async function createTrainingPlan(planName, daysData) {
+  assertOnline();
   const userId = await getCurrentUserId();
   if (!userId) throw new Error('Nicht eingeloggt');
 
@@ -433,6 +435,7 @@ export async function createTrainingPlan(planName, daysData) {
 }
 
 export async function addExerciseToDay(dayId, exerciseData) {
+  assertOnline();
   const cleanExercise = {
     name: safeText(exerciseData?.name),
     muscle_group: resolveMuscleGroup(exerciseData?.muscle_group ?? exerciseData?.muscleGroup, exerciseData?.name),
@@ -466,6 +469,7 @@ export async function addExerciseToDay(dayId, exerciseData) {
 }
 
 export async function updateExercise(exerciseId, exerciseData) {
+  assertOnline();
   const cleanExercise = {
     name: safeText(exerciseData?.name),
     muscle_group: resolveMuscleGroup(exerciseData?.muscle_group ?? exerciseData?.muscleGroup, exerciseData?.name),
@@ -496,6 +500,7 @@ export async function updateExercise(exerciseId, exerciseData) {
 }
 
 export async function deleteExercise(exerciseId) {
+  assertOnline();
   const { error } = await supabase
     .from('training_exercises')
     .delete()
@@ -505,6 +510,7 @@ export async function deleteExercise(exerciseId) {
 }
 
 export async function deleteTrainingPlan(planId) {
+  assertOnline();
   const { error } = await supabase
     .from('training_plans')
     .delete()
@@ -514,6 +520,7 @@ export async function deleteTrainingPlan(planId) {
 }
 
 export async function renameTrainingDay(dayId, newName) {
+  assertOnline();
   const { data, error } = await supabase
     .from('training_days')
     .update({ name: safeText(newName, 'Trainingstag') })
@@ -526,6 +533,7 @@ export async function renameTrainingDay(dayId, newName) {
 }
 
 export async function addTrainingDay(planId, dayName, dayType = 'gym') {
+  assertOnline();
   const cleanDayType = normalizeDayType(dayType);
 
   const cleanName = safeText(dayName, getDefaultDayName(cleanDayType, 0));

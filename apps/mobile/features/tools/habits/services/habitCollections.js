@@ -2,6 +2,7 @@ import {
   ProfileApiError,
   requestProfileV1,
 } from '../../../profile/services/profiles';
+import { assertOnline } from '../../../../lib/offline/offlineGuard';
 
 export class HabitCollectionApiError extends Error {
   constructor(message, { status = null, code = null } = {}) {
@@ -90,6 +91,7 @@ export async function getHabitCollection(collectionId) {
 }
 
 export async function createHabitCollection(payload) {
+  assertOnline();
   if (!payload || typeof payload !== 'object') {
     throw new Error('Collection payload is required.');
   }
@@ -118,6 +120,7 @@ export async function createHabitCollection(payload) {
 }
 
 export async function updateHabitCollection(collectionId, payload) {
+  assertOnline();
   if (!collectionId) throw new Error('Collection ID is required.');
   if (!payload || typeof payload !== 'object') {
     throw new Error('Update payload is required.');
@@ -151,6 +154,7 @@ export async function updateHabitCollection(collectionId, payload) {
 }
 
 export async function deleteHabitCollection(collectionId, expectedVersion) {
+  assertOnline();
   if (!collectionId) throw new Error('Collection ID is required.');
   if (typeof expectedVersion !== 'number' || expectedVersion < 1) {
     throw new Error('Valid expected_version is required.');

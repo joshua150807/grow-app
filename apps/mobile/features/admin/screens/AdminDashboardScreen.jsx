@@ -18,6 +18,10 @@ import AdminLoadingState from '../components/AdminLoadingState';
 import AdminErrorState from '../components/AdminErrorState';
 import AdminStatCard from '../components/AdminStatCard';
 import AdminInfoRow from '../components/AdminInfoRow';
+import { loadAdminReports } from '../services/adminReports';
+import { isCommunityEnabled } from '../../community/communityFlags';
+
+const COMMUNITY_ENABLED = isCommunityEnabled();
 
 const emptyStats = {
   totalUsers: 0,
@@ -80,6 +84,26 @@ export default function AdminDashboardScreen() {
     }, [checkAccessAndLoadStats])
   );
 
+  const [openReports, setOpenReports] = useState(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!COMMUNITY_ENABLED) return undefined;
+      let active = true;
+      loadAdminReports({ status: 'open', limit: 1 })
+        .then((result) => {
+          if (active) setOpenReports(result.openCount);
+        })
+        .catch((error) => {
+          logger.debug('Offene Meldungen konnten nicht geladen werden:', error?.code ?? 'UNKNOWN');
+          if (active) setOpenReports(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
   if (isLoading) {
     return <AdminLoadingState text="CEO Dashboard wird geladen..." />
   }
@@ -126,7 +150,17 @@ export default function AdminDashboardScreen() {
             label="Feedbacks"
             value={formatNumber(stats.totalFeedbacks)}
             onPress={() => router.push('/admin-feedback')}
-          />  
+          />
+
+          {COMMUNITY_ENABLED ? (
+            <AdminStatCard
+              icon="flag-outline"
+              label="Meldungen"
+              value={openReports === null ? '–' : formatNumber(openReports)}
+              subLabel="offen · Community"
+              onPress={() => router.push('/admin-reports')}
+            />
+          ) : null}
 
           <AdminStatCard
             icon="play-circle-outline"
