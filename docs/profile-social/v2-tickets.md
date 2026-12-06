@@ -53,8 +53,15 @@ Funktionsumfang und Ablauf wie Instagram, Optik im Grow-Design (App-Store-Guidel
 - [ ] Gespeichert als `track_id` + Startzeit + Länge; der Viewer spielt den Ausschnitt ab
 - [ ] Voraussetzung: Lizenz, die Nutzung in nutzergenerierten Inhalten in einer App erlaubt (Recherche und Preise vor dem Bau)
 
-**S17d Enge Freunde**
-- [ ] Liste „Enge Freunde“ verwalten; Story nur für diese Liste (grüner statt goldener Ring, Farbe im Grow-Design)
+**S17d Enge Freunde**  ✅ Code fertig – Gerätetest offen (nur OTA, kein nativer Build)
+- [x] Liste „Enge Freunde“ verwalten (Profil-Story erstellen → „Liste bearbeiten“ oder langer Druck auf „Enge Freunde“; Route `/social/close-friends`): eigene Liste oben, darunter Follower, Suche nach Nutzernamen. Höchstens 500. Niemand wird benachrichtigt, nur du siehst die Liste.
+- [x] Teilen mit zwei Knöpfen: „Deine Story“ (alle wie bisher) oder „Enge Freunde“ (`audience = close_friends`).
+- [x] Grüner Ring (`COLORS.closeFriends`) in Story-Leiste und Profil, wenn eine ungesehene Enge-Freunde-Story dabei ist; im Viewer ein grünes „Enge Freunde“-Abzeichen.
+- [x] Backend: Tabelle `close_friends` (backend-only), Spalte `stories.audience`. Stories, Leiste und Highlights zeigen Enge-Freunde-Stories nur Personen auf der Liste (und der Autorin/dem Autor). Wer blockiert ist, kann nicht auf die Liste.
+- API: `GET /v1/social/close-friends`, `PUT`/`DELETE /v1/social/close-friends/:userId`; `POST /v1/social/stories` nimmt optional `audience`.
+- Migration: `supabase/migrations/20261215120000_social_close_friends.sql`. Kontrolle: `select to_regclass('public.close_friends'), (select count(*) from information_schema.columns where table_name='stories' and column_name='audience');` → `close_friends`, `1`.
+- Rollback: `docs/profile-social/rollback_social_close_friends.sql` (löscht Enge-Freunde-Stories). Muss **vor** dem Rollback von S20 laufen.
+- Gerätetest: A setzt B auf die Liste, teilt an Enge Freunde → B sieht grünen Ring, C (Follower, nicht auf der Liste) sieht die Story nicht. B entfernen → Story verschwindet für B.
 
 **S17e Viewer**
 - [ ] Wischen zur nächsten/vorigen Person, Wischen nach unten schließt

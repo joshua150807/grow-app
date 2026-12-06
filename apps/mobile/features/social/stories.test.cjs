@@ -57,8 +57,9 @@ test('normalizes stories, overlays and video posters', () => {
 
 test('normalizes tray, viewers and highlights', () => {
   assert.deepEqual(stories.normalizeTray({ items: [{ author: { id: 'u1', username: 'a' }, is_own: true, has_unseen: true, story_count: 2 }, { nope: 1 }] }), [
-    { author: { id: 'u1', username: 'a', avatarUrl: null }, isOwn: true, hasUnseen: true, storyCount: 2, latestAt: null },
+    { author: { id: 'u1', username: 'a', avatarUrl: null }, isOwn: true, hasUnseen: true, closeFriends: false, storyCount: 2, latestAt: null },
   ]);
+  assert.equal(stories.normalizeTray({ items: [{ author: { id: 'u1', username: 'a' }, close_friends: true }] })[0].closeFriends, true);
   const viewers = stories.normalizeViewerPage({ viewers: [{ id: 'u2', username: 'b', viewed_at: 't' }], view_count: 1, next_cursor: null });
   assert.equal(viewers.viewers[0].viewedAt, 't');
   assert.equal(viewers.viewCount, 1);
@@ -264,4 +265,51 @@ test('story reply permission comes from the server (S18b)', () => {
   assert.equal(stories.normalizeStoryData({ ...rawStory, is_own: false, can_reply: false }).canReply, false);
   // Older APIs: unknown, the viewer falls back to its own rule.
   assert.equal(stories.normalizeStoryData({ ...rawStory, is_own: false }).canReply, null);
+});
+
+test('S17d: close friends audience, tray flag, list and ring', async () => {
+  assert.equal(stories.normalizeStory({ story: { ...rawStory, audience: 'close_friends' } }).audience, 'close_friends');
+  assert.equal(stories.normalizeStory({ story: rawStory }).audience, 'everyone');
+  assert.equal(stories.normalizeStory({ story: { ...rawStory, audience: 'weird' } }).audience, 'everyone');
+
+  const list = stories.normalizeCloseFriends({
+    users: [{ id: 'a', username: 'anna', avatar_url: 'https://a.jpg' }, { id: 1 }, null],
+    count: 1,
+    max: 500,
+  });
+  assert.deepEqual(list, { users: [{ id: 'a', username: 'anna', avatarUrl: 'https://a.jpg' }], max: 500 });
+  assert.throws(() => stories.normalizeCloseFriends({}));
+
+  const { mergeCloseFriendRows } = loadModule(path.resolve(__dirname, './utils/closeFriends.js'));
+  assert.deepEqual(
+    mergeCloseFriendRows([{ id: 'a' }], [{ id: 'b' }, { id: 'a' }]).map((row) => row.id),
+    ['a', 'b'],
+  );
+  assert.deepEqual(mergeCloseFriendRows(null, undefined), []);
+
+  const ring = loadModule(path.resolve(__dirname, './hooks/useProfileStories.js'), {
+    react: { useCallback: (fn) => fn, useState: (v) => [v, () => {}] },
+    'expo-router': { useFocusEffect: () => {} },
+    '../services/storyApi': { getUserStories: async () => [] },
+  });
+  assert.equal(ring.hasUnseenCloseFriends([{ audience: 'close_friends', isOwn: false, seenByMe: false }]), true);
+  assert.equal(ring.hasUnseenCloseFriends([{ audience: 'close_friends', isOwn: false, seenByMe: true }]), false);
+  assert.equal(ring.hasUnseenCloseFriends([{ audience: 'everyone', isOwn: false, seenByMe: false }]), false);
+
+  const calls = [];
+  const api = loadModule(path.resolve(__dirname, './services/storyApi.js'), {
+    '../../../services/apiClient': { requestApiV1: async (url, options) => { calls.push([url, options]); return null; } },
+    './storyNormalizers': stories,
+    '../utils/storyReactions': loadModule(path.resolve(__dirname, './utils/storyReactions.js')),
+  });
+  await api.createStory({ uploadId: 'u', overlays: [] });
+  await api.createStory({ uploadId: 'u', overlays: [], audience: 'close_friends' });
+  await api.addCloseFriend('x');
+  await api.removeCloseFriend('x');
+  assert.equal('audience' in calls[0][1].body, false);
+  assert.equal(calls[1][1].body.audience, 'close_friends');
+  assert.deepEqual(calls.slice(2).map(([url, options]) => [url, options.method]), [
+    ['/v1/social/close-friends/x', 'PUT'],
+    ['/v1/social/close-friends/x', 'DELETE'],
+  ]);
 });

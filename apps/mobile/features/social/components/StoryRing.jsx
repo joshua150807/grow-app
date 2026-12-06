@@ -10,9 +10,11 @@ import { avatarPreviewProps } from '../utils/avatarPreview';
  * Avatar with a story ring (S10): gold while something is unseen, grey once all is seen,
  * no ring without stories. `showAdd` puts a small "+" on your own avatar.
  * `preview` (S19): long press shows the picture large, unless `onLongPress` is taken.
+ * `closeFriends` (S17d): green instead of gold while unseen.
  */
-export default function StoryRing({ uri, username, size = s(64), state = 'none', showAdd = false, onPress, onLongPress, preview = false, accessibilityLabel }) {
-  const ring = state === 'unseen' ? COLORS.gold : state === 'seen' ? COLORS.borderStrong : 'transparent';
+export default function StoryRing({ uri, username, size = s(64), state = 'none', showAdd = false, closeFriends = false, onPress, onLongPress, preview = false, accessibilityLabel }) {
+  const unseenColor = closeFriends ? COLORS.closeFriends : COLORS.gold;
+  const ring = state === 'unseen' ? unseenColor : state === 'seen' ? COLORS.borderStrong : 'transparent';
   const outer = size + s(8);
   const content = (
     <View style={[styles.ring, { width: outer, height: outer, borderRadius: outer / 2, borderColor: ring }]}>

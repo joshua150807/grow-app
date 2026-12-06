@@ -208,6 +208,7 @@ export default function UserProfileScreen() {
                     username={user.username}
                     size={s(86)}
                     state={storyRing.state}
+                    closeFriends={storyRing.closeFriends}
                     preview
                     onPress={storyRing.state !== 'none' ? () => router.push({ pathname: '/social/stories/[userId]', params: { userId: social.id } }) : undefined}
                     accessibilityLabel={`Story von ${user.username}`}

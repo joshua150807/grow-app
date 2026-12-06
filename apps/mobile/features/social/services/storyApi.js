@@ -1,5 +1,6 @@
 import { requestApiV1 } from '../../../services/apiClient';
 import {
+  normalizeCloseFriends,
   normalizeHighlight,
   normalizeHighlightDetail,
   normalizeHighlightList,
@@ -13,8 +14,23 @@ const ignore = () => null;
 const id = (value) => encodeURIComponent(value);
 const page = (cursor) => ({ query: cursor ? { cursor } : undefined });
 
-export function createStory({ uploadId, overlays = [] }) {
-  return requestApiV1('/v1/social/stories', { method: 'POST', body: { upload_id: uploadId, overlays } }, normalizeStory);
+export function createStory({ uploadId, overlays = [], audience = 'everyone' }) {
+  // Older APIs reject unknown fields, so audience is only sent for close friends.
+  const body = { upload_id: uploadId, overlays, ...(audience === 'close_friends' ? { audience } : {}) };
+  return requestApiV1('/v1/social/stories', { method: 'POST', body }, normalizeStory);
+}
+
+// S17d: "Enge Freunde"
+export function getCloseFriends() {
+  return requestApiV1('/v1/social/close-friends', {}, normalizeCloseFriends);
+}
+
+export function addCloseFriend(userId) {
+  return requestApiV1(`/v1/social/close-friends/${id(userId)}`, { method: 'PUT' }, ignore);
+}
+
+export function removeCloseFriend(userId) {
+  return requestApiV1(`/v1/social/close-friends/${id(userId)}`, { method: 'DELETE' }, ignore);
 }
 
 export function getStoryTray() {

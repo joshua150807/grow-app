@@ -318,6 +318,12 @@ export default function StoryViewerScreen() {
                   <UserAvatar uri={story.author.avatarUrl} username={story.author.username} size={s(32)} />
                   <Text style={styles.username} numberOfLines={1}>{highlight ? highlight.title : story.author.username}</Text>
                   <Text style={styles.time}>{formatRelativeTime(story.createdAt)}</Text>
+                  {story.audience === 'close_friends' ? (
+                    <View style={styles.closeFriendsBadge} accessibilityLabel="Nur für enge Freunde">
+                      <Ionicons name="star" size={s(10)} color={COLORS.white} />
+                      <Text style={styles.closeFriendsText}>Enge Freunde</Text>
+                    </View>
+                  ) : null}
                 </Pressable>
                 <Pressable onPress={openMenu} hitSlop={s(10)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Optionen">
                   <Ionicons name="ellipsis-horizontal" size={s(22)} color={COLORS.white} />
@@ -420,6 +426,8 @@ const styles = StyleSheet.create({
   author: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: s(8) },
   username: { color: COLORS.white, fontSize: sf(14), fontWeight: '800', flexShrink: 1, textShadowColor: 'rgba(0,0,0,0.5)', textShadowRadius: 3 },
   time: { color: 'rgba(255,255,255,0.75)', fontSize: sf(12) },
+  closeFriendsBadge: { flexDirection: 'row', alignItems: 'center', gap: s(3), backgroundColor: COLORS.closeFriends, borderRadius: s(10), paddingHorizontal: s(6), paddingVertical: s(2) },
+  closeFriendsText: { color: COLORS.white, fontSize: sf(11), fontWeight: '700' },
   headerButton: { paddingHorizontal: s(6) },
   pending: { alignSelf: 'flex-start', marginTop: sv(8), backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: s(10), paddingHorizontal: s(10), paddingVertical: sv(4) },
   pendingText: { color: COLORS.softGold, fontSize: sf(12), fontWeight: '700' },

@@ -12,20 +12,28 @@ export function storyRingState(stories) {
   return stories.some((story) => !story.isOwn && !story.seenByMe) ? 'unseen' : 'seen';
 }
 
+/** S17d: green ring when an unseen close-friends story is among them. */
+export function hasUnseenCloseFriends(stories) {
+  return Array.isArray(stories) && stories.some((story) => story.audience === 'close_friends' && !story.isOwn && !story.seenByMe);
+}
+
 export function useProfileStories(userId, enabled = true) {
   const [state, setState] = useState('none');
+  const [closeFriends, setCloseFriends] = useState(false);
 
   const reload = useCallback(async () => {
-    if (!userId || !enabled) { setState('none'); return; }
+    if (!userId || !enabled) { setState('none'); setCloseFriends(false); return; }
     try {
       const { stories } = await getUserStories(userId);
       setState(storyRingState(stories));
+      setCloseFriends(hasUnseenCloseFriends(stories));
     } catch {
       setState('none');
+      setCloseFriends(false);
     }
   }, [enabled, userId]);
 
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
 
-  return { state, reload };
+  return { state, closeFriends, reload };
 }

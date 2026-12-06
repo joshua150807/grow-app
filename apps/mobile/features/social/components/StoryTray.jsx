@@ -40,6 +40,7 @@ function StoryTray({ me, horizontalInset = 0, bleed = true }, ref) {
           uri={own?.author.avatarUrl ?? me?.avatarUrl ?? null}
           username={own?.author.username ?? me?.username ?? ''}
           state={own ? (own.hasUnseen ? 'unseen' : 'seen') : 'none'}
+          closeFriends={own?.closeFriends === true}
           showAdd={!own}
           onPress={() => (own ? openUser(own.author.id) : router.push('/social/create-story'))}
           onLongPress={() => router.push('/social/create-story')}
@@ -53,6 +54,7 @@ function StoryTray({ me, horizontalInset = 0, bleed = true }, ref) {
             uri={item.author.avatarUrl}
             username={item.author.username}
             state={item.hasUnseen ? 'unseen' : 'seen'}
+            closeFriends={item.closeFriends}
             onPress={() => openUser(item.author.id)}
             preview
             accessibilityLabel={`Story von ${item.author.username}`}

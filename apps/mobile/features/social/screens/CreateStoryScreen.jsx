@@ -136,7 +136,7 @@ export default function CreateStoryScreen() {
     setEditing(null);
   }, [editing]);
 
-  const share = useCallback(async () => {
+  const share = useCallback(async (audience = 'everyone') => {
     if (!asset || busy) return;
     setBusy(true);
     try {
@@ -145,7 +145,7 @@ export default function CreateStoryScreen() {
         uploadRef.current = await uploadMedia(asset, { purpose: 'story', onStep: (value) => setStep(value) });
       }
       setStep('publish');
-      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(overlays) });
+      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(overlays), audience });
       postedRef.current = true;
       if (story.status === 'pending_review') {
         Alert.alert('Story wird geprüft', isVideoAsset(asset)
@@ -259,12 +259,30 @@ export default function CreateStoryScreen() {
         </View>
       </View>
 
+      {/* S17d: share to everyone or only to close friends. */}
       <View style={styles.bottomRow}>
+        <Pressable onPress={() => share('everyone')} disabled={busy} style={[styles.shareButton, busy && styles.disabled]} accessibilityRole="button" accessibilityLabel="In deiner Story teilen">
+          {busy ? <ActivityIndicator color={COLORS.background} /> : <Text style={styles.shareText}>Deine Story</Text>}
+        </Pressable>
+        <Pressable
+          onPress={() => share('close_friends')}
+          onLongPress={() => router.push('/social/close-friends')}
+          disabled={busy}
+          style={[styles.shareButton, styles.closeFriendsButton, busy && styles.disabled]}
+          accessibilityRole="button"
+          accessibilityLabel="Nur mit engen Freunden teilen"
+          accessibilityHint="Lange drücken, um die Liste zu bearbeiten"
+        >
+          <Ionicons name="star" size={s(14)} color={COLORS.background} />
+          <Text style={styles.shareText}>Enge Freunde</Text>
+        </Pressable>
+      </View>
+      <View style={styles.hintRow}>
         <Text style={styles.bottomHint} numberOfLines={2}>
           {video ? 'Videos prüft unser Team vor der Veröffentlichung.' : 'Text und Bild werden automatisch geprüft.'}
         </Text>
-        <Pressable onPress={share} disabled={busy} style={[styles.shareButton, busy && styles.disabled]} accessibilityRole="button" accessibilityLabel="Story teilen">
-          {busy ? <ActivityIndicator color={COLORS.background} /> : <Text style={styles.shareText}>Teilen</Text>}
+        <Pressable onPress={() => router.push('/social/close-friends')} disabled={busy} hitSlop={s(8)} accessibilityRole="button">
+          <Text style={styles.listLink}>Liste bearbeiten</Text>
         </Pressable>
       </View>
       {busy && step ? (
@@ -356,9 +374,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(212,106,106,0.8)', borderRadius: s(18), paddingHorizontal: s(12), paddingVertical: sv(6),
   },
   binText: { color: COLORS.white, fontSize: sf(12), fontWeight: '700' },
-  bottomRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(16), paddingTop: sv(10), gap: s(12) },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(16), paddingTop: sv(10), gap: s(10) },
+  hintRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(16), paddingTop: sv(6), gap: s(12) },
   bottomHint: { flex: 1, color: COLORS.textDim, fontSize: sf(12) },
-  shareButton: { backgroundColor: COLORS.gold, borderRadius: s(22), paddingHorizontal: s(22), height: s(44), alignItems: 'center', justifyContent: 'center', minWidth: s(100) },
+  listLink: { color: COLORS.closeFriends, fontSize: sf(12), fontWeight: '800' },
+  shareButton: {
+    flex: 1, flexDirection: 'row', gap: s(6), backgroundColor: COLORS.gold, borderRadius: s(22),
+    paddingHorizontal: s(14), height: s(44), alignItems: 'center', justifyContent: 'center',
+  },
+  closeFriendsButton: { backgroundColor: COLORS.closeFriends },
   shareText: { color: COLORS.background, fontSize: sf(15), fontWeight: '900' },
   disabled: { opacity: 0.7 },
   step: { color: COLORS.softGold, fontSize: sf(12), textAlign: 'center', marginTop: sv(6) },

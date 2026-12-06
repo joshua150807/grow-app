@@ -79,6 +79,8 @@ export function normalizeStoryData(raw) {
     likedByMe: raw.liked_by_me === true,
     // S18b: the server decides (the author's "Story-Antworten von" setting). Missing on older APIs → null.
     canReply: typeof raw.can_reply === 'boolean' ? raw.can_reply : null,
+    // S17d: older APIs do not send it.
+    audience: raw.audience === 'close_friends' ? 'close_friends' : 'everyone',
     likeCount: raw.like_count === null || raw.like_count === undefined ? null : count(raw.like_count),
   };
 }
@@ -104,6 +106,7 @@ export function normalizeTray(payload) {
         author,
         isOwn: raw.is_own === true,
         hasUnseen: raw.has_unseen === true,
+        closeFriends: raw.close_friends === true,
         storyCount: count(raw.story_count),
         latestAt: text(raw.latest_at),
       };
@@ -150,4 +153,15 @@ export function normalizeHighlightDetail(payload) {
   const highlight = normalizeHighlightData(payload?.highlight);
   if (!highlight || !Array.isArray(payload?.stories)) throw new SocialResponseError();
   return { highlight, stories: payload.stories.map(normalizeStoryData).filter(Boolean) };
+}
+
+/** S17d: the own close friends list. */
+export function normalizeCloseFriends(payload) {
+  if (!Array.isArray(payload?.users)) throw new SocialResponseError();
+  return {
+    users: payload.users
+      .filter((user) => user && typeof user.id === 'string' && typeof user.username === 'string')
+      .map((user) => ({ id: user.id, username: user.username, avatarUrl: text(user.avatar_url) })),
+    max: Number.isInteger(payload.max) && payload.max > 0 ? payload.max : 500,
+  };
 }
