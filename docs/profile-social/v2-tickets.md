@@ -12,6 +12,12 @@ Wünsche des Gründers nach dem ersten Gerätetest von S5–S16. Jedes Ticket wi
 | Markieren | Fehlt |
 | Profilbild groß ansehen | Fehlt |
 
+## Entscheidungen des Gründers (06.12.2026)
+1. **Story-Antworten:** Wer die Story sehen darf, darf antworten. Öffentliches Profil: alle. Privates Profil: nur Follower. (Sichtbarkeit ist schon so gebaut: `canViewContent`.)
+2. **Markieren:** wie Instagram: erscheint sofort, die markierte Person kann sich selbst entfernen.
+3. **Teilen:** nur innerhalb der App (Beitrag an einen Account senden → antippen → Beitrag → Profil). Kein Link nach außen.
+4. **Story-Editor:** Umfrage- und Frage-Sticker kommen direkt mit rein. Kein Grow-Wasserzeichen beim Speichern.
+
 ## Reihenfolge (Vorschlag)
 0. **Upload-Fehler** (`MEDIA_STORAGE_UNAVAILABLE`): R2-Variablen auf Railway `community-test`. Kein Code, blockiert alles mit Medien.
 1. **S19** Profilbild groß ansehen: klein, per OTA.
@@ -54,7 +60,7 @@ Funktionsumfang und Ablauf wie Instagram, Optik im Grow-Design (App-Store-Guidel
 - [ ] Wischen zur nächsten/vorigen Person, Wischen nach unten schließt
 - [ ] Musik abspielen, Ton an/aus
 
-Offene Fragen: Umfrage- und Frage-Sticker in V2 oder später? Speichern aufs Gerät mit oder ohne Grow-Wasserzeichen?
+Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur die Person, die die Story erstellt hat; Antworten auf Fragen gehen durch Wortfilter und KI). Speichern aufs Gerät ohne Wasserzeichen.
 
 ---
 
@@ -66,7 +72,21 @@ Offene Fragen: Umfrage- und Frage-Sticker in V2 oder später? Speichern aufs Ger
 - [ ] Push und Aktivität: „hat deine Story geliked“, „hat auf deine Story reagiert“
 - [ ] Melden und Blockieren gelten weiter; Kill-Switch `STORIES_ENABLED`
 
-Offene Frage: Antworten heute nur unter **Freunden** (Chat-Regel der Community). Instagram erlaubt es allen, die die Story sehen. Sollen auch Follower ohne Freundschaft antworten dürfen? Dann entsteht ein Chat mit Nicht-Freunden; das braucht eine Entscheidung zu Nachrichtenanfragen.
+Entschieden: Wer die Story sehen darf, darf antworten und reagieren (siehe Entscheidung 1).
+
+### Plan: Nachrichtenanfragen (Teil von S18)
+Heute sind Chats **in der Datenbank** nur unter Freunden erlaubt (`community_get_or_create_direct`, `community_send_message`, `community_share_post` prüfen bei jeder Nachricht die Freundschaft). Antworten von Nicht-Freunden brauchen deshalb Nachrichtenanfragen wie bei Instagram:
+- Antwortet jemand ohne Freundschaft auf eine Story, entsteht ein Direkt-Chat mit Status **Anfrage**. Unter Freunden bleibt alles wie heute.
+- Die Person mit der Story sieht in der Chat-Liste oben „Anfragen (n)“, nicht in der normalen Liste. Öffnen zeigt die Nachricht mit Story-Vorschau und drei Knöpfe: **Annehmen**, **Löschen**, **Blockieren/Melden**. Lesebestätigung und „schreibt …“ gibt es erst nach dem Annehmen.
+- Bis zur Annahme kann der Absender nur weitere Story-Antworten und Reaktionen schicken (keine freien Nachrichten, keine Videos oder Beiträge), höchstens 3 offene Nachrichten.
+- **Annehmen** macht daraus einen normalen Chat zwischen den beiden, **ohne** Freundschaft. **Löschen** blendet die Anfrage aus; eine spätere Story-Antwort erzeugt eine neue Anfrage (wie Instagram).
+- Neue Einstellung „Story-Antworten von: Alle · Personen, denen ich folge · Niemand“ (Standard: Alle).
+- Push „Neue Nachrichtenanfrage“, ohne den Text im Sperrbildschirm.
+- Blockieren, Melden, Sperren (`community_assert_can_act`) und das Nachrichten-Limit gelten weiter.
+
+**Datenbank (additiv, mit Rückbau-Skript):** `conversations.request_status` (`null` = normal, `pending`, `accepted`) und `request_from`. `messages.story_id` + Kind `story_reply`. Neue Funktion `community_send_story_reply` und `community_accept_message_request` / `community_delete_message_request`. `community_send_message` und `community_share_post` werden ersetzt (`create or replace`, gleiche Signatur): Freunde **oder** angenommene Anfrage. Für Chats ohne Anfrage ändert sich nichts. Weil die Testumgebung die Prod-Datenbank nutzt, gilt die neue Prüfung sofort auch für die Prod-API; dort entstehen aber keine Anfragen, weil nur die neue API sie anlegt.
+
+**Zuerst gebaut (S18a, ohne Chat-Änderung):** Story-Likes, Liste der Likes in der Zuschauer-Liste, Story-Antwort und Reaktion mit Vorschau **unter Freunden**. **Danach (S18b):** Nachrichtenanfragen für alle anderen.
 
 ---
 
@@ -89,7 +109,7 @@ Umsetzung: `features/social/utils/avatarPreview.js` (kleiner Store), `components
 - [ ] Blockierte Personen können nicht markieren und werden nicht vorgeschlagen; private Profile nur für Follower sichtbar
 - [ ] Neue Tabelle `post_tags` (Backend-only), Push und Aktivität „hat dich markiert“
 
-Offene Frage: Sollen Markierungen auf Beiträgen erst nach Bestätigung der markierten Person erscheinen (sicherer, mehr Aufwand) oder sofort (wie Instagram, mit Entfernen-Möglichkeit)?
+Entschieden: Markierungen erscheinen sofort, die markierte Person kann sich selbst entfernen (wie Instagram).
 
 ---
 
@@ -97,6 +117,6 @@ Offene Frage: Sollen Markierungen auf Beiträgen erst nach Bestätigung der mark
 - [ ] **Beitrag in die eigene Story teilen** (Beitrag als Karte in der Story, Tippen öffnet den Beitrag). Nur öffentliche Beiträge oder für Follower, die ihn ohnehin sehen dürfen
 - [ ] **Story, in der man erwähnt wurde, teilen** (aus S20)
 - [ ] Senden an mehrere Chats auf einmal (heute ein Chat)
-- [ ] **Link nach außen** (WhatsApp usw.): braucht eine Web-Seite für Beitrags-Links und Universal Links. Vorschlag: nach dem Release, weil es eine neue öffentliche Angriffsfläche ist
+- [x] ~~Link nach außen~~: entschieden, nicht bauen. Teilen nur innerhalb der App.
 
-Offene Frage: Link nach außen schon vor dem Release?
+Hinweis: „Beitrag an einen Account senden, antippen, Beitrag ansehen, weiter aufs Profil“ gibt es schon (S7), allerdings nur in Chats mit Freunden. Nach S18b auch in angenommenen Anfrage-Chats.
