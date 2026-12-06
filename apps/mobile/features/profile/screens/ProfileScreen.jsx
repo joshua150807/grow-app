@@ -29,6 +29,8 @@ import {
   validateProfileUsername,
 } from '../profileEdit';
 import { isProfileApiV1Enabled, updateMyProfileV1 } from '../services/profiles';
+import MyProfileSocialView from '../../social/screens/MyProfileSocialView';
+import { useSocialAvailability } from '../../social/socialAvailability';
 
 const MOCK_GROW_COINS = 0;
 const DEFAULT_STATISTICS_PERIOD = 'day';
@@ -176,7 +178,9 @@ function ProfileEditModal({
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { username, bio, avatarUrl, growPoints, reloadProfile, applyProfile } = useProfile();
+  const { id: profileId, username, bio, avatarUrl, growPoints, reloadProfile, applyProfile } = useProfile();
+  // Social-Profil (follows, later posts/stories) replaces the canvas while the API has it switched on.
+  const socialAvailable = useSocialAvailability() === true;
   const navigation = useNavigation();
   // The period applies to the three tool icons and the full statistics. It survives going back from the
   // statistics screens and starts at "Heute" again whenever the profile tab is opened.
@@ -271,6 +275,26 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.screen}>
+      {socialAvailable ? (
+        <MyProfileSocialView
+          userId={profileId}
+          username={username}
+          bio={getVisibleProfileBio(bio)}
+          avatarUrl={avatarUrl}
+          hasRemoteAvatar={hasRemoteAvatar}
+          isAvatarEditingEnabled={isAvatarEditingEnabled}
+          isUpdatingAvatar={isUpdatingAvatar}
+          onAvatarPress={showAvatarActions}
+          onAvatarError={handleAvatarImageError}
+          growPoints={formatNumber(growPoints)}
+          topPadding={Math.max(insets.top, sv(4))}
+          bottomPadding={bottomNavReserve + sv(8)}
+          onEditProfile={() => { setProfileSaveError(''); setEditVisible(true); }}
+          onSettingsPress={() => router.push('/profile-settings')}
+          onOpenStatistics={openStatistics}
+          onFeedbackPress={() => router.push('/profile/feedback')}
+        />
+      ) : (
       <ProfilePremiumCanvas
         availableWidth={width}
         topPadding={Math.max(insets.top, sv(4))}
@@ -293,6 +317,7 @@ export default function ProfileScreen() {
         onSettingsPress={() => router.push('/profile-settings')}
         onFeedbackPress={() => router.push('/profile/feedback')}
       />
+      )}
       <ProfileEditModal
         visible={editVisible}
         username={username}

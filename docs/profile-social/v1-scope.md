@@ -105,14 +105,16 @@ Grow bekommt ein persönliches Profil mit dem Funktionsumfang von Instagram: Fol
 6. Admin-Queue im CEO-Dashboard: neue Ansicht „Automatisch blockiert“, dazu Meldungen zu Beiträgen, Kommentaren und Stories. Aktionen: freigeben, entfernen, Nutzer sperren
 7. Alle Entscheidungen werden protokolliert (`moderation_checks`, bestehendes Moderationsprotokoll)
 
-### Feature-Flags
-| Bereich | App | API (Kill-Switch → 404) |
-|---|---|---|
-| Folgen, Profil, Beiträge, Likes, Kommentare, Feed | `EXPO_PUBLIC_SOCIAL_ENABLED` | `SOCIAL_ENABLED` |
-| Stories und Highlights | `EXPO_PUBLIC_STORIES_ENABLED` | `STORIES_ENABLED` |
-| Videos in Beiträgen und Stories | `EXPO_PUBLIC_SOCIAL_VIDEO_ENABLED` | `SOCIAL_VIDEO_ENABLED` |
+### Schalter (Kill-Switch)
+**Kein Build-Flag** (Abweichung vom ersten Entwurf): Das Projekt liefert jede Funktion in jedem Build aus, `scripts/betaBuildConfig.test.cjs` verbietet `EXPO_PUBLIC_*_ENABLED` in den Build-Profilen. Geschaltet wird nur über die API:
 
-Ohne Flag bleibt der Profil-Tab wie bisher. So lässt sich kurz vor dem Release jeder Bereich einzeln abschalten.
+| Bereich | API-Variable (aus → alle Routen antworten 404) |
+|---|---|
+| Folgen, Profil, später Beiträge, Likes, Kommentare, Feed | `SOCIAL_ENABLED` |
+| Stories und Highlights (ab S9) | `STORIES_ENABLED` |
+| Videos in Beiträgen und Stories (ab S11) | `SOCIAL_VIDEO_ENABLED` |
+
+Die App fragt beim Anmelden `GET /v1/social/me/settings` (`features/social/socialAvailability.js`). Antwortet die API mit 404 `NOT_FOUND`, bleibt der bisherige Profil-Tab; Netzwerkfehler ändern den letzten bekannten Stand nicht. Der Stand wird gespeichert, damit der Tab beim Start nicht zwischen den Layouts springt. Damit ist auch ein OTA-Update auf den Produktions-Channel ungefährlich, solange `SOCIAL_ENABLED` auf der Prod-API aus ist.
 
 ## Grenzen & Limits (Vorschlag)
 | Was | Limit |
@@ -147,10 +149,10 @@ Ohne Flag bleibt der Profil-Tab wie bisher. So lässt sich kurz vor dem Release 
 | Ticket | Inhalt | Status |
 |---|---|---|
 | S0 | Dieses Dokument, Entscheidungen 1–5 klären, Preflight-SQL | fertig bis auf OpenAI-Key (Gründer) |
-| S1 | Fundament: Flags (auch im EAS-Profil `community-testflight` und auf `community-test`), Modul `social`, nativer Build mit allen neuen Modulen, Migration `social_profile_settings` + `follows` | offen |
+| S1 | Fundament: Kill-Switch `SOCIAL_ENABLED` + Verfügbarkeits-Prüfung in der App, Modul `social`, Migration `social_profile_settings` + `follows` mit Rückbau-Skript. Nativer Build erst, wenn ein Ticket ihn braucht (Kamera/Editor ab S9/S12; Bilder werden serverseitig verkleinert) | Code fertig (07.12.2026) – Migration, Railway und Gerätetest offen |
 | S2 | Medien und Moderation: Upload-Freigabe, signierte URLs, Löschung, Moderations-Baustein mit OpenAI-Adapter und Wortfilter, Admin-Ansicht „Automatisch blockiert“ | offen |
-| S3 | Folgen und Privatsphäre: API, Folgen-Button, Anfragen, Follower- und Gefolgt-Listen, Follower entfernen, Wechsel öffentlich/privat, Zusammenspiel mit Blockieren | offen |
-| S4 | Profil-Tab neu: eigenes und fremdes Profil im neuen Aufbau, Statistik-Button, Hinweis für bestehende Nutzer | offen |
+| S3 | Folgen und Privatsphäre: API, Folgen-Button, Anfragen, Follower- und Gefolgt-Listen, Follower entfernen, Wechsel öffentlich/privat, Zusammenspiel mit Blockieren | Code fertig (07.12.2026) – Gerätetest offen. Suche in Follower-Listen folgt später |
+| S4 | Profil-Tab neu: eigenes und fremdes Profil im neuen Aufbau, Statistik-Button, Hinweis für bestehende Nutzer | Code fertig (07.12.2026) – Gerätetest und Design-Feedback offen. Hinweis für bestehende Nutzer folgt mit S15 |
 | S5 | Foto-Beiträge: erstellen (Auswahl, Zuschneiden, Bildunterschrift), Raster, Detailansicht, bearbeiten, löschen | offen |
 | S6 | Likes und Kommentare inklusive Moderation, Melden und Abschalten | offen |
 | S7 | Beiträge in Chats senden, Melden von Beiträgen, Erweiterung von `content_reports` | offen |
@@ -165,6 +167,21 @@ Ohne Flag bleibt der Profil-Tab wie bisher. So lässt sich kurz vor dem Release 
 | S16 | Gesamt-QA und Merge | offen |
 
 Reihenfolge: S1 → S2 → S3 → S4 → S5 → S6/S7 → S8 → S9 → S10 → S11 → S12 → S13 → S14 → S15 → S16. Eine Story nutzt die Medien- und Moderations-Bausteine aus S2, deshalb kommen die Stories nach den Foto-Beiträgen.
+
+## Freischalten S1–S4 in der Testumgebung
+Reihenfolge einhalten – vorher ist alles unsichtbar (Profil-Tab bleibt wie bisher):
+1. **Migration** `supabase/migrations/20261207120000_social_follows.sql` im Supabase SQL Editor zwischen `begin;` und `commit;` ausführen (Prod-Datenbank, rein additiv). Kontrolle: `select to_regclass('public.follows'), to_regclass('public.social_profile_settings');` liefert beide Namen. Notfall: `docs/profile-social/rollback_social_follows.sql`.
+2. **Railway `community-test`:** Branch mit diesem Code deployen und `SOCIAL_ENABLED=true` setzen. Auf der Prod-API (`grow-api`) bleibt die Variable weg.
+3. **OTA:** `npm run update:community -- "Social-Profil: Folgen und neues Profil"` aus `apps/mobile` auf dem Branch.
+4. **Testen** mit zwei Accounts (beide haben die Community-Regeln akzeptiert):
+   - Profil-Tab zeigt das neue Layout (Zähler, „Profil bearbeiten“, „Statistiken“, Grow Points); Statistiken, Feedback und Einstellungen sind oben rechts erreichbar
+   - Profilbild ändern und Profil bearbeiten funktionieren wie vorher
+   - Account B öffnet A (Suche → Profil): A ist privat → „Folgen“ wird „Angefragt“, Inhalt zeigt „Dieses Profil ist privat“
+   - A sieht „Follow-Anfragen“ im Profil und bei B „möchte dir folgen“ → Bestätigen → B sieht „Gefolgt“, Zähler stimmt
+   - A: Einstellungen → Privatsphäre → „Privates Profil“ aus → Hinweis → offene Anfragen werden bestätigt
+   - Follower-/Gefolgt-Listen öffnen, Folgen aus der Liste, eigenen Follower entfernen
+   - Blockieren entfernt Follows in beide Richtungen; Blockierte sehen das Profil nicht
+   - Railway-Logs beim ersten Aufruf auf `PGRST20x` prüfen (sollte nicht vorkommen: Zugriff läuft direkt über Postgres)
 
 ## Preflight – bitte in Supabase ausführen (nur lesend, Testumgebung und Prod)
 ```sql
