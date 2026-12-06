@@ -132,7 +132,7 @@ const CONVERSATION_SELECT = `
         where friendship.user_low = conversation.direct_user_low
           and friendship.user_high = conversation.direct_user_high
           and friendship.status = 'accepted'
-      ) or conversation.request_status = 'accepted') and not exists (
+      ) or coalesce(conversation.request_status = 'accepted', false)) and not exists (
         select 1 from public.user_blocks as pair_block
         where (pair_block.blocker_id = conversation.direct_user_low and pair_block.blocked_id = conversation.direct_user_high)
            or (pair_block.blocker_id = conversation.direct_user_high and pair_block.blocked_id = conversation.direct_user_low)
@@ -170,7 +170,8 @@ const CONVERSATION_SELECT = `
     and me.left_at is null`;
 
 /** S18b: a request someone else sent to $1 (open or deleted); hidden from $1's chat list. */
-const INCOMING_REQUEST = "(conversation.request_status in ('pending', 'declined') and conversation.request_from <> $1)";
+// coalesce: ordinary chats have NULL here, and "not NULL" would drop them from the list.
+const INCOMING_REQUEST = "coalesce(conversation.request_status in ('pending', 'declined') and conversation.request_from <> $1, false)";
 
 const MESSAGE_SELECT = `
   select

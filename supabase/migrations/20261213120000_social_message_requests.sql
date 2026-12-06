@@ -318,7 +318,7 @@ BEGIN
     -- S18b: friends, an accepted request, or the sender's own open request (story replies only).
     IF NOT public.community_are_friends(input_user_id, other_user_id)
        AND target.request_status IS DISTINCT FROM 'accepted'
-       AND NOT (target.request_status = 'pending' AND target.request_from = input_user_id) THEN
+       AND NOT coalesce(target.request_status = 'pending' AND target.request_from = input_user_id, false) THEN
       RAISE EXCEPTION USING ERRCODE = 'GRNFR', MESSAGE = 'Users are not friends';
     END IF;
   END IF;

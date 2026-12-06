@@ -383,6 +383,16 @@ describe('social stories (PostgreSQL)', () => {
     expect((await chats.getConversation(author, conversationId))?.request_status).toBe('accepted');
     void back;
 
+    // Former friends without a request cannot slip story replies through the old chat.
+    await pool.query(
+      `insert into public.friendships (user_low, user_high, requester_id, status) values ($1, $2, $1, 'accepted')`,
+      [stranger < author ? stranger : author, stranger < author ? author : stranger],
+    );
+    const oldChat = await chats.getOrCreateDirect(stranger, author);
+    await pool.query('delete from public.friendships');
+    expect(await errorCode(chats.sendStoryReply(stranger, oldChat, { client_message_id: 'dec-0009:0', story_id: storyId, body: 'Hi' }))).toBe('GRNFR');
+    expect((await chats.getConversation(stranger, oldChat))?.can_send).toBe(false);
+
     // Friends: ordinary chat without any request.
     await pool.query(
       `insert into public.friendships (user_low, user_high, requester_id, status) values ($1, $2, $1, 'accepted')`,
