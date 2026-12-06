@@ -139,16 +139,29 @@ Umsetzung: `features/social/utils/avatarPreview.js` (kleiner Store), `components
 
 ---
 
-## S20 – Personen markieren
-- [ ] **Beiträge:** beim Erstellen/Bearbeiten Personen auf dem Bild markieren (Tippen auf eine Stelle → Suche); in der Ansicht erscheinen die Namen durch Tippen aufs Bild
-- [ ] **Stories:** Erwähnungs-Sticker „@name“ (Teil des Editors), die erwähnte Person bekommt eine Nachricht und kann die Story in die eigene Story teilen (→ S21)
-- [ ] **@-Erwähnungen in Bildunterschriften und Kommentaren** als Link zum Profil
-- [ ] Profil: Reiter „Markiert“ mit Beiträgen, in denen man markiert ist
-- [ ] Markierung selbst entfernen; Einstellung „Wer darf mich markieren“: alle / Personen, denen ich folge / niemand
-- [ ] Blockierte Personen können nicht markieren und werden nicht vorgeschlagen; private Profile nur für Follower sichtbar
-- [ ] Neue Tabelle `post_tags` (Backend-only), Push und Aktivität „hat dich markiert“
+## S20 – Personen markieren  ✅ Code fertig – Gerätetest offen
+- [x] **Beiträge:** beim Erstellen und Bearbeiten „Personen markieren“ → Foto antippen → Person suchen. Namen tippen entfernt sie wieder. Höchstens 20 Personen pro Beitrag, auf Videos nicht möglich. In der Ansicht blendet ein einfaches Tippen aufs Foto die Namen ein (Doppeltippen bleibt Like); Tippen auf einen Namen öffnet das Profil. Kleines Personen-Symbol unten links zeigt, dass jemand markiert ist
+- [x] **@-Erwähnungen** in Bildunterschriften und Kommentaren sind antippbar (öffnen das Profil). Beim Tippen von „@“ erscheinen Vorschläge
+- [x] Profil: Reiter **„Markiert“** neben den Beiträgen (eigene und fremde Profile; private Profile nur für Follower)
+- [x] **Markierung selbst entfernen:** „…“ am Beitrag → „Markierung entfernen“
+- [x] Einstellungen → **„Wer darf mich markieren: Alle · Denen ich folge · Niemand“** (Standard: Alle). Gilt für Fotos und @-Erwähnungen; wer es nicht erlaubt, wird in der Suche ausgegraut. Den @-Namen kann man trotzdem schreiben, es gibt dann aber keine Benachrichtigung
+- [x] Blockierte (in beide Richtungen) werden nicht vorgeschlagen, nicht markiert und nicht angezeigt. Markierte und erwähnte Personen dürfen den Beitrag öffnen, auch wenn das Profil privat ist (wie Instagram)
+- [x] Push „Neue Markierung“ / „Neue Erwähnung“ (ohne Inhalt) und Aktivität „hat dich in einem Beitrag markiert.“ / „… erwähnt“. Bei Beiträgen in Prüfung erst nach der Freigabe
+- [ ] **Stories:** Erwähnungs-Sticker „@name“ kommt mit dem Story-Editor in S17
 
-Entschieden: Markierungen erscheinen sofort, die markierte Person kann sich selbst entfernen (wie Instagram).
+Umsetzung: neue Tabellen `post_tags` und `social_mentions` (Backend-only), Spalte `social_profile_settings.tag_permission`. API: `tags` bei `POST/PATCH /v1/social/posts`, `GET /v1/social/tags/search`, `DELETE /v1/social/posts/:id/tags/me`, `GET /v1/social/profiles/:id/tagged`, `GET /v1/social/users/by-username/:username`. Alte App-Versionen senden keine Tags und ignorieren die neuen Felder.
+
+**Freischalten S20 in der Testumgebung:**
+1. Migration im Supabase SQL Editor ausführen: `supabase/migrations/20261214120000_social_tags_mentions.sql`. Kontrolle: `select to_regclass('public.post_tags'), to_regclass('public.social_mentions'), (select count(*) from information_schema.columns where table_name = 'social_profile_settings' and column_name = 'tag_permission');` liefert `post_tags`, `social_mentions`, `1`. **Vorher schlagen auf `community-test` Beiträge und Feed fehl** (die API liest `post_tags`). Die Prod-API ist nicht betroffen.
+   Notfall: `docs/profile-social/rollback_social_tags_mentions.sql` (vor `rollback_social_message_requests.sql`).
+2. Railway `community-test` deployt den Branch automatisch.
+3. OTA (am Ende gesammelt): `npm run update:community -- "S20: Personen markieren"`
+4. Testen mit A und B:
+   - A erstellt einen Beitrag, markiert B auf dem Foto und schreibt „mit @B“ → B bekommt Push „Neue Markierung“ (nur eine), Aktivität zeigt die Markierung
+   - Im Beitrag: Foto einmal antippen → Name erscheint; antippen öffnet B's Profil. B's Profil → Reiter „Markiert“ zeigt den Beitrag
+   - B: „…“ → „Markierung entfernen“ → Name und Eintrag unter „Markiert“ verschwinden
+   - B stellt „Wer darf mich markieren: Niemand“ → A sieht B in der Suche ausgegraut
+   - Kommentar mit @B → Push „Neue Erwähnung“, Tippen auf @B öffnet das Profil
 
 ---
 

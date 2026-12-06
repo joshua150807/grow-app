@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 
@@ -12,15 +13,24 @@ import PillButton from '../../community/components/PillButton';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles } from '../../community/styles/communityStyles';
 import MediaCarousel from '../components/MediaCarousel';
+import MentionSuggestionList from '../components/MentionSuggestionList';
+import TagPeopleSheet from '../components/TagPeopleSheet';
+import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { getPost, updatePost } from '../services/postApi';
+import { fromPostTags, tagSummary, toApiTags } from '../utils/postTags';
 import { MAX_CAPTION_LENGTH, captionRemaining } from '../utils/postDraft';
 
-/** Edit caption and the comments switch of an own post. Images stay as they are. */
+/** Edit caption, tagged people (S20) and the comments switch of an own post. Images stay as they are. */
 export default function EditPostScreen() {
   const { postId } = useLocalSearchParams();
   const [post, setPost] = useState(null);
   const [caption, setCaption] = useState('');
   const [commentsEnabled, setCommentsEnabled] = useState(true);
+  const [tags, setTags] = useState([]);
+  const [tagging, setTagging] = useState(false);
+  const [selection, setSelection] = useState(undefined);
+  const [forcedSelection, setForcedSelection] = useState(undefined);
+  const mention = useMentionSuggestions(caption, selection);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
@@ -33,10 +43,14 @@ export default function EditPostScreen() {
         setPost(loaded);
         setCaption(loaded.caption);
         setCommentsEnabled(loaded.commentsEnabled);
+        setTags(fromPostTags(loaded));
       })
       .catch((err) => { if (active) setError(getCommunityErrorMessage(err, 'Der Beitrag konnte nicht geladen werden.')); });
     return () => { active = false; };
   }, [postId]);
+
+  const tagKey = (list) => JSON.stringify(list.map((tag) => [tag.key, tag.userId, tag.x, tag.y]));
+  const tagsChanged = Boolean(post) && tagKey(tags) !== tagKey(fromPostTags(post));
 
   const save = useCallback(async () => {
     if (!post || saving) return;
@@ -44,16 +58,20 @@ export default function EditPostScreen() {
     setError(null);
     try {
       // A flagged caption puts the post back under review; the detail screen shows the banner.
-      await updatePost(post.id, { caption: caption.trim(), commentsEnabled });
+      await updatePost(post.id, {
+        caption: caption.trim(),
+        commentsEnabled,
+        ...(tagsChanged ? { tags: toApiTags(tags, post.media.map((item) => item.id)) } : {}),
+      });
       router.back();
     } catch (err) {
       setError(getCommunityErrorMessage(err, 'Änderungen konnten nicht gespeichert werden.'));
     } finally {
       setSaving(false);
     }
-  }, [caption, commentsEnabled, post, saving]);
+  }, [caption, commentsEnabled, post, saving, tags, tagsChanged]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const changed = post && (caption.trim() !== post.caption || commentsEnabled !== post.commentsEnabled);
+  const changed = post && (caption.trim() !== post.caption || commentsEnabled !== post.commentsEnabled || tagsChanged);
   const remaining = captionRemaining(caption);
 
   return (
@@ -78,6 +96,8 @@ export default function EditPostScreen() {
                   <TextInput
                     value={caption}
                     onChangeText={setCaption}
+                    selection={forcedSelection}
+                    onSelectionChange={(event) => { setSelection(event.nativeEvent.selection); setForcedSelection(undefined); }}
                     placeholder="Bildunterschrift"
                     placeholderTextColor={COLORS.textFaint}
                     style={styles.caption}
@@ -87,6 +107,30 @@ export default function EditPostScreen() {
                   />
                   <Text style={[styles.counter, remaining < 100 && styles.counterWarn]}>{remaining}</Text>
                 </View>
+                <MentionSuggestionList
+                  suggestions={mention.suggestions}
+                  style={styles.suggestions}
+                  onPick={(user) => {
+                    const next = mention.pick(user);
+                    setCaption(next.text);
+                    setSelection({ start: next.cursor, end: next.cursor });
+                    setForcedSelection({ start: next.cursor, end: next.cursor });
+                  }}
+                />
+                <Pressable
+                  onPress={() => setTagging(true)}
+                  disabled={saving}
+                  style={({ pressed }) => [styles.tagRow, pressed && { opacity: 0.7 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Personen markieren"
+                >
+                  <Ionicons name="person-add-outline" size={s(19)} color={COLORS.softGold} />
+                  <View style={styles.flex}>
+                    <Text style={styles.switchTitle}>Personen markieren</Text>
+                    {tags.length ? <Text style={styles.tagHint} numberOfLines={1}>{tagSummary(tags)}</Text> : null}
+                  </View>
+                  <Ionicons name="chevron-forward" size={s(16)} color={COLORS.textFaint} />
+                </Pressable>
                 <View style={styles.switchRow}>
                   <Text style={[styles.switchTitle, styles.flex]}>Kommentare erlauben</Text>
                   <Switch
@@ -102,6 +146,15 @@ export default function EditPostScreen() {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+      {post ? (
+        <TagPeopleSheet
+          visible={tagging}
+          photos={post.media.map((item) => ({ key: item.id, uri: item.url ?? item.thumbUrl, isVideo: item.kind === 'video', width: item.width, height: item.height }))}
+          tags={tags}
+          onClose={() => setTagging(false)}
+          onDone={(next) => { setTags(next); setTagging(false); }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -118,5 +171,11 @@ const styles = StyleSheet.create({
   counterWarn: { color: COLORS.errorLight },
   switchRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: sv(8) },
   switchTitle: { color: COLORS.textPrimary, fontSize: sf(15), fontWeight: '700' },
+  suggestions: { marginTop: -sv(8), marginBottom: sv(12), borderRadius: s(12) },
+  tagRow: {
+    flexDirection: 'row', alignItems: 'center', gap: s(10), paddingVertical: sv(12),
+    borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: COLORS.borderSubtle, marginBottom: sv(6),
+  },
+  tagHint: { color: COLORS.textDim, fontSize: sf(12), marginTop: sv(2) },
   notice: { color: COLORS.textDim, fontSize: sf(12), marginTop: sv(10) },
 });

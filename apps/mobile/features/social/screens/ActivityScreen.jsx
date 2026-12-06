@@ -41,7 +41,7 @@ export default function ActivityScreen() {
 
   const open = useCallback((item) => {
     if (item.type === 'follow_request') router.push('/social/requests');
-    else if (item.type === 'comment' && item.postId) router.push({ pathname: '/social/post/comments/[postId]', params: { postId: item.postId } });
+    else if ((item.type === 'comment' || (item.type === 'mention' && item.commentId)) && item.postId) router.push({ pathname: '/social/post/comments/[postId]', params: { postId: item.postId } });
     else if (item.postId) router.push({ pathname: '/social/post/[postId]', params: { postId: item.postId } });
     // Story likes (S18a) open the viewer list of that story, where the hearts are.
     else if (item.type === 'story_like' && item.storyId) router.push({ pathname: '/social/stories/viewers/[storyId]', params: { storyId: item.storyId } });

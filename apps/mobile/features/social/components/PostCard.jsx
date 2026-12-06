@@ -9,6 +9,8 @@ import { avatarPreviewProps } from '../utils/avatarPreview';
 import { formatRelativeTime } from '../services/postNormalizers';
 import { formatCount } from '../utils/followState';
 import MediaCarousel from './MediaCarousel';
+import MentionText from './MentionText';
+import { openProfileById } from '../utils/openProfile';
 
 const CAPTION_PREVIEW = 120;
 
@@ -62,7 +64,13 @@ function PostCard({
         </View>
       ) : null}
 
-      <MediaCarousel media={post.media} active={active} onDoubleTap={isPublished ? () => onDoubleTapLike?.(post) : undefined} />
+      <MediaCarousel
+        media={post.media}
+        active={active}
+        tags={post.tags}
+        onTagPress={(tag) => { void openProfileById(tag.userId); }}
+        onDoubleTap={isPublished ? () => onDoubleTapLike?.(post) : undefined}
+      />
 
       {isPublished ? (
         <View style={styles.actions}>
@@ -86,7 +94,7 @@ function PostCard({
         {post.caption ? (
           <Text style={styles.caption}>
             <Text style={styles.captionName} onPress={() => onAuthor?.(post)}>{post.author.username} </Text>
-            {caption}
+            <MentionText text={caption} />
             {longCaption && !expanded ? <Text style={styles.moreText} onPress={() => setExpanded(true)}> mehr</Text> : null}
           </Text>
         ) : null}

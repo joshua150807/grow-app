@@ -30,6 +30,9 @@ export function getNotificationRoute(data) {
     case 'social_follow_request':
       return '/social/requests';
     case 'social_like':
+    // S20: tags and mentions open the post.
+    case 'social_tag':
+    case 'social_mention':
       return isId(data.post_id) ? `/social/post/${data.post_id}` : '/social/activity';
     default:
       return null;

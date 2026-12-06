@@ -27,7 +27,11 @@ import { getCommunityErrorMessage } from '../../community/utils/communityErrors'
 import { communityStyles } from '../../community/styles/communityStyles';
 import { pickerNeedsBase64 } from '../services/mediaUpload';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
+import MentionSuggestionList from '../components/MentionSuggestionList';
+import TagPeopleSheet from '../components/TagPeopleSheet';
+import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { createPost, deleteMediaUpload } from '../services/postApi';
+import { tagSummary, toApiTags } from '../utils/postTags';
 import { MAX_CAPTION_LENGTH, MAX_POST_IMAGES, assetKey, captionRemaining, mergeSelection, moveItem } from '../utils/postDraft';
 
 /**
@@ -39,6 +43,12 @@ export default function CreatePostScreen() {
   const [assets, setAssets] = useState([]);
   const [caption, setCaption] = useState('');
   const [commentsEnabled, setCommentsEnabled] = useState(true);
+  // S20: tagged people per photo and @mention suggestions in the caption.
+  const [tags, setTags] = useState([]);
+  const [tagging, setTagging] = useState(false);
+  const [selection, setSelection] = useState(undefined);
+  const [forcedSelection, setForcedSelection] = useState(undefined);
+  const mention = useMentionSuggestions(caption, selection);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState(null);
@@ -128,7 +138,7 @@ export default function CreatePostScreen() {
         uploadIds.push(upload.id);
       }
       setProgress({ current: assets.length, total: assets.length, finishing: true });
-      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled });
+      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, tags: toApiTags(tags, assets.map(assetKey)) });
       postedRef.current = true;
       uploadedRef.current.clear();
       if (post.status === 'pending_review') {
@@ -141,7 +151,7 @@ export default function CreatePostScreen() {
       setBusy(false);
       setProgress(null);
     }
-  }, [assets, busy, caption, commentsEnabled]);
+  }, [assets, busy, caption, commentsEnabled, tags]);
 
   const close = useCallback(() => {
     if (busy) return;
@@ -213,6 +223,8 @@ export default function CreatePostScreen() {
             <TextInput
               value={caption}
               onChangeText={setCaption}
+              selection={forcedSelection}
+              onSelectionChange={(event) => { setSelection(event.nativeEvent.selection); setForcedSelection(undefined); }}
               placeholder="Schreibe eine Bildunterschrift …"
               placeholderTextColor={COLORS.textFaint}
               style={styles.caption}
@@ -222,6 +234,31 @@ export default function CreatePostScreen() {
             />
             <Text style={[styles.counter, remaining < 100 && styles.counterWarn]}>{remaining}</Text>
           </View>
+          <MentionSuggestionList
+            suggestions={mention.suggestions}
+            style={styles.suggestions}
+            onPick={(user) => {
+              const next = mention.pick(user);
+              setCaption(next.text);
+              setSelection({ start: next.cursor, end: next.cursor });
+              setForcedSelection({ start: next.cursor, end: next.cursor });
+            }}
+          />
+
+          <Pressable
+            onPress={() => setTagging(true)}
+            disabled={busy || assets.length === 0}
+            style={({ pressed }) => [styles.tagRow, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Personen markieren"
+          >
+            <Ionicons name="person-add-outline" size={s(19)} color={COLORS.softGold} />
+            <View style={styles.flex}>
+              <Text style={styles.switchTitle}>Personen markieren</Text>
+              {tags.length ? <Text style={styles.switchHint} numberOfLines={1}>{tagSummary(tags)}</Text> : null}
+            </View>
+            <Ionicons name="chevron-forward" size={s(16)} color={COLORS.textFaint} />
+          </Pressable>
 
           <View style={styles.switchRow}>
             <View style={styles.flex}>
@@ -251,6 +288,13 @@ export default function CreatePostScreen() {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+      <TagPeopleSheet
+        visible={tagging}
+        photos={assets.map((asset) => ({ key: assetKey(asset), uri: asset.uri, isVideo: isVideoAsset(asset), width: asset.width, height: asset.height }))}
+        tags={tags.filter((tag) => assets.some((asset) => assetKey(asset) === tag.key))}
+        onClose={() => setTagging(false)}
+        onDone={(next) => { setTags(next); setTagging(false); }}
+      />
     </SafeAreaView>
   );
 }
@@ -286,6 +330,12 @@ const styles = StyleSheet.create({
   caption: { color: COLORS.white, fontSize: sf(15), minHeight: sv(90), textAlignVertical: 'top' },
   counter: { alignSelf: 'flex-end', color: COLORS.textFaint, fontSize: sf(11) },
   counterWarn: { color: COLORS.errorLight },
+  suggestions: { marginTop: -sv(8), marginBottom: sv(12), borderRadius: s(12) },
+  tagRow: {
+    flexDirection: 'row', alignItems: 'center', gap: s(10), paddingVertical: sv(12),
+    borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: COLORS.borderSubtle, marginBottom: sv(6),
+  },
+  pressed: { opacity: 0.7 },
   switchRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: sv(8) },
   switchTitle: { color: COLORS.textPrimary, fontSize: sf(15), fontWeight: '700' },
   switchHint: { color: COLORS.textDim, fontSize: sf(12), marginTop: sv(2) },

@@ -8,6 +8,8 @@ import {
   normalizeLikeResult,
   normalizeLikerPage,
   normalizePost,
+  normalizeResolvedUser,
+  normalizeTagCandidates,
   normalizeUpload,
   normalizeUploadGrant,
 } from './postNormalizers';
@@ -34,10 +36,18 @@ export function deleteMediaUpload(uploadId) {
   return requestApiV1(`/v1/social/media/uploads/${id(uploadId)}`, { method: 'DELETE' }, ignore);
 }
 
-export function createPost({ uploadIds, caption, commentsEnabled }) {
+const toTagBody = (tags) => tags.map((tag) => ({ user_id: tag.userId, position: tag.position, x: tag.x, y: tag.y }));
+
+export function createPost({ uploadIds, caption, commentsEnabled, tags = [] }) {
   return requestApiV1('/v1/social/posts', {
     method: 'POST',
-    body: { upload_ids: uploadIds, caption: caption ?? '', comments_enabled: commentsEnabled !== false },
+    body: {
+      upload_ids: uploadIds,
+      caption: caption ?? '',
+      comments_enabled: commentsEnabled !== false,
+      // Older APIs reject unknown fields, so tags are only sent when there are some.
+      ...(tags.length ? { tags: toTagBody(tags) } : {}),
+    },
   }, normalizePost);
 }
 
@@ -45,14 +55,32 @@ export function getPost(postId) {
   return requestApiV1(`/v1/social/posts/${id(postId)}`, {}, normalizePost);
 }
 
-export function updatePost(postId, { caption, commentsEnabled }) {
+export function updatePost(postId, { caption, commentsEnabled, tags }) {
   return requestApiV1(`/v1/social/posts/${id(postId)}`, {
     method: 'PATCH',
     body: {
       ...(caption !== undefined ? { caption } : {}),
       ...(commentsEnabled !== undefined ? { comments_enabled: commentsEnabled } : {}),
+      ...(tags !== undefined ? { tags: toTagBody(tags) } : {}),
     },
   }, normalizePost);
+}
+
+// S20: tags and @mentions
+export function searchTaggablePeople(query) {
+  return requestApiV1('/v1/social/tags/search', { query: { q: query } }, normalizeTagCandidates);
+}
+
+export function removeMyTag(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/tags/me`, { method: 'DELETE' }, ignore);
+}
+
+export function getTaggedPosts(userId, cursor = null) {
+  return requestApiV1(`/v1/social/profiles/${id(userId)}/tagged`, page(cursor), normalizeGridPage);
+}
+
+export function resolveUsername(username) {
+  return requestApiV1(`/v1/social/users/by-username/${id(username)}`, {}, normalizeResolvedUser);
 }
 
 export function deletePost(postId) {

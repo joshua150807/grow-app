@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s } from '../../../constants/layout';
 import PostVideo from './PostVideo';
+import TagLabel from './TagLabel';
 
 /** Like other platforms: portrait at most 4:5, landscape at most 1.91:1; the first item sets the height. */
 export function carouselAspect(media) {
@@ -17,15 +18,21 @@ const DOUBLE_TAP_MS = 260;
 
 /**
  * Swipeable post media with page dots. A double tap calls onDoubleTap (like), a single tap on a
- * video toggles its sound.
+ * video toggles its sound. S20: with `tags`, a single tap shows or hides the tagged names; a
+ * person icon bottom left says that someone is tagged on this photo.
  */
-export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, active = true }) {
+export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, active = true, tags, onTagPress }) {
   const window = useWindowDimensions();
   const width = fixedWidth ?? window.width;
   const height = Math.round(width / carouselAspect(media));
   const [index, setIndex] = useState(0);
   const [burst, setBurst] = useState(false);
   const lastTapRef = useRef(0);
+  const singleTapRef = useRef(null);
+  const [showTags, setShowTags] = useState(false);
+  const hasTags = Boolean(tags?.length);
+
+  useEffect(() => () => clearTimeout(singleTapRef.current), []);
 
   const onScroll = useCallback((event) => {
     const next = Math.round(event.nativeEvent.contentOffset.x / width);
@@ -36,13 +43,16 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
     const now = Date.now();
     if (now - lastTapRef.current < DOUBLE_TAP_MS) {
       lastTapRef.current = 0;
+      clearTimeout(singleTapRef.current);
       onDoubleTap?.();
       setBurst(true);
       setTimeout(() => setBurst(false), 650);
     } else {
       lastTapRef.current = now;
+      // A single tap (no second one in time) toggles the tag names.
+      if (hasTags) singleTapRef.current = setTimeout(() => setShowTags((value) => !value), DOUBLE_TAP_MS);
     }
-  }, [onDoubleTap]);
+  }, [hasTags, onDoubleTap]);
 
   if (!media?.length) return <View style={[styles.empty, { width, height: width }]} />;
 
@@ -56,6 +66,7 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
         showsHorizontalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={32}
+        extraData={showTags}
         renderItem={({ item, index: itemIndex }) => (
           <Pressable onPress={handlePress} style={{ width, height }} accessibilityLabel={`Bild ${itemIndex + 1} von ${media.length}`}>
             {item.kind === 'video' ? (
@@ -63,6 +74,22 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
             ) : (
               <Image source={{ uri: item.url ?? item.thumbUrl }} style={{ width, height }} resizeMode="cover" />
             )}
+            {showTags ? tags.filter((tag) => tag.position === itemIndex).map((tag) => (
+              <TagLabel
+                key={tag.userId}
+                username={tag.username}
+                x={tag.x}
+                y={tag.y}
+                boxWidth={width}
+                boxHeight={height}
+                onPress={() => onTagPress?.(tag)}
+              />
+            )) : null}
+            {hasTags && tags.some((tag) => tag.position === itemIndex) ? (
+              <View style={styles.tagBadge} pointerEvents="none">
+                <Ionicons name="person" size={s(12)} color={COLORS.white} />
+              </View>
+            ) : null}
           </Pressable>
         )}
       />
@@ -92,6 +119,10 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
 const styles = StyleSheet.create({
   empty: { backgroundColor: COLORS.darkCard },
   burst: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  tagBadge: {
+    position: 'absolute', left: s(10), bottom: s(10), width: s(24), height: s(24), borderRadius: s(12),
+    backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
+  },
   counter: { position: 'absolute', top: s(10), right: s(10) },
   counterPill: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: s(10), padding: s(5) },
   dots: { position: 'absolute', bottom: s(10), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },

@@ -4,7 +4,7 @@ import { requestApiV1 } from '../../../services/apiClient';
 import { parseTimestamp } from './postNormalizers';
 import { SocialResponseError } from './socialNormalizers';
 
-const TYPES = new Set(['like', 'comment', 'follow', 'follow_request', 'follow_accepted', 'story_like']);
+const TYPES = new Set(['like', 'comment', 'follow', 'follow_request', 'follow_accepted', 'story_like', 'tag', 'mention']);
 const SEEN_KEY = 'grow.social.activitySeenAt.v1';
 
 function text(value) {
@@ -40,6 +40,11 @@ export function activityText(item) {
     case 'follow_request': return 'möchte dir folgen.';
     case 'follow_accepted': return 'hat deine Follow-Anfrage angenommen.';
     case 'story_like': return 'gefällt deine Story.';
+    // S20
+    case 'tag': return 'hat dich in einem Beitrag markiert.';
+    case 'mention':
+      if (!item.commentId) return 'hat dich in einem Beitrag erwähnt.';
+      return item.comment ? `hat dich in einem Kommentar erwähnt: „${item.comment}“` : 'hat dich in einem Kommentar erwähnt.';
     default: return '';
   }
 }

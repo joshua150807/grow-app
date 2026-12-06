@@ -36,6 +36,19 @@ export function normalizeMedia(raw) {
   };
 }
 
+function unit(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : null;
+}
+
+/** S20: a tagged person on one photo; x/y are 0..1 of the photo. */
+export function normalizePostTag(raw) {
+  if (!raw || typeof raw.user?.id !== 'string' || typeof raw.user?.username !== 'string') return null;
+  const x = unit(raw.x);
+  const y = unit(raw.y);
+  if (x === null || y === null) return null;
+  return { userId: raw.user.id, username: raw.user.username, position: Number.isInteger(raw.position) && raw.position >= 0 ? raw.position : 0, x, y };
+}
+
 export function normalizePostData(raw) {
   if (!raw || typeof raw.id !== 'string') return null;
   const author = normalizeAuthor(raw.author);
@@ -48,6 +61,8 @@ export function normalizePostData(raw) {
     commentsEnabled: raw.comments_enabled !== false,
     status: POST_STATUSES.has(raw.status) ? raw.status : 'published',
     media,
+    tags: Array.isArray(raw.tags) ? raw.tags.map(normalizePostTag).filter(Boolean) : [],
+    taggedMe: raw.tagged_me === true,
     likeCount: count(raw.like_count),
     commentCount: count(raw.comment_count),
     likedByMe: raw.liked_by_me === true,
@@ -175,4 +190,18 @@ export function formatRelativeTime(value, now = Date.now()) {
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days} T.`;
   return date.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(days > 300 ? { year: 'numeric' } : {}) });
+}
+
+/** S20: people for tags and @mentions. */
+export function normalizeTagCandidates(payload) {
+  if (!Array.isArray(payload?.users)) throw new SocialResponseError();
+  return payload.users
+    .filter((user) => user && typeof user.id === 'string' && typeof user.username === 'string')
+    .map((user) => ({ id: user.id, username: user.username, avatarUrl: text(user.avatar_url), canTag: user.can_tag === true }));
+}
+
+export function normalizeResolvedUser(payload) {
+  const user = payload?.user;
+  if (!user || typeof user.id !== 'string' || typeof user.username !== 'string') throw new SocialResponseError();
+  return { id: user.id, username: user.username };
 }

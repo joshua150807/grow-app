@@ -26,6 +26,9 @@ import { avatarPreviewProps } from '../utils/avatarPreview';
 import { useCurrentUserId } from '../../community/hooks/useCurrentUserId';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles } from '../../community/styles/communityStyles';
+import MentionSuggestionList from '../components/MentionSuggestionList';
+import MentionText from '../components/MentionText';
+import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { addComment, deleteComment, getComments } from '../services/postApi';
 import { formatRelativeTime } from '../services/postNormalizers';
 import { MAX_COMMENT_LENGTH, appendUnique } from '../utils/commentList';
@@ -45,6 +48,10 @@ export default function CommentsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState('');
+  const [selection, setSelection] = useState(undefined);
+  // Only forced right after a suggestion was picked; a controlled selection makes typing jumpy.
+  const [forcedSelection, setForcedSelection] = useState(undefined);
+  const mention = useMentionSuggestions(draft, selection);
   const [sending, setSending] = useState(false);
   const [reportTarget, setReportTarget] = useState(null);
   const listRef = useRef(null);
@@ -130,7 +137,7 @@ export default function CommentsScreen() {
       <View style={styles.commentText}>
         <Text style={styles.body}>
           <Text style={styles.name} onPress={() => openProfile(item.author.id, currentUserId)}>{item.author.username} </Text>
-          {item.body}
+          <MentionText text={item.body} />
         </Text>
         <Text style={styles.meta}>
           {formatRelativeTime(item.createdAt)}
@@ -162,11 +169,19 @@ export default function CommentsScreen() {
           ) : null}
           ListFooterComponent={loading ? <ActivityIndicator color={COLORS.softGold} style={styles.loader} /> : null}
         />
+        {enabled ? <MentionSuggestionList suggestions={mention.suggestions} onPick={(user) => {
+          const next = mention.pick(user);
+          setDraft(next.text);
+          setSelection({ start: next.cursor, end: next.cursor });
+          setForcedSelection({ start: next.cursor, end: next.cursor });
+        }} /> : null}
         {enabled ? (
           <View style={styles.composer}>
             <TextInput
               value={draft}
               onChangeText={setDraft}
+              selection={forcedSelection}
+              onSelectionChange={(event) => { setSelection(event.nativeEvent.selection); setForcedSelection(undefined); }}
               placeholder="Kommentar hinzufügen …"
               placeholderTextColor={COLORS.textFaint}
               style={styles.input}

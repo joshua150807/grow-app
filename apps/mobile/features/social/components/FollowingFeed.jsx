@@ -72,6 +72,7 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
       return;
     }
     Alert.alert('Beitrag', undefined, [
+      ...(post.taggedMe ? [{ text: 'Markierung entfernen', onPress: () => actions.confirmRemoveTag(post) }] : []),
       { text: 'Melden', style: 'destructive', onPress: () => setReportTarget({ type: 'post', id: post.id, userId: post.author.id, username: post.author.username }) },
       { text: 'Abbrechen', style: 'cancel' },
     ]);

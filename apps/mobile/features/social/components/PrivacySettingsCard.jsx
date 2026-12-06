@@ -12,11 +12,18 @@ const STORY_REPLY_OPTIONS = [
   { value: 'off', label: 'Niemand' },
 ];
 
-/** "Privates Profil" switch and "Story-Antworten von" choice (S18b) for the settings screen
- * (rendered only while Social is available). */
+const TAG_OPTIONS = [
+  { value: 'everyone', label: 'Alle' },
+  { value: 'following', label: 'Denen ich folge' },
+  { value: 'off', label: 'Niemand' },
+];
+
+/** "Privates Profil" switch, "Story-Antworten von" (S18b) and "Wer darf mich markieren" (S20)
+ * for the settings screen (rendered only while Social is available). */
 export default function PrivacySettingsCard({ cardStyle }) {
   const [isPrivate, setIsPrivate] = useState(null);
   const [storyReplies, setStoryReplies] = useState(null);
+  const [tagPermission, setTagPermission] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
@@ -24,7 +31,7 @@ export default function PrivacySettingsCard({ cardStyle }) {
   useEffect(() => {
     mountedRef.current = true;
     getSocialSettings()
-      .then((settings) => { if (mountedRef.current) { setIsPrivate(settings.isPrivate); setStoryReplies(settings.storyReplies); } })
+      .then((settings) => { if (mountedRef.current) { setIsPrivate(settings.isPrivate); setStoryReplies(settings.storyReplies); setTagPermission(settings.tagPermission); } })
       .catch((err) => { if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht geladen werden.')); });
     return () => { mountedRef.current = false; };
   }, []);
@@ -37,6 +44,7 @@ export default function PrivacySettingsCard({ cardStyle }) {
       if (mountedRef.current) {
         setIsPrivate(settings.isPrivate);
         setStoryReplies(settings.storyReplies);
+        setTagPermission(settings.tagPermission);
       }
     } catch (err) {
       if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht gespeichert werden.'));
@@ -84,31 +92,52 @@ export default function PrivacySettingsCard({ cardStyle }) {
         )}
       </View>
       <View style={styles.divider} />
-      <View style={styles.block}>
-        <Text style={styles.label}>Story-Antworten von</Text>
-        <Text style={styles.hint}>
-          Wer auf deine Stories antworten darf. Antworten von Personen, die nicht deine Freunde sind, landen als Anfrage im Chat.
-        </Text>
-        <View style={styles.options}>
-          {STORY_REPLY_OPTIONS.map((option) => {
-            const active = storyReplies === option.value;
-            return (
-              <Pressable
-                key={option.value}
-                onPress={() => { if (!active && !saving && storyReplies !== null) void save({ storyReplies: option.value }); }}
-                disabled={saving || storyReplies === null}
-                style={({ pressed }) => [styles.option, active && styles.optionActive, pressed && styles.pressed]}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: active, disabled: saving || storyReplies === null }}
-                accessibilityLabel={`Story-Antworten von ${option.label}`}
-              >
-                <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={1}>{option.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+      <OptionGroup
+        label="Story-Antworten von"
+        hint="Wer auf deine Stories antworten darf. Antworten von Personen, die nicht deine Freunde sind, landen als Anfrage im Chat."
+        options={STORY_REPLY_OPTIONS}
+        value={storyReplies}
+        disabled={saving}
+        onChange={(value) => { void save({ storyReplies: value }); }}
+      />
+      <View style={styles.divider} />
+      <OptionGroup
+        label="Wer darf mich markieren"
+        hint="Gilt für Markierungen auf Fotos und @-Erwähnungen. Du kannst dich jederzeit selbst aus einem Beitrag entfernen."
+        options={TAG_OPTIONS}
+        value={tagPermission}
+        disabled={saving}
+        onChange={(value) => { void save({ tagPermission: value }); }}
+      />
       {error ? <Text style={styles.error}>{error}</Text> : null}
+    </View>
+  );
+}
+
+function OptionGroup({ label, hint, options, value, disabled, onChange }) {
+  const locked = disabled || value === null;
+  return (
+    <View style={styles.block}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.hint}>{hint}</Text>
+      <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {options.map((option) => {
+          const active = value === option.value;
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => { if (!active && !locked) onChange(option.value); }}
+              disabled={locked}
+              style={({ pressed }) => [styles.option, active && styles.optionActive, pressed && styles.pressed]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: active, disabled: locked }}
+              accessibilityLabel={`${label}: ${option.label}`}
+            >
+              <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={1}>{option.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }

@@ -6,14 +6,19 @@ import { router, useFocusEffect } from 'expo-router';
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
-import { getProfilePosts } from '../services/postApi';
+import { getProfilePosts, getTaggedPosts } from '../services/postApi';
 import ProfileContentPlaceholder from './ProfileContentPlaceholder';
 
 const COLUMNS = 3;
 const GAP = 2;
 
+const TABS = [
+  { key: 'posts', icon: 'grid', label: 'Beiträge' },
+  { key: 'tagged', icon: 'person-circle-outline', label: 'Markiert' },
+];
+
 /**
- * Three-column post grid below the profile header (S5). Private profiles show the lock notice,
+ * Three-column post grid below the profile header (S5), with a "Markiert" tab (S20). Private profiles show the lock notice,
  * own posts under review carry a clock badge. Reloads on focus so new posts appear at once.
  * `horizontalInset` is the parent's horizontal padding; the grid bleeds to the screen edges.
  */
@@ -25,6 +30,7 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
+  const [tab, setTab] = useState('posts');
   const requestRef = useRef(0);
   const canView = profile?.canViewContent === true;
   const userId = profile?.id;
@@ -35,7 +41,7 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
     setLoading(true);
     setError(null);
     try {
-      const page = await getProfilePosts(userId, nextCursor);
+      const page = tab === 'tagged' ? await getTaggedPosts(userId, nextCursor) : await getProfilePosts(userId, nextCursor);
       if (requestId !== requestRef.current) return;
       setPosts((current) => {
         if (!nextCursor) return page.posts;
@@ -50,34 +56,60 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
     } finally {
       if (requestId === requestRef.current) setLoading(false);
     }
-  }, [canView, userId]);
+  }, [canView, tab, userId]);
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   useEffect(() => { if (!canView) { setPosts([]); setLoaded(false); } }, [canView]);
 
+  const switchTab = useCallback((next) => {
+    if (next === tab) return;
+    requestRef.current += 1;
+    setTab(next);
+    setPosts([]);
+    setCursor(null);
+    setLoaded(false);
+    setError(null);
+  }, [tab]);
+
   if (!canView) return <ProfileContentPlaceholder profile={profile} />;
 
-  if (loaded && posts.length === 0 && !error) {
-    return (
-      <View style={styles.empty}>
-        <View style={styles.iconRing}>
-          <Ionicons name="camera-outline" size={s(26)} color={COLORS.softGold} />
-        </View>
-        <Text style={styles.emptyTitle}>{profile.isSelf ? 'Teile deinen ersten Beitrag' : 'Noch keine Beiträge'}</Text>
-        {profile.isSelf && onCreate ? (
-          <Pressable onPress={onCreate} accessibilityRole="button">
-            <Text style={styles.emptyAction}>Beitrag erstellen</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    );
-  }
+  const empty = loaded && posts.length === 0 && !error;
+  const emptyTagged = tab === 'tagged';
 
   return (
     <View style={[styles.wrap, { marginHorizontal: -horizontalInset }]}>
       <View style={styles.tabRow}>
-        <Ionicons name="grid" size={s(20)} color={COLORS.textPrimary} />
+        {TABS.map((item) => (
+          <Pressable
+            key={item.key}
+            onPress={() => switchTab(item.key)}
+            style={[styles.tab, tab === item.key && styles.tabActive]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: tab === item.key }}
+            accessibilityLabel={item.label}
+          >
+            <Ionicons name={item.icon} size={s(21)} color={tab === item.key ? COLORS.textPrimary : COLORS.textFaint} />
+          </Pressable>
+        ))}
       </View>
+      {empty ? (
+        <View style={styles.empty}>
+          <View style={styles.iconRing}>
+            <Ionicons name={emptyTagged ? 'person-circle-outline' : 'camera-outline'} size={s(26)} color={COLORS.softGold} />
+          </View>
+          <Text style={styles.emptyTitle}>
+            {emptyTagged
+              ? (profile.isSelf ? 'Fotos, auf denen du markiert bist' : 'Noch keine Markierungen')
+              : (profile.isSelf ? 'Teile deinen ersten Beitrag' : 'Noch keine Beiträge')}
+          </Text>
+          {emptyTagged && profile.isSelf ? <Text style={styles.emptyHint}>Wenn dich jemand auf einem Foto markiert, erscheint es hier.</Text> : null}
+          {!emptyTagged && profile.isSelf && onCreate ? (
+            <Pressable onPress={onCreate} accessibilityRole="button">
+              <Text style={styles.emptyAction}>Beitrag erstellen</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
       {error ? (
         <Pressable onPress={() => load()} style={styles.error} accessibilityRole="button">
           <Text style={styles.errorText}>{error} Tippen zum Wiederholen.</Text>
@@ -116,7 +148,9 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
 
 const styles = StyleSheet.create({
   wrap: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.borderSubtle },
-  tabRow: { alignItems: 'center', paddingVertical: sv(10) },
+  tabRow: { flexDirection: 'row' },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: sv(10), borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
+  tabActive: { borderBottomColor: COLORS.textPrimary },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: GAP },
   tile: { backgroundColor: COLORS.darkCard },
   image: { width: '100%', height: '100%', backgroundColor: COLORS.darkCard },
@@ -128,12 +162,8 @@ const styles = StyleSheet.create({
   moreText: { color: COLORS.softGold, fontSize: sf(13), fontWeight: '800' },
   error: { paddingHorizontal: s(16), paddingVertical: sv(10) },
   errorText: { color: COLORS.errorLight, fontSize: sf(13) },
-  empty: {
-    alignItems: 'center',
-    paddingVertical: sv(36),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: COLORS.borderSubtle,
-  },
+  empty: { alignItems: 'center', paddingVertical: sv(36), paddingHorizontal: s(24) },
+  emptyHint: { color: COLORS.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(6) },
   iconRing: {
     width: s(60),
     height: s(60),

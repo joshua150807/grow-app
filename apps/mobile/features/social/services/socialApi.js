@@ -50,10 +50,11 @@ export function getSocialSettings() {
 }
 
 /** Sends only what changes: `isPrivate` and/or `storyReplies` (S18b). */
-export function updateSocialSettings({ isPrivate, storyReplies } = {}) {
+export function updateSocialSettings({ isPrivate, storyReplies, tagPermission } = {}) {
   const body = {
     ...(isPrivate !== undefined ? { is_private: Boolean(isPrivate) } : {}),
     ...(storyReplies !== undefined ? { story_replies: storyReplies } : {}),
+    ...(tagPermission !== undefined ? { tag_permission: tagPermission } : {}),
   };
   return requestApiV1('/v1/social/me/settings', { method: 'PATCH', body }, normalizeSocialSettings);
 }

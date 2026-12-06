@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { router } from 'expo-router';
 
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
-import { deletePost, likePost, unlikePost } from '../services/postApi';
+import { deletePost, getPost, likePost, removeMyTag, unlikePost } from '../services/postApi';
 
 /** Optimistic like toggle: flip at once, revert if the API says no. */
 export function toggleLikeState(post) {
@@ -57,6 +57,33 @@ export function usePostActions({ onChange, onDeleted } = {}) {
     ]);
   }, [onDeleted]);
 
+  // S20: remove yourself from a post you are tagged on.
+  const confirmRemoveTag = useCallback((post) => {
+    Alert.alert('Markierung entfernen?', 'Du wirst aus diesem Beitrag entfernt und er erscheint nicht mehr unter „Markiert“ in deinem Profil.', [
+      { text: 'Abbrechen', style: 'cancel' },
+      {
+        text: 'Entfernen',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await removeMyTag(post.id);
+          } catch (error) {
+            if (error?.code !== 'TAG_NOT_FOUND') {
+              Alert.alert('Entfernen fehlgeschlagen', getCommunityErrorMessage(error));
+              return;
+            }
+          }
+          try {
+            onChange?.(await getPost(post.id));
+          } catch (error) {
+            // Tagged was what let a private post be opened; without it the post may be gone for you.
+            if (error?.code === 'POST_NOT_FOUND') onDeleted?.(post.id);
+          }
+        },
+      },
+    ]);
+  }, [onChange, onDeleted]);
+
   const openComments = useCallback((post) => {
     router.push({ pathname: '/social/post/comments/[postId]', params: { postId: post.id } });
   }, []);
@@ -70,5 +97,5 @@ export function usePostActions({ onChange, onDeleted } = {}) {
     else router.push(`/user/${post.author.id}`);
   }, []);
 
-  return { toggleLike, likeFromDoubleTap, confirmDelete, openComments, openLikers, openAuthor };
+  return { toggleLike, likeFromDoubleTap, confirmDelete, confirmRemoveTag, openComments, openLikers, openAuthor };
 }

@@ -62,6 +62,7 @@ export default function PostDetailScreen() {
       return;
     }
     Alert.alert('Beitrag', undefined, [
+      ...(current.taggedMe ? [{ text: 'Markierung entfernen', onPress: () => actions.confirmRemoveTag(current) }] : []),
       {
         text: 'Melden',
         style: 'destructive',
