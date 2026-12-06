@@ -60,13 +60,13 @@ function ModerationCard({ item, busy, onApprove, onRemove }) {
           </Text>
         </View>
         <Text style={styles.cardMeta}>
-          {item.targetType === 'comment' ? 'Kommentar' : item.targetType === 'post' ? 'Ganzer Beitrag' : item.targetType === 'story' ? 'Story' : item.kind === 'video' ? (item.purpose === 'story' ? 'Story-Video' : 'Video') : item.purpose === 'story' ? 'Story-Bild' : 'Bild'}
+          {item.targetType === 'comment' ? 'Kommentar' : item.targetType === 'story_answer' ? 'Antwort auf Story-Frage' : item.targetType === 'post' ? 'Ganzer Beitrag' : item.targetType === 'story' ? 'Story' : item.kind === 'video' ? (item.purpose === 'story' ? 'Story-Video' : 'Video') : item.purpose === 'story' ? 'Story-Bild' : 'Bild'}
           {' · '}{formatDate(item.checkedAt ?? item.createdAt)}
         </Text>
       </View>
 
       {item.text ? <Text style={styles.itemText}>„{item.text}“</Text> : null}
-      {item.targetType === 'comment' ? null : (
+      {item.targetType === 'comment' || item.targetType === 'story_answer' ? null : (
       <Pressable
         onPress={() => setRevealed((value) => !value)}
         accessibilityRole="button"

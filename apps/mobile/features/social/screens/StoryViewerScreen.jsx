@@ -31,6 +31,7 @@ import StoryOverlayLayer from '../components/StoryOverlayLayer';
 import { formatRelativeTime } from '../services/postNormalizers';
 import {
   STORY_REACTIONS,
+  answerQuestion,
   deleteStory,
   getHighlight,
   getUserStories,
@@ -39,15 +40,18 @@ import {
   replyToStory,
   unlikeStory,
   updateHighlight,
+  votePoll,
 } from '../services/storyApi';
-import { MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '../utils/storyState';
+import { MAX_ANSWER_LENGTH, MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '../utils/storyState';
 import { getStoryQueue, neighborUser, swipeAxis, swipeResult } from '../utils/storyQueue';
+import { viewersParams } from '../utils/storyViewersTabs';
 
 /**
  * Story viewer (S10, S13): a user's active stories (`userId`) or a highlight (`highlightId`).
  * Tap right/left to skip, hold to pause. Authors see viewers and likes and can delete; others can
  * like (S18a, only the author sees it), react with a quick emoji or reply (both land in the direct
  * chat with a story preview; non-friends land as a message request, S18b) or report.
+ * S17b: polls, question stickers and @ stickers can be tapped (results and answers: author only).
  * S17e: opened from the story row, swiping left/right (or running past the last/first story) moves
  * to the next/previous person; swiping down closes.
  */
@@ -72,6 +76,8 @@ export default function StoryViewerScreen() {
   const [reportTarget, setReportTarget] = useState(null);
   const [replyFocused, setReplyFocused] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [answerDraft, setAnswerDraft] = useState(null);
+  const [answering, setAnswering] = useState(false);
   const noticeOpacity = useRef(new Animated.Value(0)).current;
   const progress = useRef(new Animated.Value(0)).current;
   const progressValue = useRef(0);
@@ -149,7 +155,7 @@ export default function StoryViewerScreen() {
   // S17e: swipe between people (only with a row order) and swipe down to close.
   const gesture = useRef({ axis: null });
   const swipeState = useRef({});
-  swipeState.current = { queue, userId, replyFocused, reportTarget, screenWidth, screenHeight, switchUser };
+  swipeState.current = { queue, userId, replyFocused: replyFocused || Boolean(answerDraft), reportTarget, screenWidth, screenHeight, switchUser };
   const panResponder = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_event, { dx, dy }) => {
       const { replyFocused: typing, reportTarget: reporting } = swipeState.current;
@@ -216,13 +222,13 @@ export default function StoryViewerScreen() {
 
   // Progress bar drives the timing; it stops while paused and resumes where it stopped.
   useEffect(() => {
-    if (!story || paused || dragging || reportTarget) return undefined;
+    if (!story || paused || dragging || reportTarget || answerDraft) return undefined;
     const total = storyDurationMs(story);
     const remaining = Math.max(0, total * (1 - progressValue.current));
     const animation = Animated.timing(progress, { toValue: 1, duration: remaining, easing: Easing.linear, useNativeDriver: false });
     animation.start(({ finished }) => { if (finished) go(1); });
     return () => animation.stop();
-  }, [dragging, go, paused, progress, reportTarget, story]);
+  }, [answerDraft, dragging, go, paused, progress, reportTarget, story]);
 
   const onPressBox = useCallback((event) => {
     if (paused) return;
@@ -323,6 +329,61 @@ export default function StoryViewerScreen() {
 
   const sendReply = useCallback(() => send(reply.trim()), [reply, send]);
 
+  // S17b: sticker interaction. Changes only touch this story in the local list.
+  const patchStory = useCallback((storyId, patch) => {
+    setStories((items) => items?.map((item) => (item.id === storyId ? { ...item, ...patch(item) } : item)) ?? items);
+  }, []);
+
+  const vote = useCallback(async (option) => {
+    if (!story?.poll || story.poll.myVote !== null) return;
+    const storyId = story.id;
+    patchStory(storyId, (item) => ({ poll: { ...item.poll, myVote: option } }));
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => null);
+    try {
+      await votePoll(storyId, option);
+    } catch (err) {
+      if (err?.code === 'ALREADY_VOTED') return;
+      patchStory(storyId, (item) => ({ poll: { ...item.poll, myVote: null } }));
+      Alert.alert('Nicht abgestimmt', getCommunityErrorMessage(err, 'Deine Stimme konnte nicht gespeichert werden.'));
+    }
+  }, [patchStory, story]);
+
+  const sendAnswer = useCallback(async () => {
+    const body = answerDraft?.text.trim();
+    if (!story || !body || answering) return;
+    const storyId = story.id;
+    setAnswering(true);
+    try {
+      const result = await answerQuestion(storyId, body);
+      patchStory(storyId, (item) => {
+        const myAnswerCount = (item.question?.myAnswerCount ?? 0) + 1;
+        return { question: { ...item.question, myAnswerCount, canAnswer: myAnswerCount < 3 } };
+      });
+      setAnswerDraft(null);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => null);
+      showNotice(result.status === 'pending_review' ? 'Antwort wird geprüft' : 'Antwort gesendet');
+    } catch (err) {
+      if (err?.code === 'ANSWER_LIMIT') {
+        patchStory(storyId, (item) => ({ question: { ...item.question, canAnswer: false } }));
+        setAnswerDraft(null);
+      }
+      Alert.alert('Nicht gesendet', getCommunityErrorMessage(err, 'Deine Antwort konnte nicht gesendet werden.'));
+    } finally {
+      setAnswering(false);
+    }
+  }, [answerDraft, answering, patchStory, showNotice, story]);
+
+  const stickerInteraction = story ? {
+    poll: story.poll,
+    question: story.question,
+    isOwn: story.isOwn,
+    active: story.isActive && story.status === 'published',
+    onVote: vote,
+    onAnswer: (prompt) => setAnswerDraft({ prompt, text: '' }),
+    onMention: (mentionedId) => router.push(`/user/${mentionedId}`),
+    onOpenResults: (tab) => router.push({ pathname: '/social/stories/viewers/[storyId]', params: viewersParams(story, tab) }),
+  } : null;
+
   const toggleLike = useCallback(async () => {
     if (!story) return;
     const liked = !story.likedByMe;
@@ -379,14 +440,14 @@ export default function StoryViewerScreen() {
                 media={{ url: story.media.url, thumbUrl: story.media.thumbUrl }}
                 width={boxWidth}
                 height={boxHeight}
-                playing={!paused && !dragging && !reportTarget}
+                playing={!paused && !dragging && !reportTarget && !answerDraft}
                 loop={false}
                 onEnd={() => go(1)}
               />
             ) : story.media.url ? (
               <Image source={{ uri: story.media.url }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
             ) : null}
-            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} />
+            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={stickerInteraction} />
 
             {notice ? (
               <Animated.View pointerEvents="none" style={[styles.notice, { opacity: noticeOpacity }]}>
@@ -456,7 +517,7 @@ export default function StoryViewerScreen() {
           {story.isOwn ? (
             <Pressable
               style={styles.viewers}
-              onPress={() => router.push({ pathname: '/social/stories/viewers/[storyId]', params: { storyId: story.id } })}
+              onPress={() => router.push({ pathname: '/social/stories/viewers/[storyId]', params: viewersParams(story) })}
               accessibilityRole="button"
               accessibilityLabel={`Gesehen von ${story.viewCount ?? 0}, ${story.likeCount ?? 0} Likes`}
             >
@@ -501,6 +562,33 @@ export default function StoryViewerScreen() {
             </View>
           ) : <View style={styles.footerSpacer} />}
         </View>
+        {answerDraft ? (
+          <View style={styles.answerSheet}>
+            <Text style={styles.answerPrompt} numberOfLines={3}>{answerDraft.prompt}</Text>
+            <View style={styles.replyRow}>
+              <TextInput
+                value={answerDraft.text}
+                onChangeText={(text) => setAnswerDraft((draft) => (draft ? { ...draft, text } : draft))}
+                autoFocus
+                placeholder="Deine Antwort …"
+                placeholderTextColor="rgba(255,255,255,0.55)"
+                style={styles.replyInput}
+                maxLength={MAX_ANSWER_LENGTH}
+                returnKeyType="send"
+                onSubmitEditing={sendAnswer}
+              />
+              <Pressable onPress={sendAnswer} disabled={answering || !answerDraft.text.trim()} hitSlop={s(8)} accessibilityRole="button" accessibilityLabel="Antwort senden">
+                {answering ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="paper-plane" size={s(22)} color={answerDraft.text.trim() ? COLORS.gold : 'rgba(255,255,255,0.4)'} />}
+              </Pressable>
+            </View>
+            <View style={styles.answerFooter}>
+              <Text style={styles.answerHint}>Nur {story.author.username} sieht deine Antwort.</Text>
+              <Pressable onPress={() => setAnswerDraft(null)} hitSlop={s(8)} accessibilityRole="button">
+                <Text style={styles.answerCancel}>Abbrechen</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => router.back()} />
     </SafeAreaView>
@@ -545,6 +633,14 @@ const styles = StyleSheet.create({
     borderRadius: s(18), paddingHorizontal: s(16), paddingVertical: sv(8),
   },
   noticeText: { color: COLORS.white, fontSize: sf(15), fontWeight: '800' },
+  answerSheet: {
+    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: COLORS.darkCard2,
+    borderTopLeftRadius: s(18), borderTopRightRadius: s(18), padding: s(16), paddingBottom: sv(20), gap: sv(10),
+  },
+  answerPrompt: { color: COLORS.white, fontSize: sf(16), fontWeight: '900' },
+  answerFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  answerHint: { color: COLORS.textDim, fontSize: sf(12), flex: 1 },
+  answerCancel: { color: COLORS.softGold, fontSize: sf(13), fontWeight: '800' },
   replyInput: {
     flex: 1, color: COLORS.white, fontSize: sf(14), borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)', borderRadius: s(22),
     paddingHorizontal: s(16), paddingVertical: Platform.OS === 'ios' ? sv(11) : sv(7),

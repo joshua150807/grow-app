@@ -29,7 +29,7 @@ function text(value) {
 export function normalizeModerationItem(raw) {
   if (!raw || typeof raw.id !== 'string') return null;
   if (raw.moderation_status !== 'blocked' && raw.moderation_status !== 'pending_review') return null;
-  const targetType = ['post', 'comment', 'story'].includes(raw.target_type) ? raw.target_type : 'media_upload';
+  const targetType = ['post', 'comment', 'story', 'story_answer'].includes(raw.target_type) ? raw.target_type : 'media_upload';
   const previewUrls = Array.isArray(raw.preview_urls)
     ? raw.preview_urls.filter((url) => typeof url === 'string' && url.length)
     : [];
@@ -40,9 +40,9 @@ export function normalizeModerationItem(raw) {
   ].filter((url) => typeof url === 'string' && url.startsWith('https://'));
   return {
     id: raw.id,
-    // media_upload: a single image or video · post / story: text or media held back · comment: text held back.
+    // media_upload: a single image or video · post / story: text or media held back · comment / story_answer (S17b): text held back.
     targetType,
-    text: targetType === 'post' ? text(raw.caption) : targetType === 'comment' ? text(raw.body) : targetType === 'story' ? text(raw.text) : null,
+    text: targetType === 'post' ? text(raw.caption) : targetType === 'comment' || targetType === 'story_answer' ? text(raw.body) : targetType === 'story' ? text(raw.text) : null,
     purpose: raw.purpose === 'story' ? 'story' : 'post',
     kind: raw.kind,
     status: raw.moderation_status,
@@ -75,7 +75,7 @@ export function loadSocialModerationQueue({ status = 'all', page = 0, limit = 50
   return requestApiV1('/v1/admin/social/moderation', { query: { status, page, limit } }, normalizeModerationQueue);
 }
 
-/** action: 'approve' | 'remove'; targetType: 'media_upload' | 'post' | 'comment' */
+/** action: 'approve' | 'remove'; targetType: 'media_upload' | 'post' | 'comment' | 'story' | 'story_answer' */
 export function reviewSocialModerationItem(itemId, { action, note, targetType = 'media_upload' }) {
   return requestApiV1(`/v1/admin/social/moderation/${encodeURIComponent(itemId)}`, {
     method: 'PATCH',

@@ -2,12 +2,21 @@
 
 export const IMAGE_STORY_MS = 5000;
 export const MAX_STORY_MS = 30_000;
-export const MAX_STORY_OVERLAYS = 12;
+export const MAX_STORY_OVERLAYS = 20;
+// S17b: sticker limits (the API checks the same).
+export const MAX_STORY_MENTIONS = 10;
+export const MIN_POLL_OPTIONS = 2;
+export const MAX_POLL_OPTIONS = 5;
+export const MAX_POLL_QUESTION = 80;
+export const MAX_POLL_OPTION = 25;
+export const MAX_QUESTION_PROMPT = 80;
+export const MAX_ANSWER_LENGTH = 200;
+export const TEXT_ALIGNS = ['center', 'left', 'right'];
 export const MAX_OVERLAY_TEXT = 150;
 export const MAX_REPLY_LENGTH = 500;
 export const MAX_HIGHLIGHT_TITLE = 30;
 
-export const TEXT_COLORS = ['#FFFFFF', '#111111', '#E7C98A', '#FF5A5F', '#4FC3F7', '#7CD992', '#B388FF'];
+export const TEXT_COLORS = ['#FFFFFF', '#111111', '#E7C98A', '#FF5A5F', '#FF9F43', '#FFD93D', '#7CD992', '#4FC3F7', '#3D5AFE', '#B388FF', '#FF6FB5', '#8D6E63'];
 export const TEXT_FONTS = ['classic', 'bold', 'serif', 'mono'];
 export const TEXT_BACKGROUNDS = ['none', 'solid', 'soft'];
 export const STORY_EMOJIS = ['🔥', '💪', '🏋️', '🏃', '🧘', '🥗', '💧', '😴', '✅', '🎯', '🙌', '❤️', '😂', '😮', '👏', '⭐'];
@@ -63,10 +72,71 @@ function localId() {
   return `ov-${Date.now().toString(36)}-${overlayCounter}`;
 }
 
-export function createTextOverlay(text, { color = '#FFFFFF', font = 'classic', background = 'none' } = {}) {
+export function createTextOverlay(text, { color = '#FFFFFF', font = 'classic', background = 'none', align = 'center' } = {}) {
   const value = `${text ?? ''}`.trim().slice(0, MAX_OVERLAY_TEXT);
   if (!value) return null;
-  return { id: localId(), type: 'text', text: value, color, font, background, x: 0.5, y: 0.42, scale: 1, rotation: 0 };
+  return { id: localId(), type: 'text', text: value, color, font, background, align, x: 0.5, y: 0.42, scale: 1, rotation: 0 };
+}
+
+/** S17b: "07:45" in the author's local time. */
+export function timeLabel(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function createTimeOverlay(date = new Date()) {
+  return { id: localId(), type: 'time', label: timeLabel(date), style: 'digital', x: 0.5, y: 0.3, scale: 1.2, rotation: 0 };
+}
+
+export function createMentionOverlay(user) {
+  if (!user?.id || !user?.username) return null;
+  return { id: localId(), type: 'mention', userId: user.id, username: user.username, x: 0.5, y: 0.55, scale: 1, rotation: 0 };
+}
+
+/** Empty answers are dropped; null with fewer than two. */
+export function createPollOverlay(question, options) {
+  const clean = (Array.isArray(options) ? options : [])
+    .map((option) => `${option ?? ''}`.trim().slice(0, MAX_POLL_OPTION))
+    .filter(Boolean)
+    .slice(0, MAX_POLL_OPTIONS);
+  if (clean.length < MIN_POLL_OPTIONS) return null;
+  return { id: localId(), type: 'poll', question: `${question ?? ''}`.trim().slice(0, MAX_POLL_QUESTION), options: clean, x: 0.5, y: 0.6, scale: 1, rotation: 0 };
+}
+
+export function createQuestionOverlay(prompt) {
+  const value = `${prompt ?? ''}`.trim().slice(0, MAX_QUESTION_PROMPT);
+  if (!value) return null;
+  return { id: localId(), type: 'question', prompt: value, x: 0.5, y: 0.6, scale: 1, rotation: 0 };
+}
+
+/** Why a sticker cannot be added right now (null = it can). */
+export function stickerProblem(list, type, userId = null) {
+  if (list.length >= MAX_STORY_OVERLAYS) return `Höchstens ${MAX_STORY_OVERLAYS} Ebenen pro Story.`;
+  if (type === 'poll' && list.some((item) => item.type === 'poll')) return 'Pro Story geht eine Umfrage.';
+  if (type === 'question' && list.some((item) => item.type === 'question')) return 'Pro Story geht ein Frage-Sticker.';
+  if (type === 'mention') {
+    const mentions = list.filter((item) => item.type === 'mention');
+    if (mentions.length >= MAX_STORY_MENTIONS) return `Höchstens ${MAX_STORY_MENTIONS} Erwähnungen pro Story.`;
+    if (userId && mentions.some((item) => item.userId === userId)) return 'Diese Person ist schon erwähnt.';
+  }
+  return null;
+}
+
+/** Whole percentages that add up to 100 (largest remainder); all 0 without votes. */
+export function pollPercentages(counts) {
+  const values = (Array.isArray(counts) ? counts : []).map((value) => Math.max(0, Number(value) || 0));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  if (total === 0) return values.map(() => 0);
+  const raw = values.map((value) => (value * 100) / total);
+  const floors = raw.map(Math.floor);
+  let rest = 100 - floors.reduce((sum, value) => sum + value, 0);
+  const order = raw.map((value, index) => [value - floors[index], index]).sort((a, b) => b[0] - a[0]);
+  for (const [, index] of order) {
+    if (rest <= 0) break;
+    floors[index] += 1;
+    rest -= 1;
+  }
+  return floors;
 }
 
 export function createEmojiOverlay(emoji) {
@@ -99,12 +169,30 @@ const round = (value, digits = 4) => Math.round(value * 10 ** digits) / 10 ** di
 export function toApiOverlays(list) {
   return (Array.isArray(list) ? list : []).slice(0, MAX_STORY_OVERLAYS).map((item) => {
     const base = { x: round(clampUnit(item.x)), y: round(clampUnit(item.y)), scale: round(clampScale(item.scale), 3), rotation: round(normalizeRotation(item.rotation), 2) };
-    if (item.type === 'emoji') return { type: 'emoji', emoji: item.emoji, ...base };
-    return {
-      type: 'text', text: `${item.text}`.trim().slice(0, MAX_OVERLAY_TEXT),
-      color: item.color, background: item.background, font: item.font, ...base,
-    };
-  }).filter((item) => (item.type === 'emoji' ? Boolean(item.emoji) : Boolean(item.text)));
+    switch (item.type) {
+      case 'emoji': return { type: 'emoji', emoji: item.emoji, ...base };
+      case 'time': return { type: 'time', label: item.label, style: item.style === 'pill' ? 'pill' : 'digital', ...base };
+      case 'mention': return { type: 'mention', user_id: item.userId, username: item.username, ...base };
+      case 'poll': return { type: 'poll', question: `${item.question ?? ''}`.trim(), options: item.options, ...base };
+      case 'question': return { type: 'question', prompt: `${item.prompt ?? ''}`.trim(), ...base };
+      default: return {
+        type: 'text', text: `${item.text}`.trim().slice(0, MAX_OVERLAY_TEXT),
+        color: item.color, background: item.background, font: item.font,
+        // Older APIs know no alignment: only sent when it is not the default.
+        ...(item.align && item.align !== 'center' ? { align: item.align } : {}),
+        ...base,
+      };
+    }
+  }).filter((item) => {
+    switch (item.type) {
+      case 'emoji': return Boolean(item.emoji);
+      case 'time': return /^([01]\d|2[0-3]):[0-5]\d$/.test(item.label ?? '');
+      case 'mention': return Boolean(item.user_id && item.username);
+      case 'poll': return Array.isArray(item.options) && item.options.length >= MIN_POLL_OPTIONS;
+      case 'question': return Boolean(item.prompt);
+      default: return Boolean(item.text);
+    }
+  });
 }
 
 /** "noch 5 Std." for own stories; '' once expired. */

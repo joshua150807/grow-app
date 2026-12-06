@@ -45,6 +45,9 @@ export default function ActivityScreen() {
     else if (item.postId) router.push({ pathname: '/social/post/[postId]', params: { postId: item.postId } });
     // Story likes (S18a) open the viewer list of that story, where the hearts are.
     else if (item.type === 'story_like' && item.storyId) router.push({ pathname: '/social/stories/viewers/[storyId]', params: { storyId: item.storyId } });
+    // S17b: an @ sticker opens the author's stories; an answer the own answer list.
+    else if (item.type === 'story_mention') router.push({ pathname: '/social/stories/[userId]', params: { userId: item.actor.id } });
+    else if (item.type === 'story_answer' && item.storyId) router.push({ pathname: '/social/stories/viewers/[storyId]', params: { storyId: item.storyId, question: '1', tab: 'answers' } });
     else router.push(`/user/${item.actor.id}`);
   }, []);
 

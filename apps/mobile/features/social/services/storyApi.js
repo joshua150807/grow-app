@@ -4,10 +4,14 @@ import {
   normalizeHighlight,
   normalizeHighlightDetail,
   normalizeHighlightList,
+  normalizeAnswerResult,
+  normalizePollVoters,
+  normalizeQuestionAnswers,
   normalizeStory,
   normalizeStoryList,
   normalizeTray,
   normalizeViewerPage,
+  normalizeVote,
 } from './storyNormalizers';
 
 const ignore = () => null;
@@ -101,4 +105,25 @@ export function updateHighlight(highlightId, { title, addStoryIds, removeStoryId
 
 export function deleteHighlight(highlightId) {
   return requestApiV1(`/v1/social/highlights/${id(highlightId)}`, { method: 'DELETE' }, ignore);
+}
+
+// S17b: poll and question stickers. Results and answers are for the story's author only.
+export function votePoll(storyId, option) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/poll/vote`, { method: 'PUT', body: { option } }, normalizeVote);
+}
+
+export function getPollVoters(storyId, cursor = null) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/poll/voters`, page(cursor), normalizePollVoters);
+}
+
+export function answerQuestion(storyId, body) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/question/answers`, { method: 'POST', body: { body } }, normalizeAnswerResult);
+}
+
+export function getQuestionAnswers(storyId, cursor = null) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/question/answers`, page(cursor), normalizeQuestionAnswers);
+}
+
+export function deleteQuestionAnswer(storyId, answerId) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/question/answers/${id(answerId)}`, { method: 'DELETE' }, ignore);
 }

@@ -39,13 +39,24 @@ Funktionsumfang und Ablauf wie Instagram, Optik im Grow-Design (App-Store-Guidel
 - [ ] Zoom per Wischen beim Halten
 - [ ] Modi unten: Story · Beitrag (wechselt in den Beitrags-Flow)
 
-**S17b Editor**
-- [ ] Werkzeugleiste rechts: Text, Sticker, Zeichnen, Musik, Speichern aufs Gerät
-- [ ] Text: mehrere Schriften, Farben, Hintergrund, Ausrichtung, Schriftgröße per Regler (Basis aus S12)
-- [ ] Zeichnen: Stift, Marker, Neon, Radierer, Farben, Strichstärke (als Daten gespeichert und vom Server geprüft wie Text)
-- [ ] Sticker: Emoji, Uhrzeit/Datum, Erwähnung (@ → S20), Umfrage? (offen), Frage? (offen)
-- [ ] Hilfslinien beim Verschieben, Papierkorb (vorhanden)
-- [ ] Teilen an: „Deine Story“ oder „Enge Freunde“
+**S17b Editor**: Plan und Entscheidungen in `docs/profile-social/s17b-plan.md`
+
+S17b-1 ✅ Code fertig, Gerätetest offen (OTA, Migration `20261216120000_social_story_stickers.sql`)
+- [x] Text: Ausrichtung (links/mitte/rechts), 12 Farben, Schriften und Hintergrund wie in S12, Größe per Pinch
+- [x] Sticker-Fach (Smiley-Knopf): Uhrzeit (antippen wechselt den Stil), @Erwähnung, Umfrage (2–5 Antworten), Frage, darunter Emojis
+- [x] @Erwähnung: Suche wie S20 (nur Personen, die Erwähnungen erlauben), in Enge-Freunde-Stories nur Personen von der Liste (sonst Fehlermeldung beim Teilen). Push „Neue Erwähnung“ + Aktivität; die erwähnte Person darf die Story öffnen, auch bei privatem Profil. Antippen im Viewer öffnet das Profil.
+- [x] Umfrage: eine Stimme pro Person, nicht änderbar, nur solange die Story läuft. Wer abstimmt, sieht nur „Abgestimmt ✓“; die Autorin/der Autor sieht Prozente am Sticker und in der Zuschauerliste (Tab „Umfrage“: wer hat was gewählt).
+- [x] Frage: Antworten (≤ 200 Zeichen, höchstens 3 pro Person) gehen durch Wortfilter + KI wie Kommentare; auffällige landen in der Admin-Moderation („Antwort auf Story-Frage“). Push „Neue Antwort“ + Aktivität für jede veröffentlichte Antwort. Tab „Antworten“ in der Zuschauerliste, Antworten löschbar.
+- [x] Sticker und Texte in Umfrage/Frage laufen durch die bestehende Ebenenprüfung (auffällig → Story wird geprüft).
+- [x] Papierkorb (vorhanden), Teilen an „Deine Story“ oder „Enge Freunde“ (S17d)
+- API: `PUT /v1/social/stories/:id/poll/vote`, `GET …/poll/voters`, `POST`/`GET …/question/answers`, `DELETE …/question/answers/:answerId`; Story-Antwort hat `poll` und `question`. Admin: `target_type: 'story_answer'`.
+- Kontrolle nach der Migration: `select to_regclass('public.story_poll_votes'), to_regclass('public.story_question_answers'), to_regclass('public.story_mentions');` → alle drei Namen.
+- Rollback: `docs/profile-social/rollback_social_story_stickers.sql` (entfernt Sticker-Ebenen, Stimmen, Antworten, Erwähnungen). Muss **vor** dem S17d-Rollback laufen.
+- Gerätetest: A erstellt Story mit Uhrzeit, @B, Umfrage (3 Antworten) und Frage → B bekommt Push, öffnet die Story (auch wenn A privat ist und B nicht folgt), stimmt ab (sieht nur „Abgestimmt ✓“), antwortet → A bekommt Push, sieht Prozente am Sticker und Tabs „Umfrage“/„Antworten“. Antwort mit Schimpfwort → landet in der Admin-Moderation, A sieht sie erst nach Freigabe.
+
+S17b-2 (nativer Build) offen
+- [ ] Zeichnen: Stift, Marker, Neon, Rückgängig, Alles löschen (react-native-svg)
+- [ ] Speichern aufs Gerät ohne Wasserzeichen (react-native-view-shot, expo-media-library, expo-file-system); Video: offen (Rückfrage)
 
 **S17c Musik** (Option A: lizenzierte Bibliothek)
 - [ ] Bibliothek mit Suche, Genres und „Beliebt“; Tracks liegen bei uns (R2), nicht beim Nutzer
@@ -157,7 +168,7 @@ Umsetzung: `features/social/utils/avatarPreview.js` (kleiner Store), `components
 - [x] Einstellungen → **„Wer darf mich markieren: Alle · Denen ich folge · Niemand“** (Standard: Alle). Gilt für Fotos und @-Erwähnungen; wer es nicht erlaubt, wird in der Suche ausgegraut. Den @-Namen kann man trotzdem schreiben, es gibt dann aber keine Benachrichtigung
 - [x] Blockierte (in beide Richtungen) werden nicht vorgeschlagen, nicht markiert und nicht angezeigt. Markierte und erwähnte Personen dürfen den Beitrag öffnen, auch wenn das Profil privat ist (wie Instagram)
 - [x] Push „Neue Markierung“ / „Neue Erwähnung“ (ohne Inhalt) und Aktivität „hat dich in einem Beitrag markiert.“ / „… erwähnt“. Bei Beiträgen in Prüfung erst nach der Freigabe
-- [ ] **Stories:** Erwähnungs-Sticker „@name“ kommt mit dem Story-Editor in S17
+- [x] **Stories:** Erwähnungs-Sticker „@name“ (S17b-1)
 
 Umsetzung: neue Tabellen `post_tags` und `social_mentions` (Backend-only), Spalte `social_profile_settings.tag_permission`. API: `tags` bei `POST/PATCH /v1/social/posts`, `GET /v1/social/tags/search`, `DELETE /v1/social/posts/:id/tags/me`, `GET /v1/social/profiles/:id/tagged`, `GET /v1/social/users/by-username/:username`. Alte App-Versionen senden keine Tags und ignorieren die neuen Felder.
 

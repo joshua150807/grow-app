@@ -14,7 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 
@@ -22,6 +22,7 @@ import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import DraggableOverlay from '../components/DraggableOverlay';
+import { MentionPicker, PollComposer, QuestionComposer } from '../components/StoryStickerComposers';
 import PostVideo from '../components/PostVideo';
 import { overlayTextStyle } from '../components/StoryOverlayLayer';
 import { pickerNeedsBase64 } from '../services/mediaUpload';
@@ -32,22 +33,37 @@ import {
   MAX_OVERLAY_TEXT,
   MAX_STORY_OVERLAYS,
   STORY_EMOJIS,
+  TEXT_ALIGNS,
   TEXT_BACKGROUNDS,
   TEXT_COLORS,
   TEXT_FONTS,
   addOverlay,
   createEmojiOverlay,
+  createMentionOverlay,
+  createPollOverlay,
+  createQuestionOverlay,
   createTextOverlay,
+  createTimeOverlay,
   removeOverlay,
+  stickerProblem,
   toApiOverlays,
   updateOverlay,
 } from '../utils/storyState';
 
 const FONT_LABELS = { classic: 'Klassisch', bold: 'Fett', serif: 'Serif', mono: 'Mono' };
 const BACKGROUND_ICONS = { none: 'text-outline', solid: 'square', soft: 'square-outline' };
+const ALIGN_ICONS = { center: 'format-align-center', left: 'format-align-left', right: 'format-align-right' };
+// S17b: the sticker tray above the emoji grid.
+const STICKERS = [
+  { type: 'time', label: 'Uhrzeit', icon: 'time-outline' },
+  { type: 'mention', label: '@Erwähnung', icon: 'at' },
+  { type: 'poll', label: 'Umfrage', icon: 'stats-chart-outline' },
+  { type: 'question', label: 'Frage', icon: 'help-circle-outline' },
+];
 
 /**
  * New story (S10, S12): take or pick a photo or video, add text and emoji layers, share for 24 h.
+ * S17b: text alignment and stickers (time, @mention, poll, question); tap a sticker to edit it.
  * Layers are stored as data and drawn by the app, so they can be checked as text by the server.
  */
 export default function CreateStoryScreen() {
@@ -56,6 +72,7 @@ export default function CreateStoryScreen() {
   const [overlays, setOverlays] = useState([]);
   const [editing, setEditing] = useState(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [composer, setComposer] = useState(null);
   const [dragging, setDragging] = useState(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(null);
@@ -119,16 +136,55 @@ export default function CreateStoryScreen() {
 
   const openTextEditor = useCallback((overlay = null) => {
     setEditing(overlay
-      ? { ...overlay }
-      : { id: null, type: 'text', text: '', color: '#FFFFFF', font: 'classic', background: 'none' });
+      ? { align: 'center', ...overlay }
+      : { id: null, type: 'text', text: '', color: '#FFFFFF', font: 'classic', background: 'none', align: 'center' });
   }, []);
+
+  const addSticker = useCallback((type) => {
+    const problem = stickerProblem(overlays, type);
+    setEmojiOpen(false);
+    if (problem) { Alert.alert('Geht gerade nicht', problem); return; }
+    if (type === 'time') setOverlays((list) => addOverlay(list, createTimeOverlay()));
+    else if (type === 'mention') setComposer({ type: 'mention' });
+    else if (type === 'poll') setComposer({ type: 'poll', id: null, question: '', options: ['Ja', 'Nein'] });
+    else if (type === 'question') setComposer({ type: 'question', id: null, prompt: 'Stell mir eine Frage' });
+  }, [overlays]);
+
+  const tapOverlay = useCallback((overlay) => {
+    if (overlay.type === 'text') openTextEditor(overlay);
+    else if (overlay.type === 'time') change(overlay.id, { style: overlay.style === 'pill' ? 'digital' : 'pill' });
+    else if (overlay.type === 'poll') setComposer({ type: 'poll', id: overlay.id, question: overlay.question, options: [...overlay.options] });
+    else if (overlay.type === 'question') setComposer({ type: 'question', id: overlay.id, prompt: overlay.prompt });
+  }, [change, openTextEditor]);
+
+  const finishComposer = useCallback(() => {
+    if (!composer) return;
+    const made = composer.type === 'poll'
+      ? createPollOverlay(composer.question, composer.options)
+      : composer.type === 'question' ? createQuestionOverlay(composer.prompt) : null;
+    if (!made) return;
+    if (composer.id) {
+      const patch = made.type === 'poll' ? { question: made.question, options: made.options } : { prompt: made.prompt };
+      setOverlays((list) => updateOverlay(list, composer.id, patch));
+    } else {
+      setOverlays((list) => addOverlay(list, made));
+    }
+    setComposer(null);
+  }, [composer]);
+
+  const pickMention = useCallback((user) => {
+    const problem = stickerProblem(overlays, 'mention', user.id);
+    if (problem) { Alert.alert('Geht gerade nicht', problem); return; }
+    setOverlays((list) => addOverlay(list, createMentionOverlay(user)));
+    setComposer(null);
+  }, [overlays]);
 
   const finishText = useCallback(() => {
     if (!editing) return;
     const value = editing.text.trim();
     if (editing.id) {
       setOverlays((list) => (value
-        ? updateOverlay(list, editing.id, { text: value, color: editing.color, font: editing.font, background: editing.background })
+        ? updateOverlay(list, editing.id, { text: value, color: editing.color, font: editing.font, background: editing.background, align: editing.align })
         : removeOverlay(list, editing.id)));
     } else if (value) {
       setOverlays((list) => addOverlay(list, createTextOverlay(value, editing)));
@@ -222,7 +278,7 @@ export default function CreateStoryScreen() {
             disabled={busy || overlays.length >= MAX_STORY_OVERLAYS}
             style={styles.tool}
             accessibilityRole="button"
-            accessibilityLabel="Emoji hinzufügen"
+            accessibilityLabel="Sticker oder Emoji hinzufügen"
           >
             <Ionicons name="happy-outline" size={s(22)} color={COLORS.white} />
           </Pressable>
@@ -246,7 +302,7 @@ export default function CreateStoryScreen() {
               width={boxWidth}
               height={boxHeight}
               onChange={(patch) => change(overlay.id, patch)}
-              onTap={() => (overlay.type === 'text' ? openTextEditor(overlay) : null)}
+              onTap={() => tapOverlay(overlay)}
               onDragState={(active) => dragState(overlay.id, active)}
             />
           ))}
@@ -294,6 +350,20 @@ export default function CreateStoryScreen() {
       {emojiOpen ? (
         <Pressable style={styles.sheetBackdrop} onPress={() => setEmojiOpen(false)}>
           <View style={styles.emojiSheet}>
+            <View style={styles.stickerRow}>
+              {STICKERS.map((sticker) => (
+                <Pressable
+                  key={sticker.type}
+                  style={({ pressed }) => [styles.sticker, pressed && styles.stickerPressed]}
+                  onPress={() => addSticker(sticker.type)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${sticker.label} hinzufügen`}
+                >
+                  <Ionicons name={sticker.icon} size={s(16)} color={COLORS.gold} />
+                  <Text style={styles.stickerText}>{sticker.label}</Text>
+                </Pressable>
+              ))}
+            </View>
             {STORY_EMOJIS.map((emoji) => (
               <Pressable
                 key={emoji}
@@ -328,6 +398,14 @@ export default function CreateStoryScreen() {
             >
               <Ionicons name={BACKGROUND_ICONS[editing.background]} size={s(18)} color={COLORS.white} />
             </Pressable>
+            <Pressable
+              onPress={() => setEditing((value) => ({ ...value, align: TEXT_ALIGNS[(TEXT_ALIGNS.indexOf(value.align ?? 'center') + 1) % TEXT_ALIGNS.length] }))}
+              style={styles.chip}
+              accessibilityRole="button"
+              accessibilityLabel="Ausrichtung wechseln"
+            >
+              <MaterialCommunityIcons name={ALIGN_ICONS[editing.align ?? 'center']} size={s(18)} color={COLORS.white} />
+            </Pressable>
             <Pressable onPress={finishText} style={[styles.chip, styles.chipDone]} accessibilityRole="button">
               <Text style={[styles.chipText, styles.chipDoneText]}>Fertig</Text>
             </Pressable>
@@ -356,6 +434,14 @@ export default function CreateStoryScreen() {
             ))}
           </ScrollView>
         </KeyboardAvoidingView>
+      ) : null}
+
+      {composer?.type === 'poll' ? (
+        <PollComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
+      ) : composer?.type === 'question' ? (
+        <QuestionComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
+      ) : composer?.type === 'mention' ? (
+        <MentionPicker onCancel={() => setComposer(null)} onPick={pickMention} />
       ) : null}
     </SafeAreaView>
   );
@@ -402,6 +488,13 @@ const styles = StyleSheet.create({
     padding: s(16), paddingBottom: sv(36), justifyContent: 'center',
   },
   emojiItem: { width: '20%', alignItems: 'center', paddingVertical: sv(10) },
+  stickerRow: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: s(8), marginBottom: sv(10) },
+  sticker: {
+    flexDirection: 'row', alignItems: 'center', gap: s(5), borderRadius: s(16), borderWidth: 1, borderColor: COLORS.goldBorderLight,
+    paddingHorizontal: s(12), paddingVertical: sv(7), backgroundColor: 'rgba(231,201,138,0.08)',
+  },
+  stickerPressed: { opacity: 0.7 },
+  stickerText: { color: COLORS.white, fontSize: sf(13), fontWeight: '800' },
   emoji: { fontSize: sf(32) },
   textEditor: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.72)', paddingTop: sv(56) },
   textEditorTop: { flexDirection: 'row', justifyContent: 'flex-end', gap: s(10), paddingHorizontal: s(16) },

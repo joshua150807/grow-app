@@ -43,10 +43,42 @@ export function normalizeOverlay(raw) {
       color: /^#[0-9a-fA-F]{6}$/.test(raw.color ?? '') ? raw.color : '#FFFFFF',
       background: ['none', 'solid', 'soft'].includes(raw.background) ? raw.background : 'none',
       font: ['classic', 'bold', 'serif', 'mono'].includes(raw.font) ? raw.font : 'classic',
+      align: ['left', 'center', 'right'].includes(raw.align) ? raw.align : 'center',
     };
   }
   if (raw.type === 'emoji' && text(raw.emoji)) return { ...base, type: 'emoji', emoji: raw.emoji };
+  // S17b stickers.
+  if (raw.type === 'time' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.label ?? '')) {
+    return { ...base, type: 'time', label: raw.label, style: raw.style === 'pill' ? 'pill' : 'digital' };
+  }
+  if (raw.type === 'mention' && typeof raw.user_id === 'string' && text(raw.username)) {
+    return { ...base, type: 'mention', userId: raw.user_id, username: raw.username };
+  }
+  if (raw.type === 'poll' && Array.isArray(raw.options)) {
+    const options = raw.options.filter((option) => text(option)).slice(0, 5);
+    if (options.length < 2) return null;
+    return { ...base, type: 'poll', question: typeof raw.question === 'string' ? raw.question : '', options };
+  }
+  if (raw.type === 'question' && text(raw.prompt)) return { ...base, type: 'question', prompt: raw.prompt };
   return null;
+}
+
+/** S17b: the viewer's poll state; results only for the author. */
+export function normalizePollState(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const results = raw.results && Array.isArray(raw.results.counts)
+    ? { counts: raw.results.counts.map(count), total: count(raw.results.total) }
+    : null;
+  return { myVote: Number.isInteger(raw.my_vote) && raw.my_vote >= 0 ? raw.my_vote : null, results };
+}
+
+export function normalizeQuestionState(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    myAnswerCount: count(raw.my_answer_count),
+    canAnswer: raw.can_answer === true,
+    answerCount: raw.answer_count === null || raw.answer_count === undefined ? null : count(raw.answer_count),
+  };
 }
 
 export function normalizeStoryData(raw) {
@@ -82,6 +114,9 @@ export function normalizeStoryData(raw) {
     // S17d: older APIs do not send it.
     audience: raw.audience === 'close_friends' ? 'close_friends' : 'everyone',
     likeCount: raw.like_count === null || raw.like_count === undefined ? null : count(raw.like_count),
+    // S17b: null without the sticker (and on older APIs).
+    poll: normalizePollState(raw.poll),
+    question: normalizeQuestionState(raw.question),
   };
 }
 
@@ -164,4 +199,42 @@ export function normalizeCloseFriends(payload) {
       .map((user) => ({ id: user.id, username: user.username, avatarUrl: text(user.avatar_url) })),
     max: Number.isInteger(payload.max) && payload.max > 0 ? payload.max : 500,
   };
+}
+
+/** S17b: who voted what (author only). */
+export function normalizePollVoters(payload) {
+  if (!Array.isArray(payload?.voters)) throw new SocialResponseError();
+  return {
+    voters: payload.voters.map((raw) => {
+      const author = normalizeAuthor(raw);
+      return author && Number.isInteger(raw.option) ? { ...author, option: raw.option, votedAt: text(raw.voted_at) } : null;
+    }).filter(Boolean),
+    counts: Array.isArray(payload.counts) ? payload.counts.map(count) : [],
+    total: count(payload.total),
+    nextCursor: text(payload.next_cursor),
+  };
+}
+
+/** S17b: answers to the question sticker (author only). */
+export function normalizeQuestionAnswers(payload) {
+  if (!Array.isArray(payload?.answers)) throw new SocialResponseError();
+  return {
+    answers: payload.answers.map((raw) => {
+      const author = normalizeAuthor(raw?.author);
+      return author && typeof raw.id === 'string' && text(raw.body) ? { id: raw.id, body: raw.body, author, createdAt: text(raw.created_at) } : null;
+    }).filter(Boolean),
+    answerCount: count(payload.answer_count),
+    nextCursor: text(payload.next_cursor),
+  };
+}
+
+export function normalizeVote(payload) {
+  if (!Number.isInteger(payload?.my_vote)) throw new SocialResponseError();
+  return { myVote: payload.my_vote };
+}
+
+export function normalizeAnswerResult(payload) {
+  const answer = payload?.answer;
+  if (!answer || typeof answer.id !== 'string') throw new SocialResponseError();
+  return { id: answer.id, status: answer.status === 'pending_review' ? 'pending_review' : 'published' };
 }

@@ -96,3 +96,13 @@ test('normalizes held stories and video links (S9-S13)', () => {
   assert.deepEqual(upload.videoUrls, ['https://r2/x.mp4']);
   assert.deepEqual(normalizeModerationItem({ id: 'i1', moderation_status: 'blocked' }).videoUrls, []);
 });
+
+test('S17b: held answers to story questions show their text and are reviewed as story_answer', async () => {
+  const calls = [];
+  const { normalizeModerationItem, reviewSocialModerationItem } = load(async (url, options) => { calls.push({ url, options }); return null; });
+  const item = normalizeModerationItem({ id: 'a1', target_type: 'story_answer', moderation_status: 'pending_review', body: 'böse', owner: { id: 'u', username: 'x' } });
+  assert.equal(item.targetType, 'story_answer');
+  assert.equal(item.text, 'böse');
+  await reviewSocialModerationItem('a1', { action: 'approve', targetType: 'story_answer' });
+  assert.deepEqual(calls[0].options.body, { target_type: 'story_answer', action: 'approve' });
+});

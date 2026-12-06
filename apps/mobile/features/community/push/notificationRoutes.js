@@ -34,6 +34,11 @@ export function getNotificationRoute(data) {
     case 'social_tag':
     case 'social_mention':
       return isId(data.post_id) ? `/social/post/${data.post_id}` : '/social/activity';
+    // S17b: an @ sticker opens the author's stories, a new answer the own answer list.
+    case 'social_story_mention':
+      return isId(data.user_id) ? `/social/stories/${data.user_id}` : '/social/activity';
+    case 'social_story_answer':
+      return isId(data.story_id) ? `/social/stories/viewers/${data.story_id}?question=1&tab=answers` : '/social/activity';
     default:
       return null;
   }

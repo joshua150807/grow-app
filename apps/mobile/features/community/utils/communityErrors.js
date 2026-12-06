@@ -7,6 +7,12 @@ const MESSAGES = {
   NOT_FRIENDS: 'Das geht nur mit Freunden.',
   STORY_REPLIES_OFF: 'Diese Person hat Antworten auf ihre Stories eingeschränkt.',
   MESSAGE_REQUEST_NOT_FOUND: 'Diese Anfrage gibt es nicht mehr.',
+  // S17b: story stickers
+  MENTION_NOT_ALLOWED: 'Diese Person kannst du hier nicht erwähnen. In Enge-Freunde-Stories gehen nur Personen von deiner Liste.',
+  STICKER_NOT_FOUND: 'Diesen Sticker gibt es in der Story nicht mehr.',
+  ALREADY_VOTED: 'Du hast schon abgestimmt.',
+  ANSWER_LIMIT: 'Du hast schon 3 Antworten auf diese Frage geschickt.',
+  ANSWER_NOT_FOUND: 'Diese Antwort gibt es nicht mehr.',
   USER_BLOCKED: 'Mit dieser Person kannst du gerade nicht interagieren.',
   GROUP_MEMBER_LIMIT: 'Eine Gruppe kann höchstens 20 Mitglieder haben.',
   CONVERSATION_FORBIDDEN: 'Das darf nur der Admin der Gruppe.',

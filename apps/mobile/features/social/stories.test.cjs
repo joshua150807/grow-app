@@ -49,7 +49,7 @@ test('normalizes stories, overlays and video posters', () => {
   assert.equal(story.status, 'pending_review');
   assert.equal(story.viewCount, 4);
   assert.equal(story.overlays.length, 2);
-  assert.deepEqual(story.overlays[0], { type: 'text', text: 'Hi', color: '#FFFFFF', background: 'none', font: 'serif', x: 1, y: 0, scale: 1, rotation: 0 });
+  assert.deepEqual(story.overlays[0], { type: 'text', text: 'Hi', color: '#FFFFFF', background: 'none', font: 'serif', align: 'center', x: 1, y: 0, scale: 1, rotation: 0 });
   assert.equal(stories.normalizeStoryData({ ...rawStory, view_count: null }).viewCount, null);
   assert.equal(stories.normalizeStoryData({ id: 'x' }), null);
   assert.throws(() => stories.normalizeStory({}));
@@ -94,8 +94,8 @@ test('overlay editing stays within the API limits', () => {
   const text = state.createTextOverlay('x'.repeat(200), { color: '#E7C98A' });
   assert.equal(text.text.length, 150);
   let list = [];
-  for (let i = 0; i < 15; i += 1) list = state.addOverlay(list, state.createEmojiOverlay('🔥'));
-  assert.equal(list.length, 12);
+  for (let i = 0; i < 25; i += 1) list = state.addOverlay(list, state.createEmojiOverlay('🔥'));
+  assert.equal(list.length, 20);
   const moved = state.moveOverlay({ x: 0.9, y: 0.5 }, 100, -50, 200, 100);
   assert.deepEqual(moved, { x: 1, y: 0 });
   assert.equal(state.normalizeRotation(270), -90);
@@ -354,4 +354,123 @@ test('S17e: viewer order, neighbours and swipe gestures', () => {
   assert.equal(q.swipeResult('down', { dy: 40, vy: 1.2 }, 400, 800), 'close');
   assert.equal(q.swipeResult('down', { dy: 40, vy: 0.2 }, 400, 800), null);
   assert.equal(q.swipeResult(null, { dx: 300 }, 400, 800), null);
+});
+
+test('S17b: sticker layers, poll and question state', () => {
+  const at = { x: 0.5, y: 0.5, scale: 1, rotation: 0 };
+  const story = stories.normalizeStory({ story: {
+    ...rawStory,
+    overlays: [
+      { type: 'text', text: 'Hi', align: 'right', ...at },
+      { type: 'time', label: '07:45', style: 'pill', ...at },
+      { type: 'time', label: '7:45', ...at },
+      { type: 'mention', user_id: 'u2', username: 'bravo', ...at },
+      { type: 'mention', username: 'nobody', ...at },
+      { type: 'poll', question: 'Q?', options: ['A', '', 'B', 'C', 'D', 'E', 'F'], ...at },
+      { type: 'poll', options: ['nur eine'], ...at },
+      { type: 'question', prompt: 'Frag mich', ...at },
+      { type: 'drawing', strokes: [] },
+    ],
+    poll: { my_vote: 1, results: null },
+    question: { my_answer_count: 2, can_answer: true, answer_count: null },
+  } });
+  assert.deepEqual(story.overlays.map((overlay) => overlay.type), ['text', 'time', 'mention', 'poll', 'question']);
+  assert.equal(story.overlays[0].align, 'right');
+  assert.equal(story.overlays[1].style, 'pill');
+  assert.deepEqual(story.overlays[2], { type: 'mention', userId: 'u2', username: 'bravo', ...at });
+  assert.deepEqual(story.overlays[3].options, ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual(story.poll, { myVote: 1, results: null });
+  assert.deepEqual(story.question, { myAnswerCount: 2, canAnswer: true, answerCount: null });
+
+  const own = stories.normalizeStory({ story: { ...rawStory, poll: { my_vote: null, results: { counts: [3, 'x', 2], total: 5 } }, question: { answer_count: 4 } } });
+  assert.deepEqual(own.poll, { myVote: null, results: { counts: [3, 0, 2], total: 5 } });
+  assert.deepEqual(own.question, { myAnswerCount: 0, canAnswer: false, answerCount: 4 });
+  const plain = stories.normalizeStory({ story: rawStory });
+  assert.equal(plain.poll, null);
+  assert.equal(plain.question, null);
+
+  const voters = stories.normalizePollVoters({ voters: [{ id: 'u', username: 'a', option: 1, voted_at: 't' }, { id: 'v', username: 'b' }], counts: [0, 1], total: 1, next_cursor: 'c' });
+  assert.deepEqual(voters, { voters: [{ id: 'u', username: 'a', avatarUrl: null, option: 1, votedAt: 't' }], counts: [0, 1], total: 1, nextCursor: 'c' });
+  const answers = stories.normalizeQuestionAnswers({ answers: [{ id: 'q', body: 'Beine', author: { id: 'u', username: 'a' }, created_at: 't' }, { id: 'r', body: '' }], answer_count: 1 });
+  assert.deepEqual(answers.answers, [{ id: 'q', body: 'Beine', author: { id: 'u', username: 'a', avatarUrl: null }, createdAt: 't' }]);
+  assert.throws(() => stories.normalizePollVoters({}));
+  assert.throws(() => stories.normalizeVote({ my_vote: 'a' }));
+  assert.deepEqual(stories.normalizeAnswerResult({ answer: { id: 'x', status: 'pending_review' } }), { id: 'x', status: 'pending_review' });
+});
+
+test('S17b: sticker editing helpers stay within the API limits', () => {
+  assert.equal(state.timeLabel(new Date(2026, 11, 6, 7, 5)), '07:05');
+  const time = state.createTimeOverlay(new Date(2026, 11, 6, 21, 30));
+  assert.equal(time.label, '21:30');
+  assert.equal(state.createMentionOverlay({ id: 'u' }), null);
+  assert.equal(state.createPollOverlay('Q', ['A', '  ']), null);
+  const poll = state.createPollOverlay('  Q?  ', [' A ', '', 'B', 'C', 'D', 'E', 'F', 'x'.repeat(30)]);
+  assert.equal(poll.question, 'Q?');
+  assert.deepEqual(poll.options, ['A', 'B', 'C', 'D', 'E']);
+  assert.equal(state.createQuestionOverlay('   '), null);
+
+  let list = [poll, state.createQuestionOverlay('Frag mich'), state.createMentionOverlay({ id: 'u1', username: 'a' })];
+  assert.match(state.stickerProblem(list, 'poll'), /eine Umfrage/);
+  assert.match(state.stickerProblem(list, 'question'), /Frage-Sticker/);
+  assert.match(state.stickerProblem(list, 'mention', 'u1'), /schon erwähnt/);
+  assert.equal(state.stickerProblem(list, 'mention', 'u2'), null);
+  assert.equal(state.stickerProblem(list, 'time'), null);
+  for (let i = 0; i < 9; i += 1) list = state.addOverlay(list, state.createMentionOverlay({ id: `m${i}`, username: `m${i}` }));
+  assert.match(state.stickerProblem(list, 'mention', 'new'), /10 Erwähnungen/);
+
+  assert.deepEqual(state.pollPercentages([1, 1, 1]), [34, 33, 33]);
+  assert.deepEqual(state.pollPercentages([0, 0]), [0, 0]);
+  assert.deepEqual(state.pollPercentages([3, 1]), [75, 25]);
+
+  const text = { ...state.createTextOverlay('Hi', { align: 'left' }) };
+  const api = state.toApiOverlays([text, state.createTextOverlay('Mitte'), time, list[2], poll, list[1], { type: 'time', label: '99:99', x: 0, y: 0 }]);
+  assert.deepEqual(api.map((item) => item.type), ['text', 'text', 'time', 'mention', 'poll', 'question']);
+  assert.equal(api[0].align, 'left');
+  assert.equal('align' in api[1], false);
+  assert.deepEqual(api[3], { type: 'mention', user_id: 'u1', username: 'a', x: 0.5, y: 0.55, scale: 1, rotation: 0 });
+  assert.deepEqual(api[4].options, ['A', 'B', 'C', 'D', 'E']);
+  assert.equal(api[5].prompt, 'Frag mich');
+});
+
+test('S17b: viewers tabs, sticker API calls, activity texts', async () => {
+  const tabs = loadModule(path.resolve(__dirname, './utils/storyViewersTabs.js'));
+  assert.deepEqual(tabs.viewerTabs({}), ['viewers']);
+  assert.deepEqual(tabs.viewerTabs({ hasPoll: true, hasQuestion: true }), ['viewers', 'poll', 'answers']);
+  assert.deepEqual(tabs.parsePollOptions('["A","B",3]'), ['A', 'B']);
+  assert.deepEqual(tabs.parsePollOptions('{oops'), []);
+  assert.deepEqual(tabs.parsePollOptions(undefined), []);
+  const story = { id: 's1', overlays: [{ type: 'poll', options: ['A', 'B'] }, { type: 'question', prompt: 'Q' }] };
+  assert.deepEqual(tabs.viewersParams(story, 'answers'), { storyId: 's1', pollOptions: '["A","B"]', question: '1', tab: 'answers' });
+  assert.deepEqual(tabs.viewersParams({ id: 's2', overlays: [] }), { storyId: 's2' });
+
+  const calls = [];
+  const api = loadModule(path.resolve(__dirname, './services/storyApi.js'), {
+    '../../../services/apiClient': { requestApiV1: async (url, options) => { calls.push([url, options.method ?? 'GET', options.body]); return null; } },
+    './storyNormalizers': stories,
+    '../utils/storyReactions': loadModule(path.resolve(__dirname, './utils/storyReactions.js')),
+  });
+  await api.votePoll('s1', 2);
+  await api.getPollVoters('s1');
+  await api.answerQuestion('s1', 'Beine');
+  await api.getQuestionAnswers('s1', 'c');
+  await api.deleteQuestionAnswer('s1', 'a1');
+  assert.deepEqual(calls, [
+    ['/v1/social/stories/s1/poll/vote', 'PUT', { option: 2 }],
+    ['/v1/social/stories/s1/poll/voters', 'GET', undefined],
+    ['/v1/social/stories/s1/question/answers', 'POST', { body: 'Beine' }],
+    ['/v1/social/stories/s1/question/answers', 'GET', undefined],
+    ['/v1/social/stories/s1/question/answers/a1', 'DELETE', undefined],
+  ]);
+
+  const activity = loadModule(path.resolve(__dirname, './services/activityApi.js'), {
+    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => undefined },
+    '../../../services/apiClient': { requestApiV1: async () => null },
+    './postNormalizers': posts,
+    './socialNormalizers': socialNormalizers,
+  });
+  const page = activity.normalizeActivityPage({ items: [
+    { type: 'story_mention', created_at: 't', actor: { id: 'a' }, story_id: 's1' },
+    { type: 'story_answer', created_at: 't', actor: { id: 'b' }, story_id: 's1', comment_id: 'q', comment: 'Beine' },
+  ] });
+  assert.deepEqual(page.items.map((item) => activity.activityText(item)), ['hat dich in einer Story erwähnt.', 'hat auf deine Frage geantwortet: „Beine“']);
 });

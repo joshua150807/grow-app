@@ -1,6 +1,10 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { sf } from '../../../constants/layout';
+import StorySticker from './StorySticker';
+
+const STICKERS = new Set(['time', 'mention', 'poll', 'question']);
+const INTERACTIVE = new Set(['mention', 'poll', 'question']);
 
 const FONTS = {
   classic: { fontWeight: '700' },
@@ -17,14 +21,15 @@ export function overlayTextStyle(overlay, boxWidth) {
   return [
     styles.text,
     FONTS[overlay.font] ?? FONTS.classic,
-    { color: overlay.color, fontSize: sf(base) },
+    { color: overlay.color, fontSize: sf(base), textAlign: overlay.align ?? 'center' },
     background,
     background ? styles.boxed : styles.shadow,
   ];
 }
 
 /** One layer, centred on its x/y, scaled and rotated like in the editor. */
-export function OverlayContent({ overlay, boxWidth }) {
+export function OverlayContent({ overlay, boxWidth, interaction = null }) {
+  if (STICKERS.has(overlay.type)) return <StorySticker overlay={overlay} boxWidth={boxWidth} interaction={interaction} />;
   if (overlay.type === 'emoji') {
     return <Text style={{ fontSize: sf(Math.max(28, boxWidth * 0.12)) }}>{overlay.emoji}</Text>;
   }
@@ -32,20 +37,25 @@ export function OverlayContent({ overlay, boxWidth }) {
 }
 
 /**
- * Draws story text and emoji layers (data from the API) over the media. The layers are positioned
- * relative to the media box, so they look the same on every screen size.
+ * Draws story layers (data from the API) over the media. The layers are positioned relative to the
+ * media box, so they look the same on every screen size. With `interaction` (viewer, S17b) polls,
+ * questions and @ stickers can be tapped; everything else lets taps through to the story.
  */
-export default function StoryOverlayLayer({ overlays, width, height }) {
+export default function StoryOverlayLayer({ overlays, width, height, interaction = null }) {
   if (!overlays?.length || !width || !height) return null;
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View pointerEvents={interaction ? 'box-none' : 'none'} style={StyleSheet.absoluteFill}>
       {overlays.map((overlay, index) => (
         <View
           key={overlay.id ?? index}
+          pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
           style={[styles.anchor, { left: overlay.x * width - width * 0.45, top: overlay.y * height, width: width * 0.9 }]}
         >
-          <View style={{ transform: [{ scale: overlay.scale ?? 1 }, { rotate: `${overlay.rotation ?? 0}deg` }] }}>
-            <OverlayContent overlay={overlay} boxWidth={width} />
+          <View
+            pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
+            style={{ transform: [{ scale: overlay.scale ?? 1 }, { rotate: `${overlay.rotation ?? 0}deg` }] }}
+          >
+            <OverlayContent overlay={overlay} boxWidth={width} interaction={interaction} />
           </View>
         </View>
       ))}
