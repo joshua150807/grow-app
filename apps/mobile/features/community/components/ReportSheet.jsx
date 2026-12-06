@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
+import { SUPPORT_EMAIL } from '../../../constants/support';
 import { blockUser } from '../services/communityApi';
 import { reportContent } from '../services/reportApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
@@ -88,6 +89,7 @@ export default function ReportSheet({ target, onClose, onBlocked }) {
               <Ionicons name="shield-checkmark-outline" size={s(40)} color={COLORS.gold} />
               <Text style={styles.doneText}>{REPORT_THANKS}</Text>
               {alsoBlock && canBlock ? <Text style={styles.doneSub}>@{target?.username ?? 'Die Person'} ist jetzt blockiert.</Text> : null}
+              <Text style={styles.doneSub}>Dringender Fall? {SUPPORT_EMAIL}</Text>
               <Pressable onPress={onClose} style={styles.submit} accessibilityRole="button">
                 <Text style={styles.submitText}>Fertig</Text>
               </Pressable>

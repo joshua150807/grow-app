@@ -227,6 +227,10 @@ export default function CommunityHomeScreen() {
               <Ionicons name="ban-outline" size={s(15)} color={COLORS.textDim} />
               <Text style={styles.linkText}>Blockierte Nutzer</Text>
             </Pressable>
+            <Pressable onPress={() => router.push('/community-guidelines')} style={styles.linkRow} accessibilityRole="button">
+              <Ionicons name="document-text-outline" size={s(15)} color={COLORS.textDim} />
+              <Text style={styles.linkText}>Community-Regeln</Text>
+            </Pressable>
           </View>
         )}
       </ScrollView>
