@@ -122,3 +122,13 @@ test('foreground handler suppresses the open chat and android channels are creat
   assert.equal(shown.shouldShowBanner, true);
   assert.equal(typeof active.setActiveConversationId, 'function');
 });
+
+test('routes social pushes (S14)', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  assert.equal(routes.getNotificationRoute({ type: 'social_comment', post_id: id }), `/social/post/comments/${id}`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_comment', post_id: '../x' }), '/social/activity');
+  assert.equal(routes.getNotificationRoute({ type: 'social_follow', user_id: id }), `/user/${id}`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_follow_accepted', user_id: id }), `/user/${id}`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_follow_request', user_id: id }), '/social/requests');
+  assert.equal(routes.getNotificationRoute({ type: 'admin_moderation' }), '/admin-social-moderation');
+});

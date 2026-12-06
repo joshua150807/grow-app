@@ -16,6 +16,18 @@ export function getNotificationRoute(data) {
       return isId(data.user_id) ? `/user/${data.user_id}` : '/community';
     case 'admin_report':
       return '/admin-reports';
+    case 'admin_moderation':
+      return '/admin-social-moderation';
+    // Social-Profil (S14): comments open the thread, follows the profile, requests the list.
+    case 'social_comment':
+      return isId(data.post_id) ? `/social/post/comments/${data.post_id}` : '/social/activity';
+    case 'social_follow':
+    case 'social_follow_accepted':
+      return isId(data.user_id) ? `/user/${data.user_id}` : '/social/activity';
+    case 'social_follow_request':
+      return '/social/requests';
+    case 'social_like':
+      return isId(data.post_id) ? `/social/post/${data.post_id}` : '/social/activity';
     default:
       return null;
   }

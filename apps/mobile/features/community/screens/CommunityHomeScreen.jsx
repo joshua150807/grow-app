@@ -20,6 +20,7 @@ import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useFriendsOverview } from '../hooks/useFriendsOverview';
 import { communityStyles as styles } from '../styles/communityStyles';
 import FollowingFeed from '../../social/components/FollowingFeed';
+import { getActivity, getActivitySeenAt, hasUnseenActivity } from '../../social/services/activityApi';
 import { useSocialAvailability } from '../../social/socialAvailability';
 
 const FEED_INSET = s(16);
@@ -64,6 +65,24 @@ export default function CommunityHomeScreen() {
       if (showFeed) void feedRef.current?.reload();
       return () => setScreenFocused(false);
     }, [showFeed])
+  );
+
+  // Activity dot (S14): something newer than the last visit of the activity list.
+  const [activityDot, setActivityDot] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!socialAvailable) return undefined;
+      let cancelled = false;
+      (async () => {
+        try {
+          const [page, seenAt] = await Promise.all([getActivity(), getActivitySeenAt()]);
+          if (!cancelled) setActivityDot(hasUnseenActivity(page.items, seenAt));
+        } catch {
+          if (!cancelled) setActivityDot(false);
+        }
+      })();
+      return () => { cancelled = true; };
+    }, [socialAvailable])
   );
 
   useEffect(() => {
@@ -139,6 +158,17 @@ export default function CommunityHomeScreen() {
             <Text style={styles.title}>COMMUNITY</Text>
             <Text style={styles.subtitle}>{socialAvailable ? 'Feed, Chats und Freunde auf Grow' : 'Chats und Freunde auf Grow'}</Text>
           </View>
+          {socialAvailable ? (
+            <Pressable
+              onPress={() => { setActivityDot(false); router.push('/social/activity'); }}
+              style={[styles.topBarAction, { marginRight: s(8) }]}
+              accessibilityLabel={activityDot ? 'Aktivität, neue Einträge' : 'Aktivität'}
+              accessibilityRole="button"
+            >
+              <Ionicons name="heart-outline" size={s(21)} color={COLORS.softGold} />
+              {activityDot ? <View style={activityDotStyle} /> : null}
+            </Pressable>
+          ) : null}
           {socialAvailable ? (
             <Pressable
               onPress={() => Alert.alert('Erstellen', undefined, [
@@ -297,3 +327,7 @@ export default function CommunityHomeScreen() {
     </SafeAreaView>
   );
 }
+
+const activityDotStyle = {
+  position: 'absolute', top: s(6), right: s(6), width: s(8), height: s(8), borderRadius: s(4), backgroundColor: COLORS.errorLight,
+};

@@ -163,3 +163,31 @@ test('video upload checks, uploads poster then video, confirms with the poster',
     api: { createMediaUpload: async () => ({ upload: { id: 'v' }, uploadUrl: 'https://x', uploadHeaders: {} }), completeMediaUpload: async () => ({ id: 'v', moderationStatus: 'blocked' }) },
   }), { code: 'MEDIA_BLOCKED' });
 });
+
+test('activity list (S14): normalizes, words and the unseen dot', () => {
+  const activity = loadModule(path.resolve(__dirname, './services/activityApi.js'), {
+    '@react-native-async-storage/async-storage': { default: { getItem: async () => null, setItem: async () => null } },
+    '../../../services/apiClient': { requestApiV1: async () => null },
+    './postNormalizers': posts,
+    './socialNormalizers': socialNormalizers,
+  });
+  const page = activity.normalizeActivityPage({
+    items: [
+      { type: 'comment', created_at: '2026-12-11 10:00:00+00', actor: { id: 'u1', username: 'fan' }, post_id: 'p1', comment_id: 'c1', comment: 'Stark!', thumb_url: '' },
+      { type: 'weird', actor: { id: 'u2' } },
+      { type: 'follow', created_at: '2026-12-10 10:00:00+00', actor: { id: 'u3', username: 'neu' } },
+    ],
+    next_cursor: null,
+  });
+  assert.equal(page.items.length, 2);
+  assert.equal(page.items[0].thumbUrl, null);
+  assert.equal(activity.activityText(page.items[0]), 'hat kommentiert: „Stark!“');
+  assert.equal(activity.activityText(page.items[1]), 'folgt dir jetzt.');
+  assert.equal(activity.activityText({ type: 'follow_request' }), 'möchte dir folgen.');
+  const latest = Date.parse('2026-12-11T10:00:00Z');
+  assert.equal(activity.hasUnseenActivity(page.items, 0), true);
+  assert.equal(activity.hasUnseenActivity(page.items, latest - 1), true);
+  assert.equal(activity.hasUnseenActivity(page.items, latest), false);
+  assert.equal(activity.hasUnseenActivity([], 0), false);
+  assert.throws(() => activity.normalizeActivityPage({}));
+});

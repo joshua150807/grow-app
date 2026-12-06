@@ -33,6 +33,7 @@ import type { MediaUploadService } from './modules/social/mediaUploadService.js'
 import type { PostService } from './modules/social/postService.js';
 import type { PostShareService } from './modules/social/postShareService.js';
 import type { StoryService } from './modules/social/storyService.js';
+import type { ActivityService } from './modules/social/activityService.js';
 import {
   createCommunityNotifier,
   silentNotifier,
@@ -69,6 +70,7 @@ export type BuildAppOptions = {
   postService?: PostService;
   postShareService?: PostShareService;
   storyService?: StoryService;
+  activityService?: ActivityService;
   /** Overrides STORIES_ENABLED (kill switch for stories and highlights). */
   storiesEnabled?: boolean;
   /** Push notifications for community events. Defaults to silent in tests. */
@@ -136,6 +138,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     postService: options.postService,
     postShareService: options.postShareService,
     storyService: options.storyService,
+    activityService: options.activityService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,
     trainingTemplateService: options.trainingTemplateService,
