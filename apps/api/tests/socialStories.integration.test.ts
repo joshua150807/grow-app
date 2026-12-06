@@ -319,6 +319,108 @@ describe('social stories (PostgreSQL)', () => {
     ))).toBe('23514');
   });
 
+  it('message requests: strangers answer stories, the author accepts or deletes (S18b)', async () => {
+    const chats = createConversationRepository(pool);
+    const { storyId } = await post();
+    const send = (user: string, conversation: string, id: string, body = 'Stark') => chats.sendStoryReply(user, conversation, { client_message_id: id, story_id: storyId, body });
+
+    // A stranger opens a request; the author does not see it in the chat list or unread count.
+    const conversationId = await chats.openStoryRequest(stranger, author);
+    await send(stranger, conversationId, 'req-0001:0');
+    await send(stranger, conversationId, 'req-0002:0', '🔥');
+    expect((await chats.listConversations(author, null, 10)).map((row) => row.id)).not.toContain(conversationId);
+    expect(await chats.countUnread(author)).toBe(0);
+    const requests = await chats.listRequests(author, 10);
+    expect(requests).toEqual([expect.objectContaining({ id: conversationId, request_status: 'pending', request_from: stranger, can_send: false })]);
+    expect(await chats.countRequests(author)).toBe(1);
+    // The sender sees the chat but cannot write freely; nobody can share posts or videos yet.
+    expect((await chats.listConversations(stranger, null, 10))[0]).toMatchObject({ id: conversationId, can_send: false });
+    expect(await errorCode(chats.sendMessage(stranger, conversationId, { client_message_id: 'req-0003:0', kind: 'text', body: 'hi' }))).toBe('GRNFR');
+    expect(await errorCode(chats.sendMessage(author, conversationId, { client_message_id: 'req-0004:0', kind: 'text', body: 'hi' }))).toBe('GRNFR');
+    expect(await errorCode(send(author, conversationId, 'req-0005:0'))).toBeTruthy();
+    // Only the recipient answers the request.
+    expect(await errorCode(chats.respondRequest(stranger, conversationId, true))).toBe('P0002');
+
+    // Accepting makes it an ordinary chat for both, without a friendship.
+    expect(await chats.respondRequest(author, conversationId, true)).toBe('accepted');
+    expect((await chats.listConversations(author, null, 10)).map((row) => row.id)).toContain(conversationId);
+    expect(await chats.countRequests(author)).toBe(0);
+    expect((await chats.getConversation(author, conversationId))?.can_send).toBe(true);
+    expect((await chats.sendMessage(author, conversationId, { client_message_id: 'req-0006:0', kind: 'text', body: 'Danke!' })).inserted).toBe(true);
+    expect((await chats.sendMessage(stranger, conversationId, { client_message_id: 'req-0007:0', kind: 'text', body: 'Gern' })).inserted).toBe(true);
+    const friendship = await pool.query('select count(*)::int as count from public.friendships');
+    expect(friendship.rows[0].count).toBe(0);
+    // Opening again keeps the accepted chat.
+    expect(await chats.openStoryRequest(stranger, author)).toBe(conversationId);
+    expect((await chats.getConversation(author, conversationId))?.request_status).toBe('accepted');
+
+    // A block stops everything, also in an accepted request chat.
+    await pool.query('insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)', [author, stranger]);
+    expect(await errorCode(chats.sendMessage(stranger, conversationId, { client_message_id: 'req-0008:0', kind: 'text', body: 'x' }))).toBe('GRBLK');
+    expect(await errorCode(chats.openStoryRequest(stranger, author))).toBe('GRBLK');
+  });
+
+  it('message requests: deleting hides it, a new story reply asks again, friends keep their chat (S18b)', async () => {
+    const chats = createConversationRepository(pool);
+    const { storyId } = await post();
+    const conversationId = await chats.openStoryRequest(follower, author);
+    await chats.sendStoryReply(follower, conversationId, { client_message_id: 'dec-0001:0', story_id: storyId, body: 'Hi' });
+    expect(await chats.respondRequest(author, conversationId, false)).toBe('declined');
+    expect(await chats.listRequests(author, 10)).toEqual([]);
+    expect((await chats.listConversations(author, null, 10)).map((row) => row.id)).not.toContain(conversationId);
+    expect(await errorCode(chats.respondRequest(author, conversationId, true))).toBe('P0002');
+    // The sender still sees their chat (the decline is not shown to them).
+    expect((await chats.listConversations(follower, null, 10)).map((row) => row.id)).toContain(conversationId);
+
+    // A later story reply turns it into a new request.
+    expect(await chats.openStoryRequest(follower, author)).toBe(conversationId);
+    expect((await chats.getConversation(author, conversationId))?.request_status).toBe('pending');
+    expect(await chats.countRequests(author)).toBe(1);
+
+    // If the author answers a story of the requester, the open request counts as accepted.
+    const back = await post(follower);
+    expect(await chats.openStoryRequest(author, follower)).toBe(conversationId);
+    expect((await chats.getConversation(author, conversationId))?.request_status).toBe('accepted');
+    void back;
+
+    // Friends: ordinary chat without any request.
+    await pool.query(
+      `insert into public.friendships (user_low, user_high, requester_id, status) values ($1, $2, $1, 'accepted')`,
+      [author < admin ? author : admin, author < admin ? admin : author],
+    );
+    const friendsChat = await chats.openStoryRequest(admin, author);
+    expect((await chats.getConversation(author, friendsChat))?.request_status).toBeNull();
+    expect(await chats.getOrCreateDirect(author, admin)).toBe(friendsChat);
+  });
+
+  it('story replies setting defaults to everyone and keeps new rows private (S18b)', async () => {
+    expect(await follows.getStoryReplies(stranger)).toBe('everyone');
+    await follows.setStoryReplies(stranger, 'off');
+    expect(await follows.getStoryReplies(stranger)).toBe('off');
+    expect(await follows.getPrivacy(stranger)).toBe(true);
+    expect((await follows.getProfile(author, stranger))?.story_replies).toBe('off');
+    expect(await errorCode(pool.query(`update public.social_profile_settings set story_replies = 'friends' where user_id = $1`, [stranger]))).toBe('23514');
+  });
+
+  it('message requests rollback restores friends-only chats and allows re-applying (S18b)', async () => {
+    const chats = createConversationRepository(pool);
+    const { storyId } = await post();
+    const conversationId = await chats.openStoryRequest(stranger, author);
+    await chats.sendStoryReply(stranger, conversationId, { client_message_id: 'rb-0001:0', story_id: storyId, body: 'Hi' });
+    await chats.respondRequest(author, conversationId, true);
+
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
+    const { rows } = await pool.query(`select
+      (select count(*)::int from information_schema.columns where table_name = 'conversations' and column_name = 'request_status') as request_column,
+      (select count(*)::int from information_schema.columns where table_name = 'social_profile_settings' and column_name = 'story_replies') as setting_column,
+      (select count(*)::int from public.messages where conversation_id = $1) as messages`, [conversationId]);
+    expect(rows[0]).toEqual({ request_column: 0, setting_column: 0, messages: 1 });
+    expect(await errorCode(pool.query(`select public.community_send_message($1, $2, 'rb-0002:0', 'text', 'x', null)`, [stranger, conversationId]))).toBe('GRNFR');
+
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
+    expect(await follows.getStoryReplies(author)).toBe('everyone');
+  });
+
   it('story interactions rollback keeps replies as text and allows re-applying (S18a)', async () => {
     const chats = createConversationRepository(pool);
     await pool.query(
@@ -330,6 +432,7 @@ describe('social stories (PostgreSQL)', () => {
     const conversationId = await chats.getOrCreateDirect(follower, author);
     const sent = await chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0009:0', story_id: storyId, body: 'Stark' });
 
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.story_likes') as likes,
       (select count(*)::int from information_schema.columns where table_name = 'messages' and column_name = 'story_id') as story_column,
@@ -337,12 +440,14 @@ describe('social stories (PostgreSQL)', () => {
     expect(rows[0]).toEqual({ likes: null, story_column: 0, message: 'text:Stark' });
 
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     expect(await stories.like(storyId, follower)).toBe(true);
   });
 
   it('rollback removes stories and video support and allows re-applying', async () => {
     await post();
     const video = await readyUpload(author, 'pending_review', { video: true });
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_stories_videos.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.stories') as stories, to_regclass('public.highlights') as highlights,
@@ -351,6 +456,7 @@ describe('social stories (PostgreSQL)', () => {
     expect(rows[0]).toEqual({ stories: null, highlights: null, duration: 0, video: 0 });
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261211120000_social_stories_videos.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     expect((await post()).status).toBe('published');
   });
 });

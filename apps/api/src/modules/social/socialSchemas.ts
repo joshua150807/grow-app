@@ -11,9 +11,13 @@ export const followListQuerySchema = z.object({
   cursor: z.string().max(256).optional(),
 }).strict();
 
+export const STORY_REPLY_SETTINGS = ['everyone', 'following', 'off'] as const;
+
+/** PATCH /social/me/settings: older apps send only is_private; S18b adds story_replies. */
 export const privacySettingsSchema = z.object({
-  is_private: z.boolean(),
-}).strict();
+  is_private: z.boolean().optional(),
+  story_replies: z.enum(STORY_REPLY_SETTINGS).optional(),
+}).strict().refine((value) => value.is_private !== undefined || value.story_replies !== undefined, { message: 'Nothing to change.' });
 
 export type FollowStatus = 'none' | 'pending' | 'accepted';
 export type FriendshipRelationship = 'none' | 'friends' | 'outgoing_pending' | 'incoming_pending';

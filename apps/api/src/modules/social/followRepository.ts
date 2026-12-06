@@ -19,7 +19,11 @@ export type SocialProfileRow = {
   followers_count: number;
   following_count: number;
   posts_count: number;
+  /** S18b: who may answer this person's stories. Absent in older rows/tests means everyone. */
+  story_replies?: StoryReplySetting;
 };
+
+export type StoryReplySetting = 'everyone' | 'following' | 'off';
 
 export type FollowListRow = {
   id: string;
@@ -35,6 +39,8 @@ export type FollowRepository = {
   getProfile(viewerId: string, targetId: string): Promise<SocialProfileRow | null>;
   listFollows(kind: FollowListKind, viewerId: string, targetId: string, cursor: KeysetCursor | null, limit: number): Promise<FollowListRow[]>;
   getPrivacy(userId: string): Promise<boolean>;
+  getStoryReplies(userId: string): Promise<StoryReplySetting>;
+  setStoryReplies(userId: string, value: StoryReplySetting): Promise<void>;
   follow(userId: string, targetId: string): Promise<{ status: 'pending' | 'accepted' }>;
   unfollow(userId: string, targetId: string): Promise<void>;
   respondFollowRequest(userId: string, followerId: string, accept: boolean): Promise<{ status: 'accepted' | 'declined' }>;
@@ -70,6 +76,7 @@ export function createFollowRepository(db: Queryable | null = null): FollowRepos
           profile.avatar_path,
           profile.bio,
           coalesce(settings.is_private, true) as is_private,
+          coalesce(settings.story_replies, 'everyone') as story_replies,
           exists (
             select 1 from public.user_blocks as block
             where block.blocker_id = $1 and block.blocked_id = profile.id
@@ -128,6 +135,23 @@ export function createFollowRepository(db: Queryable | null = null): FollowRepos
         [userId],
       );
       return result.rows[0]?.is_private ?? true;
+    },
+
+    async getStoryReplies(userId) {
+      const result = await pool().query<{ story_replies: StoryReplySetting }>(
+        `select coalesce((select story_replies from public.social_profile_settings where user_id = $1), 'everyone') as story_replies`,
+        [userId],
+      );
+      return result.rows[0]?.story_replies ?? 'everyone';
+    },
+
+    // A new row keeps the default is_private = true, which is what "no row" meant before.
+    async setStoryReplies(userId, value) {
+      await pool().query(
+        `insert into public.social_profile_settings (user_id, story_replies) values ($1, $2)
+         on conflict (user_id) do update set story_replies = excluded.story_replies, updated_at = now()`,
+        [userId, value],
+      );
     },
 
     follow: (userId, targetId) => rpc('social_follow', { input_user_id: userId, input_target_id: targetId }),

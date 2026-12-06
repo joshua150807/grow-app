@@ -69,6 +69,10 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     sendMessage: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     sendPostShare: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     sendStoryReply: vi.fn(async () => ({ message_id: messageId, inserted: true })),
+    listRequests: vi.fn(async () => []),
+    countRequests: vi.fn(async () => 0),
+    openStoryRequest: vi.fn(async () => conversationId),
+    respondRequest: vi.fn(async () => 'accepted' as const),
     markRead: vi.fn(async () => undefined),
     setMute: vi.fn(async () => undefined),
     deleteMessage: vi.fn(async () => conversationId),
@@ -411,5 +415,48 @@ describe('community conversations API', () => {
       expect((await create()).statusCode).toBe(429);
       await server.close();
     });
+  });
+});
+
+describe('message requests (S18b)', () => {
+  const incoming = { ...conversationRow, can_send: false, request_status: 'pending' as const, request_from: peerId };
+
+  it('lists incoming requests with their count', async () => {
+    const repo = repository({ listRequests: vi.fn(async () => [incoming]), countRequests: vi.fn(async () => 1) });
+    const response = await app(repo).inject({ method: 'GET', url: '/v1/conversations/requests', headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().count).toBe(1);
+    expect(response.json().conversations[0]).toMatchObject({ id: conversationId, can_send: false, request: { status: 'pending', from_me: false } });
+    expect(repo.listRequests).toHaveBeenCalledWith(me.id, 100);
+  });
+
+  it('marks ordinary chats, own requests and hides a decline from the sender', async () => {
+    const own = { ...conversationRow, request_status: 'declined' as const, request_from: me.id };
+    const repo = repository({ listConversations: vi.fn(async () => [conversationRow, own]) });
+    const list = (await app(repo).inject({ method: 'GET', url: '/v1/conversations', headers })).json().conversations;
+    expect(list[0].request).toBeNull();
+    expect(list[1].request).toEqual({ status: 'pending', from_me: true });
+  });
+
+  it('accepts and declines; unknown requests answer 404', async () => {
+    const repo = repository();
+    const accepted = await app(repo).inject({ method: 'POST', url: `/v1/conversations/${conversationId}/request/accept`, headers });
+    expect(accepted.statusCode).toBe(200);
+    expect(accepted.json().conversation.id).toBe(conversationId);
+    expect(repo.respondRequest).toHaveBeenCalledWith(me.id, conversationId, true);
+
+    const declined = await app(repo).inject({ method: 'POST', url: `/v1/conversations/${conversationId}/request/decline`, headers });
+    expect(declined.statusCode).toBe(204);
+    expect(repo.respondRequest).toHaveBeenLastCalledWith(me.id, conversationId, false);
+
+    const missing = repository({ respondRequest: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'P0002' }); }) });
+    const response = await app(missing).inject({ method: 'POST', url: `/v1/conversations/${conversationId}/request/accept`, headers });
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe('MESSAGE_REQUEST_NOT_FOUND');
+  });
+
+  it('stays behind the community switch', async () => {
+    const response = await app(repository(), { communityEnabled: false }).inject({ method: 'GET', url: '/v1/conversations/requests', headers });
+    expect(response.statusCode).toBe(404);
   });
 });

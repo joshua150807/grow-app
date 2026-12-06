@@ -31,6 +31,8 @@ function repository(overrides: Partial<FollowRepository> = {}): FollowRepository
     getProfile: vi.fn(async () => profileRow),
     listFollows: vi.fn(async () => []),
     getPrivacy: vi.fn(async () => true),
+    getStoryReplies: vi.fn(async () => 'everyone' as const),
+    setStoryReplies: vi.fn(async () => undefined),
     follow: vi.fn(async () => ({ status: 'pending' as const })),
     unfollow: vi.fn(async () => undefined),
     respondFollowRequest: vi.fn(async () => ({ status: 'accepted' as const })),
@@ -188,9 +190,18 @@ describe('social follows API', () => {
     expect((await server.inject({ method: 'DELETE', url: `/v1/social/follows/${otherId}`, headers })).statusCode).toBe(204);
     expect((await server.inject({ method: 'GET', url: '/v1/social/follow-requests', headers })).json()).toEqual({ users: [], next_cursor: null });
     expect(repo.listFollows).toHaveBeenCalledWith('requests', me.id, me.id, null, 31);
-    expect((await server.inject({ method: 'GET', url: '/v1/social/me/settings', headers })).json()).toEqual({ settings: { is_private: true } });
+    expect((await server.inject({ method: 'GET', url: '/v1/social/me/settings', headers })).json()).toEqual({ settings: { is_private: true, story_replies: 'everyone' } });
     const patched = await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { is_private: false } });
-    expect(patched.json()).toEqual({ settings: { is_private: false, accepted_requests: 0 } });
+    expect(patched.json()).toEqual({ settings: { is_private: false, accepted_requests: 0, story_replies: 'everyone' } });
+    expect(repo.setStoryReplies).not.toHaveBeenCalled();
+
+    // S18b: story replies setting alone leaves privacy untouched.
+    const replies = await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { story_replies: 'following' } });
+    expect(replies.json()).toEqual({ settings: { is_private: true, accepted_requests: 0, story_replies: 'following' } });
+    expect(repo.setStoryReplies).toHaveBeenCalledWith(me.id, 'following');
+    expect(repo.setPrivacy).toHaveBeenCalledTimes(1);
+    expect((await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { story_replies: 'friends' } })).statusCode).toBe(400);
+    expect((await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: {} })).statusCode).toBe(400);
 
     const gone = app(repository({ respondFollowRequest: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'P0002' }); }) }));
     expect((await gone.inject({ method: 'POST', url: `/v1/social/follow-requests/${otherId}/accept`, headers })).json().error.code).toBe('FOLLOW_REQUEST_NOT_FOUND');

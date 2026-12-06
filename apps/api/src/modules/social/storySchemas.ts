@@ -101,6 +101,8 @@ export type Story = {
   liked_by_me: boolean;
   /** Author only (S18a); others never see a number. */
   like_count: number | null;
+  /** S18b: whether the viewer may answer (the author's "story replies" setting). */
+  can_reply: boolean;
 };
 
 export type StoryTrayItem = {

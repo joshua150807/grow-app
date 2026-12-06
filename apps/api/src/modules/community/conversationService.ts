@@ -47,7 +47,14 @@ export type ConversationSummary = {
   my_role: 'owner' | 'member';
   can_send: boolean;
   created_at: string;
+  /**
+   * S18b message request: null for ordinary chats. The sender never learns about a decline,
+   * so a declined request still reads "pending" for them.
+   */
+  request: { status: 'pending' | 'accepted'; from_me: boolean } | null;
 };
+
+export const MESSAGE_REQUESTS_LIMIT = 100;
 
 export type ConversationDetails = ConversationSummary & {
   members: Array<{ id: string; username: string; avatar_url: string | null; role: 'owner' | 'member'; joined_at: string }>;
@@ -96,6 +103,8 @@ export type SharedPostPreviewResolver = (viewerId: string, postIds: string[]) =>
 export type ConversationService = {
   listConversations(user: AuthUser, query: unknown): Promise<{ conversations: ConversationSummary[]; next_cursor: string | null }>;
   getUnreadCount(user: AuthUser): Promise<number>;
+  listRequests(user: AuthUser): Promise<{ conversations: ConversationSummary[]; count: number }>;
+  respondRequest(user: AuthUser, params: unknown, accept: boolean): Promise<ConversationDetails | null>;
   getOrCreateDirect(user: AuthUser, body: unknown): Promise<ConversationDetails>;
   getConversation(user: AuthUser, params: unknown): Promise<ConversationDetails>;
   listMessages(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; next_cursor: string | null }>;
@@ -216,7 +225,14 @@ export function createConversationService(
     });
   }
 
-  function toSummary(row: ConversationRow, avatars: Map<string, string>): ConversationSummary {
+  function toRequest(row: ConversationRow, viewerId: string): ConversationSummary['request'] {
+    if (!row.request_status || !row.request_from) return null;
+    const fromMe = row.request_from === viewerId;
+    if (row.request_status === 'accepted') return { status: 'accepted', from_me: fromMe };
+    return { status: 'pending', from_me: fromMe };
+  }
+
+  function toSummary(row: ConversationRow, avatars: Map<string, string>, viewerId: string): ConversationSummary {
     const last = row.last_message;
     return {
       id: row.id,
@@ -247,6 +263,7 @@ export function createConversationService(
       my_role: row.my_role,
       can_send: row.can_send,
       created_at: row.created_at,
+      request: toRequest(row, viewerId),
     };
   }
 
@@ -256,7 +273,7 @@ export function createConversationService(
     const members: MemberRow[] = await repository.listMembers(conversationId);
     const avatars = await signAvatars([row.peer_avatar_path, ...members.map((member) => member.avatar_path)]);
     return {
-      ...toSummary(row, avatars),
+      ...toSummary(row, avatars, userId),
       members: members.map((member) => ({
         id: member.id,
         username: member.username,
@@ -280,13 +297,30 @@ export function createConversationService(
       const avatars = await signAvatars(page.map((row) => row.peer_avatar_path));
       const last = page[page.length - 1];
       return {
-        conversations: page.map((row) => toSummary(row, avatars)),
+        conversations: page.map((row) => toSummary(row, avatars, user.id)),
         next_cursor: rows.length > input.limit && last ? encodeCursor({ t: last.sort_at, id: last.id }) : null,
       };
     },
 
     async getUnreadCount(user) {
       return Math.min(await repository.countUnread(user.id), UNREAD_TOTAL_CAP);
+    },
+
+    async listRequests(user) {
+      const [rows, count] = await Promise.all([
+        repository.listRequests(user.id, MESSAGE_REQUESTS_LIMIT),
+        repository.countRequests(user.id),
+      ]);
+      const avatars = await signAvatars(rows.map((row) => row.peer_avatar_path));
+      return { conversations: rows.map((row) => toSummary(row, avatars, user.id)), count };
+    },
+
+    async respondRequest(user, params, accept) {
+      const { id } = conversationParamsSchema.parse(params);
+      await guard(() => repository.respondRequest(user.id, id, accept), {
+        notFound: { code: 'MESSAGE_REQUEST_NOT_FOUND', message: 'Message request not found.' },
+      });
+      return accept ? details(user.id, id) : null;
     },
 
     async getOrCreateDirect(user, body) {

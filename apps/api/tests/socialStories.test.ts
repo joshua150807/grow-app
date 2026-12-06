@@ -99,6 +99,7 @@ function conversations(overrides: Partial<ConversationRepository> = {}): Convers
     getOrCreateDirect: vi.fn(async () => conversationId),
     sendMessage: vi.fn(async () => ({ message_id: '88888888-8888-4888-8888-888888888888', inserted: true })),
     sendStoryReply: vi.fn(async () => ({ message_id: '88888888-8888-4888-8888-888888888888', inserted: true })),
+    openStoryRequest: vi.fn(async () => conversationId),
     ...overrides,
   } as unknown as ConversationRepository;
 }
@@ -364,7 +365,7 @@ describe('story replies', () => {
     const push = notifier();
     const response = await app({ chats, push }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
     expect(response.statusCode).toBe(200);
-    expect(chats.getOrCreateDirect).toHaveBeenCalledWith(me.id, authorId);
+    expect(chats.openStoryRequest).toHaveBeenCalledWith(me.id, authorId);
     expect(chats.sendStoryReply).toHaveBeenCalledWith(me.id, conversationId, { client_message_id: 'reply-12345678', story_id: storyId, body: 'Stark!' });
     expect(chats.sendMessage).not.toHaveBeenCalled();
     expect(push.notifyNewMessage).toHaveBeenCalled();
@@ -386,10 +387,10 @@ describe('story replies', () => {
     const expired = repository({ getStory: vi.fn(async () => storyRow({ is_active: false })) });
     expect((await app({ repo: expired }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload })).statusCode).toBe(404);
 
-    const notFriends = conversations({ getOrCreateDirect: vi.fn(async () => { throw Object.assign(new Error('not friends'), { code: 'GRFRD' }); }) });
-    const response = await app({ chats: notFriends }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
+    const blocked = conversations({ openStoryRequest: vi.fn(async () => { throw Object.assign(new Error('blocked'), { code: 'GRBLK' }); }) });
+    const response = await app({ chats: blocked }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
     expect(response.statusCode).toBeGreaterThanOrEqual(400);
-    expect(notFriends.sendStoryReply).not.toHaveBeenCalled();
+    expect(blocked.sendStoryReply).not.toHaveBeenCalled();
   });
 
   it('recognises quick reactions and reads overlay text', () => {
@@ -639,5 +640,41 @@ describe('story replies in chats (S18a)', () => {
     expect((await load(visible)).story).toEqual({ id: storyId, available: true, preview });
     expect((await load(hidden)).story).toEqual({ id: storyId, available: false, preview: null });
     expect((await load(failing)).story).toEqual({ id: storyId, available: false, preview: null });
+  });
+});
+
+describe('story replies setting (S18b)', () => {
+  const payload = { client_message_id: 'reply-12345678', body: 'Stark!' };
+  const reply = (follows: FollowRepository, chats = conversations()) => app({ follows, chats })
+    .inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
+
+  it('lets everybody who may see the story answer by default', async () => {
+    const chats = conversations();
+    expect((await reply(followRepo(profile()), chats)).statusCode).toBe(200);
+    expect(chats.openStoryRequest).toHaveBeenCalledWith(me.id, authorId);
+  });
+
+  it('refuses when the author switched replies off', async () => {
+    const chats = conversations();
+    const response = await reply(followRepo(profile({ story_replies: 'off', friendship_status: 'accepted' })), chats);
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error.code).toBe('STORY_REPLIES_OFF');
+    expect(chats.openStoryRequest).not.toHaveBeenCalled();
+  });
+
+  it('"following" lets friends and people the author follows answer', async () => {
+    expect((await reply(followRepo(profile({ story_replies: 'following' })))).statusCode).toBe(403);
+    expect((await reply(followRepo(profile({ story_replies: 'following', follows_you_status: 'accepted' })))).statusCode).toBe(200);
+    expect((await reply(followRepo(profile({ story_replies: 'following', friendship_status: 'accepted' })))).statusCode).toBe(200);
+    expect((await reply(followRepo(profile({ story_replies: 'following', follows_you_status: 'pending' })))).statusCode).toBe(403);
+  });
+
+  it('tells the viewer whether replying works', async () => {
+    const list = async (follows: FollowRepository) => (await app({ follows }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers })).json().stories[0];
+    expect((await list(followRepo(profile()))).can_reply).toBe(true);
+    expect((await list(followRepo(profile({ story_replies: 'off' })))).can_reply).toBe(false);
+    const own = await app({ repo: repository({ listActiveStories: vi.fn(async () => [storyRow({ author_id: me.id })]) }) })
+      .inject({ method: 'GET', url: `/v1/social/users/${me.id}/stories`, headers });
+    expect(own.json().stories[0].can_reply).toBe(false);
   });
 });

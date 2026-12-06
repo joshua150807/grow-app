@@ -31,6 +31,9 @@ export type ConversationRow = {
   peer_username: string | null;
   peer_avatar_path: string | null;
   last_message: LastMessagePayload | null;
+  /** S18b: null for ordinary chats. Optional so older fixtures stay valid. */
+  request_status?: 'pending' | 'accepted' | 'declined' | null;
+  request_from?: string | null;
 };
 
 export type MemberRow = {
@@ -77,6 +80,12 @@ export type ConversationRepository = {
   /** Shares a published post (S7); the caller checks that the sender may see it. */
   sendPostShare(userId: string, conversationId: string, input: { client_message_id: string; post_id: string; body?: string }): Promise<SendMessageResult>;
   sendStoryReply(userId: string, conversationId: string, input: { client_message_id: string; story_id: string; body: string }): Promise<SendMessageResult>;
+  /** S18b: incoming open requests (newest first) and their count. */
+  listRequests(userId: string, limit: number): Promise<ConversationRow[]>;
+  countRequests(userId: string): Promise<number>;
+  /** Direct chat for a story reply: the friends chat, or an open request from userId. */
+  openStoryRequest(userId: string, otherUserId: string): Promise<string>;
+  respondRequest(userId: string, conversationId: string, accept: boolean): Promise<'accepted' | 'declined'>;
   markRead(userId: string, conversationId: string, messageId: string): Promise<void>;
   setMute(userId: string, conversationId: string, mutedUntil: string | null): Promise<void>;
   deleteMessage(userId: string, messageId: string): Promise<string>;
@@ -118,12 +127,12 @@ const CONVERSATION_SELECT = `
     ) as unread_count,
     case
       when conversation.type = 'group' then true
-      else exists (
+      else (exists (
         select 1 from public.friendships as friendship
         where friendship.user_low = conversation.direct_user_low
           and friendship.user_high = conversation.direct_user_high
           and friendship.status = 'accepted'
-      ) and not exists (
+      ) or conversation.request_status = 'accepted') and not exists (
         select 1 from public.user_blocks as pair_block
         where (pair_block.blocker_id = conversation.direct_user_low and pair_block.blocked_id = conversation.direct_user_high)
            or (pair_block.blocker_id = conversation.direct_user_high and pair_block.blocked_id = conversation.direct_user_low)
@@ -132,7 +141,9 @@ const CONVERSATION_SELECT = `
     peer.id as peer_id,
     peer.username as peer_username,
     peer.avatar_path as peer_avatar_path,
-    last_message.payload as last_message
+    last_message.payload as last_message,
+    conversation.request_status,
+    conversation.request_from
   from public.conversation_members as me
   join public.conversations as conversation on conversation.id = me.conversation_id
   left join public.profiles as peer
@@ -157,6 +168,9 @@ const CONVERSATION_SELECT = `
   ) as last_message on true
   where me.user_id = $1
     and me.left_at is null`;
+
+/** S18b: a request someone else sent to $1 (open or deleted); hidden from $1's chat list. */
+const INCOMING_REQUEST = "(conversation.request_status in ('pending', 'declined') and conversation.request_from <> $1)";
 
 const MESSAGE_SELECT = `
   select
@@ -203,6 +217,8 @@ export function createConversationRepository(db: Queryable | null = null): Conve
             select 1 from public.user_blocks as hidden
             where hidden.blocker_id = $1 and hidden.blocked_id = peer.id
           ))
+          -- S18b: requests someone sent me live in their own list until I accept them.
+          and not ${INCOMING_REQUEST}
           ${cursorFilter}
         order by coalesce(conversation.last_message_at, conversation.created_at) desc, conversation.id desc
         limit $${params.length}
@@ -242,10 +258,57 @@ export function createConversationRepository(db: Queryable | null = null): Conve
             and unread.sender_id is distinct from $1
             and unread.created_at > coalesce(me.last_read_at, me.joined_at)
             and ${NOT_BLOCKED_BY_ME('unread.sender_id')}
+            and not ${INCOMING_REQUEST}
           limit 1000
         ) as capped
       `, [userId]);
       return result.rows[0]?.count ?? 0;
+    },
+
+    async listRequests(userId, limit) {
+      const result = await pool().query<ConversationRow>(`
+        ${CONVERSATION_SELECT}
+          and conversation.request_status = 'pending'
+          and conversation.request_from <> $1
+          and conversation.last_message_id is not null
+          and not exists (
+            select 1 from public.user_blocks as hidden
+            where hidden.blocker_id = $1 and hidden.blocked_id = peer.id
+          )
+        order by coalesce(conversation.last_message_at, conversation.created_at) desc, conversation.id desc
+        limit $2
+      `, [userId, limit]);
+      return result.rows;
+    },
+
+    async countRequests(userId) {
+      const result = await pool().query<{ count: number }>(`
+        select count(*)::int as count
+        from public.conversation_members as me
+        join public.conversations as conversation on conversation.id = me.conversation_id
+        where me.user_id = $1 and me.left_at is null
+          and conversation.request_status = 'pending'
+          and conversation.request_from <> $1
+          and conversation.last_message_id is not null
+          and not exists (
+            select 1 from public.user_blocks as hidden
+            where (hidden.blocker_id = $1 and hidden.blocked_id = conversation.request_from)
+               or (hidden.blocker_id = conversation.request_from and hidden.blocked_id = $1)
+          )
+      `, [userId]);
+      return result.rows[0]?.count ?? 0;
+    },
+
+    async openStoryRequest(userId, otherUserId) {
+      return rpc<string>('community_open_story_request', { input_user_id: userId, input_other_id: otherUserId });
+    },
+
+    async respondRequest(userId, conversationId, accept) {
+      return rpc<'accepted' | 'declined'>('community_respond_message_request', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_accept: accept,
+      });
     },
 
     async isActiveMember(userId, conversationId) {

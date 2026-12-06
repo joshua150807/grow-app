@@ -43,6 +43,20 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     unread_count: await getService().getUnreadCount(request.auth.user!),
   }));
 
+  // S18b: message requests (story replies from people who are not friends).
+  app.get('/conversations/requests', { preHandler: limited('community.conversations.requests', 120, MINUTE) }, async (request) => (
+    getService().listRequests(request.auth.user!)
+  ));
+
+  app.post('/conversations/:id/request/accept', { preHandler: limited('community.conversations.request', 60, MINUTE) }, async (request) => ({
+    conversation: await getService().respondRequest(request.auth.user!, request.params, true),
+  }));
+
+  app.post('/conversations/:id/request/decline', { preHandler: limited('community.conversations.request', 60, MINUTE) }, async (request, reply) => {
+    await getService().respondRequest(request.auth.user!, request.params, false);
+    return reply.code(204).send();
+  });
+
   app.post('/conversations/direct', { preHandler: limited('community.conversations.direct', 30, MINUTE) }, async (request) => ({
     conversation: await getService().getOrCreateDirect(request.auth.user!, request.body),
   }));

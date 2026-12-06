@@ -8,6 +8,7 @@ import {
   type FollowListKind,
   type FollowRepository,
   type SocialProfileRow,
+  type StoryReplySetting,
 } from './followRepository.js';
 import {
   FOLLOW_LIST_PAGE_SIZE,
@@ -42,8 +43,8 @@ export type FollowService = {
   acceptFollowRequest(user: AuthUser, params: unknown): Promise<{ user_id: string; status: 'accepted' }>;
   declineFollowRequest(user: AuthUser, params: unknown): Promise<void>;
   removeFollower(user: AuthUser, params: unknown): Promise<void>;
-  getSettings(user: AuthUser): Promise<{ is_private: boolean }>;
-  updateSettings(user: AuthUser, body: unknown): Promise<{ is_private: boolean; accepted_requests: number }>;
+  getSettings(user: AuthUser): Promise<{ is_private: boolean; story_replies: StoryReplySetting }>;
+  updateSettings(user: AuthUser, body: unknown): Promise<{ is_private: boolean; accepted_requests: number; story_replies: StoryReplySetting }>;
 };
 
 function friendshipFor(viewerId: string, row: SocialProfileRow): FriendshipRelationship {
@@ -163,12 +164,17 @@ export function createFollowService(
     },
 
     async getSettings(user) {
-      return { is_private: await repository.getPrivacy(user.id) };
+      const [isPrivate, storyReplies] = await Promise.all([repository.getPrivacy(user.id), repository.getStoryReplies(user.id)]);
+      return { is_private: isPrivate, story_replies: storyReplies };
     },
 
     async updateSettings(user, body) {
-      const { is_private } = privacySettingsSchema.parse(body);
-      return guard(() => repository.setPrivacy(user.id, is_private), USER_NOT_FOUND);
+      const input = privacySettingsSchema.parse(body);
+      if (input.story_replies) await guard(() => repository.setStoryReplies(user.id, input.story_replies!), USER_NOT_FOUND);
+      const privacy = input.is_private === undefined
+        ? { is_private: await repository.getPrivacy(user.id), accepted_requests: 0 }
+        : await guard(() => repository.setPrivacy(user.id, input.is_private!), USER_NOT_FOUND);
+      return { ...privacy, story_replies: input.story_replies ?? await repository.getStoryReplies(user.id) };
     },
   };
 }

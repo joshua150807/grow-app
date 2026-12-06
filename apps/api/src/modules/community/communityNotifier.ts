@@ -97,6 +97,17 @@ export function createCommunityNotifier(
       const context = await repository.getMessageContext(messageId);
       if (!context) return;
       const recipients = await repository.getMessageRecipients(context.conversation_id, context.sender_id);
+      if (context.request_status === 'pending') {
+        // Only the requester can write into an open request, so every recipient is the one asked.
+        await deliver(recipients, () => ({
+          title: 'Neue Nachrichtenanfrage',
+          body: `${at(context.sender_username)} möchte dir eine Nachricht senden.`,
+          data: { type: 'message_request', conversation_id: context.conversation_id },
+          channelId: 'messages',
+          priority: 'high',
+        }));
+        return;
+      }
       const text = context.kind === 'video_share' ? 'hat ein Video geteilt'
         : context.kind === 'post_share' ? 'hat einen Beitrag geteilt'
         : context.kind === 'story_reply' ? storyReplyPushText(context.body)

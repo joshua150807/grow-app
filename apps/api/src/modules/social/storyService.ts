@@ -10,7 +10,7 @@ import { decodeOptionalCursor, encodeCursor } from '../community/cursor.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
 import { getConfiguredModerationService, type ModerationService } from '../moderation/moderationService.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
-import { createFollowRepository, type FollowRepository } from './followRepository.js';
+import { createFollowRepository, type FollowRepository, type SocialProfileRow } from './followRepository.js';
 import { canViewContent } from './followService.js';
 import { deleteUploadFiles } from './mediaUploadService.js';
 import type { FileKeys } from './postRepository.js';
@@ -69,7 +69,7 @@ export type StoryService = {
   /** Previews for story replies in chats; missing ids mean "not available" for this viewer. */
   sharePreviews(viewerId: string, storyIds: string[]): Promise<Map<string, SharedStoryPreview>>;
   deleteStory(user: AuthUser, params: unknown): Promise<void>;
-  /** Reply or reaction into the direct chat with a story preview (friends only for now, S18b adds requests). */
+  /** Reply or reaction with a story preview: into the friends chat, otherwise as a message request (S18b). */
   reply(user: AuthUser, params: unknown, body: unknown): Promise<{ conversation_id: string; message_id: string; inserted: boolean }>;
   archive(user: AuthUser, query: unknown): Promise<{ stories: Story[]; next_cursor: string | null }>;
   listHighlights(user: AuthUser, params: unknown): Promise<{ highlights: Highlight[] }>;
@@ -97,6 +97,19 @@ export type StoryServiceDeps = {
 };
 
 const STORY_NOT_FOUND = () => new AppError(404, 'STORY_NOT_FOUND', 'Story not found.');
+const STORY_REPLIES_OFF = () => new AppError(403, 'STORY_REPLIES_OFF', 'This person does not accept story replies.');
+
+/**
+ * S18b: the author's "story replies" setting. Friends and people the author follows always pass
+ * "following"; "off" stops everybody.
+ */
+export function storyRepliesAllowed(viewerId: string, profile: Pick<SocialProfileRow, 'id' | 'story_replies' | 'follows_you_status' | 'friendship_status'>): boolean {
+  if (profile.id === viewerId) return false;
+  const setting = profile.story_replies ?? 'everyone';
+  if (setting === 'off') return false;
+  if (setting === 'following') return profile.follows_you_status === 'accepted' || profile.friendship_status === 'accepted';
+  return true;
+}
 const HIGHLIGHT_NOT_FOUND = () => new AppError(404, 'HIGHLIGHT_NOT_FOUND', 'Highlight not found.');
 
 /** Text the content check reads: every text layer plus emoji (emoji alone rarely matter, but are cheap). */
@@ -129,7 +142,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
     ? storageOrNull.createReadUrl(key, STORY_URL_TTL_SECONDS)
     : Promise.resolve(null));
 
-  async function toStory(viewerId: string, row: StoryRow, avatars?: Map<string, string>): Promise<Story> {
+  async function toStory(viewerId: string, row: StoryRow, avatars?: Map<string, string>, canReply = false): Promise<Story> {
     const avatarMap = avatars ?? await signAvatars([row.author_avatar_path]);
     const isOwn = row.author_id === viewerId;
     const [url, thumbUrl, posterUrl] = await Promise.all([
@@ -163,6 +176,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       view_count: isOwn ? row.view_count : null,
       liked_by_me: Boolean(row.liked_by_me),
       like_count: isOwn ? row.like_count ?? 0 : null,
+      can_reply: !isOwn && canReply && row.is_active && row.status === 'published',
     };
   }
 
@@ -266,14 +280,16 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
 
     async listUserStories(user, params) {
       const { id } = storyParamsSchema.parse(params);
+      let canReply = false;
       if (id !== user.id) {
         const profile = await follows.getProfile(user.id, id);
         if (!profile) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
         if (!canViewContent(user.id, profile)) return { stories: [] };
+        canReply = storyRepliesAllowed(user.id, profile);
       }
       const rows = await repository.listActiveStories(user.id, id);
       const avatars = await signAvatars(rows.slice(0, 1).map((row) => row.author_avatar_path));
-      return { stories: await Promise.all(rows.map((row) => toStory(user.id, row, avatars))) };
+      return { stories: await Promise.all(rows.map((row) => toStory(user.id, row, avatars, canReply))) };
     },
 
     async markViewed(user, params) {
@@ -352,8 +368,11 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       const input = storyReplySchema.parse(body);
       const row = await loadVisible(user.id, id, true);
       if (row.author_id === user.id) throw new AppError(400, 'VALIDATION_ERROR', 'You cannot reply to your own story.');
-      // Chats stay friends-only: the database refuses a direct chat without a friendship.
-      const conversationId = await guard(() => conversations.getOrCreateDirect(user.id, row.author_id));
+      const profile = await follows.getProfile(user.id, row.author_id);
+      if (!profile) throw STORY_NOT_FOUND();
+      if (!storyRepliesAllowed(user.id, profile)) throw STORY_REPLIES_OFF();
+      // Friends get their chat; everybody else opens (or adds to) a message request (S18b).
+      const conversationId = await guard(() => conversations.openStoryRequest(user.id, row.author_id));
       const sent = await guard(() => conversations.sendStoryReply(user.id, conversationId, {
         client_message_id: input.client_message_id,
         story_id: id,

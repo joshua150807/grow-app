@@ -13,6 +13,8 @@ export type MessagePushContext = {
   sender_username: string | null;
   conversation_type: 'direct' | 'group';
   conversation_title: string | null;
+  /** S18b: an open request gets a neutral push without the text. */
+  request_status?: 'pending' | 'accepted' | 'declined' | null;
 };
 
 export type ReportPushContext = {
@@ -73,7 +75,8 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           message.sender_id,
           sender.username as sender_username,
           conversation.type as conversation_type,
-          conversation.title as conversation_title
+          conversation.title as conversation_title,
+          conversation.request_status
         from public.messages as message
         join public.conversations as conversation on conversation.id = message.conversation_id
         left join public.profiles as sender on sender.id = message.sender_id

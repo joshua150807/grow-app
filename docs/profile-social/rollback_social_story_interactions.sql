@@ -1,6 +1,7 @@
 -- Emergency rollback for supabase/migrations/20261212120000_social_story_interactions.sql.
 -- DELETES all story likes and turns story replies into plain text messages (the text stays).
--- Run BEFORE rollback_social_stories_videos.sql (story_likes and messages.story_id reference
+-- Run AFTER rollback_social_message_requests.sql (if applied) and BEFORE
+-- rollback_social_stories_videos.sql (story_likes and messages.story_id reference
 -- public.stories).
 -- Run in the Supabase SQL editor; everything runs in one transaction.
 begin;
