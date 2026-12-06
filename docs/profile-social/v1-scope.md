@@ -2,6 +2,8 @@
 
 Stand: 06.12.2026 · Branch: `claude/social-profile-v1` (von `main`) · Ziel: komplett vor dem öffentlichen Release.
 
+**Branch-Modell (07.12.2026):** Alle Social-Tickets laufen auf dem dauerhaften Branch `claude/social-profile-dev`. Die Railway-Testumgebung `community-test` deployt von diesem Branch, OTA-Updates für `community-testflight` werden von dort veröffentlicht. Nach `main` kommt das erst nach erfolgreichem Test (per PR). Neue Commits auf `main` werden regelmäßig in den Branch gemergt, damit die Testumgebung nicht veraltet.
+
 **Testumgebung:** API `community-test` auf Railway (`https://grow-api-community-test.up.railway.app`), Test-Build über das EAS-Profil `community-testflight`. Neue Flags werden dort ergänzt; `scripts/betaBuildConfig.test.cjs` hält die Profile synchron. **Die Testumgebung hängt an der Prod-Datenbank.** Daraus folgt: Jede Migration ist rein additiv (keine Änderung an bestehenden Spalten oder Daten), läuft in `begin;`/`commit;` und bekommt ein lokal getestetes Rückbau-Skript (`docs/profile-social/rollback_*.sql`). Auf der Prod-API (`grow-api`) bleiben alle neuen Flags aus, bis die QA durch ist; Testdaten aus der Beta landen in Prod und werden vor dem Release gezielt gelöscht.
 
 Grow bekommt ein persönliches Profil mit dem Funktionsumfang von Instagram: Folgen, Beiträge, Likes, Kommentare, Stories, Highlights, Beiträge senden und ein Feed der Leute, denen man folgt. Funktional orientieren wir uns an Instagram. Aussehen, Texte und Bezeichnungen bleiben im Grow-Design und bauen Instagram nicht nach.
@@ -171,7 +173,7 @@ Reihenfolge: S1 → S2 → S3 → S4 → S5 → S6/S7 → S8 → S9 → S10 → 
 ## Freischalten S1–S4 in der Testumgebung
 Reihenfolge einhalten – vorher ist alles unsichtbar (Profil-Tab bleibt wie bisher):
 1. **Migration** `supabase/migrations/20261207120000_social_follows.sql` im Supabase SQL Editor zwischen `begin;` und `commit;` ausführen (Prod-Datenbank, rein additiv). Kontrolle: `select to_regclass('public.follows'), to_regclass('public.social_profile_settings');` liefert beide Namen. Notfall: `docs/profile-social/rollback_social_follows.sql`.
-2. **Railway `community-test`:** Branch mit diesem Code deployen und `SOCIAL_ENABLED=true` setzen. Auf der Prod-API (`grow-api`) bleibt die Variable weg.
+2. **Railway `community-test`:** Deploy-Branch auf `claude/social-profile-dev` umstellen und `SOCIAL_ENABLED=true` setzen. Auf der Prod-API (`grow-api`) bleibt die Variable weg.
 3. **OTA:** `npm run update:community -- "Social-Profil: Folgen und neues Profil"` aus `apps/mobile` auf dem Branch.
 4. **Testen** mit zwei Accounts (beide haben die Community-Regeln akzeptiert):
    - Profil-Tab zeigt das neue Layout (Zähler, „Profil bearbeiten“, „Statistiken“, Grow Points); Statistiken, Feedback und Einstellungen sind oben rechts erreichbar
