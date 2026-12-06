@@ -27,6 +27,9 @@ import {
   storyParamsSchema,
   storyReplySchema,
   updateHighlightSchema,
+  closeFriendParamsSchema,
+  MAX_CLOSE_FRIENDS,
+  type CloseFriend,
   type Highlight,
   type Story,
   type StoryOverlay,
@@ -83,6 +86,10 @@ export type StoryService = {
   reportTarget(viewerId: string, storyId: string): Promise<{ target_user_id: string; snapshot: Record<string, unknown> } | null>;
   reportPreviewUrls(storyId: string): Promise<string[]>;
   removeAsAdmin(adminId: string, storyId: string, note: string | null): Promise<boolean>;
+  /** S17d: the own close friends list. */
+  listCloseFriends(user: AuthUser): Promise<{ users: CloseFriend[]; count: number; max: number }>;
+  addCloseFriend(user: AuthUser, params: unknown): Promise<void>;
+  removeCloseFriend(user: AuthUser, params: unknown): Promise<void>;
 };
 
 export type StoryServiceDeps = {
@@ -177,6 +184,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       liked_by_me: Boolean(row.liked_by_me),
       like_count: isOwn ? row.like_count ?? 0 : null,
       can_reply: !isOwn && canReply && row.is_active && row.status === 'published',
+      audience: row.audience ?? 'everyone',
     };
   }
 
@@ -195,6 +203,8 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
     if (row.author_id === viewerId) return true;
     if (row.status !== 'published') return false;
     if (options.activeOnly && !row.is_active) return false;
+    // S17d: close-friends stories only for people on the author's list.
+    if (row.audience === 'close_friends' && !row.viewer_is_close_friend) return false;
     return canViewAuthor(viewerId, row.author_id);
   }
 
@@ -249,6 +259,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
         uploadId: input.upload_id,
         overlays: input.overlays,
         overlayOutcome,
+        audience: input.audience,
       }));
       if (!result.ok) {
         throw new AppError(422, 'POST_MEDIA_INVALID', result.reason === 'blocked_media'
@@ -274,6 +285,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
           has_unseen: row.unseen_count > 0,
           story_count: row.story_count,
           latest_at: row.latest_at,
+          close_friends: row.has_close_friends === true,
         })),
       };
     },
@@ -501,6 +513,35 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       if (!row) return [];
       const url = await sign(row.kind === 'video' ? row.thumb_key ?? row.poster_key : row.thumb_key ?? row.display_key);
       return url ? [url] : [];
+    },
+
+    async listCloseFriends(user) {
+      const rows = await repository.listCloseFriends(user.id);
+      const avatars = await signAvatars(rows.map((row) => row.avatar_path));
+      return {
+        users: rows.map((row) => ({
+          id: row.id,
+          username: row.username,
+          avatar_url: row.avatar_path ? avatars.get(row.avatar_path) ?? null : null,
+          added_at: row.added_at,
+        })),
+        count: rows.length,
+        max: MAX_CLOSE_FRIENDS,
+      };
+    },
+
+    async addCloseFriend(user, params) {
+      const { userId } = closeFriendParamsSchema.parse(params);
+      if (userId === user.id) throw new AppError(400, 'BAD_REQUEST', 'You cannot add yourself.');
+      if (await repository.countCloseFriends(user.id) >= MAX_CLOSE_FRIENDS) {
+        throw new AppError(409, 'CLOSE_FRIENDS_LIMIT', `At most ${MAX_CLOSE_FRIENDS} close friends.`);
+      }
+      if (!(await repository.addCloseFriend(user.id, userId))) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+    },
+
+    async removeCloseFriend(user, params) {
+      const { userId } = closeFriendParamsSchema.parse(params);
+      await repository.removeCloseFriend(user.id, userId);
     },
 
     async removeAsAdmin(adminId, storyId, note) {

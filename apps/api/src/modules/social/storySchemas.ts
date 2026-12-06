@@ -46,10 +46,18 @@ export const emojiOverlaySchema = z.object({
 export const overlaySchema = z.discriminatedUnion('type', [textOverlaySchema, emojiOverlaySchema]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
 
+/** S17d: who sees a story. Older apps send nothing → everyone. */
+export const STORY_AUDIENCES = ['everyone', 'close_friends'] as const;
+export type StoryAudience = (typeof STORY_AUDIENCES)[number];
+export const MAX_CLOSE_FRIENDS = 500;
+
 export const createStorySchema = z.object({
   upload_id: uuidSchema,
   overlays: z.array(overlaySchema).max(MAX_STORY_OVERLAYS).default([]),
+  audience: z.enum(STORY_AUDIENCES).default('everyone'),
 }).strict();
+
+export const closeFriendParamsSchema = z.object({ userId: uuidSchema }).strict();
 
 export const storyParamsSchema = z.object({ id: uuidSchema }).strict();
 export const cursorQuerySchema = z.object({ cursor: z.string().max(200).optional() }).strict();
@@ -103,7 +111,11 @@ export type Story = {
   like_count: number | null;
   /** S18b: whether the viewer may answer (the author's "story replies" setting). */
   can_reply: boolean;
+  /** S17d: "close_friends" stories carry a green ring and label. */
+  audience: StoryAudience;
 };
+
+export type CloseFriend = { id: string; username: string; avatar_url: string | null; added_at: string };
 
 export type StoryTrayItem = {
   author: StoryAuthor;
@@ -111,6 +123,8 @@ export type StoryTrayItem = {
   has_unseen: boolean;
   story_count: number;
   latest_at: string;
+  /** S17d: at least one active story is for close friends. */
+  close_friends: boolean;
 };
 
 export type Highlight = {

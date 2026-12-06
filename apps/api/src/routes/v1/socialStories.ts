@@ -93,4 +93,19 @@ export const socialStoryRoutes: FastifyPluginAsync<SocialStoryRoutesOptions> = a
     await getService().deleteHighlight(request.auth.user!, request.params);
     return reply.code(204).send();
   });
+
+  // S17d: "Enge Freunde". Only the owner sees the list; nobody is told.
+  const closeFriendWrites = [...base, app.rateLimit({ name: 'social.close_friends.write', max: 300, windowMs: HOUR })];
+
+  app.get('/social/close-friends', { preHandler: reads }, async (request) => getService().listCloseFriends(request.auth.user!));
+
+  app.put('/social/close-friends/:userId', { preHandler: closeFriendWrites }, async (request, reply) => {
+    await getService().addCloseFriend(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  app.delete('/social/close-friends/:userId', { preHandler: closeFriendWrites }, async (request, reply) => {
+    await getService().removeCloseFriend(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
 };

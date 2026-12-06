@@ -3,7 +3,7 @@ import { getPgPool } from '../../db/client.js';
 import type { KeysetCursor } from '../community/cursor.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
 import type { FileKeys } from './postRepository.js';
-import type { StoryOverlay, StoryStatus } from './storySchemas.js';
+import type { StoryAudience, StoryOverlay, StoryStatus } from './storySchemas.js';
 
 type Queryable = Pick<pg.Pool, 'query' | 'connect'>;
 
@@ -14,6 +14,10 @@ export type StoryRow = {
   author_avatar_path: string | null;
   overlays: StoryOverlay[];
   status: StoryStatus;
+  /** S17d; absent in rows from older test doubles (= everyone). */
+  audience?: StoryAudience;
+  /** S17d: the viewer is on the author's close friends list. */
+  viewer_is_close_friend?: boolean;
   created_at: string;
   expires_at: string;
   is_active: boolean;
@@ -38,7 +42,11 @@ export type TrayRow = {
   story_count: number;
   unseen_count: number;
   latest_at: string;
+  /** S17d: at least one active story is for close friends (green ring). */
+  has_close_friends?: boolean;
 };
+
+export type CloseFriendRow = { id: string; username: string; avatar_path: string | null; added_at: string };
 
 export type ViewerRow = { id: string; username: string; avatar_path: string | null; viewed_at: string; liked: boolean };
 
@@ -58,6 +66,7 @@ export type CreateStoryInput = {
   uploadId: string;
   overlays: StoryOverlay[];
   overlayOutcome: ModerationOutcome | null;
+  audience?: StoryAudience;
 };
 
 export type CreateStoryResult =
@@ -100,6 +109,12 @@ export type StoryRepository = {
   applyDecision(storyId: string, adminId: string, action: 'approve' | 'remove', note: string | null): Promise<{ author_id: string; files: FileKeys | null } | null>;
   /** Admin removal from a report, whatever the status. */
   removeStory(storyId: string, adminId: string, note: string | null): Promise<FileKeys | null>;
+  /** S17d: the owner's close friends list, newest first. */
+  listCloseFriends(ownerId: string): Promise<CloseFriendRow[]>;
+  countCloseFriends(ownerId: string): Promise<number>;
+  /** False when the friend does not exist, is the owner or is blocked either way. */
+  addCloseFriend(ownerId: string, friendId: string): Promise<boolean>;
+  removeCloseFriend(ownerId: string, friendId: string): Promise<void>;
 };
 
 async function inTransaction<T>(db: Queryable, operation: (client: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -136,6 +151,13 @@ const NOT_BLOCKED = (author: string) => `
        or (block.blocker_id = ${author} and block.blocked_id = $1)
   )`;
 
+/** S17d: close-friends stories only for the author and people on the author's list ($1 = viewer). */
+const AUDIENCE_VISIBLE = `(
+  story.audience = 'everyone'
+  or story.author_id = $1
+  or exists (select 1 from public.close_friends as cf where cf.owner_id = story.author_id and cf.friend_id = $1)
+)`;
+
 /** Story with author, media and the viewer's state, for viewer $1. */
 const STORY_SELECT = `
   select
@@ -145,6 +167,8 @@ const STORY_SELECT = `
     author.avatar_path as author_avatar_path,
     story.overlays,
     story.status,
+    story.audience,
+    exists (select 1 from public.close_friends as cf where cf.owner_id = story.author_id and cf.friend_id = $1) as viewer_is_close_friend,
     story.created_at::text as created_at,
     story.expires_at::text as expires_at,
     (story.status = 'published' and story.expires_at > now()) as is_active,
@@ -210,8 +234,8 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
           ? 'published'
           : 'pending_review';
         const inserted = await client.query<{ id: string }>(
-          `insert into public.stories (author_id, upload_id, overlays, status) values ($1, $2, $3::jsonb, $4) returning id`,
-          [input.authorId, input.uploadId, JSON.stringify(input.overlays), status],
+          `insert into public.stories (author_id, upload_id, overlays, status, audience) values ($1, $2, $3::jsonb, $4, $5) returning id`,
+          [input.authorId, input.uploadId, JSON.stringify(input.overlays), status, input.audience ?? 'everyone'],
         );
         const storyId = inserted.rows[0]!.id;
         await client.query(`update public.social_media_uploads set attached_at = now() where id = $1`, [input.uploadId]);
@@ -236,6 +260,7 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
          where story.author_id = $2
            and story.expires_at > now()
            and (story.status = 'published' or (story.author_id = $1 and story.status = 'pending_review'))
+           and ${AUDIENCE_VISIBLE}
          order by story.created_at, story.id`,
         [viewerId, authorId],
       );
@@ -252,10 +277,12 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
            count(*) filter (
              where not exists (select 1 from public.story_views as v where v.story_id = story.id and v.viewer_id = $1)
            )::int as unseen_count,
-           max(story.created_at)::text as latest_at
+           max(story.created_at)::text as latest_at,
+           bool_or(story.audience = 'close_friends') as has_close_friends
          from public.stories as story
          join public.profiles as author on author.id = story.author_id
          where story.expires_at > now()
+           and ${AUDIENCE_VISIBLE}
            and (
              (story.author_id = $1 and story.status in ('published', 'pending_review'))
              or (
@@ -376,7 +403,7 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
       const result = await pool().query<StoryRow>(
         `${STORY_SELECT}
          join public.highlight_stories as link on link.story_id = story.id
-         where link.highlight_id = $2 and story.status = 'published'
+         where link.highlight_id = $2 and story.status = 'published' and ${AUDIENCE_VISIBLE}
          order by story.created_at, story.id`,
         [viewerId, highlightId],
       );
@@ -514,6 +541,46 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
         await logCheck(client, { storyId, userId: story.author_id, provider: 'admin', decision: 'removed', reviewerId: adminId, note });
         return files ?? { object_key: '', display_key: null, thumb_key: null };
       });
+    },
+
+    async listCloseFriends(ownerId) {
+      const result = await pool().query<CloseFriendRow>(
+        `select profile.id, profile.username, profile.avatar_path, cf.created_at::text as added_at
+           from public.close_friends as cf
+           join public.profiles as profile on profile.id = cf.friend_id
+          where cf.owner_id = $1
+          order by cf.created_at desc, cf.friend_id desc`,
+        [ownerId],
+      );
+      return result.rows;
+    },
+
+    async countCloseFriends(ownerId) {
+      const result = await pool().query<{ count: number }>('select count(*)::int as count from public.close_friends where owner_id = $1', [ownerId]);
+      return result.rows[0]?.count ?? 0;
+    },
+
+    async addCloseFriend(ownerId, friendId) {
+      const result = await pool().query(
+        `insert into public.close_friends (owner_id, friend_id)
+         select $1, profile.id from public.profiles as profile
+          where profile.id = $2 and profile.id <> $1
+            and not exists (
+              select 1 from public.user_blocks as block
+              where (block.blocker_id = $1 and block.blocked_id = profile.id)
+                 or (block.blocker_id = profile.id and block.blocked_id = $1)
+            )
+         on conflict do nothing
+         returning friend_id`,
+        [ownerId, friendId],
+      );
+      if ((result.rowCount ?? 0) > 0) return true;
+      const existing = await pool().query('select 1 from public.close_friends where owner_id = $1 and friend_id = $2', [ownerId, friendId]);
+      return (existing.rowCount ?? 0) > 0;
+    },
+
+    async removeCloseFriend(ownerId, friendId) {
+      await pool().query('delete from public.close_friends where owner_id = $1 and friend_id = $2', [ownerId, friendId]);
     },
   };
 }

@@ -177,12 +177,14 @@ describe('social tags and mentions (PostgreSQL, S20)', () => {
     const postId = await publish();
     await tags.replaceTags(postId, [{ user_id: fan, position: 0, x: 0, y: 0 }]);
     await follows.setTagPermission(fan, 'off');
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.post_tags') as tags, to_regclass('public.social_mentions') as mentions,
       (select count(*)::int from information_schema.columns where table_name = 'social_profile_settings' and column_name = 'tag_permission') as setting,
       (select count(*)::int from public.posts) as posts`);
     expect(rows[0]).toEqual({ tags: null, mentions: null, setting: 0, posts: 1 });
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     expect(await follows.getTagPermission(fan)).toBe('everyone');
   });
 });

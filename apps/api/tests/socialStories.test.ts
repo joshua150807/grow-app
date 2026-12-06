@@ -86,6 +86,10 @@ function repository(overrides: Partial<StoryRepository> = {}): StoryRepository {
     countQueue: vi.fn(async () => 0),
     applyDecision: vi.fn(async () => ({ author_id: authorId, files: null })),
     removeStory: vi.fn(async () => ({ object_key: 'social/s.jpg', display_key: null, thumb_key: null })),
+    listCloseFriends: vi.fn(async () => []),
+    countCloseFriends: vi.fn(async () => 0),
+    addCloseFriend: vi.fn(async () => true),
+    removeCloseFriend: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -676,5 +680,57 @@ describe('story replies setting (S18b)', () => {
     const own = await app({ repo: repository({ listActiveStories: vi.fn(async () => [storyRow({ author_id: me.id })]) }) })
       .inject({ method: 'GET', url: `/v1/social/users/${me.id}/stories`, headers });
     expect(own.json().stories[0].can_reply).toBe(false);
+  });
+});
+
+// S17d: close friends
+describe('close friends stories', () => {
+  const friendId = '99999999-9999-4999-8999-999999999999';
+
+  it('creates close-friends stories and shows the audience and the tray ring', async () => {
+    const repo = repository({
+      getStory: vi.fn(async () => storyRow({ author_id: me.id, audience: 'close_friends' })),
+      listTray: vi.fn(async () => [{ author_id: authorId, author_username: 'bravo', author_avatar_path: null, story_count: 2, unseen_count: 1, latest_at: 't', has_close_friends: true }]),
+    });
+    const created = await app({ repo }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, audience: 'close_friends' } });
+    expect(created.statusCode).toBe(201);
+    expect(repo.createStory).toHaveBeenCalledWith(expect.objectContaining({ audience: 'close_friends' }));
+    expect(created.json().story.audience).toBe('close_friends');
+
+    const plain = await app({ repo: repository() }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId } });
+    expect(plain.json().story.audience).toBe('everyone');
+    const bad = await app({ repo }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, audience: 'friends' } });
+    expect(bad.statusCode).toBe(400);
+
+    const tray = await app({ repo }).inject({ method: 'GET', url: '/v1/social/stories/tray', headers });
+    expect(tray.json().items[0].close_friends).toBe(true);
+  });
+
+  it('hides close-friends stories from people who are not on the list', async () => {
+    const hidden = repository({ getStory: vi.fn(async () => storyRow({ audience: 'close_friends', viewer_is_close_friend: false })) });
+    expect((await app({ repo: hidden }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/view`, headers })).statusCode).toBe(404);
+    expect((await app({ repo: hidden }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/like`, headers })).statusCode).toBe(404);
+    expect(hidden.recordView).not.toHaveBeenCalled();
+
+    const listed = repository({ getStory: vi.fn(async () => storyRow({ audience: 'close_friends', viewer_is_close_friend: true })) });
+    expect((await app({ repo: listed }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/view`, headers })).statusCode).toBe(204);
+  });
+
+  it('manages the own list', async () => {
+    const repo = repository({ listCloseFriends: vi.fn(async () => [{ id: friendId, username: 'buddy', avatar_path: null, added_at: 't' }]) });
+    const list = await app({ repo }).inject({ method: 'GET', url: '/v1/social/close-friends', headers });
+    expect(list.json()).toEqual({ users: [{ id: friendId, username: 'buddy', avatar_url: null, added_at: 't' }], count: 1, max: 500 });
+
+    expect((await app({ repo }).inject({ method: 'PUT', url: `/v1/social/close-friends/${friendId}`, headers })).statusCode).toBe(204);
+    expect(repo.addCloseFriend).toHaveBeenCalledWith(me.id, friendId);
+    expect((await app({ repo }).inject({ method: 'DELETE', url: `/v1/social/close-friends/${friendId}`, headers })).statusCode).toBe(204);
+    expect(repo.removeCloseFriend).toHaveBeenCalledWith(me.id, friendId);
+
+    expect((await app({ repo }).inject({ method: 'PUT', url: `/v1/social/close-friends/${me.id}`, headers })).statusCode).toBe(400);
+    const missing = repository({ addCloseFriend: vi.fn(async () => false) });
+    expect((await app({ repo: missing }).inject({ method: 'PUT', url: `/v1/social/close-friends/${friendId}`, headers })).json().error.code).toBe('USER_NOT_FOUND');
+    const full = repository({ countCloseFriends: vi.fn(async () => 500) });
+    expect((await app({ repo: full }).inject({ method: 'PUT', url: `/v1/social/close-friends/${friendId}`, headers })).json().error.code).toBe('CLOSE_FRIENDS_LIMIT');
+    expect((await app({ repo, storiesEnabled: false }).inject({ method: 'GET', url: '/v1/social/close-friends', headers })).statusCode).toBe(404);
   });
 });

@@ -419,6 +419,7 @@ describe('social stories (PostgreSQL)', () => {
     await chats.sendStoryReply(stranger, conversationId, { client_message_id: 'rb-0001:0', story_id: storyId, body: 'Hi' });
     await chats.respondRequest(author, conversationId, true);
 
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select
@@ -430,6 +431,7 @@ describe('social stories (PostgreSQL)', () => {
 
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     expect(await follows.getStoryReplies(author)).toBe('everyone');
   });
 
@@ -444,6 +446,7 @@ describe('social stories (PostgreSQL)', () => {
     const conversationId = await chats.getOrCreateDirect(follower, author);
     const sent = await chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0009:0', story_id: storyId, body: 'Stark' });
 
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
@@ -455,12 +458,14 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     expect(await stories.like(storyId, follower)).toBe(true);
   });
 
   it('rollback removes stories and video support and allows re-applying', async () => {
     await post();
     const video = await readyUpload(author, 'pending_review', { video: true });
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
@@ -473,6 +478,58 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     expect((await post()).status).toBe('published');
+  });
+
+  it('shows close-friends stories only to the author and people on the list (S17d)', async () => {
+    const regular = await post();
+    const closeOnly = await stories.createStory({ authorId: author, uploadId: await readyUpload(), overlays: [], overlayOutcome: null, audience: 'close_friends' });
+    if (!closeOnly.ok) throw new Error('story');
+
+    expect((await stories.listActiveStories(follower, author)).map((row) => row.id)).toEqual([regular.storyId]);
+    expect((await stories.listTray(follower))[0]).toMatchObject({ story_count: 1, has_close_friends: false });
+    expect((await stories.listActiveStories(author, author)).map((row) => row.audience)).toEqual(['everyone', 'close_friends']);
+
+    expect(await stories.addCloseFriend(author, follower)).toBe(true);
+    expect(await stories.addCloseFriend(author, follower)).toBe(true);
+    expect(await stories.addCloseFriend(author, author)).toBe(false);
+    expect(await stories.addCloseFriend(author, randomUUID())).toBe(false);
+    await pool.query('insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)', [stranger, author]);
+    expect(await stories.addCloseFriend(author, stranger)).toBe(false);
+    expect(await stories.countCloseFriends(author)).toBe(1);
+    expect((await stories.listCloseFriends(author)).map((row) => row.username)).toEqual(['follower']);
+
+    const visible = await stories.listActiveStories(follower, author);
+    expect(visible.map((row) => row.id)).toEqual([regular.storyId, closeOnly.storyId]);
+    expect(visible[1]).toMatchObject({ audience: 'close_friends', viewer_is_close_friend: true });
+    expect((await stories.listTray(follower))[0]).toMatchObject({ story_count: 2, has_close_friends: true });
+
+    // Highlights follow the same rule.
+    const highlightId = await stories.createHighlight(author, 'Mix', [regular.storyId, closeOnly.storyId]);
+    expect((await stories.listHighlightStories(follower, highlightId!)).map((row) => row.id)).toEqual([regular.storyId, closeOnly.storyId]);
+    await stories.removeCloseFriend(author, follower);
+    expect((await stories.listHighlightStories(follower, highlightId!)).map((row) => row.id)).toEqual([regular.storyId]);
+    expect((await stories.getStory(follower, closeOnly.storyId))!.viewer_is_close_friend).toBe(false);
+  });
+
+  it('close friends rollback deletes close-friends stories and allows re-applying (S17d)', async () => {
+    const regular = await post();
+    const closeOnly = await stories.createStory({ authorId: author, uploadId: await readyUpload(), overlays: [], overlayOutcome: null, audience: 'close_friends' });
+    if (!closeOnly.ok) throw new Error('story');
+    await stories.addCloseFriend(author, follower);
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
+    const { rows } = await pool.query(`select to_regclass('public.close_friends') as list,
+      (select count(*)::int from information_schema.columns where table_name = 'stories' and column_name = 'audience') as audience,
+      array(select id from public.stories order by created_at) as story_ids`);
+    expect(rows[0]).toEqual({ list: null, audience: 0, story_ids: [regular.storyId] });
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
+    expect((await stories.listActiveStories(follower, author)).map((row) => row.audience)).toEqual(['everyone']);
+  });
+
+  it('keeps the close friends list away from app clients (S17d)', async () => {
+    for (const role of ['anon', 'authenticated'] as const) {
+      await expect(inRole(pool, role, author, (client) => client.query('select * from public.close_friends'))).rejects.toThrow(/permission denied/);
+    }
   });
 });
