@@ -313,3 +313,45 @@ test('S17d: close friends audience, tray flag, list and ring', async () => {
     ['/v1/social/close-friends/x', 'DELETE'],
   ]);
 });
+
+test('S17e: viewer order, neighbours and swipe gestures', () => {
+  const q = loadModule(path.resolve(__dirname, './utils/storyQueue.js'));
+  const items = [
+    { author: { id: 'b' }, isOwn: false },
+    { author: { id: 'me' }, isOwn: true },
+    { author: { id: 'c' }, isOwn: false },
+    { author: {} },
+  ];
+  assert.deepEqual(q.trayQueue(items), ['me', 'b', 'c']);
+  assert.deepEqual(q.trayQueue(null), []);
+
+  const token = q.setStoryQueue(['me', 'b', 'c']);
+  assert.deepEqual(q.getStoryQueue(token, 'b'), ['me', 'b', 'c']);
+  // Read twice (re-render) still works; no token, wrong token or unknown person → no order.
+  assert.deepEqual(q.getStoryQueue(token, 'b'), ['me', 'b', 'c']);
+  assert.deepEqual(q.getStoryQueue(null, 'b'), []);
+  assert.deepEqual(q.getStoryQueue(token, 'zz'), []);
+  const newer = q.setStoryQueue(['x']);
+  assert.deepEqual(q.getStoryQueue(token, 'b'), []);
+  assert.deepEqual(q.getStoryQueue(newer, 'x'), ['x']);
+
+  assert.equal(q.neighborUser(['a', 'b', 'c'], 'b', 1), 'c');
+  assert.equal(q.neighborUser(['a', 'b', 'c'], 'b', -1), 'a');
+  assert.equal(q.neighborUser(['a', 'b', 'c'], 'c', 1), null);
+  assert.equal(q.neighborUser(['a', 'b', 'c'], 'a', -1), null);
+  assert.equal(q.neighborUser([], 'a', 1), null);
+
+  assert.equal(q.swipeAxis(5, 3), null);
+  assert.equal(q.swipeAxis(-40, 10), 'horizontal');
+  assert.equal(q.swipeAxis(10, 40), 'down');
+  assert.equal(q.swipeAxis(10, -40), null);
+
+  assert.equal(q.swipeResult('horizontal', { dx: -120 }, 400, 800), 'next');
+  assert.equal(q.swipeResult('horizontal', { dx: 120 }, 400, 800), 'previous');
+  assert.equal(q.swipeResult('horizontal', { dx: -40, vx: -1 }, 400, 800), 'next');
+  assert.equal(q.swipeResult('horizontal', { dx: -40, vx: -0.1 }, 400, 800), null);
+  assert.equal(q.swipeResult('down', { dy: 200 }, 400, 800), 'close');
+  assert.equal(q.swipeResult('down', { dy: 40, vy: 1.2 }, 400, 800), 'close');
+  assert.equal(q.swipeResult('down', { dy: 40, vy: 0.2 }, 400, 800), null);
+  assert.equal(q.swipeResult(null, { dx: 300 }, 400, 800), null);
+});

@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getStoryTray } from '../services/storyApi';
+import { setStoryQueue, trayQueue } from '../utils/storyQueue';
 import StoryRing from './StoryRing';
 
 /**
@@ -26,7 +27,11 @@ function StoryTray({ me, horizontalInset = 0, bleed = true }, ref) {
 
   const own = items.find((item) => item.isOwn);
   const others = items.filter((item) => !item.isOwn);
-  const openUser = (userId) => router.push({ pathname: '/social/stories/[userId]', params: { userId } });
+  // S17e: the viewer swipes through the row in this order.
+  const openUser = (userId) => {
+    const queue = setStoryQueue(trayQueue(items));
+    router.push({ pathname: '/social/stories/[userId]', params: { userId, queue } });
+  };
 
   return (
     <ScrollView

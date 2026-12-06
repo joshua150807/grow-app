@@ -6,6 +6,7 @@ import {
   Easing,
   Image,
   KeyboardAvoidingView,
+  PanResponder,
   Platform,
   Pressable,
   StyleSheet,
@@ -40,17 +41,26 @@ import {
   updateHighlight,
 } from '../services/storyApi';
 import { MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '../utils/storyState';
+import { getStoryQueue, neighborUser, swipeAxis, swipeResult } from '../utils/storyQueue';
 
 /**
  * Story viewer (S10, S13): a user's active stories (`userId`) or a highlight (`highlightId`).
  * Tap right/left to skip, hold to pause. Authors see viewers and likes and can delete; others can
  * like (S18a, only the author sees it), react with a quick emoji or reply (both land in the direct
  * chat with a story preview; non-friends land as a message request, S18b) or report.
+ * S17e: opened from the story row, swiping left/right (or running past the last/first story) moves
+ * to the next/previous person; swiping down closes.
  */
 export default function StoryViewerScreen() {
   const params = useLocalSearchParams();
-  const userId = typeof params.userId === 'string' ? params.userId : null;
+  const routeUserId = typeof params.userId === 'string' ? params.userId : null;
   const highlightId = typeof params.highlightId === 'string' ? params.highlightId : null;
+  const queueToken = typeof params.queue === 'string' ? params.queue : null;
+  const [queue] = useState(() => (highlightId ? [] : getStoryQueue(queueToken, routeUserId)));
+  const [userId, setUserId] = useState(routeUserId);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const directionRef = useRef(1);
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [stories, setStories] = useState(null);
   const [highlight, setHighlight] = useState(null);
@@ -83,6 +93,9 @@ export default function StoryViewerScreen() {
         } else if (userId) {
           const result = await getUserStories(userId);
           if (cancelled) return;
+          // Stories can expire while the row is open: skip that person in the same direction.
+          const skipTo = result.stories.length === 0 ? neighborUser(queue, userId, directionRef.current) : null;
+          if (skipTo) { setUserId(skipTo); return; }
           setStories(result.stories);
           setIndex(firstUnseenIndex(result.stories));
         }
@@ -91,7 +104,7 @@ export default function StoryViewerScreen() {
       }
     })();
     return () => { cancelled = true; };
-  }, [highlightId, userId]);
+  }, [highlightId, queue, userId]);
 
   useEffect(() => {
     const id = progress.addListener(({ value }) => { progressValue.current = value; });
@@ -100,15 +113,99 @@ export default function StoryViewerScreen() {
 
   const story = stories?.[index] ?? null;
 
+  const resetProgress = useCallback(() => {
+    progress.setValue(0);
+    progressValue.current = 0;
+  }, [progress]);
+
+  /** Next/previous person in the row; past the last one closes, before the first one restarts. */
+  const switchUser = useCallback((direction) => {
+    const target = neighborUser(queue, userId, direction);
+    if (!target) {
+      if (direction > 0) router.back();
+      else resetProgress();
+      return false;
+    }
+    directionRef.current = direction < 0 ? -1 : 1;
+    resetProgress();
+    setStories(null);
+    setError(null);
+    setIndex(0);
+    setReply('');
+    setPaused(false);
+    setUserId(target);
+    return true;
+  }, [queue, resetProgress, userId]);
+
   const go = useCallback((direction) => {
     if (!stories) return;
     const next = stepIndex(index, direction, stories.length);
-    if (next < 0) { progress.setValue(0); progressValue.current = 0; return; }
-    if (next >= stories.length) { router.back(); return; }
-    progress.setValue(0);
-    progressValue.current = 0;
+    if (next < 0) { switchUser(-1); return; }
+    if (next >= stories.length) { switchUser(1); return; }
+    resetProgress();
     setIndex(next);
-  }, [index, progress, stories]);
+  }, [index, resetProgress, stories, switchUser]);
+
+  // S17e: swipe between people (only with a row order) and swipe down to close.
+  const gesture = useRef({ axis: null });
+  const swipeState = useRef({});
+  swipeState.current = { queue, userId, replyFocused, reportTarget, screenWidth, screenHeight, switchUser };
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_event, { dx, dy }) => {
+      const { replyFocused: typing, reportTarget: reporting } = swipeState.current;
+      if (typing || reporting) return false;
+      const axis = swipeAxis(dx, dy);
+      if (!axis) return false;
+      gesture.current.axis = axis;
+      return true;
+    },
+    onPanResponderGrant: () => setDragging(true),
+    onPanResponderMove: (_event, { dx, dy }) => {
+      const { queue: order, userId: current } = swipeState.current;
+      if (gesture.current.axis === 'horizontal') {
+        // Rubber band at either end of the row.
+        const hasTarget = Boolean(neighborUser(order, current, dx < 0 ? 1 : -1));
+        drag.setValue({ x: hasTarget ? dx : dx / 4, y: 0 });
+      } else {
+        drag.setValue({ x: 0, y: Math.max(0, dy) });
+      }
+    },
+    onPanResponderRelease: (_event, state) => {
+      const { queue: order, userId: current, screenWidth: width, screenHeight: height, switchUser: move } = swipeState.current;
+      const axis = gesture.current.axis;
+      gesture.current.axis = null;
+      const result = swipeResult(axis, state, width, height);
+      const snapBack = () => Animated.spring(drag, { toValue: { x: 0, y: 0 }, useNativeDriver: true, bounciness: 4 })
+        .start(() => setDragging(false));
+      if (result === 'close') {
+        Animated.timing(drag, { toValue: { x: 0, y: height }, duration: 180, useNativeDriver: true }).start(() => router.back());
+        return;
+      }
+      const direction = result === 'next' ? 1 : -1;
+      if (result && neighborUser(order, current, direction)) {
+        Animated.timing(drag, { toValue: { x: -direction * width, y: 0 }, duration: 180, useNativeDriver: true }).start(() => {
+          move(direction);
+          drag.setValue({ x: 0, y: 0 });
+          setDragging(false);
+        });
+        return;
+      }
+      snapBack();
+    },
+    onPanResponderTerminate: () => {
+      gesture.current.axis = null;
+      Animated.spring(drag, { toValue: { x: 0, y: 0 }, useNativeDriver: true }).start(() => setDragging(false));
+    },
+  })).current;
+
+  const dragStyle = {
+    transform: [
+      { translateX: drag.x },
+      { translateY: drag.y },
+      { scale: drag.y.interpolate({ inputRange: [0, screenHeight], outputRange: [1, 0.7], extrapolate: 'clamp' }) },
+    ],
+    opacity: drag.y.interpolate({ inputRange: [0, screenHeight * 0.6], outputRange: [1, 0.4], extrapolate: 'clamp' }),
+  };
 
   // Mark as seen once shown (not for own stories or held ones).
   useEffect(() => {
@@ -119,13 +216,13 @@ export default function StoryViewerScreen() {
 
   // Progress bar drives the timing; it stops while paused and resumes where it stopped.
   useEffect(() => {
-    if (!story || paused || reportTarget) return undefined;
+    if (!story || paused || dragging || reportTarget) return undefined;
     const total = storyDurationMs(story);
     const remaining = Math.max(0, total * (1 - progressValue.current));
     const animation = Animated.timing(progress, { toValue: 1, duration: remaining, easing: Easing.linear, useNativeDriver: false });
     animation.start(({ finished }) => { if (finished) go(1); });
     return () => animation.stop();
-  }, [go, paused, progress, reportTarget, story]);
+  }, [dragging, go, paused, progress, reportTarget, story]);
 
   const onPressBox = useCallback((event) => {
     if (paused) return;
@@ -145,8 +242,7 @@ export default function StoryViewerScreen() {
             await deleteStory(story.id);
             const rest = stories.filter((item) => item.id !== story.id);
             if (rest.length === 0) { router.back(); return; }
-            progress.setValue(0);
-            progressValue.current = 0;
+            resetProgress();
             setStories(rest);
             setIndex((value) => Math.min(value, rest.length - 1));
           } catch (err) {
@@ -157,7 +253,7 @@ export default function StoryViewerScreen() {
         },
       },
     ]);
-  }, [progress, stories, story]);
+  }, [resetProgress, stories, story]);
 
   const openMenu = useCallback(() => {
     if (!story) return;
@@ -267,7 +363,7 @@ export default function StoryViewerScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.centerFill}>
+        <Animated.View style={[styles.centerFill, dragStyle]} {...panResponder.panHandlers}>
           <Pressable
             onPress={onPressBox}
             onLongPress={() => setPaused(true)}
@@ -283,7 +379,7 @@ export default function StoryViewerScreen() {
                 media={{ url: story.media.url, thumbUrl: story.media.thumbUrl }}
                 width={boxWidth}
                 height={boxHeight}
-                playing={!paused && !reportTarget}
+                playing={!paused && !dragging && !reportTarget}
                 loop={false}
                 onEnd={() => go(1)}
               />
@@ -337,7 +433,7 @@ export default function StoryViewerScreen() {
               ) : null}
             </View>
           </Pressable>
-        </View>
+        </Animated.View>
 
         {canReply && replyFocused && !reply.trim() ? (
           <View style={styles.reactions} accessibilityLabel="Schnelle Reaktionen">

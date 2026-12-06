@@ -63,9 +63,12 @@ Funktionsumfang und Ablauf wie Instagram, Optik im Grow-Design (App-Store-Guidel
 - Rollback: `docs/profile-social/rollback_social_close_friends.sql` (löscht Enge-Freunde-Stories). Muss **vor** dem Rollback von S20 laufen.
 - Gerätetest: A setzt B auf die Liste, teilt an Enge Freunde → B sieht grünen Ring, C (Follower, nicht auf der Liste) sieht die Story nicht. B entfernen → Story verschwindet für B.
 
-**S17e Viewer**
-- [ ] Wischen zur nächsten/vorigen Person, Wischen nach unten schließt
-- [ ] Musik abspielen, Ton an/aus
+**S17e Viewer**  ✅ Wischen fertig – Gerätetest offen (nur OTA, kein nativer Build, keine Migration)
+- [x] Aus der Story-Leiste geöffnet: nach links wischen → nächste Person, nach rechts → vorige Person (eigene Story zuerst, dann Reihenfolge der Leiste). Auch nach der letzten Story einer Person geht es automatisch zur nächsten; nach der letzten Person schließt der Viewer. Abgelaufene Personen werden übersprungen.
+- [x] Nach unten wischen schließt (überall, auch bei Highlights). Während des Wischens pausieren Fortschritt und Video; am Ende der Reihe federt die Story zurück.
+- [x] Aus Profil, Chat oder Highlight geöffnet: nur diese Person, wie bisher (die Reihenfolge hängt an einem Token aus der Leiste).
+- [ ] Musik abspielen, Ton an/aus → kommt mit S17c (Musik), sobald die Lizenz steht.
+- Gerätetest: Leiste mit 3 Personen → durchwischen in beide Richtungen, Auto-Weiter am Ende, Wischen nach unten, Antwortfeld offen (dann kein Wischen), langes Drücken pausiert weiterhin.
 
 Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur die Person, die die Story erstellt hat; Antworten auf Fragen gehen durch Wortfilter und KI). Speichern aufs Gerät ohne Wasserzeichen.
 
