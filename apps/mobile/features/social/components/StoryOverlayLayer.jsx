@@ -1,6 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { sf } from '../../../constants/layout';
+import StoryDrawingLayer from './StoryDrawingLayer';
 import StorySticker from './StorySticker';
 
 const STICKERS = new Set(['time', 'mention', 'poll', 'question']);
@@ -43,9 +44,12 @@ export function OverlayContent({ overlay, boxWidth, interaction = null }) {
  */
 export default function StoryOverlayLayer({ overlays, width, height, interaction = null }) {
   if (!overlays?.length || !width || !height) return null;
+  // S17b-2: the drawing lies under all other layers, so stickers stay tappable.
+  const drawing = overlays.find((overlay) => overlay.type === 'drawing');
   return (
     <View pointerEvents={interaction ? 'box-none' : 'none'} style={StyleSheet.absoluteFill}>
-      {overlays.map((overlay, index) => (
+      {drawing ? <StoryDrawingLayer strokes={drawing.strokes} width={width} height={height} /> : null}
+      {overlays.filter((overlay) => overlay.type !== 'drawing').map((overlay, index) => (
         <View
           key={overlay.id ?? index}
           pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}

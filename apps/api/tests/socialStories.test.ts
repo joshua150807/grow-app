@@ -804,6 +804,27 @@ describe('story stickers', () => {
     }
   });
 
+  it('accepts one drawing within its limits (S17b-2)', async () => {
+    const stroke = { tool: 'neon', color: '#E7C98A', width: 0.02, points: [0.1, 0.1, 0.2, 0.25, 0.3, 0.4] };
+    const drawing = { type: 'drawing', strokes: [stroke] };
+    expect((await create({}, { overlays: [drawing] })).statusCode).toBe(201);
+    const bad = [
+      [drawing, drawing],
+      [{ type: 'drawing', strokes: [] }],
+      [{ type: 'drawing', strokes: [{ ...stroke, points: [0.1, 0.2, 0.3] }] }],
+      [{ type: 'drawing', strokes: [{ ...stroke, points: [0.1, 1.2] }] }],
+      [{ type: 'drawing', strokes: [{ ...stroke, tool: 'spray' }] }],
+      [{ type: 'drawing', strokes: [{ ...stroke, width: 0.5 }] }],
+      [{ type: 'drawing', strokes: Array.from({ length: 61 }, () => stroke) }],
+      [{ type: 'drawing', strokes: Array.from({ length: 2 }, () => ({ ...stroke, points: Array.from({ length: 3002 }, () => 0.5) })) }],
+      [{ ...drawing, x: 0.5 }],
+    ];
+    for (const overlays of bad) {
+      expect((await create({}, { overlays })).statusCode).toBe(400);
+    }
+    expect(overlayText([{ type: 'drawing', strokes: [stroke] } as never])).toBe('');
+  });
+
   it('checks poll and question texts with the overlay check', () => {
     expect(overlayText([
       { type: 'poll', question: 'Q?', options: ['A', 'B'], x: 0, y: 0, scale: 1, rotation: 0 },

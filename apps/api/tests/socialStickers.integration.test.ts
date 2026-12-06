@@ -22,6 +22,7 @@ const stickers: StoryOverlay[] = [
   { type: 'question', prompt: 'Was trainierst du?', ...at },
   { type: 'time', label: '07:45', style: 'digital', ...at },
   { type: 'mention', user_id: fan, username: 'Fan', ...at },
+  { type: 'drawing', strokes: [{ tool: 'neon', color: '#FF0000', width: 0.016, points: [0.1, 0.1, 0.2, 0.25] }] },
 ];
 
 describe('social story stickers (PostgreSQL, S17b)', () => {
@@ -66,7 +67,7 @@ describe('social story stickers (PostgreSQL, S17b)', () => {
   it('stores sticker layers and mentions with the story', async () => {
     const { storyId } = await post();
     const row = await stories.getStory(fan, storyId);
-    expect(row!.overlays.map((overlay) => overlay.type)).toEqual(['poll', 'question', 'time', 'mention']);
+    expect(row!.overlays.map((overlay) => overlay.type)).toEqual(['poll', 'question', 'time', 'mention', 'drawing']);
     expect(row!.viewer_is_mentioned).toBe(true);
     expect((await stories.getStory(stranger, storyId))!.viewer_is_mentioned).toBe(false);
     expect(await repo.mentionIds(storyId)).toEqual([fan]);

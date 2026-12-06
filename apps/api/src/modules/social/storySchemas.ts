@@ -14,6 +14,9 @@ export const MAX_QUESTION_PROMPT = 80;
 export const MAX_ANSWER_LENGTH = 200;
 export const MAX_ANSWERS_PER_STORY = 3;
 export const STORY_STICKER_PAGE_SIZE = 50;
+/** S17b-2: drawing limits (points are x,y pairs). */
+export const MAX_DRAWING_STROKES = 60;
+export const MAX_DRAWING_POINTS = 3000;
 export const MAX_HIGHLIGHTS = 50;
 export const MAX_HIGHLIGHT_STORIES = 100;
 export const MAX_HIGHLIGHT_TITLE = 30;
@@ -86,6 +89,23 @@ export const questionOverlaySchema = z.object({
   ...common,
 }).strict();
 
+/**
+ * S17b-2: freehand drawing over the whole story. Points are flat [x, y, x, y, …] pairs relative
+ * to the story box (0..1); width is relative to the box width.
+ */
+export const drawingStrokeSchema = z.object({
+  tool: z.enum(['pen', 'marker', 'neon']),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  width: z.number().finite().min(0.003).max(0.08),
+  points: z.array(position).min(2).max(MAX_DRAWING_POINTS * 2).refine((points) => points.length % 2 === 0, 'Points come in x,y pairs.'),
+}).strict();
+
+export const drawingOverlaySchema = z.object({
+  type: z.literal('drawing'),
+  strokes: z.array(drawingStrokeSchema).min(1).max(MAX_DRAWING_STROKES)
+    .refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length / 2, 0) <= MAX_DRAWING_POINTS, `At most ${MAX_DRAWING_POINTS} points per drawing.`),
+}).strict();
+
 export const overlaySchema = z.discriminatedUnion('type', [
   textOverlaySchema,
   emojiOverlaySchema,
@@ -93,6 +113,7 @@ export const overlaySchema = z.discriminatedUnion('type', [
   mentionOverlaySchema,
   pollOverlaySchema,
   questionOverlaySchema,
+  drawingOverlaySchema,
 ]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
 export type PollOverlay = z.infer<typeof pollOverlaySchema>;
@@ -102,6 +123,7 @@ export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCt
   const count = (type: StoryOverlay['type']) => overlays.filter((overlay) => overlay.type === type).length;
   if (count('poll') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one poll per story.', path: ['overlays'] });
   if (count('question') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one question per story.', path: ['overlays'] });
+  if (count('drawing') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one drawing per story.', path: ['overlays'] });
   const mentions = overlays.flatMap((overlay) => (overlay.type === 'mention' ? [overlay.user_id] : []));
   if (mentions.length > MAX_STORY_MENTIONS) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_MENTIONS} mentions per story.`, path: ['overlays'] });

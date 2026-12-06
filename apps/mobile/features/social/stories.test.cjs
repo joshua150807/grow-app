@@ -4,8 +4,9 @@ const test = require('node:test');
 const { loadModule } = require('../community/testUtils/loadModule.cjs');
 
 const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
-const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers });
-const state = loadModule(path.resolve(__dirname, './utils/storyState.js'));
+const drawing = loadModule(path.resolve(__dirname, './utils/drawing.js'));
+const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/drawing': drawing });
+const state = loadModule(path.resolve(__dirname, './utils/storyState.js'), { './drawing': drawing });
 const posts = loadModule(path.resolve(__dirname, './services/postNormalizers.js'), { './socialNormalizers': socialNormalizers });
 
 function loadVideoUpload({ poster = null } = {}) {

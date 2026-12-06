@@ -1,4 +1,5 @@
 /** Pure helpers for the story viewer and editor (S10, S12). */
+import { toApiDrawing } from './drawing';
 
 export const IMAGE_STORY_MS = 5000;
 export const MAX_STORY_MS = 30_000;
@@ -168,6 +169,8 @@ const round = (value, digits = 4) => Math.round(value * 10 ** digits) / 10 ** di
 /** What the API stores: layer data without local ids, rounded, within the API's limits. */
 export function toApiOverlays(list) {
   return (Array.isArray(list) ? list : []).slice(0, MAX_STORY_OVERLAYS).map((item) => {
+    // S17b-2: a drawing covers the whole story and has no position of its own.
+    if (item.type === 'drawing') return { type: 'drawing', strokes: toApiDrawing(item.strokes) };
     const base = { x: round(clampUnit(item.x)), y: round(clampUnit(item.y)), scale: round(clampScale(item.scale), 3), rotation: round(normalizeRotation(item.rotation), 2) };
     switch (item.type) {
       case 'emoji': return { type: 'emoji', emoji: item.emoji, ...base };
@@ -190,6 +193,7 @@ export function toApiOverlays(list) {
       case 'mention': return Boolean(item.user_id && item.username);
       case 'poll': return Array.isArray(item.options) && item.options.length >= MIN_POLL_OPTIONS;
       case 'question': return Boolean(item.prompt);
+      case 'drawing': return item.strokes.length > 0;
       default: return Boolean(item.text);
     }
   });

@@ -160,7 +160,7 @@ const HIGHLIGHT_NOT_FOUND = () => new AppError(404, 'HIGHLIGHT_NOT_FOUND', 'High
 
 /**
  * Text the content check reads: every text layer plus emoji (emoji alone rarely matter, but are
- * cheap), and (S17b) poll and question texts. Time and @ stickers carry no own text.
+ * cheap), and (S17b) poll and question texts. Time and @ stickers and drawings carry no text.
  */
 export function overlayText(overlays: StoryOverlay[]): string {
   return overlays

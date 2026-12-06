@@ -54,9 +54,15 @@ S17b-1 ✅ Code fertig, Gerätetest offen (OTA, Migration `20261216120000_social
 - Rollback: `docs/profile-social/rollback_social_story_stickers.sql` (entfernt Sticker-Ebenen, Stimmen, Antworten, Erwähnungen). Muss **vor** dem S17d-Rollback laufen.
 - Gerätetest: A erstellt Story mit Uhrzeit, @B, Umfrage (3 Antworten) und Frage → B bekommt Push, öffnet die Story (auch wenn A privat ist und B nicht folgt), stimmt ab (sieht nur „Abgestimmt ✓“), antwortet → A bekommt Push, sieht Prozente am Sticker und Tabs „Umfrage“/„Antworten“. Antwort mit Schimpfwort → landet in der Admin-Moderation, A sieht sie erst nach Freigabe.
 
-S17b-2 (nativer Build) offen
-- [ ] Zeichnen: Stift, Marker, Neon, Rückgängig, Alles löschen (react-native-svg)
-- [ ] Speichern aufs Gerät ohne Wasserzeichen (react-native-view-shot, expo-media-library, expo-file-system); Video: offen (Rückfrage)
+S17b-2 ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migration)
+- [x] Zeichnen (Pinsel-Knopf im Editor): Stift, Marker, Neon, 3 Stärken, 12 Farben, Rückgängig, Alles löschen, Fertig. Die Zeichnung ist eine Ebene über dem Bild und unter Text/Stickern (höchstens 60 Striche / 3000 Punkte, zählt als 1 von 20 Ebenen). Gespeichert als Daten in `stories.overlays` (`type: 'drawing'`), keine neue Tabelle.
+- [x] Speichern aufs Gerät ohne Wasserzeichen: im Editor (Download-Knopf) und im Viewer bei eigenen Stories („Auf dem Gerät speichern“ im ⋯-Menü). Fotos mit allen Ebenen als JPG; Videos nur als Originalvideo ohne Ebenen (Entscheidung 06.12.2026, Option A).
+- [x] Laufzeitprüfung: Die nativen Module (`react-native-svg`, `react-native-view-shot`, `expo-media-library`, `expo-file-system`) werden erst beim Bedarf geladen. Fehlen sie (alter Build mit neuem OTA), sind Pinsel- und Speichern-Knopf unsichtbar und Zeichnungen anderer werden einfach nicht angezeigt – kein Absturz.
+- [x] Berechtigungen: iOS fragt nur „Fotos hinzufügen“ (`NSPhotoLibraryAddUsageDescription`). Android 13+ speichert ohne Abfrage; `READ_MEDIA_IMAGES/VIDEO/VISUAL_USER_SELECTED` und `ACCESS_MEDIA_LOCATION` sind blockiert (Google-Play-Richtlinie zu Foto-Berechtigungen). Android ≤ 12 fragt nach Speicherzugriff.
+- Alte App-Versionen ignorieren die Zeichen-Ebene (unbekannter Typ), die Story selbst bleibt sichtbar.
+- Wichtig für den nativen Build: **neue App-Version** (z. B. 1.0.12) setzen, weil `runtimeVersion` = `appVersion` ist. Sonst bekäme der alte Build das OTA mit Code, der die neuen Module erwartet (abgefangen, aber dann ohne Zeichnen/Speichern).
+- Rollback: Der S17b-1-Rollback entfernt auch Zeichen-Ebenen. Kein eigener Rollback nötig.
+- Gerätetest (nativer Build): Foto-Story → zeichnen mit allen 3 Werkzeugen, Rückgängig, Alles löschen, Text darüber ziehen → teilen → im Viewer bei B gleich aussehend (auch auf anderem Bildschirmformat). Speichern im Editor und im Viewer (Foto mit Ebenen, Video ohne Ebenen) auf iPhone und Android 13+ (keine Abfrage) sowie, wenn möglich, Android ≤ 12 (Abfrage). Berechtigung ablehnen → Hinweis „in den Einstellungen erlauben“. Alter Build (1.0.11) mit neuem OTA: kein Pinsel-/Speichern-Knopf, kein Absturz.
 
 **S17c Musik** (Option A: lizenzierte Bibliothek)
 - [ ] Bibliothek mit Suche, Genres und „Beliebt“; Tracks liegen bei uns (R2), nicht beim Nutzer
@@ -81,7 +87,7 @@ S17b-2 (nativer Build) offen
 - [ ] Musik abspielen, Ton an/aus → kommt mit S17c (Musik), sobald die Lizenz steht.
 - Gerätetest: Leiste mit 3 Personen → durchwischen in beide Richtungen, Auto-Weiter am Ende, Wischen nach unten, Antwortfeld offen (dann kein Wischen), langes Drücken pausiert weiterhin.
 
-Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur die Person, die die Story erstellt hat; Antworten auf Fragen gehen durch Wortfilter und KI). Speichern aufs Gerät ohne Wasserzeichen.
+Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur die Person, die die Story erstellt hat; Antworten auf Fragen gehen durch Wortfilter und KI). Speichern aufs Gerät ohne Wasserzeichen; Videos nur als Original ohne Ebenen.
 
 ---
 

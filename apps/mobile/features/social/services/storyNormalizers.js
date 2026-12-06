@@ -1,3 +1,4 @@
+import { normalizeDrawingStrokes } from '../utils/drawing';
 import { SocialResponseError } from './socialNormalizers';
 
 const STATUSES = new Set(['published', 'pending_review']);
@@ -60,6 +61,11 @@ export function normalizeOverlay(raw) {
     return { ...base, type: 'poll', question: typeof raw.question === 'string' ? raw.question : '', options };
   }
   if (raw.type === 'question' && text(raw.prompt)) return { ...base, type: 'question', prompt: raw.prompt };
+  // S17b-2: drawings cover the whole story; position fields are not used.
+  if (raw.type === 'drawing') {
+    const strokes = normalizeDrawingStrokes(raw.strokes);
+    return strokes.length ? { type: 'drawing', strokes, x: 0, y: 0, scale: 1, rotation: 0 } : null;
+  }
   return null;
 }
 

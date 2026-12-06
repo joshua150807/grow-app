@@ -29,6 +29,8 @@ import { getCommunityErrorMessage } from '../../community/utils/communityErrors'
 import PostVideo from '../components/PostVideo';
 import StoryOverlayLayer from '../components/StoryOverlayLayer';
 import { formatRelativeTime } from '../services/postNormalizers';
+import { savePhotoFromView, saveVideo } from '../services/saveStory';
+import { canSave } from '../utils/nativeCapabilities';
 import {
   STORY_REACTIONS,
   answerQuestion,
@@ -71,6 +73,8 @@ export default function StoryViewerScreen() {
   const [index, setIndex] = useState(0);
   const [error, setError] = useState(null);
   const [paused, setPaused] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const captureRef = useRef(null);
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
   const [reportTarget, setReportTarget] = useState(null);
@@ -261,6 +265,25 @@ export default function StoryViewerScreen() {
     ]);
   }, [resetProgress, stories, story]);
 
+  // S17b-2: own stories only. Photos with all layers, videos as the original file (no layers).
+  const saveToDevice = useCallback(async (resume) => {
+    if (!story?.media?.url) { resume(); return; }
+    try {
+      if (story.media.kind === 'video') {
+        await saveVideo(story.media.url, { storyId: story.id });
+      } else {
+        setCapturing(true);
+        await new Promise((done) => setTimeout(done, 60));
+        await savePhotoFromView(captureRef);
+      }
+      Alert.alert('Gespeichert', story.media.kind === 'video' ? 'Das Video ist in deinen Fotos (ohne Ebenen).' : 'In deinen Fotos gespeichert.', [{ text: 'OK', onPress: resume }], { onDismiss: resume });
+    } catch (err) {
+      Alert.alert('Nicht gespeichert', err?.code ? err.message : 'Die Story konnte nicht gespeichert werden.', [{ text: 'OK', onPress: resume }], { onDismiss: resume });
+    } finally {
+      setCapturing(false);
+    }
+  }, [story]);
+
   const openMenu = useCallback(() => {
     if (!story) return;
     setPaused(true);
@@ -291,6 +314,8 @@ export default function StoryViewerScreen() {
             }
           },
         }] : []),
+        ...(story.media?.url && canSave(story.media.kind === 'video' ? 'video' : 'image')
+          ? [{ text: 'Auf dem Gerät speichern', onPress: () => { void saveToDevice(resume); } }] : []),
         { text: 'Story löschen', style: 'destructive', onPress: remove },
         { text: 'Abbrechen', style: 'cancel', onPress: resume },
       ];
@@ -301,7 +326,7 @@ export default function StoryViewerScreen() {
       { text: 'Melden', style: 'destructive', onPress: () => { setPaused(false); setReportTarget({ type: 'story', id: story.id, userId: story.author.id, username: story.author.username }); } },
       { text: 'Abbrechen', style: 'cancel', onPress: resume },
     ]);
-  }, [highlight, remove, stories, story]);
+  }, [highlight, remove, saveToDevice, stories, story]);
 
   // Short confirmation on the story instead of a dialog, so watching goes on.
   const showNotice = useCallback((text) => {
@@ -434,6 +459,7 @@ export default function StoryViewerScreen() {
             accessibilityRole="button"
             accessibilityLabel="Weiter. Gedrückt halten zum Pausieren."
           >
+            <View ref={captureRef} collapsable={false} style={{ width: boxWidth, height: boxHeight }}>
             {story.media.kind === 'video' ? (
               <PostVideo
                 key={story.id}
@@ -447,7 +473,8 @@ export default function StoryViewerScreen() {
             ) : story.media.url ? (
               <Image source={{ uri: story.media.url }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
             ) : null}
-            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={stickerInteraction} />
+            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={capturing ? null : stickerInteraction} />
+            </View>
 
             {notice ? (
               <Animated.View pointerEvents="none" style={[styles.notice, { opacity: noticeOpacity }]}>

@@ -81,7 +81,7 @@ Tests:
 - Integration: Tabellen gesperrt für App-Rollen, Cascade beim Löschen, Rollback und erneutes Anwenden.
 - App: Normalizer, Hilfsfunktionen.
 
-### S17b-2 – mit nativem Build
+### S17b-2 – mit nativem Build  ✅ Code fertig (Details und Gerätetest in v2-tickets.md)
 Neue native Module für den gesammelten Build:
 - `react-native-svg`: Zeichnung.
 - `react-native-view-shot`: Bild mit Stickern erzeugen.
@@ -117,4 +117,4 @@ Neue native Module für den gesammelten Build:
 1. Auf einen Frage-Sticker dürfen alle antworten, die die Story sehen dürfen. Die Einstellung „Story-Antworten“ gilt nur für Chat-Antworten.
 2. **Push bei jeder neuen (veröffentlichten) Antwort** auf einen Frage-Sticker, dazu ein Eintrag in der Aktivität.
 3. **Umfrage mit 2 bis 5 Antworten.**
-4. Video speichern: noch offen (Rückfrage, betrifft erst S17b-2).
+4. Video speichern: nur das Originalvideo ohne Ebenen (Option A). Umgesetzt in S17b-2.

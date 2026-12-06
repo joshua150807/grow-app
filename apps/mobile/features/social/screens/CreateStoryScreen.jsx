@@ -13,7 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -22,11 +22,14 @@ import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import DraggableOverlay from '../components/DraggableOverlay';
+import { DrawingSurface, DrawingToolbar, DrawingTopBar } from '../components/DrawingCanvas';
+import StoryDrawingLayer from '../components/StoryDrawingLayer';
 import { MentionPicker, PollComposer, QuestionComposer } from '../components/StoryStickerComposers';
 import PostVideo from '../components/PostVideo';
 import { overlayTextStyle } from '../components/StoryOverlayLayer';
 import { pickerNeedsBase64 } from '../services/mediaUpload';
 import { deleteMediaUpload } from '../services/postApi';
+import { savePhotoFromView, saveVideo } from '../services/saveStory';
 import { createStory } from '../services/storyApi';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import {
@@ -49,6 +52,8 @@ import {
   toApiOverlays,
   updateOverlay,
 } from '../utils/storyState';
+import { undoStroke } from '../utils/drawing';
+import { canDraw, canSave } from '../utils/nativeCapabilities';
 
 const FONT_LABELS = { classic: 'Klassisch', bold: 'Fett', serif: 'Serif', mono: 'Mono' };
 const BACKGROUND_ICONS = { none: 'text-outline', solid: 'square', soft: 'square-outline' };
@@ -65,6 +70,8 @@ const STICKERS = [
  * New story (S10, S12): take or pick a photo or video, add text and emoji layers, share for 24 h.
  * S17b: text alignment and stickers (time, @mention, poll, question); tap a sticker to edit it.
  * Layers are stored as data and drawn by the app, so they can be checked as text by the server.
+ * S17b-2: freehand drawing (one layer under the others) and saving to the device (needs the
+ * native build that ships react-native-svg / view-shot / media-library; hidden in older builds).
  */
 export default function CreateStoryScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -76,6 +83,13 @@ export default function CreateStoryScreen() {
   const [dragging, setDragging] = useState(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(null);
+  const [strokes, setStrokes] = useState([]);
+  const [brush, setBrush] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [drawAvailable] = useState(() => canDraw());
+  const insets = useSafeAreaInsets();
+  const boxRef = useRef(null);
   const uploadRef = useRef(null);
   const postedRef = useRef(false);
 
@@ -121,6 +135,34 @@ export default function CreateStoryScreen() {
       Alert.alert('Fehler', getCommunityErrorMessage(err, 'Kamera oder Fotos konnten nicht geöffnet werden.'));
     }
   }, []);
+
+  const layerCount = overlays.length + (strokes.length > 0 ? 1 : 0);
+  const allOverlays = useCallback(() => (strokes.length ? [...overlays, { id: 'drawing', type: 'drawing', strokes }] : overlays), [overlays, strokes]);
+
+  const startDrawing = useCallback(() => {
+    if (!strokes.length && overlays.length >= MAX_STORY_OVERLAYS) return;
+    setBrush((current) => current ?? { tool: 'pen', color: '#FFFFFF', width: 0.016 });
+  }, [overlays.length, strokes.length]);
+
+  const saveToDevice = useCallback(async () => {
+    if (!asset || saving) return;
+    setSaving(true);
+    try {
+      if (isVideoAsset(asset)) {
+        await saveVideo(asset.uri);
+      } else {
+        setCapturing(true);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        await savePhotoFromView(boxRef);
+      }
+      Alert.alert('Gespeichert', isVideoAsset(asset) ? 'Das Video ist in deinen Fotos (ohne Ebenen).' : 'In deinen Fotos gespeichert.');
+    } catch (err) {
+      Alert.alert('Nicht gespeichert', err?.code ? err.message : 'Die Story konnte nicht gespeichert werden.');
+    } finally {
+      setCapturing(false);
+      setSaving(false);
+    }
+  }, [asset, saving]);
 
   const change = useCallback((id, patch) => setOverlays((list) => updateOverlay(list, id, patch)), []);
 
@@ -201,7 +243,7 @@ export default function CreateStoryScreen() {
         uploadRef.current = await uploadMedia(asset, { purpose: 'story', onStep: (value) => setStep(value) });
       }
       setStep('publish');
-      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(overlays), audience });
+      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(allOverlays()), audience });
       postedRef.current = true;
       if (story.status === 'pending_review') {
         Alert.alert('Story wird geprüft', isVideoAsset(asset)
@@ -214,13 +256,14 @@ export default function CreateStoryScreen() {
         uploadRef.current = null;
         setAsset(null);
         setOverlays([]);
+        setStrokes([]);
       }
       Alert.alert('Story nicht geteilt', getCommunityErrorMessage(err, 'Die Story konnte nicht geteilt werden. Bitte versuch es erneut.'));
     } finally {
       setBusy(false);
       setStep(null);
     }
-  }, [asset, busy, overlays]);
+  }, [allOverlays, asset, busy]);
 
   const close = useCallback(() => {
     if (busy) return;
@@ -266,7 +309,7 @@ export default function CreateStoryScreen() {
         <View style={styles.tools}>
           <Pressable
             onPress={() => openTextEditor()}
-            disabled={busy || overlays.length >= MAX_STORY_OVERLAYS}
+            disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
             style={styles.tool}
             accessibilityRole="button"
             accessibilityLabel="Text hinzufügen"
@@ -275,13 +318,29 @@ export default function CreateStoryScreen() {
           </Pressable>
           <Pressable
             onPress={() => setEmojiOpen(true)}
-            disabled={busy || overlays.length >= MAX_STORY_OVERLAYS}
+            disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
             style={styles.tool}
             accessibilityRole="button"
             accessibilityLabel="Sticker oder Emoji hinzufügen"
           >
             <Ionicons name="happy-outline" size={s(22)} color={COLORS.white} />
           </Pressable>
+          {drawAvailable ? (
+            <Pressable
+              onPress={startDrawing}
+              disabled={busy || (!strokes.length && layerCount >= MAX_STORY_OVERLAYS)}
+              style={styles.tool}
+              accessibilityRole="button"
+              accessibilityLabel="Zeichnen"
+            >
+              <Ionicons name="brush-outline" size={s(21)} color={COLORS.white} />
+            </Pressable>
+          ) : null}
+          {canSave(video ? 'video' : 'image') ? (
+            <Pressable onPress={saveToDevice} disabled={busy || saving} style={styles.tool} accessibilityRole="button" accessibilityLabel="Auf dem Gerät speichern">
+              {saving ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="download-outline" size={s(21)} color={COLORS.white} />}
+            </Pressable>
+          ) : null}
           <Pressable onPress={() => choose('library')} disabled={busy} style={styles.tool} accessibilityRole="button" accessibilityLabel="Anderes Medium wählen">
             <Ionicons name="swap-horizontal" size={s(22)} color={COLORS.white} />
           </Pressable>
@@ -289,12 +348,13 @@ export default function CreateStoryScreen() {
       </View>
 
       <View style={styles.center}>
-        <View style={[styles.box, { width: boxWidth, height: boxHeight }]}>
+        <View ref={boxRef} collapsable={false} style={[styles.box, { width: boxWidth, height: boxHeight }]}>
           {video ? (
             <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={boxWidth} height={boxHeight} playing={!busy} />
           ) : (
             <Image source={{ uri: asset.uri }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
           )}
+          {strokes.length ? <StoryDrawingLayer strokes={strokes} width={boxWidth} height={boxHeight} /> : null}
           {overlays.map((overlay) => (
             <DraggableOverlay
               key={overlay.id}
@@ -306,7 +366,8 @@ export default function CreateStoryScreen() {
               onDragState={(active) => dragState(overlay.id, active)}
             />
           ))}
-          {dragging ? (
+          {brush ? <DrawingSurface width={boxWidth} height={boxHeight} strokes={strokes} brush={brush} onChange={setStrokes} /> : null}
+          {dragging && !capturing ? (
             <View pointerEvents="none" style={styles.bin}>
               <Ionicons name="trash" size={s(22)} color={COLORS.white} />
               <Text style={styles.binText}>Zum Löschen hierher ziehen</Text>
@@ -436,6 +497,22 @@ export default function CreateStoryScreen() {
         </KeyboardAvoidingView>
       ) : null}
 
+      {brush ? (
+        <>
+          <View style={[styles.drawTop, { paddingTop: insets.top }]}>
+            <DrawingTopBar
+              canUndo={strokes.length > 0}
+              onUndo={() => setStrokes((list) => undoStroke(list))}
+              onClear={() => setStrokes([])}
+              onDone={() => setBrush(null)}
+            />
+          </View>
+          <View style={[styles.drawBottom, { paddingBottom: insets.bottom + sv(12) }]}>
+            <DrawingToolbar brush={brush} onBrush={setBrush} />
+          </View>
+        </>
+      ) : null}
+
       {composer?.type === 'poll' ? (
         <PollComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
       ) : composer?.type === 'question' ? (
@@ -455,6 +532,8 @@ const styles = StyleSheet.create({
   toolText: { color: COLORS.white, fontSize: sf(17), fontWeight: '900' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   box: { borderRadius: s(14), overflow: 'hidden', backgroundColor: COLORS.nearBlack },
+  drawTop: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
+  drawBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
   bin: {
     position: 'absolute', bottom: sv(10), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: s(6),
     backgroundColor: 'rgba(212,106,106,0.8)', borderRadius: s(18), paddingHorizontal: s(12), paddingVertical: sv(6),
