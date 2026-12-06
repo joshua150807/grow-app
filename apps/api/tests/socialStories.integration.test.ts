@@ -235,6 +235,22 @@ describe('social stories (PostgreSQL)', () => {
     expect(await errorCode(pool.query(`insert into public.stories (author_id, upload_id, status, overlays) values ($1, $2, 'published', '{}'::jsonb)`, [author, await readyUpload()]))).toBe('23514');
   });
 
+  it('deleting an account removes its stories, highlights, views and uploads in one go', async () => {
+    const { storyId } = await post();
+    await stories.recordView(storyId, follower);
+    await stories.createHighlight(author, 'Gym', [storyId]);
+    const foreign = await post(follower);
+    await stories.recordView(foreign.storyId, author);
+    await pool.query('delete from auth.users where id = $1', [author]);
+    const { rows } = await pool.query(`select
+      (select count(*)::int from public.stories where author_id = $1) as stories,
+      (select count(*)::int from public.highlights where owner_id = $1) as highlights,
+      (select count(*)::int from public.story_views where viewer_id = $1) as views,
+      (select count(*)::int from public.social_media_uploads where owner_id = $1) as uploads,
+      (select count(*)::int from public.stories) as others`, [author]);
+    expect(rows[0]).toEqual({ stories: 0, highlights: 0, views: 0, uploads: 0, others: 1 });
+  });
+
   it('rollback removes stories and video support and allows re-applying', async () => {
     await post();
     const video = await readyUpload(author, 'pending_review', { video: true });

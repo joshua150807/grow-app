@@ -1,6 +1,6 @@
 # Social-Profil V1 – Scope & Entscheidungen
 
-Stand: 06.12.2026 · Branch: `claude/social-profile-v1` (von `main`) · Ziel: komplett vor dem öffentlichen Release.
+Stand: 11.12.2026 (S5–S16 Code fertig) · Branch: `claude/social-profile-v1` (von `main`) · Ziel: komplett vor dem öffentlichen Release.
 
 **Branch-Modell (07.12.2026):** Alle Social-Tickets laufen auf dem dauerhaften Branch `claude/social-profile-dev`. Die Railway-Testumgebung `community-test` deployt von diesem Branch, OTA-Updates für `community-testflight` werden von dort veröffentlicht. Nach `main` kommt das erst nach erfolgreichem Test (per PR). Neue Commits auf `main` werden regelmäßig in den Branch gemergt, damit die Testumgebung nicht veraltet.
 
@@ -155,20 +155,63 @@ Die App fragt beim Anmelden `GET /v1/social/me/settings` (`features/social/socia
 | S2 | Medien und Moderation: Upload-Freigabe, signierte URLs, Löschung, Moderations-Baustein mit OpenAI-Adapter und Wortfilter, Admin-Ansicht „Automatisch blockiert“ | Code fertig, Migration ausgeführt (08.12.2026). In der App sichtbar ist nur die Admin-Karte „KI-Prüfung“; hochgeladen wird ab S5. Vorschaubilder (serverseitig) kommen mit S5 |
 | S3 | Folgen und Privatsphäre: API, Folgen-Button, Anfragen, Follower- und Gefolgt-Listen, Follower entfernen, Wechsel öffentlich/privat, Zusammenspiel mit Blockieren | Code fertig (07.12.2026) – Gerätetest offen. Suche in Follower-Listen folgt später |
 | S4 | Profil-Tab neu: eigenes und fremdes Profil im neuen Aufbau, Statistik-Button, Hinweis für bestehende Nutzer | Code fertig (07.12.2026) – Gerätetest und Design-Feedback offen. Hinweis für bestehende Nutzer folgt mit S15 |
-| S5 | Foto-Beiträge: erstellen (Auswahl, Zuschneiden, Bildunterschrift), Raster, Detailansicht, bearbeiten, löschen | offen |
-| S6 | Likes und Kommentare inklusive Moderation, Melden und Abschalten | offen |
-| S7 | Beiträge in Chats senden, Melden von Beiträgen, Erweiterung von `content_reports` | offen |
-| S8 | Gefolgt-Feed im Community-Tab | offen |
-| S9 | Foto-Stories: Kamera und Galerie, Stories-Leiste, Viewer, Gesehen-Status, Zuschauer-Liste, Story-Ring, Antwort per Chat | offen |
-| S10 | Video-Pipeline, gemeinsam mit Creator Video-Upload V1: Upload zu R2, Umwandlung, Vorschaubild, Einzelbilder für die Moderation | offen |
-| S11 | Video-Beiträge und Video-Stories | offen |
-| S12 | Story-Editor: Text, Sticker, Gesten, Umwandlung in ein Bild | offen |
-| S13 | Archiv und Highlights | offen |
-| S14 | Aktivität und Push | offen |
-| S15 | Recht und Store: Datenschutz, Richtlinien v2, Altersfreigabe, Nachweis der Medien-Löschung | offen |
-| S16 | Gesamt-QA und Merge | offen |
+| S5 | Foto-Beiträge: erstellen (Auswahl, Zuschneiden, Bildunterschrift), Raster, Detailansicht, bearbeiten, löschen | Code fertig – Gerätetest offen |
+| S6 | Likes und Kommentare inklusive Moderation, Melden und Abschalten | Code fertig – Gerätetest offen |
+| S7 | Beiträge in Chats senden, Melden von Beiträgen, Erweiterung von `content_reports` | Code fertig – Gerätetest offen |
+| S8 | Gefolgt-Feed im Community-Tab | Code fertig – Gerätetest offen |
+| S9 | Foto-Stories: Kamera und Galerie, Stories-Leiste, Viewer, Gesehen-Status, Zuschauer-Liste, Story-Ring, Antwort per Chat | Code fertig – Gerätetest offen |
+| S10 | Video-Pipeline, gemeinsam mit Creator Video-Upload V1: Upload zu R2, Umwandlung, Vorschaubild, Einzelbilder für die Moderation | Code fertig (ohne ffmpeg, siehe Abweichungen) – Gerätetest offen |
+| S11 | Video-Beiträge und Video-Stories | Code fertig – Gerätetest offen |
+| S12 | Story-Editor: Text, Sticker, Gesten, Umwandlung in ein Bild | Code fertig (Ebenen als Daten, siehe Abweichungen) – Gerätetest offen |
+| S13 | Archiv und Highlights | Code fertig – Gerätetest offen |
+| S14 | Aktivität und Push | Code fertig – Gerätetest offen |
+| S15 | Recht und Store: Datenschutz, Richtlinien v2, Altersfreigabe, Nachweis der Medien-Löschung | Datenschutz und Regel-Hinweise fertig, Lösch-Nachweis (DB) per Test; offen: Altersfreigabe (Gründer), Account-Löschung in der App fehlt generell |
+| S16 | Gesamt-QA und Merge | automatische Tests grün – gemeinsamer Gerätetest und Merge offen |
 
 Reihenfolge: S1 → S2 → S3 → S4 → S5 → S6/S7 → S8 → S9 → S10 → S11 → S12 → S13 → S14 → S15 → S16. Eine Story nutzt die Medien- und Moderations-Bausteine aus S2, deshalb kommen die Stories nach den Foto-Beiträgen.
+
+## Abweichungen vom Entwurf (S5–S16, Stand 11.12.2026)
+- **Videos ohne ffmpeg:** Railway hat keinen Video-Decoder. Das Backend liest Dauer, Größe und Drehung direkt aus dem MP4/MOV-Container (`modules/media/videoInfo.ts`) und überschreibt Metadaten-Boxen (Standort, Gerät), ohne Offsets zu verschieben. Das Vorschaubild erzeugt die App (`expo-video` + `expo-image-manipulator`) und lädt es als normales Bild hoch, das die KI prüft. Ein von der KI blockiertes Vorschaubild blockiert auch das Video.
+- **Videos werden immer manuell freigegeben** (AGENTS.md: keine automatische Video-Freigabe zum Start). Beiträge und Stories mit Video gehen in die Admin-Queue „KI-Prüfung“; der Admin spielt sie über einen kurzlebigen Link ab. Freigegebene Stories laufen ab der Freigabe 24 Stunden.
+- **Story-Editor speichert Ebenen als Daten** statt eines eingebrannten Bilds: Text und Emoji (Position, Größe, Drehung, Farbe, Schrift) liegen als JSON an der Story, die App zeichnet sie. So prüft der Server den Text (Wortfilter + KI), und `react-native-view-shot` ist nicht nötig.
+- **Kein neuer nativer Build nötig** für die Funktionen: alle genutzten Module sind schon im Build. Nur die geänderten Berechtigungstexte (Fotos/Videos, Kamera, Mikrofon) brauchen den nächsten Build.
+- **Story-Videos bis 30 s und 50 MB** (Beiträge: 60 s, 100 MB).
+- **Aktivität wird berechnet** statt in einer Tabelle `social_activity` gespeichert (Likes, Kommentare, Follows der letzten 30 Tage). Der Gelesen-Zeitpunkt liegt auf dem Gerät.
+- **Community-Regeln:** Die Terms-Version bleibt `2026-12-v1`. Ein Hinweis erklärt, dass die Regeln für Beiträge, Stories, Kommentare und Videos gelten (keine neue Regel). Ein Versionssprung würde alle zum erneuten Zustimmen zwingen und alte Builds blockieren; das ist eine eigene Entscheidung.
+- **Story-Viewer V1:** eine Person pro Öffnen (kein Wischen zur nächsten Person, kein Wischen nach unten zum Schließen). Reihenfolge der Highlights ist fest (Anlegedatum).
+
+## Freischalten S5–S16 in der Testumgebung
+1. **Migrationen** im Supabase SQL Editor in dieser Reihenfolge ausführen (rein additiv, jede in `begin;`/`commit;`):
+   1. `supabase/migrations/20261209120000_social_posts.sql`
+   2. `supabase/migrations/20261210120000_social_post_shares_reports.sql`
+   3. `supabase/migrations/20261211120000_social_stories_videos.sql`
+
+   Kontrolle: `select to_regclass('public.posts'), to_regclass('public.stories'), to_regclass('public.highlights'), (select count(*) from information_schema.columns where table_name = 'messages' and column_name = 'post_id');` liefert drei Namen und `1`.
+   Notfall (umgekehrte Reihenfolge): `rollback_social_stories_videos.sql` → `rollback_social_post_shares_reports.sql` → `rollback_social_posts.sql`.
+   **Wichtig:** Die API auf `claude/social-profile-dev` braucht alle drei Migrationen. Vorher schlagen Chats (Spalte `messages.post_id`) und Uploads in der Testumgebung fehl. Die Prod-API ist nicht betroffen.
+2. **Railway `community-test`:** Deploy-Branch `claude/social-profile-dev`, `SOCIAL_ENABLED=true`. `STORIES_ENABLED` und `SOCIAL_VIDEO_ENABLED` sind standardmäßig an (zum Abschalten `false` setzen). Auf `grow-api` bleibt alles aus.
+3. **OTA:** aus `apps/mobile` auf dem Branch `npm run update:community -- "Social-Profil: Beiträge, Stories, Videos, Aktivität"`.
+4. **Testen** mit zwei Accounts A und B (A folgt B, beide befreundet) und einem Admin:
+   - Beitrag mit mehreren Fotos erstellen, Reihenfolge ändern, Bildunterschrift bearbeiten, löschen
+   - Like, Doppeltipp, Liste der Likes, Kommentar schreiben und löschen, Kommentare abschalten
+   - Beitrag in einen Chat senden; Empfänger öffnet ihn aus dem Chat
+   - Beitrag, Kommentar und Story melden; Admin entfernt den Inhalt aus der Meldung
+   - Feed im Community-Tab: Story-Leiste oben, Beiträge von B, Video spielt nur im sichtbaren Beitrag
+   - Video-Beitrag (≤ 60 s): erscheint bei A als „wird geprüft“, Admin spielt das Video im Dashboard ab und gibt frei
+   - Story mit Kamera und Galerie, Text (Schrift, Farbe, Hintergrund) und Emoji verschieben, skalieren, drehen, auf den Papierkorb ziehen
+   - Story bei B: Ring gold → nach dem Ansehen grau; Tippen vor/zurück, Halten pausiert; A sieht „Gesehen von 1“
+   - Auf Story antworten (landet im Chat, nur unter Freunden)
+   - Video-Story (≤ 30 s) → Admin-Freigabe → läuft 24 h ab Freigabe
+   - Archiv → Stories auswählen → Highlight anlegen; Titelbild setzen, Story entfernen, Highlight löschen (lange drücken)
+   - Privates Profil ohne Folgen: keine Beiträge, Stories oder Highlights sichtbar; Blockieren blendet alles aus
+   - Herz-Symbol im Community-Tab: roter Punkt bei neuen Likes/Kommentaren/Follows; Push für Kommentar, Follower, Anfrage öffnet den richtigen Screen
+   - Railway-Logs auf Fehler und `PGRST20x` prüfen
+
+## Offen vor dem Release (außerhalb von S5–S16)
+- **Account-Löschung in der App fehlt** (App-Store-Pflicht, Guideline 5.1.1(v)). Die Social-Daten gehen per Cascade mit dem Auth-User (per Integrationstest belegt), die Dateien löscht `purgeSocialMedia(userId)` (`modules/social/socialAccountCleanup.ts`). Der Lösch-Flow selbst ist ein eigenes Ticket.
+- Altersfreigabe im App Store neu beantworten (nutzergenerierte Inhalte, Profile)
+- Testdaten aus der Beta in Prod gezielt löschen
+- Nächster Build für die neuen Berechtigungstexte
 
 ## Freischalten S1–S4 in der Testumgebung
 Reihenfolge einhalten – vorher ist alles unsichtbar (Profil-Tab bleibt wie bisher):

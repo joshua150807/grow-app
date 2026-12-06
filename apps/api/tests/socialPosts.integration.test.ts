@@ -312,6 +312,23 @@ describe('social posts (PostgreSQL)', () => {
     expect(await errorCode(pool.query(`update public.content_reports set target_type = 'video' where id = $1`, [first.report_id]))).toBe('23514');
   });
 
+  it('deleting an account removes its posts, media, likes and comments', async () => {
+    const postId = await publish();
+    await posts.like(postId, follower);
+    await posts.addComment(postId, follower, 'Stark!', ok);
+    const foreign = await publish('Other', follower);
+    await posts.like(foreign, author);
+    await posts.addComment(foreign, author, 'Nice', ok);
+    await pool.query('delete from auth.users where id = $1', [author]);
+    const { rows } = await pool.query(`select
+      (select count(*)::int from public.posts where author_id = $1) as posts,
+      (select count(*)::int from public.social_media_uploads where owner_id = $1) as uploads,
+      (select count(*)::int from public.post_likes where user_id = $1) as likes,
+      (select count(*)::int from public.post_comments where author_id = $1) as comments,
+      (select count(*)::int from public.posts) as others`, [author]);
+    expect(rows[0]).toEqual({ posts: 0, uploads: 0, likes: 0, comments: 0, others: 1 });
+  });
+
   it('rollback removes the post tables and columns and allows re-applying', async () => {
     await publish();
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_stories_videos.sql', import.meta.url), 'utf8'));
