@@ -15,6 +15,8 @@ import { canViewContent } from './followService.js';
 import { deleteUploadFiles } from './mediaUploadService.js';
 import type { FileKeys } from './postRepository.js';
 import { createStoryRepository, type StoryRepository, type StoryRow } from './storyRepository.js';
+import { createStoryStickerRepository, type StoryStickerRepository } from './storyStickerRepository.js';
+import { canTag, createTagRepository, type TagRepository } from './tagRepository.js';
 import {
   createHighlightSchema,
   createStorySchema,
@@ -29,7 +31,15 @@ import {
   updateHighlightSchema,
   closeFriendParamsSchema,
   MAX_CLOSE_FRIENDS,
+  MAX_ANSWERS_PER_STORY,
+  STORY_STICKER_PAGE_SIZE,
+  answerParamsSchema,
+  pollVoteSchema,
+  questionAnswerSchema,
   type CloseFriend,
+  type PollOverlay,
+  type PollVoter,
+  type QuestionAnswer,
   type Highlight,
   type Story,
   type StoryOverlay,
@@ -60,6 +70,23 @@ export type StoryQueueItem = {
   created_at: string;
 };
 
+/** Admin queue entry for a held answer to a question sticker (S17b). */
+export type StoryAnswerQueueItem = {
+  id: string;
+  target_type: 'story_answer';
+  moderation_status: 'pending_review';
+  owner: { id: string; username: string | null };
+  body: string;
+  story_id: string;
+  categories: string[];
+  created_at: string;
+};
+
+/** S17b pushes: an @ sticker, a new answer to a question sticker. */
+export type StoryActivityEvent =
+  | { type: 'story_mention'; actorId: string; recipientId: string; storyId: string }
+  | { type: 'story_answer'; actorId: string; recipientId: string; storyId: string };
+
 export type StoryService = {
   createStory(user: AuthUser, body: unknown): Promise<Story>;
   tray(user: AuthUser): Promise<{ items: StoryTrayItem[] }>;
@@ -80,7 +107,7 @@ export type StoryService = {
   createHighlight(user: AuthUser, body: unknown): Promise<Highlight>;
   updateHighlight(user: AuthUser, params: unknown, body: unknown): Promise<Highlight>;
   deleteHighlight(user: AuthUser, params: unknown): Promise<void>;
-  listQueue(user: AuthUser, limit: number, offset: number): Promise<{ items: StoryQueueItem[]; count: number }>;
+  listQueue(user: AuthUser, limit: number, offset: number): Promise<{ items: Array<StoryQueueItem | StoryAnswerQueueItem>; count: number }>;
   review(user: AuthUser, storyId: string, action: 'approve' | 'remove', note: string | null): Promise<boolean>;
   /** For reports (S7 flow): what a report stores; null if the reporter may not see it or it is their own. */
   reportTarget(viewerId: string, storyId: string): Promise<{ target_user_id: string; snapshot: Record<string, unknown> } | null>;
@@ -90,12 +117,24 @@ export type StoryService = {
   listCloseFriends(user: AuthUser): Promise<{ users: CloseFriend[]; count: number; max: number }>;
   addCloseFriend(user: AuthUser, params: unknown): Promise<void>;
   removeCloseFriend(user: AuthUser, params: unknown): Promise<void>;
+  /** S17b: one vote per person; only the author sees results. */
+  votePoll(user: AuthUser, params: unknown, body: unknown): Promise<{ my_vote: number }>;
+  listPollVoters(user: AuthUser, params: unknown, query: unknown): Promise<{ voters: PollVoter[]; counts: number[]; total: number; next_cursor: string | null }>;
+  /** S17b: answers are checked like comments; held ones wait for an admin. */
+  answerQuestion(user: AuthUser, params: unknown, body: unknown): Promise<{ answer: { id: string; status: 'published' | 'pending_review' } }>;
+  listAnswers(user: AuthUser, params: unknown, query: unknown): Promise<{ answers: QuestionAnswer[]; answer_count: number; next_cursor: string | null }>;
+  deleteAnswer(user: AuthUser, params: unknown): Promise<void>;
+  reviewAnswer(user: AuthUser, answerId: string, action: 'approve' | 'remove', note: string | null): Promise<boolean>;
 };
 
 export type StoryServiceDeps = {
   repository?: StoryRepository;
   followRepository?: FollowRepository;
   conversations?: ConversationRepository;
+  stickers?: StoryStickerRepository;
+  tags?: TagRepository;
+  /** S17b pushes; fire and forget. */
+  notify?: (event: StoryActivityEvent) => void;
   storage?: MediaStorage | null;
   moderation?: ModerationService;
   signAvatars?: AvatarUrlSigner;
@@ -119,12 +158,37 @@ export function storyRepliesAllowed(viewerId: string, profile: Pick<SocialProfil
 }
 const HIGHLIGHT_NOT_FOUND = () => new AppError(404, 'HIGHLIGHT_NOT_FOUND', 'Highlight not found.');
 
-/** Text the content check reads: every text layer plus emoji (emoji alone rarely matter, but are cheap). */
+/**
+ * Text the content check reads: every text layer plus emoji (emoji alone rarely matter, but are
+ * cheap), and (S17b) poll and question texts. Time and @ stickers carry no own text.
+ */
 export function overlayText(overlays: StoryOverlay[]): string {
   return overlays
-    .map((overlay) => (overlay.type === 'text' ? overlay.text : overlay.emoji))
+    .map((overlay) => {
+      switch (overlay.type) {
+        case 'text': return overlay.text;
+        case 'emoji': return overlay.emoji;
+        case 'poll': return [overlay.question, ...overlay.options].filter(Boolean).join('\n');
+        case 'question': return overlay.prompt;
+        default: return '';
+      }
+    })
+    .filter(Boolean)
     .join('\n')
     .trim();
+}
+
+export function storyPoll(overlays: StoryOverlay[] | null | undefined): PollOverlay | null {
+  return (overlays ?? []).find((overlay): overlay is PollOverlay => overlay.type === 'poll') ?? null;
+}
+
+export function hasQuestion(overlays: StoryOverlay[] | null | undefined): boolean {
+  return (overlays ?? []).some((overlay) => overlay.type === 'question');
+}
+
+/** Votes per option in option order (missing options count 0). */
+export function pollCounts(poll: PollOverlay, counts: Record<string, number> | null | undefined): number[] {
+  return poll.options.map((_option, index) => Number(counts?.[String(index)] ?? 0));
 }
 
 async function guard<T>(operation: () => Promise<T>): Promise<T> {
@@ -139,6 +203,9 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
   const repository = deps.repository ?? createStoryRepository();
   const follows = deps.followRepository ?? createFollowRepository();
   const conversations = deps.conversations ?? createConversationRepository();
+  const stickers = deps.stickers ?? createStoryStickerRepository();
+  const tags = deps.tags ?? createTagRepository();
+  const notify = deps.notify ?? (() => undefined);
   const storageOrNull = deps.storage === undefined ? getConfiguredMediaStorage(config) : deps.storage;
   const moderation = deps.moderation ?? getConfiguredModerationService();
   const signAvatars = deps.signAvatars ?? createAvatarUrlSigner();
@@ -185,8 +252,62 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       like_count: isOwn ? row.like_count ?? 0 : null,
       can_reply: !isOwn && canReply && row.is_active && row.status === 'published',
       audience: row.audience ?? 'everyone',
+      poll: pollState(row, isOwn),
+      question: hasQuestion(row.overlays) ? {
+        my_answer_count: row.my_answer_count ?? 0,
+        can_answer: !isOwn && row.is_active && row.status === 'published' && (row.my_answer_count ?? 0) < MAX_ANSWERS_PER_STORY,
+        answer_count: isOwn ? row.answer_count ?? 0 : null,
+      } : null,
     };
   }
+
+  function pollState(row: StoryRow, isOwn: boolean): Story['poll'] {
+    const poll = storyPoll(row.overlays);
+    if (!poll) return null;
+    const counts = pollCounts(poll, row.poll_counts);
+    return {
+      my_vote: isOwn ? null : row.my_poll_vote ?? null,
+      results: isOwn ? { counts, total: counts.reduce((sum, value) => sum + value, 0) } : null,
+    };
+  }
+
+  function announceMentions(authorId: string, storyId: string, recipientIds: string[]) {
+    for (const recipientId of recipientIds) {
+      if (recipientId !== authorId) notify({ type: 'story_mention', actorId: authorId, recipientId, storyId });
+    }
+  }
+
+  /**
+   * @ stickers: only people the author may tag (S20 setting, blocks, not yourself); in a
+   * close-friends story only people on the list. Usernames are replaced by the current ones.
+   */
+  async function checkMentions(authorId: string, overlays: StoryOverlay[], audience: 'everyone' | 'close_friends'): Promise<{ overlays: StoryOverlay[]; mentionIds: string[] }> {
+    const ids = overlays.flatMap((overlay) => (overlay.type === 'mention' ? [overlay.user_id] : []));
+    if (ids.length === 0) return { overlays, mentionIds: [] };
+    const candidates = await tags.candidatesById(authorId, ids);
+    const allowed = new Map(candidates.filter((row) => canTag(authorId, row)).map((row) => [row.id, row.username]));
+    const onList = audience === 'close_friends' ? new Set(await stickers.closeFriendIds(authorId, ids)) : null;
+    for (const id of ids) {
+      if (!allowed.has(id) || (onList && !onList.has(id))) {
+        throw new AppError(422, 'MENTION_NOT_ALLOWED', onList && allowed.has(id)
+          ? 'Only people on your close friends list can be mentioned in this story.'
+          : 'This person cannot be mentioned.');
+      }
+    }
+    return {
+      overlays: overlays.map((overlay) => (overlay.type === 'mention' ? { ...overlay, username: allowed.get(overlay.user_id)! } : overlay)),
+      mentionIds: ids,
+    };
+  }
+
+  /** The author's own story with the given sticker, else 404. */
+  async function loadOwn(userId: string, storyId: string): Promise<StoryRow> {
+    const row = await repository.getStory(userId, storyId);
+    if (!row || row.author_id !== userId || row.status === 'removed') throw STORY_NOT_FOUND();
+    return row;
+  }
+
+  const STICKER_NOT_FOUND = () => new AppError(404, 'STICKER_NOT_FOUND', 'This story has no such sticker.');
 
   async function canViewAuthor(viewerId: string, authorId: string): Promise<boolean> {
     if (viewerId === authorId) return true;
@@ -205,6 +326,8 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
     if (options.activeOnly && !row.is_active) return false;
     // S17d: close-friends stories only for people on the author's list.
     if (row.audience === 'close_friends' && !row.viewer_is_close_friend) return false;
+    // S17b: people mentioned with an @ sticker may open it, like tagged people on posts.
+    if (row.viewer_is_mentioned) return true;
     return canViewAuthor(viewerId, row.author_id);
   }
 
@@ -253,19 +376,23 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       if (await repository.countRecentStories(user.id) >= MAX_STORIES_PER_DAY) {
         throw new AppError(429, 'RATE_LIMITED', 'Daily story limit reached. Please try again tomorrow.');
       }
-      const overlayOutcome = await moderateOverlays(input.overlays);
+      const checked = await checkMentions(user.id, input.overlays, input.audience);
+      const overlayOutcome = await moderateOverlays(checked.overlays);
       const result = await guard(() => repository.createStory({
         authorId: user.id,
         uploadId: input.upload_id,
-        overlays: input.overlays,
+        overlays: checked.overlays,
         overlayOutcome,
         audience: input.audience,
+        mentionIds: checked.mentionIds,
       }));
       if (!result.ok) {
         throw new AppError(422, 'POST_MEDIA_INVALID', result.reason === 'blocked_media'
           ? 'This image or video was blocked by the content check.'
           : 'The upload is not ready, already used or does not belong to you.');
       }
+      // Held stories announce their mentions once an admin approves them.
+      if (result.status === 'published') announceMentions(user.id, result.storyId, checked.mentionIds);
       const row = await repository.getStory(user.id, result.storyId);
       if (!row) throw STORY_NOT_FOUND();
       return toStory(user.id, row);
@@ -293,13 +420,16 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
     async listUserStories(user, params) {
       const { id } = storyParamsSchema.parse(params);
       let canReply = false;
+      let mentionedOnly = false;
       if (id !== user.id) {
         const profile = await follows.getProfile(user.id, id);
         if (!profile) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
-        if (!canViewContent(user.id, profile)) return { stories: [] };
+        // S17b: without access to the profile only the stories that mention the viewer.
+        mentionedOnly = !canViewContent(user.id, profile);
         canReply = storyRepliesAllowed(user.id, profile);
       }
-      const rows = await repository.listActiveStories(user.id, id);
+      const all = await repository.listActiveStories(user.id, id);
+      const rows = mentionedOnly ? all.filter((row) => row.viewer_is_mentioned === true) : all;
       const avatars = await signAvatars(rows.slice(0, 1).map((row) => row.author_avatar_path));
       return { stories: await Promise.all(rows.map((row) => toStory(user.id, row, avatars, canReply))) };
     },
@@ -464,9 +594,13 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
 
     async listQueue(user, limit, offset) {
       await requireAdmin(user);
-      const [rows, count] = await Promise.all([repository.listQueue(limit, offset), repository.countQueue()]);
-      return {
-        items: await Promise.all(rows.map(async (row) => {
+      const [rows, count, answers, answerCount] = await Promise.all([
+        repository.listQueue(limit, offset),
+        repository.countQueue(),
+        stickers.listAnswerQueue(limit, offset),
+        stickers.countAnswerQueue(),
+      ]);
+      const storyItems: StoryQueueItem[] = await Promise.all(rows.map(async (row) => {
           const preview = await sign(row.kind === 'video' ? row.poster_key ?? row.thumb_key : row.display_key ?? row.object_key);
           const video = row.kind === 'video' ? await sign(row.display_key ?? row.object_key) : null;
           return {
@@ -480,9 +614,18 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
             video_urls: video ? [video] : [],
             created_at: row.created_at,
           };
-        })),
-        count,
-      };
+      }));
+      const answerItems: StoryAnswerQueueItem[] = answers.map((row) => ({
+        id: row.id,
+        target_type: 'story_answer',
+        moderation_status: 'pending_review',
+        owner: { id: row.author_id, username: row.author_username },
+        body: row.body,
+        story_id: row.story_id,
+        categories: row.categories ?? [],
+        created_at: row.created_at,
+      }));
+      return { items: [...storyItems, ...answerItems], count: count + answerCount };
     },
 
     async review(user, storyId, action, note) {
@@ -490,6 +633,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       const result = await repository.applyDecision(storyId, user.id, action, note);
       if (!result) return false;
       await removeFiles(result.files);
+      if (action === 'approve') announceMentions(result.author_id, storyId, await stickers.mentionIds(storyId));
       return true;
     },
 
@@ -542,6 +686,104 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
     async removeCloseFriend(user, params) {
       const { userId } = closeFriendParamsSchema.parse(params);
       await repository.removeCloseFriend(user.id, userId);
+    },
+
+    async votePoll(user, params, body) {
+      const { id } = storyParamsSchema.parse(params);
+      const { option } = pollVoteSchema.parse(body);
+      const row = await loadVisible(user.id, id, true);
+      const poll = storyPoll(row.overlays);
+      if (!poll) throw STICKER_NOT_FOUND();
+      if (row.author_id === user.id) throw new AppError(400, 'VALIDATION_ERROR', 'You cannot vote in your own poll.');
+      if (option >= poll.options.length) throw new AppError(400, 'VALIDATION_ERROR', 'This answer does not exist.');
+      await guard(() => repository.assertCanAct(user.id));
+      if (!(await stickers.votePoll(id, user.id, option))) throw new AppError(409, 'ALREADY_VOTED', 'You already voted in this poll.');
+      return { my_vote: option };
+    },
+
+    async listPollVoters(user, params, query) {
+      const { id } = storyParamsSchema.parse(params);
+      const { cursor } = cursorQuerySchema.parse(query ?? {});
+      const row = await loadOwn(user.id, id);
+      const poll = storyPoll(row.overlays);
+      if (!poll) throw STICKER_NOT_FOUND();
+      const rows = await stickers.listPollVoters(id, decodeOptionalCursor(cursor), STORY_STICKER_PAGE_SIZE + 1);
+      const visible = rows.slice(0, STORY_STICKER_PAGE_SIZE);
+      const avatars = await signAvatars(visible.map((voter) => voter.avatar_path));
+      const counts = pollCounts(poll, row.poll_counts);
+      const last = visible[visible.length - 1];
+      return {
+        voters: visible.map((voter) => ({
+          id: voter.id,
+          username: voter.username,
+          avatar_url: voter.avatar_path ? avatars.get(voter.avatar_path) ?? null : null,
+          option: voter.option,
+          voted_at: voter.voted_at,
+        })),
+        counts,
+        total: counts.reduce((sum, value) => sum + value, 0),
+        next_cursor: rows.length > STORY_STICKER_PAGE_SIZE && last ? encodeCursor({ t: last.voted_at, id: last.id }) : null,
+      };
+    },
+
+    async answerQuestion(user, params, body) {
+      const { id } = storyParamsSchema.parse(params);
+      const input = questionAnswerSchema.parse(body);
+      const row = await loadVisible(user.id, id, true);
+      if (!hasQuestion(row.overlays)) throw STICKER_NOT_FOUND();
+      if (row.author_id === user.id) throw new AppError(400, 'VALIDATION_ERROR', 'You cannot answer your own question.');
+      if ((row.my_answer_count ?? 0) >= MAX_ANSWERS_PER_STORY) {
+        throw new AppError(429, 'ANSWER_LIMIT', `At most ${MAX_ANSWERS_PER_STORY} answers per story.`);
+      }
+      await guard(() => repository.assertCanAct(user.id));
+      let outcome: ModerationOutcome;
+      try {
+        outcome = await moderation.moderateText(input.body);
+      } catch {
+        outcome = { decision: 'pending_review', provider: 'unavailable', flagged: false, categories: [], scores: null, error: 'Moderation could not run', attempts: 0 };
+      }
+      const answer = await stickers.addAnswer(id, user.id, input.body, outcome);
+      if (answer.status === 'published') notify({ type: 'story_answer', actorId: user.id, recipientId: row.author_id, storyId: id });
+      return { answer };
+    },
+
+    async listAnswers(user, params, query) {
+      const { id } = storyParamsSchema.parse(params);
+      const { cursor } = cursorQuerySchema.parse(query ?? {});
+      const row = await loadOwn(user.id, id);
+      if (!hasQuestion(row.overlays)) throw STICKER_NOT_FOUND();
+      const rows = await stickers.listAnswers(id, user.id, decodeOptionalCursor(cursor), STORY_STICKER_PAGE_SIZE + 1);
+      const visible = rows.slice(0, STORY_STICKER_PAGE_SIZE);
+      const avatars = await signAvatars(visible.map((answer) => answer.author_avatar_path));
+      const last = visible[visible.length - 1];
+      return {
+        answers: visible.map((answer) => ({
+          id: answer.id,
+          body: answer.body,
+          author: {
+            id: answer.author_id,
+            username: answer.author_username,
+            avatar_url: answer.author_avatar_path ? avatars.get(answer.author_avatar_path) ?? null : null,
+          },
+          created_at: answer.created_at,
+        })),
+        answer_count: row.answer_count ?? 0,
+        next_cursor: rows.length > STORY_STICKER_PAGE_SIZE && last ? encodeCursor({ t: last.created_at, id: last.id }) : null,
+      };
+    },
+
+    async deleteAnswer(user, params) {
+      const { id, answerId } = answerParamsSchema.parse(params);
+      await loadOwn(user.id, id);
+      if (!(await stickers.deleteAnswer(id, answerId))) throw new AppError(404, 'ANSWER_NOT_FOUND', 'Answer not found.');
+    },
+
+    async reviewAnswer(user, answerId, action, note) {
+      await requireAdmin(user);
+      const result = await stickers.applyAnswerDecision(answerId, user.id, action, note);
+      if (!result) return false;
+      if (action === 'approve') notify({ type: 'story_answer', actorId: result.author_id, recipientId: result.story_author_id, storyId: result.story_id });
+      return true;
     },
 
     async removeAsAdmin(adminId, storyId, note) {

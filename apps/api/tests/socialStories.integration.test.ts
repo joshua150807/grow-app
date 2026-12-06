@@ -419,6 +419,8 @@ describe('social stories (PostgreSQL)', () => {
     await chats.sendStoryReply(stranger, conversationId, { client_message_id: 'rb-0001:0', story_id: storyId, body: 'Hi' });
     await chats.respondRequest(author, conversationId, true);
 
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
+
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
@@ -432,6 +434,7 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
     expect(await follows.getStoryReplies(author)).toBe('everyone');
   });
 
@@ -446,6 +449,8 @@ describe('social stories (PostgreSQL)', () => {
     const conversationId = await chats.getOrCreateDirect(follower, author);
     const sent = await chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0009:0', story_id: storyId, body: 'Stark' });
 
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
+
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
@@ -459,12 +464,14 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
     expect(await stories.like(storyId, follower)).toBe(true);
   });
 
   it('rollback removes stories and video support and allows re-applying', async () => {
     await post();
     const video = await readyUpload(author, 'pending_review', { video: true });
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
@@ -479,6 +486,7 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
     expect((await post()).status).toBe('published');
   });
 
@@ -518,12 +526,14 @@ describe('social stories (PostgreSQL)', () => {
     const closeOnly = await stories.createStory({ authorId: author, uploadId: await readyUpload(), overlays: [], overlayOutcome: null, audience: 'close_friends' });
     if (!closeOnly.ok) throw new Error('story');
     await stories.addCloseFriend(author, follower);
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.close_friends') as list,
       (select count(*)::int from information_schema.columns where table_name = 'stories' and column_name = 'audience') as audience,
       array(select id from public.stories order by created_at) as story_ids`);
     expect(rows[0]).toEqual({ list: null, audience: 0, story_ids: [regular.storyId] });
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
     expect((await stories.listActiveStories(follower, author)).map((row) => row.audience)).toEqual(['everyone']);
   });
 

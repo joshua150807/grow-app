@@ -13,6 +13,7 @@ export const socialStoryRoutes: FastifyPluginAsync<SocialStoryRoutesOptions> = a
   let runtimeService: StoryService | null = null;
   const getService = () => options.storyService ?? (runtimeService ??= createStoryService({
     warn: (context, message) => app.log.warn(context, message),
+    notify: (event) => { void app.communityNotifier.notifySocialActivity(event); },
   }));
 
   const base = [app.requireSocial, app.requireStories, app.requireAuth];
@@ -91,6 +92,32 @@ export const socialStoryRoutes: FastifyPluginAsync<SocialStoryRoutesOptions> = a
 
   app.delete('/social/highlights/:id', { preHandler: writes }, async (request, reply) => {
     await getService().deleteHighlight(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  // S17b: poll and question stickers. Results and answers go to the story's author only.
+  app.put('/social/stories/:id/poll/vote', {
+    preHandler: [...base, app.rateLimit({ name: 'social.stories.poll_vote', max: 300, windowMs: HOUR })],
+  }, async (request) => getService().votePoll(request.auth.user!, request.params, request.body));
+
+  app.get('/social/stories/:id/poll/voters', { preHandler: reads }, async (request) => (
+    getService().listPollVoters(request.auth.user!, request.params, request.query)
+  ));
+
+  app.post('/social/stories/:id/question/answers', {
+    preHandler: [...base, app.rateLimit({ name: 'social.stories.answer', max: 30, windowMs: HOUR })],
+  }, async (request, reply) => {
+    const result = await getService().answerQuestion(request.auth.user!, request.params, request.body);
+    if (result.answer.status === 'pending_review') void app.communityNotifier.notifyModerationQueued('pending_review');
+    return reply.code(201).send(result);
+  });
+
+  app.get('/social/stories/:id/question/answers', { preHandler: reads }, async (request) => (
+    getService().listAnswers(request.auth.user!, request.params, request.query)
+  ));
+
+  app.delete('/social/stories/:id/question/answers/:answerId', { preHandler: writes }, async (request, reply) => {
+    await getService().deleteAnswer(request.auth.user!, request.params);
     return reply.code(204).send();
   });
 

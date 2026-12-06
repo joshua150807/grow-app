@@ -20,7 +20,9 @@ export type SocialActivityEvent =
   | { type: 'follow_request'; actorId: string; recipientId: string }
   | { type: 'follow_accepted'; actorId: string; recipientId: string }
   | { type: 'tag'; actorId: string; recipientId: string; postId: string }
-  | { type: 'mention'; actorId: string; recipientId: string; postId: string; commentId?: string };
+  | { type: 'mention'; actorId: string; recipientId: string; postId: string; commentId?: string }
+  | { type: 'story_mention'; actorId: string; recipientId: string; storyId: string }
+  | { type: 'story_answer'; actorId: string; recipientId: string; storyId: string };
 
 const SOCIAL_PUSH: Record<Exclude<SocialActivityEvent['type'], 'like'>, { title: string; body: (name: string, event: SocialActivityEvent) => string }> = {
   comment: { title: 'Neuer Kommentar', body: (name) => `${name} hat deinen Beitrag kommentiert.` },
@@ -32,6 +34,9 @@ const SOCIAL_PUSH: Record<Exclude<SocialActivityEvent['type'], 'like'>, { title:
     title: 'Neue Erwähnung',
     body: (name, event) => `${name} hat dich in einem ${'commentId' in event && event.commentId ? 'Kommentar' : 'Beitrag'} erwähnt.`,
   },
+  story_mention: { title: 'Neue Erwähnung', body: (name) => `${name} hat dich in einer Story erwähnt.` },
+  // No answer text in the push: the author reads it in the app.
+  story_answer: { title: 'Neue Antwort', body: (name) => `${name} hat auf deine Frage in der Story geantwortet.` },
 };
 
 type Log = (context: Record<string, unknown>, message: string) => void;
@@ -183,6 +188,7 @@ export function createCommunityNotifier(
           type: `social_${event.type}`,
           user_id: event.actorId,
           ...('postId' in event ? { post_id: event.postId } : {}),
+          ...('storyId' in event ? { story_id: event.storyId } : {}),
         },
         channelId: 'social',
       }));

@@ -18,6 +18,16 @@ export type StoryRow = {
   audience?: StoryAudience;
   /** S17d: the viewer is on the author's close friends list. */
   viewer_is_close_friend?: boolean;
+  /** S17b: the viewer is mentioned with an @ sticker (no block either way). */
+  viewer_is_mentioned?: boolean;
+  /** S17b: the viewer's poll vote (option index) or null. */
+  my_poll_vote?: number | null;
+  /** S17b: votes per option index, e.g. {"0": 3, "1": 5}. */
+  poll_counts?: Record<string, number> | null;
+  /** S17b: the viewer's answers to the question sticker (any status). */
+  my_answer_count?: number;
+  /** S17b: published answers to the question sticker. */
+  answer_count?: number;
   created_at: string;
   expires_at: string;
   is_active: boolean;
@@ -67,6 +77,8 @@ export type CreateStoryInput = {
   overlays: StoryOverlay[];
   overlayOutcome: ModerationOutcome | null;
   audience?: StoryAudience;
+  /** S17b: people mentioned with an @ sticker (already checked by the service). */
+  mentionIds?: string[];
 };
 
 export type CreateStoryResult =
@@ -169,6 +181,19 @@ const STORY_SELECT = `
     story.status,
     story.audience,
     exists (select 1 from public.close_friends as cf where cf.owner_id = story.author_id and cf.friend_id = $1) as viewer_is_close_friend,
+    (exists (select 1 from public.story_mentions as sm where sm.story_id = story.id and sm.user_id = $1)
+      and not exists (
+        select 1 from public.user_blocks as block
+        where (block.blocker_id = $1 and block.blocked_id = story.author_id)
+           or (block.blocker_id = story.author_id and block.blocked_id = $1)
+      )) as viewer_is_mentioned,
+    (select vote.option::int from public.story_poll_votes as vote where vote.story_id = story.id and vote.voter_id = $1) as my_poll_vote,
+    (select jsonb_object_agg(counted.option, counted.votes) from (
+       select vote.option, count(*)::int as votes from public.story_poll_votes as vote
+        where vote.story_id = story.id group by vote.option
+     ) as counted) as poll_counts,
+    (select count(*)::int from public.story_question_answers as answer where answer.story_id = story.id and answer.author_id = $1) as my_answer_count,
+    (select count(*)::int from public.story_question_answers as answer where answer.story_id = story.id and answer.status = 'published') as answer_count,
     story.created_at::text as created_at,
     story.expires_at::text as expires_at,
     (story.status = 'published' and story.expires_at > now()) as is_active,
@@ -239,6 +264,13 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
         );
         const storyId = inserted.rows[0]!.id;
         await client.query(`update public.social_media_uploads set attached_at = now() where id = $1`, [input.uploadId]);
+        if (input.mentionIds && input.mentionIds.length > 0) {
+          await client.query(
+            `insert into public.story_mentions (story_id, user_id)
+             select $1, item.user_id from unnest($2::uuid[]) as item(user_id) on conflict do nothing`,
+            [storyId, input.mentionIds],
+          );
+        }
         if (input.overlayOutcome) {
           await logCheck(client, {
             storyId, userId: input.authorId, provider: input.overlayOutcome.provider, decision: input.overlayOutcome.decision,

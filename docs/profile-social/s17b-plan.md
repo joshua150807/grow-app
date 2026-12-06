@@ -16,7 +16,7 @@ Neue Ebenentypen in `stories.overlays` (jsonb, keine neue Spalte):
 | `text` (erweitert) | + `align` (left/center/right) | Wortfilter + KI wie bisher |
 | `time` | `label` „14:32“ (Regex `^\d{2}:\d{2}$`), `style` (digital/pill) | keine |
 | `mention` | `user_id`, `username` | Server prüft `tag_permission` + Blocks (S20-Logik) |
-| `poll` | `question` (≤ 80), `options` (genau 2, je ≤ 25) | Wortfilter + KI (Text) |
+| `poll` | `question` (≤ 80), `options` (2 bis 5, je ≤ 25) | Wortfilter + KI (Text) |
 | `question` | `prompt` (≤ 80) | Wortfilter + KI (Text) |
 | `drawing` | Striche: `color`, `width`, `tool` (pen/marker/neon), Punkte 0..1 auf 3 Stellen gerundet | keine automatische Prüfung (siehe Risiken) |
 
@@ -45,7 +45,7 @@ Alte App-Versionen werfen unbekannte Ebenentypen schon heute weg. Sie sehen die 
    - Tippen im Viewer öffnet das Profil.
    - „Story teilen, in der ich erwähnt wurde“ kommt in S21.
 4. **Umfrage-Sticker:**
-   - Frage und 2 Antworten.
+   - Frage und 2 bis 5 Antworten.
    - Zuschauer tippen eine Antwort an. Die Stimme gilt einmal und lässt sich nicht ändern.
    - **Ergebnisse sieht nur die Autorin/der Autor** (Founder-Entscheidung). Wer abstimmt, sieht nur „Abgestimmt ✓“ und die eigene Wahl, keine Prozente.
    - Abstimmen geht nur, solange die Story aktiv ist (24 h). In Highlights ist der Sticker nur Anzeige.
@@ -60,7 +60,7 @@ Alte App-Versionen werfen unbekannte Ebenentypen schon heute weg. Sie sehen die 
 **Backend (S17b-1)**
 
 Migration `20261216120000_social_story_stickers.sql`, additiv, backend-only (RLS an, für anon und authenticated gesperrt):
-- `story_poll_votes(story_id → stories on delete cascade, voter_id, option smallint 0..1, created_at, PK(story_id, voter_id))`
+- `story_poll_votes(story_id → stories on delete cascade, voter_id, option smallint 0..4, created_at, PK(story_id, voter_id))`
 - `story_question_answers(id, story_id → stories on delete cascade, author_id, body, status published/pending_review/rejected, moderation-Felder wie Kommentare, created_at)`, Index `(story_id, created_at)`
 - `story_mentions(story_id → stories on delete cascade, user_id, created_at, PK)`, Index `(user_id, created_at)` für die Aktivität
 
@@ -68,7 +68,7 @@ Rollback `docs/profile-social/rollback_social_story_stickers.sql`: entfernt die 
 
 API (`/v1`, Zod, hinter `requireSocial` + `requireStories`):
 - `POST /social/stories` nimmt die neuen Ebenen an. Erwähnungen werden geprüft und gespeichert, die Push-Benachrichtigungen gehen erst raus, wenn die Story veröffentlicht ist (bei `pending_review` nach Admin-Freigabe).
-- Story-Antwort enthält für Zuschauer `my_poll_vote` und `my_answer_count`, für den Autor `poll_results { counts: [a, b], total }` und `answer_count`.
+- Story-Antwort enthält für Zuschauer `my_poll_vote` und `my_answer_count`, für den Autor `poll_results { counts: [...], total }` und `answer_count`.
 - `PUT /social/stories/:id/poll/vote` `{ option }` → `{ my_vote }`, 409, wenn schon abgestimmt
 - `GET /social/stories/:id/poll/voters?cursor` (nur Autor)
 - `POST /social/stories/:id/question/answers` `{ body, client_id }` → `{ status }`
@@ -112,9 +112,9 @@ Neue native Module für den gesammelten Build:
 - **Breaking-Window wie immer:** Nach dem Push und vor der Migration schlagen Story-Listen auf community-test fehl. Prod ist nicht betroffen.
 - **Die Sticker-Texte laufen mit in der bestehenden Ebenenprüfung.** Auffällige Umfrage- oder Fragetexte halten die ganze Story an (`pending_review`), so wie Textebenen heute.
 
-## Offene Fragen an den Founder
+## Entscheidungen des Founders (06.12.2026)
 
-1. **Wer darf auf einen Frage-Sticker antworten?** Empfehlung: alle, die die Story sehen dürfen. Der Autor hat den Sticker bewusst gesetzt, die Einstellung „Story-Antworten“ gilt nur für Chat-Antworten.
-2. **Push bei neuen Antworten auf eine Frage?** Empfehlung: kein Push, nur ein Eintrag in der Aktivität, gebündelt („3 neue Antworten auf deine Frage“).
-3. **Umfrage: 2 Antworten fest oder 2–4 wählbar?** Empfehlung: 2 in V1, wie das Instagram-Original. Mehr Optionen sind später ohne Migration möglich.
-4. **Video speichern ohne Sticker in V1 okay?** Empfehlung: ja.
+1. Auf einen Frage-Sticker dürfen alle antworten, die die Story sehen dürfen. Die Einstellung „Story-Antworten“ gilt nur für Chat-Antworten.
+2. **Push bei jeder neuen (veröffentlichten) Antwort** auf einen Frage-Sticker, dazu ein Eintrag in der Aktivität.
+3. **Umfrage mit 2 bis 5 Antworten.**
+4. Video speichern: noch offen (Rückfrage, betrifft erst S17b-2).

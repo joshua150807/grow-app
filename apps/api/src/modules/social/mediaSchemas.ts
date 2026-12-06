@@ -50,7 +50,7 @@ export const moderationQueueQuerySchema = z.object({
 }).strict();
 
 export const moderationReviewSchema = z.object({
-  target_type: z.enum(['media_upload', 'post', 'comment', 'story']).default('media_upload'),
+  target_type: z.enum(['media_upload', 'post', 'comment', 'story', 'story_answer']).default('media_upload'),
   action: z.enum(['approve', 'remove']),
   note: z.string().trim().max(1000).optional(),
 }).strict();

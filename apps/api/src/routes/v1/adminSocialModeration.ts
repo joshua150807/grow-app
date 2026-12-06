@@ -16,7 +16,7 @@ const HOUR = 60 * MINUTE;
 
 /**
  * One queue for everything the automatic checks did not clear: single uploads (not yet in a
- * post), posts (flagged image or caption), stories (flagged or video) and comments. Stays available while SOCIAL_ENABLED is
+ * post), posts (flagged image or caption), stories (flagged or video), comments and (S17b) answers to story questions. Stays available while SOCIAL_ENABLED is
  * off, like /admin/reports. Every service call checks the admin/CEO role itself.
  */
 export const adminSocialModerationRoutes: FastifyPluginAsync<AdminSocialModerationRoutesOptions> = async (app, options) => {
@@ -29,7 +29,10 @@ export const adminSocialModerationRoutes: FastifyPluginAsync<AdminSocialModerati
     warn,
     notifyTags: tagPushes(app.communityNotifier),
   }));
-  const storyService = () => options.storyService ?? (stories ??= createStoryService({ warn }));
+  const storyService = () => options.storyService ?? (stories ??= createStoryService({
+    warn,
+    notify: (event) => { void app.communityNotifier.notifySocialActivity(event); },
+  }));
 
   app.get('/admin/social/moderation', {
     preHandler: [app.requireAuth, app.rateLimit({ name: 'admin.social_moderation.list', max: 120, windowMs: MINUTE })],
@@ -65,7 +68,9 @@ export const adminSocialModerationRoutes: FastifyPluginAsync<AdminSocialModerati
       ? await postService().reviewPost(user, id, input.action, note)
       : input.target_type === 'story'
         ? await storyService().review(user, id, input.action, note)
-        : await postService().reviewComment(user, id, input.action, note);
+        : input.target_type === 'story_answer'
+          ? await storyService().reviewAnswer(user, id, input.action, note)
+          : await postService().reviewComment(user, id, input.action, note);
     if (!done) throw new AppError(404, 'MODERATION_ITEM_NOT_FOUND', 'This item is no longer in the moderation queue.');
     return {
       item: {

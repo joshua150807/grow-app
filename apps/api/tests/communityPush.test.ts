@@ -88,6 +88,17 @@ describe('community notifier', () => {
     expect(sent[2]).toMatchObject({ body: '@alpha hat dich in einem Kommentar erwähnt.' });
   });
 
+  it('pushes story mentions and new answers without content (S17b)', async () => {
+    const client = pushClient();
+    const notifier = createCommunityNotifier(pushRepository(), client);
+    await notifier.notifySocialActivity({ type: 'story_mention', actorId: 'actor', recipientId: me.id, storyId: 'story-1' });
+    await notifier.notifySocialActivity({ type: 'story_answer', actorId: 'actor', recipientId: me.id, storyId: 'story-1' });
+    const sent = client.send.mock.calls.map((call) => call[0][0]);
+    expect(sent[0]).toMatchObject({ title: 'Neue Erwähnung', body: '@alpha hat dich in einer Story erwähnt.', data: { type: 'social_story_mention', user_id: 'actor', story_id: 'story-1' } });
+    expect(sent[1]).toMatchObject({ title: 'Neue Antwort', body: '@alpha hat auf deine Frage in der Story geantwortet.', data: { type: 'social_story_answer', story_id: 'story-1' } });
+    expect(sent[1].data).not.toHaveProperty('post_id');
+  });
+
   it('pushes story replies and a neutral text for open message requests (S18a/S18b)', async () => {
     const context = {
       id: messageId, kind: 'story_reply' as const, body: '🔥', conversation_id: conversationId,

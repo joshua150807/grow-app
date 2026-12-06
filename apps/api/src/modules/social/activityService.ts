@@ -11,7 +11,7 @@ import { POST_MEDIA_URL_TTL_SECONDS } from './postSchemas.js';
 export const ACTIVITY_PAGE_SIZE = 30;
 export const ACTIVITY_DAYS = 30;
 
-export type ActivityType = 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accepted' | 'story_like' | 'tag' | 'mention';
+export type ActivityType = 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accepted' | 'story_like' | 'tag' | 'mention' | 'story_mention' | 'story_answer';
 
 export type ActivityRow = {
   type: ActivityType;
@@ -31,7 +31,7 @@ export type ActivityItem = {
   created_at: string;
   actor: { id: string; username: string; avatar_url: string | null };
   post_id: string | null;
-  /** S18a: set for story_like. */
+  /** S18a: set for story_like; S17b: story_mention, story_answer. */
   story_id: string | null;
   comment_id: string | null;
   comment: string | null;
@@ -48,7 +48,8 @@ type Queryable = Pick<pg.Pool, 'query'>;
  * What happened around you in the last 30 days (S14), computed from the data itself: likes and
  * published comments on your posts, new followers, follow requests and accepted requests,
  * (S18a) likes on your stories that are not removed, and (S20) tags on and @mentions in
- * published posts and comments of others.
+ * published posts and comments of others, (S17b) @ stickers in published stories of others and
+ * published answers to question stickers on your stories.
  * Nothing across a block, nothing you did yourself. Keyset over (time, actor).
  */
 export function createActivityRepository(db: Queryable | null = null): ActivityRepository {
@@ -94,6 +95,16 @@ export function createActivityRepository(db: Queryable | null = null): ActivityR
               and (mention.comment_id is not null or not exists (
                 select 1 from public.post_tags as tag where tag.post_id = post.id and tag.user_id = $1
               ))
+           union all
+           select 'story_mention', mention.created_at, story.author_id, null, story.id, null, null
+             from public.story_mentions as mention
+             join public.stories as story on story.id = mention.story_id
+            where mention.user_id = $1 and story.author_id <> $1 and story.status = 'published'
+           union all
+           select 'story_answer', answer.created_at, answer.author_id, null, story.id, answer.id, left(answer.body, 140)
+             from public.story_question_answers as answer
+             join public.stories as story on story.id = answer.story_id
+            where story.author_id = $1 and story.status <> 'removed' and answer.status = 'published' and answer.author_id <> $1
            union all
            select 'follow_accepted', follow.responded_at, follow.followee_id, null, null, null, null
              from public.follows as follow

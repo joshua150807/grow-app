@@ -8,7 +8,9 @@ import type { ModerationService } from '../src/modules/moderation/moderationServ
 import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
 import type { FollowRepository, SocialProfileRow } from '../src/modules/social/followRepository.js';
 import type { StoryRepository, StoryRow } from '../src/modules/social/storyRepository.js';
-import { createStoryService, overlayText } from '../src/modules/social/storyService.js';
+import { createStoryService, overlayText, pollCounts } from '../src/modules/social/storyService.js';
+import type { StoryStickerRepository } from '../src/modules/social/storyStickerRepository.js';
+import type { TagCandidateRow, TagRepository } from '../src/modules/social/tagRepository.js';
 import { isStoryReaction } from '../src/modules/social/storySchemas.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
@@ -94,6 +96,33 @@ function repository(overrides: Partial<StoryRepository> = {}): StoryRepository {
   };
 }
 
+function stickerRepo(overrides: Partial<StoryStickerRepository> = {}): StoryStickerRepository {
+  return {
+    votePoll: vi.fn(async () => true),
+    listPollVoters: vi.fn(async () => []),
+    addAnswer: vi.fn(async (_storyId: string, _authorId: string, _body: string, outcome: ModerationOutcome) => ({
+      id: '12121212-1212-4212-8212-121212121212',
+      status: outcome.decision === 'approved' ? 'published' as const : 'pending_review' as const,
+    })),
+    listAnswers: vi.fn(async () => []),
+    deleteAnswer: vi.fn(async () => true),
+    listAnswerQueue: vi.fn(async () => []),
+    countAnswerQueue: vi.fn(async () => 0),
+    applyAnswerDecision: vi.fn(async () => ({ author_id: me.id, story_id: storyId, story_author_id: authorId })),
+    mentionIds: vi.fn(async () => []),
+    closeFriendIds: vi.fn(async () => []),
+    ...overrides,
+  };
+}
+
+function candidate(overrides: Partial<TagCandidateRow> = {}): TagCandidateRow {
+  return { id: authorId, username: 'bravo', avatar_path: null, blocked: false, tag_permission: 'everyone', follows_author: false, ...overrides };
+}
+
+function tagRepo(rows: TagCandidateRow[] = [candidate()]): TagRepository {
+  return { candidatesById: vi.fn(async () => rows) } as unknown as TagRepository;
+}
+
 function followRepo(row: SocialProfileRow | null = profile()): FollowRepository {
   return { getProfile: vi.fn(async () => row) } as unknown as FollowRepository;
 }
@@ -133,11 +162,12 @@ function notifier(): CommunityNotifier {
 type Setup = {
   repo?: StoryRepository; follows?: FollowRepository; chats?: ConversationRepository; store?: MediaStorage;
   mod?: ModerationService; push?: CommunityNotifier; socialEnabled?: boolean; storiesEnabled?: boolean;
+  stickers?: StoryStickerRepository; tags?: TagRepository; notify?: (event: unknown) => void;
 };
 
 function app({
   repo = repository(), follows = followRepo(), chats = conversations(), store = storage(), mod = moderation(), push = notifier(),
-  socialEnabled = true, storiesEnabled = true,
+  socialEnabled = true, storiesEnabled = true, stickers = stickerRepo(), tags = tagRepo(), notify = () => undefined,
 }: Setup = {}) {
   return buildApp({
     authTokenVerifier: verify,
@@ -150,6 +180,9 @@ function app({
       repository: repo,
       followRepository: follows,
       conversations: chats,
+      stickers,
+      tags,
+      notify,
       storage: store,
       moderation: mod,
       signAvatars: async () => new Map(),
@@ -269,7 +302,7 @@ describe('creating stories', () => {
       const response = await app().inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: [overlay] } });
       expect(response.statusCode).toBe(400);
     }
-    const tooMany = Array.from({ length: 13 }, () => ({ type: 'emoji', emoji: '🔥', x: 0, y: 0 }));
+    const tooMany = Array.from({ length: 21 }, () => ({ type: 'emoji', emoji: '🔥', x: 0, y: 0 }));
     expect((await app().inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: tooMany } })).statusCode).toBe(400);
   });
 });
@@ -296,8 +329,8 @@ describe('watching stories', () => {
 
     const repo = repository();
     const closed = await app({ repo, follows: followRepo(profile({ is_private: true })) }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    // Without access only stories that mention the viewer (S17b); this one does not.
     expect(closed.json().stories).toEqual([]);
-    expect(repo.listActiveStories).not.toHaveBeenCalled();
 
     const blocked = await app({ follows: followRepo(profile({ blocked_by_me: true })) }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
     expect(blocked.json().stories).toEqual([]);
@@ -461,19 +494,21 @@ describe('highlights', () => {
   });
 });
 
+function adminApp(repo: StoryRepository, store = storage(), stickers = stickerRepo(), notify: (event: unknown) => void = () => undefined) {
+  return buildApp({
+    authTokenVerifier: verify,
+    rateLimit: { disabled: true },
+    mediaUploadService: { listModerationQueue: vi.fn(async () => ({ items: [], open_count: 0 })) } as never,
+    postService: { listQueue: vi.fn(async () => ({ posts: [], comments: [], counts: { posts: 0, comments: 0 } })) } as never,
+    storyService: createStoryService({
+      repository: repo, followRepository: followRepo(), conversations: conversations(), storage: store, moderation: moderation(),
+      stickers, notify,
+      signAvatars: async () => new Map(), lookupRole: async (userId) => (userId === admin.id ? 'admin' : 'user'),
+    }),
+  });
+}
 describe('story moderation', () => {
-  function adminApp(repo: StoryRepository, store = storage()) {
-    return buildApp({
-      authTokenVerifier: verify,
-      rateLimit: { disabled: true },
-      mediaUploadService: { listModerationQueue: vi.fn(async () => ({ items: [], open_count: 0 })) } as never,
-      postService: { listQueue: vi.fn(async () => ({ posts: [], comments: [], counts: { posts: 0, comments: 0 } })) } as never,
-      storyService: createStoryService({
-        repository: repo, followRepository: followRepo(), conversations: conversations(), storage: store, moderation: moderation(),
-        signAvatars: async () => new Map(), lookupRole: async (userId) => (userId === admin.id ? 'admin' : 'user'),
-      }),
-    });
-  }
+
 
   it('adds held stories to the admin queue with video links', async () => {
     const repo = repository({
@@ -732,5 +767,216 @@ describe('close friends stories', () => {
     const full = repository({ countCloseFriends: vi.fn(async () => 500) });
     expect((await app({ repo: full }).inject({ method: 'PUT', url: `/v1/social/close-friends/${friendId}`, headers })).json().error.code).toBe('CLOSE_FRIENDS_LIMIT');
     expect((await app({ repo, storiesEnabled: false }).inject({ method: 'GET', url: '/v1/social/close-friends', headers })).statusCode).toBe(404);
+  });
+});
+
+// S17b: interactive stickers
+describe('story stickers', () => {
+  const at = { x: 0.5, y: 0.5 };
+  const poll = { type: 'poll', question: 'Beine oder Rücken?', options: ['Beine', 'Rücken', 'Pause'], ...at };
+  const question = { type: 'question', prompt: 'Was trainierst du heute?', ...at };
+  const mention = { type: 'mention', user_id: authorId, username: 'old_name', ...at };
+  const pollRow = (overrides: Partial<StoryRow> = {}) => storyRow({
+    overlays: [{ ...poll, scale: 1, rotation: 0 } as StoryRow['overlays'][number], { ...question, scale: 1, rotation: 0 } as StoryRow['overlays'][number]],
+    ...overrides,
+  });
+  const create = (setup: Setup, payload: Record<string, unknown>) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, ...payload },
+  });
+
+  it('validates sticker layers and their limits', async () => {
+    const ok = await create({}, { overlays: [poll, question, { type: 'time', label: '07:45', ...at }, mention, { type: 'text', text: 'Hi', align: 'left', ...at }] });
+    expect(ok.statusCode).toBe(201);
+    const bad = [
+      [poll, poll],
+      [question, question],
+      [{ ...poll, options: ['nur eine'] }],
+      [{ ...poll, options: ['1', '2', '3', '4', '5', '6'] }],
+      [{ ...poll, options: ['a', 'x'.repeat(26)] }],
+      [{ ...question, prompt: '  ' }],
+      [{ type: 'time', label: '25:00', ...at }],
+      [mention, mention],
+      Array.from({ length: 11 }, (_v, index) => ({ ...mention, user_id: `${String(index).padStart(8, '0')}-1111-4111-8111-111111111111` })),
+      [{ type: 'text', text: 'x', align: 'justify', ...at }],
+    ];
+    for (const overlays of bad) {
+      expect((await create({}, { overlays })).statusCode).toBe(400);
+    }
+  });
+
+  it('checks poll and question texts with the overlay check', () => {
+    expect(overlayText([
+      { type: 'poll', question: 'Q?', options: ['A', 'B'], x: 0, y: 0, scale: 1, rotation: 0 },
+      { type: 'question', prompt: 'Frag mich', x: 0, y: 0, scale: 1, rotation: 0 },
+      { type: 'time', label: '10:00', style: 'digital', x: 0, y: 0, scale: 1, rotation: 0 },
+    ])).toBe('Q?\nA\nB\nFrag mich');
+    expect(pollCounts({ type: 'poll', question: '', options: ['a', 'b', 'c'], x: 0, y: 0, scale: 1, rotation: 0 }, { 0: 2, 2: 5 })).toEqual([2, 0, 5]);
+  });
+
+  it('stores mentions with the current username and announces them once published', async () => {
+    const repo = repository();
+    const notify = vi.fn();
+    const created = await create({ repo, notify }, { overlays: [mention] });
+    expect(created.statusCode).toBe(201);
+    expect(repo.createStory).toHaveBeenCalledWith(expect.objectContaining({
+      mentionIds: [authorId],
+      overlays: [expect.objectContaining({ type: 'mention', username: 'bravo' })],
+    }));
+    expect(notify).toHaveBeenCalledWith({ type: 'story_mention', actorId: me.id, recipientId: authorId, storyId });
+
+    const heldRepo = repository({ createStory: vi.fn(async () => ({ ok: true as const, storyId, status: 'pending_review' as const })) });
+    const quiet = vi.fn();
+    await create({ repo: heldRepo, notify: quiet }, { overlays: [mention] });
+    expect(quiet).not.toHaveBeenCalled();
+  });
+
+  it('refuses mentions the person does not allow, across blocks and outside the close friends list', async () => {
+    for (const row of [candidate({ tag_permission: 'off' }), candidate({ blocked: true }), candidate({ tag_permission: 'following', follows_author: false })]) {
+      const response = await create({ tags: tagRepo([row]) }, { overlays: [mention] });
+      expect(response.json().error.code).toBe('MENTION_NOT_ALLOWED');
+    }
+    expect((await create({ tags: tagRepo([]) }, { overlays: [mention] })).json().error.code).toBe('MENTION_NOT_ALLOWED');
+
+    const notListed = await create({}, { overlays: [mention], audience: 'close_friends' });
+    expect(notListed.json().error.code).toBe('MENTION_NOT_ALLOWED');
+    const listed = await create({ stickers: stickerRepo({ closeFriendIds: vi.fn(async () => [authorId]) }) }, { overlays: [mention], audience: 'close_friends' });
+    expect(listed.statusCode).toBe(201);
+  });
+
+  it('announces mentions of a held story when an admin approves it', async () => {
+    const notify = vi.fn();
+    const stickers = stickerRepo({ mentionIds: vi.fn(async () => [me.id]) });
+    const response = await adminApp(repository(), storage(), stickers, notify).inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${storyId}`, headers: adminHeaders, payload: { target_type: 'story', action: 'approve' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(notify).toHaveBeenCalledWith({ type: 'story_mention', actorId: authorId, recipientId: me.id, storyId });
+  });
+
+  it('lets mentioned people open a story on a private profile', async () => {
+    const repo = repository({ listActiveStories: vi.fn(async () => [storyRow({ viewer_is_mentioned: true }), storyRow({ id: uploadId })]) });
+    const listed = await app({ repo, follows: followRepo(profile({ is_private: true })) })
+      .inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(listed.json().stories.map((story: { id: string }) => story.id)).toEqual([storyId]);
+
+    const mentioned = repository({ getStory: vi.fn(async () => storyRow({ viewer_is_mentioned: true })) });
+    expect((await app({ repo: mentioned, follows: followRepo(profile({ is_private: true })) })
+      .inject({ method: 'POST', url: `/v1/social/stories/${storyId}/view`, headers })).statusCode).toBe(204);
+  });
+
+  it('shows poll results and answer counts to the author only', async () => {
+    const viewerRepo = repository({ listActiveStories: vi.fn(async () => [pollRow({ my_poll_vote: 1, poll_counts: { 0: 4, 1: 6 }, my_answer_count: 1, answer_count: 9 })]) });
+    const seen = (await app({ repo: viewerRepo }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers })).json().stories[0];
+    expect(seen.poll).toEqual({ my_vote: 1, results: null });
+    expect(seen.question).toEqual({ my_answer_count: 1, can_answer: true, answer_count: null });
+
+    const ownRepo = repository({ listActiveStories: vi.fn(async () => [pollRow({ author_id: me.id, poll_counts: { 0: 4, 1: 6 }, answer_count: 9 })]) });
+    const own = (await app({ repo: ownRepo }).inject({ method: 'GET', url: `/v1/social/users/${me.id}/stories`, headers })).json().stories[0];
+    expect(own.poll).toEqual({ my_vote: null, results: { counts: [4, 6, 0], total: 10 } });
+    expect(own.question).toMatchObject({ can_answer: false, answer_count: 9 });
+
+    const plain = (await app().inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers })).json().stories[0];
+    expect(plain.poll).toBeNull();
+    expect(plain.question).toBeNull();
+  });
+
+  it('takes one vote per person on active polls of others', async () => {
+    const vote = (setup: Setup, option: unknown) => app(setup).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/poll/vote`, headers, payload: { option } });
+    const stickers = stickerRepo();
+    const ok = await vote({ repo: repository({ getStory: vi.fn(async () => pollRow()) }), stickers }, 2);
+    expect(ok.json()).toEqual({ my_vote: 2 });
+    expect(stickers.votePoll).toHaveBeenCalledWith(storyId, me.id, 2);
+
+    expect((await vote({ repo: repository({ getStory: vi.fn(async () => pollRow()) }) }, 3)).statusCode).toBe(400);
+    expect((await vote({ repo: repository({ getStory: vi.fn(async () => pollRow()) }) }, 'a')).statusCode).toBe(400);
+    expect((await vote({ repo: repository({ getStory: vi.fn(async () => pollRow({ author_id: me.id })) }) }, 0)).statusCode).toBe(400);
+    expect((await vote({}, 0)).json().error.code).toBe('STICKER_NOT_FOUND');
+    expect((await vote({ repo: repository({ getStory: vi.fn(async () => pollRow({ is_active: false })) }) }, 0)).statusCode).toBe(404);
+    const again = stickerRepo({ votePoll: vi.fn(async () => false) });
+    expect((await vote({ repo: repository({ getStory: vi.fn(async () => pollRow()) }), stickers: again }, 0)).json().error.code).toBe('ALREADY_VOTED');
+    expect((await vote({ repo: repository({ getStory: vi.fn(async () => pollRow()) }), storiesEnabled: false }, 0)).statusCode).toBe(404);
+  });
+
+  it('lists voters and answers for the author only', async () => {
+    const voters = stickerRepo({
+      listPollVoters: vi.fn(async () => [{ id: authorId, username: 'bravo', avatar_path: null, option: 1, voted_at: 't' }]),
+      listAnswers: vi.fn(async () => [{ id: uploadId, body: 'Beine!', author_id: authorId, author_username: 'bravo', author_avatar_path: null, created_at: 't' }]),
+    });
+    const own = repository({ getStory: vi.fn(async () => pollRow({ author_id: me.id, poll_counts: { 1: 1 }, answer_count: 1 })) });
+    const list = await app({ repo: own, stickers: voters }).inject({ method: 'GET', url: `/v1/social/stories/${storyId}/poll/voters`, headers });
+    expect(list.json()).toEqual({
+      voters: [{ id: authorId, username: 'bravo', avatar_url: null, option: 1, voted_at: 't' }], counts: [0, 1, 0], total: 1, next_cursor: null,
+    });
+    const answers = await app({ repo: own, stickers: voters }).inject({ method: 'GET', url: `/v1/social/stories/${storyId}/question/answers`, headers });
+    expect(answers.json()).toEqual({
+      answers: [{ id: uploadId, body: 'Beine!', author: { id: authorId, username: 'bravo', avatar_url: null }, created_at: 't' }], answer_count: 1, next_cursor: null,
+    });
+
+    const others = repository({ getStory: vi.fn(async () => pollRow()) });
+    expect((await app({ repo: others }).inject({ method: 'GET', url: `/v1/social/stories/${storyId}/poll/voters`, headers })).statusCode).toBe(404);
+    expect((await app({ repo: others }).inject({ method: 'GET', url: `/v1/social/stories/${storyId}/question/answers`, headers })).statusCode).toBe(404);
+
+    const answerUrl = `/v1/social/stories/${storyId}/question/answers/${uploadId}`;
+    expect((await app({ repo: own, stickers: voters }).inject({ method: 'DELETE', url: answerUrl, headers })).statusCode).toBe(204);
+    expect(voters.deleteAnswer).toHaveBeenCalledWith(storyId, uploadId);
+    expect((await app({ repo: others }).inject({ method: 'DELETE', url: answerUrl, headers })).statusCode).toBe(404);
+    const gone = stickerRepo({ deleteAnswer: vi.fn(async () => false) });
+    expect((await app({ repo: own, stickers: gone }).inject({ method: 'DELETE', url: answerUrl, headers })).json().error.code).toBe('ANSWER_NOT_FOUND');
+  });
+
+  it('checks answers like comments, tells the author and limits them', async () => {
+    const answer = (setup: Setup, body: unknown = 'Beine!') => app(setup).inject({
+      method: 'POST', url: `/v1/social/stories/${storyId}/question/answers`, headers, payload: { body },
+    });
+    const repo = repository({ getStory: vi.fn(async () => pollRow()) });
+    const notify = vi.fn();
+    const push = notifier();
+    const published = await answer({ repo, notify, push });
+    expect(published.statusCode).toBe(201);
+    expect(published.json().answer.status).toBe('published');
+    expect(notify).toHaveBeenCalledWith({ type: 'story_answer', actorId: me.id, recipientId: authorId, storyId });
+    expect(push.notifyModerationQueued).not.toHaveBeenCalled();
+
+    const heldNotify = vi.fn();
+    const heldPush = notifier();
+    const pending = await answer({ repo, mod: moderation(held), notify: heldNotify, push: heldPush });
+    expect(pending.json().answer.status).toBe('pending_review');
+    expect(heldNotify).not.toHaveBeenCalled();
+    expect(heldPush.notifyModerationQueued).toHaveBeenCalledWith('pending_review');
+
+    expect((await answer({ repo: repository({ getStory: vi.fn(async () => pollRow({ my_answer_count: 3 })) }) })).json().error.code).toBe('ANSWER_LIMIT');
+    expect((await answer({ repo: repository({ getStory: vi.fn(async () => pollRow({ author_id: me.id })) }) })).statusCode).toBe(400);
+    expect((await answer({})).json().error.code).toBe('STICKER_NOT_FOUND');
+    expect((await answer({ repo }, 'x'.repeat(201))).statusCode).toBe(400);
+    expect((await answer({ repo }, '   ')).statusCode).toBe(400);
+  });
+
+  it('puts held answers into the admin queue and announces approved ones', async () => {
+    const stickers = stickerRepo({
+      listAnswerQueue: vi.fn(async () => [{ id: uploadId, body: 'böse', author_id: me.id, author_username: 'alpha', author_avatar_path: null, created_at: 't', story_id: storyId, story_author_id: authorId, categories: ['word_filter'] }]),
+      countAnswerQueue: vi.fn(async () => 1),
+    });
+    const queue = await adminApp(repository(), storage(), stickers).inject({ method: 'GET', url: '/v1/admin/social/moderation', headers: adminHeaders });
+    expect(queue.json().open_count).toBe(1);
+    expect(queue.json().items).toEqual([{
+      id: uploadId, target_type: 'story_answer', moderation_status: 'pending_review', owner: { id: me.id, username: 'alpha' },
+      body: 'böse', story_id: storyId, categories: ['word_filter'], created_at: 't',
+    }]);
+
+    const notify = vi.fn();
+    const approved = await adminApp(repository(), storage(), stickers, notify).inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${uploadId}`, headers: adminHeaders, payload: { target_type: 'story_answer', action: 'approve' },
+    });
+    expect(approved.json().item).toEqual({ id: uploadId, target_type: 'story_answer', moderation_status: 'approved' });
+    expect(stickers.applyAnswerDecision).toHaveBeenCalledWith(uploadId, admin.id, 'approve', null);
+    expect(notify).toHaveBeenCalledWith({ type: 'story_answer', actorId: me.id, recipientId: authorId, storyId });
+
+    const gone = stickerRepo({ applyAnswerDecision: vi.fn(async () => null) });
+    expect((await adminApp(repository(), storage(), gone).inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${uploadId}`, headers: adminHeaders, payload: { target_type: 'story_answer', action: 'remove' },
+    })).statusCode).toBe(404);
+    expect((await adminApp(repository(), storage(), stickers).inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${uploadId}`, headers, payload: { target_type: 'story_answer', action: 'approve' },
+    })).statusCode).toBe(403);
   });
 });

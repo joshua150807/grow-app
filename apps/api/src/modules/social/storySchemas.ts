@@ -3,7 +3,17 @@ import { clientMessageIdSchema, uuidSchema } from '../community/communitySchemas
 
 export const STORY_LIFETIME_HOURS = 24;
 export const MAX_STORIES_PER_DAY = 50;
-export const MAX_STORY_OVERLAYS = 12;
+export const MAX_STORY_OVERLAYS = 20;
+/** S17b: sticker limits per story. */
+export const MAX_STORY_MENTIONS = 10;
+export const MIN_POLL_OPTIONS = 2;
+export const MAX_POLL_OPTIONS = 5;
+export const MAX_POLL_QUESTION = 80;
+export const MAX_POLL_OPTION = 25;
+export const MAX_QUESTION_PROMPT = 80;
+export const MAX_ANSWER_LENGTH = 200;
+export const MAX_ANSWERS_PER_STORY = 3;
+export const STORY_STICKER_PAGE_SIZE = 50;
 export const MAX_HIGHLIGHTS = 50;
 export const MAX_HIGHLIGHT_STORIES = 100;
 export const MAX_HIGHLIGHT_TITLE = 30;
@@ -34,6 +44,8 @@ export const textOverlaySchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#FFFFFF'),
   background: z.enum(['none', 'solid', 'soft']).default('none'),
   font: z.enum(['classic', 'bold', 'serif', 'mono']).default('classic'),
+  /** S17b; older stories have none (= center). */
+  align: z.enum(['left', 'center', 'right']).optional(),
   ...common,
 }).strict();
 
@@ -43,8 +55,61 @@ export const emojiOverlaySchema = z.object({
   ...common,
 }).strict();
 
-export const overlaySchema = z.discriminatedUnion('type', [textOverlaySchema, emojiOverlaySchema]);
+/** S17b: the time shown when the story was made ("14:32", the author's local time). */
+export const timeOverlaySchema = z.object({
+  type: z.literal('time'),
+  label: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  style: z.enum(['digital', 'pill']).default('digital'),
+  ...common,
+}).strict();
+
+/** S17b: @ sticker. The server checks who may be mentioned and stores the current username. */
+export const mentionOverlaySchema = z.object({
+  type: z.literal('mention'),
+  user_id: uuidSchema,
+  username: z.string().trim().min(1).max(30),
+  ...common,
+}).strict();
+
+/** S17b: poll with 2-5 answers; results go to the author only. */
+export const pollOverlaySchema = z.object({
+  type: z.literal('poll'),
+  question: z.string().trim().max(MAX_POLL_QUESTION).default(''),
+  options: z.array(z.string().trim().min(1).max(MAX_POLL_OPTION)).min(MIN_POLL_OPTIONS).max(MAX_POLL_OPTIONS),
+  ...common,
+}).strict();
+
+/** S17b: question sticker; answers are checked like comments and go to the author only. */
+export const questionOverlaySchema = z.object({
+  type: z.literal('question'),
+  prompt: z.string().trim().min(1).max(MAX_QUESTION_PROMPT),
+  ...common,
+}).strict();
+
+export const overlaySchema = z.discriminatedUnion('type', [
+  textOverlaySchema,
+  emojiOverlaySchema,
+  timeOverlaySchema,
+  mentionOverlaySchema,
+  pollOverlaySchema,
+  questionOverlaySchema,
+]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
+export type PollOverlay = z.infer<typeof pollOverlaySchema>;
+
+/** At most one poll and one question; each person mentioned once, at most 10. */
+export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCtx) {
+  const count = (type: StoryOverlay['type']) => overlays.filter((overlay) => overlay.type === type).length;
+  if (count('poll') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one poll per story.', path: ['overlays'] });
+  if (count('question') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one question per story.', path: ['overlays'] });
+  const mentions = overlays.flatMap((overlay) => (overlay.type === 'mention' ? [overlay.user_id] : []));
+  if (mentions.length > MAX_STORY_MENTIONS) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_MENTIONS} mentions per story.`, path: ['overlays'] });
+  }
+  if (new Set(mentions).size !== mentions.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Each person can be mentioned once.', path: ['overlays'] });
+  }
+}
 
 /** S17d: who sees a story. Older apps send nothing → everyone. */
 export const STORY_AUDIENCES = ['everyone', 'close_friends'] as const;
@@ -55,7 +120,11 @@ export const createStorySchema = z.object({
   upload_id: uuidSchema,
   overlays: z.array(overlaySchema).max(MAX_STORY_OVERLAYS).default([]),
   audience: z.enum(STORY_AUDIENCES).default('everyone'),
-}).strict();
+}).strict().superRefine((value, ctx) => checkStickerLimits(value.overlays, ctx));
+
+export const pollVoteSchema = z.object({ option: z.number().int().min(0).max(MAX_POLL_OPTIONS - 1) }).strict();
+export const questionAnswerSchema = z.object({ body: z.string().trim().min(1).max(MAX_ANSWER_LENGTH) }).strict();
+export const answerParamsSchema = z.object({ id: uuidSchema, answerId: uuidSchema }).strict();
 
 export const closeFriendParamsSchema = z.object({ userId: uuidSchema }).strict();
 
@@ -113,7 +182,14 @@ export type Story = {
   can_reply: boolean;
   /** S17d: "close_friends" stories carry a green ring and label. */
   audience: StoryAudience;
+  /** S17b: set when the story has a poll. Results only for the author. */
+  poll: { my_vote: number | null; results: { counts: number[]; total: number } | null } | null;
+  /** S17b: set when the story has a question. answer_count only for the author. */
+  question: { my_answer_count: number; can_answer: boolean; answer_count: number | null } | null;
 };
+
+export type PollVoter = { id: string; username: string; avatar_url: string | null; option: number; voted_at: string };
+export type QuestionAnswer = { id: string; body: string; author: StoryAuthor; created_at: string };
 
 export type CloseFriend = { id: string; username: string; avatar_url: string | null; added_at: string };
 
