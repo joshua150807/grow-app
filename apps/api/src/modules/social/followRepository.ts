@@ -24,6 +24,8 @@ export type SocialProfileRow = {
 };
 
 export type StoryReplySetting = 'everyone' | 'following' | 'off';
+/** S20: who may tag or mention this person. "following" = people this person follows. */
+export type TagPermission = 'everyone' | 'following' | 'off';
 
 export type FollowListRow = {
   id: string;
@@ -41,6 +43,8 @@ export type FollowRepository = {
   getPrivacy(userId: string): Promise<boolean>;
   getStoryReplies(userId: string): Promise<StoryReplySetting>;
   setStoryReplies(userId: string, value: StoryReplySetting): Promise<void>;
+  getTagPermission(userId: string): Promise<TagPermission>;
+  setTagPermission(userId: string, value: TagPermission): Promise<void>;
   follow(userId: string, targetId: string): Promise<{ status: 'pending' | 'accepted' }>;
   unfollow(userId: string, targetId: string): Promise<void>;
   respondFollowRequest(userId: string, followerId: string, accept: boolean): Promise<{ status: 'accepted' | 'declined' }>;
@@ -150,6 +154,22 @@ export function createFollowRepository(db: Queryable | null = null): FollowRepos
       await pool().query(
         `insert into public.social_profile_settings (user_id, story_replies) values ($1, $2)
          on conflict (user_id) do update set story_replies = excluded.story_replies, updated_at = now()`,
+        [userId, value],
+      );
+    },
+
+    async getTagPermission(userId) {
+      const result = await pool().query<{ tag_permission: TagPermission }>(
+        `select coalesce((select tag_permission from public.social_profile_settings where user_id = $1), 'everyone') as tag_permission`,
+        [userId],
+      );
+      return result.rows[0]?.tag_permission ?? 'everyone';
+    },
+
+    async setTagPermission(userId, value) {
+      await pool().query(
+        `insert into public.social_profile_settings (user_id, tag_permission) values ($1, $2)
+         on conflict (user_id) do update set tag_permission = excluded.tag_permission, updated_at = now()`,
         [userId, value],
       );
     },

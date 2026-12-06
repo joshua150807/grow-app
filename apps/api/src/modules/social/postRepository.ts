@@ -34,7 +34,11 @@ export type PostRow = {
   comment_count: number;
   liked_by_me: boolean;
   media: PostMediaRow[];
+  /** S20; absent in rows from older test doubles. */
+  tags?: PostTagRow[];
 };
+
+export type PostTagRow = { user_id: string; username: string; position: number; x: number; y: number };
 
 export type PostGridRow = {
   id: string;
@@ -197,7 +201,19 @@ const POST_SELECT = `
       from public.post_media as media
       join public.social_media_uploads as upload on upload.id = media.upload_id
       where media.post_id = post.id
-    ), '[]'::json) as media
+    ), '[]'::json) as media,
+    coalesce((
+      select json_agg(json_build_object(
+        'user_id', tag.user_id,
+        'username', tagged.username,
+        'position', tag.position,
+        'x', tag.x,
+        'y', tag.y
+      ) order by tag.created_at, tag.user_id)
+      from public.post_tags as tag
+      join public.profiles as tagged on tagged.id = tag.user_id
+      where tag.post_id = post.id and ${NOT_BLOCKED('$1', 'tag.user_id')}
+    ), '[]'::json) as tags
   from public.posts as post
   join public.profiles as author on author.id = post.author_id
 `;

@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { AppError } from '../../errors/appError.js';
 import { moderationQueueQuerySchema, moderationReviewSchema, uploadParamsSchema } from '../../modules/social/mediaSchemas.js';
 import { createMediaUploadService, type MediaUploadService } from '../../modules/social/mediaUploadService.js';
-import { createPostService, type PostService } from '../../modules/social/postService.js';
+import { createPostService, tagPushes, type PostService } from '../../modules/social/postService.js';
 import { createStoryService, type StoryService } from '../../modules/social/storyService.js';
 
 export type AdminSocialModerationRoutesOptions = {
@@ -25,7 +25,10 @@ export const adminSocialModerationRoutes: FastifyPluginAsync<AdminSocialModerati
   let stories: StoryService | null = null;
   const warn = (context: Record<string, unknown>, message: string) => app.log.warn(context, message);
   const uploadService = () => options.mediaUploadService ?? (uploads ??= createMediaUploadService({ warn }));
-  const postService = () => options.postService ?? (posts ??= createPostService({ warn }));
+  const postService = () => options.postService ?? (posts ??= createPostService({
+    warn,
+    notifyTags: tagPushes(app.communityNotifier),
+  }));
   const storyService = () => options.storyService ?? (stories ??= createStoryService({ warn }));
 
   app.get('/admin/social/moderation', {

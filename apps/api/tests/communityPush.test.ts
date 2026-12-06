@@ -76,6 +76,18 @@ describe('community notifier', () => {
     expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: 'Gym Crew', body: '@alpha: hat ein Video geteilt' });
   });
 
+  it('pushes tags and mentions without content (S20)', async () => {
+    const client = pushClient();
+    const notifier = createCommunityNotifier(pushRepository(), client);
+    await notifier.notifySocialActivity({ type: 'tag', actorId: 'actor', recipientId: me.id, postId: 'post-1' });
+    await notifier.notifySocialActivity({ type: 'mention', actorId: 'actor', recipientId: me.id, postId: 'post-1' });
+    await notifier.notifySocialActivity({ type: 'mention', actorId: 'actor', recipientId: me.id, postId: 'post-1', commentId: 'c-1' });
+    const sent = client.send.mock.calls.map((call) => call[0][0]);
+    expect(sent[0]).toMatchObject({ title: 'Neue Markierung', body: '@alpha hat dich in einem Beitrag markiert.', data: { type: 'social_tag', post_id: 'post-1' } });
+    expect(sent[1]).toMatchObject({ title: 'Neue Erwähnung', body: '@alpha hat dich in einem Beitrag erwähnt.', data: { type: 'social_mention', post_id: 'post-1' } });
+    expect(sent[2]).toMatchObject({ body: '@alpha hat dich in einem Kommentar erwähnt.' });
+  });
+
   it('pushes story replies and a neutral text for open message requests (S18a/S18b)', async () => {
     const context = {
       id: messageId, kind: 'story_reply' as const, body: '🔥', conversation_id: conversationId,

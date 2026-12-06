@@ -419,6 +419,7 @@ describe('social stories (PostgreSQL)', () => {
     await chats.sendStoryReply(stranger, conversationId, { client_message_id: 'rb-0001:0', story_id: storyId, body: 'Hi' });
     await chats.respondRequest(author, conversationId, true);
 
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select
       (select count(*)::int from information_schema.columns where table_name = 'conversations' and column_name = 'request_status') as request_column,
@@ -428,6 +429,7 @@ describe('social stories (PostgreSQL)', () => {
     expect(await errorCode(pool.query(`select public.community_send_message($1, $2, 'rb-0002:0', 'text', 'x', null)`, [stranger, conversationId]))).toBe('GRNFR');
 
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     expect(await follows.getStoryReplies(author)).toBe('everyone');
   });
 
@@ -442,6 +444,7 @@ describe('social stories (PostgreSQL)', () => {
     const conversationId = await chats.getOrCreateDirect(follower, author);
     const sent = await chats.sendStoryReply(follower, conversationId, { client_message_id: 'story-0009:0', story_id: storyId, body: 'Stark' });
 
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.story_likes') as likes,
@@ -451,12 +454,14 @@ describe('social stories (PostgreSQL)', () => {
 
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     expect(await stories.like(storyId, follower)).toBe(true);
   });
 
   it('rollback removes stories and video support and allows re-applying', async () => {
     await post();
     const video = await readyUpload(author, 'pending_review', { video: true });
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_message_requests.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_interactions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_stories_videos.sql', import.meta.url), 'utf8'));
@@ -467,6 +472,7 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261211120000_social_stories_videos.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261212120000_social_story_interactions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261213120000_social_message_requests.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     expect((await post()).status).toBe('published');
   });
 });

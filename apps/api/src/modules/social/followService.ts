@@ -9,6 +9,7 @@ import {
   type FollowRepository,
   type SocialProfileRow,
   type StoryReplySetting,
+  type TagPermission,
 } from './followRepository.js';
 import {
   FOLLOW_LIST_PAGE_SIZE,
@@ -33,6 +34,8 @@ const FOLLOWER_NOT_FOUND: CommunityErrorContext = {
   notFound: { code: 'FOLLOWER_NOT_FOUND', message: 'Follower not found.' },
 };
 
+export type SocialSettings = { is_private: boolean; story_replies: StoryReplySetting; tag_permission: TagPermission };
+
 export type FollowService = {
   getProfile(user: AuthUser, params: unknown): Promise<SocialProfile>;
   listFollowers(user: AuthUser, params: unknown, query: unknown): Promise<FollowListPage>;
@@ -43,8 +46,8 @@ export type FollowService = {
   acceptFollowRequest(user: AuthUser, params: unknown): Promise<{ user_id: string; status: 'accepted' }>;
   declineFollowRequest(user: AuthUser, params: unknown): Promise<void>;
   removeFollower(user: AuthUser, params: unknown): Promise<void>;
-  getSettings(user: AuthUser): Promise<{ is_private: boolean; story_replies: StoryReplySetting }>;
-  updateSettings(user: AuthUser, body: unknown): Promise<{ is_private: boolean; accepted_requests: number; story_replies: StoryReplySetting }>;
+  getSettings(user: AuthUser): Promise<SocialSettings>;
+  updateSettings(user: AuthUser, body: unknown): Promise<SocialSettings & { accepted_requests: number }>;
 };
 
 function friendshipFor(viewerId: string, row: SocialProfileRow): FriendshipRelationship {
@@ -164,17 +167,24 @@ export function createFollowService(
     },
 
     async getSettings(user) {
-      const [isPrivate, storyReplies] = await Promise.all([repository.getPrivacy(user.id), repository.getStoryReplies(user.id)]);
-      return { is_private: isPrivate, story_replies: storyReplies };
+      const [isPrivate, storyReplies, tagPermission] = await Promise.all([
+        repository.getPrivacy(user.id), repository.getStoryReplies(user.id), repository.getTagPermission(user.id),
+      ]);
+      return { is_private: isPrivate, story_replies: storyReplies, tag_permission: tagPermission };
     },
 
     async updateSettings(user, body) {
       const input = privacySettingsSchema.parse(body);
       if (input.story_replies) await guard(() => repository.setStoryReplies(user.id, input.story_replies!), USER_NOT_FOUND);
+      if (input.tag_permission) await guard(() => repository.setTagPermission(user.id, input.tag_permission!), USER_NOT_FOUND);
       const privacy = input.is_private === undefined
         ? { is_private: await repository.getPrivacy(user.id), accepted_requests: 0 }
         : await guard(() => repository.setPrivacy(user.id, input.is_private!), USER_NOT_FOUND);
-      return { ...privacy, story_replies: input.story_replies ?? await repository.getStoryReplies(user.id) };
+      const [storyReplies, tagPermission] = await Promise.all([
+        input.story_replies ?? repository.getStoryReplies(user.id),
+        input.tag_permission ?? repository.getTagPermission(user.id),
+      ]);
+      return { ...privacy, story_replies: storyReplies, tag_permission: tagPermission };
     },
   };
 }

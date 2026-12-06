@@ -18,13 +18,20 @@ export type SocialActivityEvent =
   | { type: 'comment'; actorId: string; recipientId: string; postId: string; commentId: string }
   | { type: 'follow'; actorId: string; recipientId: string }
   | { type: 'follow_request'; actorId: string; recipientId: string }
-  | { type: 'follow_accepted'; actorId: string; recipientId: string };
+  | { type: 'follow_accepted'; actorId: string; recipientId: string }
+  | { type: 'tag'; actorId: string; recipientId: string; postId: string }
+  | { type: 'mention'; actorId: string; recipientId: string; postId: string; commentId?: string };
 
-const SOCIAL_PUSH: Record<Exclude<SocialActivityEvent['type'], 'like'>, { title: string; body: (name: string) => string }> = {
+const SOCIAL_PUSH: Record<Exclude<SocialActivityEvent['type'], 'like'>, { title: string; body: (name: string, event: SocialActivityEvent) => string }> = {
   comment: { title: 'Neuer Kommentar', body: (name) => `${name} hat deinen Beitrag kommentiert.` },
   follow: { title: 'Neuer Follower', body: (name) => `${name} folgt dir jetzt.` },
   follow_request: { title: 'Neue Follow-Anfrage', body: (name) => `${name} möchte dir folgen.` },
   follow_accepted: { title: 'Anfrage angenommen', body: (name) => `${name} hat deine Follow-Anfrage angenommen.` },
+  tag: { title: 'Neue Markierung', body: (name) => `${name} hat dich in einem Beitrag markiert.` },
+  mention: {
+    title: 'Neue Erwähnung',
+    body: (name, event) => `${name} hat dich in einem ${'commentId' in event && event.commentId ? 'Kommentar' : 'Beitrag'} erwähnt.`,
+  },
 };
 
 type Log = (context: Record<string, unknown>, message: string) => void;
@@ -171,7 +178,7 @@ export function createCommunityNotifier(
       await deliver(recipients, () => ({
         title: copy.title,
         // No comment text in the push: it may still be under review.
-        body: copy.body(at(username)),
+        body: copy.body(at(username), event),
         data: {
           type: `social_${event.type}`,
           user_id: event.actorId,

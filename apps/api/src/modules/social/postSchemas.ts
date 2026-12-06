@@ -10,22 +10,49 @@ export const POST_MEDIA_URL_TTL_SECONDS = 60 * 60;
 
 const captionSchema = z.string().max(MAX_CAPTION_LENGTH).transform((value) => value.trim());
 
+/** S20: people tagged on a post (like Instagram: at most 20). */
+export const MAX_POST_TAGS = 20;
+export const TAG_SEARCH_LIMIT = 20;
+
+const tagInputSchema = z.object({
+  user_id: uuidSchema,
+  /** Which photo (index in upload_ids / post media). */
+  position: z.number().int().min(0).max(MAX_POST_MEDIA - 1),
+  x: z.number().min(0).max(1),
+  y: z.number().min(0).max(1),
+}).strict();
+
+const tagsSchema = z.array(tagInputSchema).max(MAX_POST_TAGS)
+  .refine((tags) => new Set(tags.map((tag) => tag.user_id)).size === tags.length, { message: 'Each person can only be tagged once.' });
+
 export const createPostSchema = z.object({
   upload_ids: z.array(uuidSchema).min(1).max(MAX_POST_MEDIA)
     .refine((ids) => new Set(ids).size === ids.length, { message: 'Each upload can only be used once.' }),
   caption: captionSchema.optional().default(''),
   comments_enabled: z.boolean().optional().default(true),
-}).strict();
+  tags: tagsSchema.optional().default([]),
+}).strict().refine((value) => value.tags.every((tag) => tag.position < value.upload_ids.length), {
+  message: 'A tag points to a photo that is not part of the post.',
+  path: ['tags'],
+});
 
 export const updatePostSchema = z.object({
   caption: captionSchema.optional(),
   comments_enabled: z.boolean().optional(),
-}).strict().refine((value) => value.caption !== undefined || value.comments_enabled !== undefined, {
+  /** Replaces all tags (S20); omit to keep them. */
+  tags: tagsSchema.optional(),
+}).strict().refine((value) => value.caption !== undefined || value.comments_enabled !== undefined || value.tags !== undefined, {
   message: 'Nothing to update.',
 });
 
 export const postParamsSchema = z.object({ id: uuidSchema }).strict();
 export const postListQuerySchema = z.object({ cursor: z.string().max(200).optional() }).strict();
+export const tagSearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(30).regex(/^[A-Za-z0-9_.]+$/),
+}).strict();
+export const usernameParamsSchema = z.object({
+  username: z.string().trim().min(3).max(30).regex(/^[A-Za-z0-9_.]+$/),
+}).strict();
 
 export type PostStatus = 'published' | 'pending_review' | 'removed';
 
@@ -45,6 +72,11 @@ export type PostMedia = {
 
 export type PostAuthor = { id: string; username: string; avatar_url: string | null };
 
+/** S20: a person tagged on one photo of the post, at x/y (0..1 of the photo). */
+export type PostTag = { user: { id: string; username: string }; position: number; x: number; y: number };
+
+export type TagCandidate = { id: string; username: string; avatar_url: string | null; can_tag: boolean };
+
 export type Post = {
   id: string;
   author: PostAuthor;
@@ -53,6 +85,10 @@ export type Post = {
   /** Only the author ever sees anything but "published". */
   status: PostStatus;
   media: PostMedia[];
+  /** S20: tagged people the viewer may see (no blocks); older API versions do not send it. */
+  tags: PostTag[];
+  /** S20: the viewer is tagged and may remove themselves. */
+  tagged_me: boolean;
   like_count: number;
   comment_count: number;
   liked_by_me: boolean;

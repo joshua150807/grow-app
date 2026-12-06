@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { createPostService, type PostService } from '../../modules/social/postService.js';
+import { createPostService, tagPushes, type PostService } from '../../modules/social/postService.js';
 import { createPostShareService, type PostShareService } from '../../modules/social/postShareService.js';
 
 export type SocialPostRoutesOptions = {
@@ -15,6 +15,7 @@ export const socialPostRoutes: FastifyPluginAsync<SocialPostRoutesOptions> = asy
   let runtimeService: PostService | null = null;
   const getService = () => options.postService ?? (runtimeService ??= createPostService({
     warn: (context, message) => app.log.warn(context, message),
+    notifyTags: tagPushes(app.communityNotifier),
   }));
 
   let runtimeShareService: PostShareService | null = null;
@@ -103,6 +104,26 @@ export const socialPostRoutes: FastifyPluginAsync<SocialPostRoutesOptions> = asy
     }
     return reply.code(201).send({ comment });
   });
+
+  // S20: tags and @mentions.
+  app.get('/social/tags/search', {
+    preHandler: [...base, app.rateLimit({ name: 'social.tags.search', max: 60, windowMs: MINUTE })],
+  }, async (request) => ({ users: await getService().searchTaggable(request.auth.user!, request.query) }));
+
+  app.delete('/social/posts/:id/tags/me', {
+    preHandler: [...base, app.rateLimit({ name: 'social.tags.remove', max: 60, windowMs: HOUR })],
+  }, async (request, reply) => {
+    await getService().removeMyTag(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  app.get('/social/profiles/:id/tagged', { preHandler: reads }, async (request) => (
+    getService().listTaggedPosts(request.auth.user!, request.params, request.query)
+  ));
+
+  app.get('/social/users/by-username/:username', { preHandler: reads }, async (request) => ({
+    user: await getService().resolveUsername(request.auth.user!, request.params),
+  }));
 
   app.delete('/social/comments/:id', {
     preHandler: [...base, app.rateLimit({ name: 'social.comments.delete', max: 120, windowMs: HOUR })],

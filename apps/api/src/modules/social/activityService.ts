@@ -11,7 +11,7 @@ import { POST_MEDIA_URL_TTL_SECONDS } from './postSchemas.js';
 export const ACTIVITY_PAGE_SIZE = 30;
 export const ACTIVITY_DAYS = 30;
 
-export type ActivityType = 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accepted' | 'story_like';
+export type ActivityType = 'like' | 'comment' | 'follow' | 'follow_request' | 'follow_accepted' | 'story_like' | 'tag' | 'mention';
 
 export type ActivityRow = {
   type: ActivityType;
@@ -47,7 +47,8 @@ type Queryable = Pick<pg.Pool, 'query'>;
 /**
  * What happened around you in the last 30 days (S14), computed from the data itself: likes and
  * published comments on your posts, new followers, follow requests and accepted requests,
- * and (S18a) likes on your stories that are not removed.
+ * (S18a) likes on your stories that are not removed, and (S20) tags on and @mentions in
+ * published posts and comments of others.
  * Nothing across a block, nothing you did yourself. Keyset over (time, actor).
  */
 export function createActivityRepository(db: Queryable | null = null): ActivityRepository {
@@ -76,6 +77,23 @@ export function createActivityRepository(db: Queryable | null = null): ActivityR
                   coalesce(follow.responded_at, follow.created_at), follow.follower_id, null, null, null, null
              from public.follows as follow
             where follow.followee_id = $1 and follow.status in ('pending', 'accepted')
+           union all
+           select 'tag', tag.created_at, post.author_id, post.id, null, null, null
+             from public.post_tags as tag
+             join public.posts as post on post.id = tag.post_id
+            where tag.user_id = $1 and post.status = 'published' and post.author_id <> $1
+           union all
+           select 'mention', mention.created_at, mention.author_id, post.id, null, mention.comment_id,
+                  case when mention.comment_id is null then null else left(comment.body, 140) end
+             from public.social_mentions as mention
+             join public.posts as post on post.id = mention.post_id
+             left join public.post_comments as comment on comment.id = mention.comment_id
+            where mention.user_id = $1 and mention.author_id <> $1 and post.status = 'published'
+              and (mention.comment_id is null or comment.status = 'published')
+              -- Tagged and mentioned in the same caption: show the tag only.
+              and (mention.comment_id is not null or not exists (
+                select 1 from public.post_tags as tag where tag.post_id = post.id and tag.user_id = $1
+              ))
            union all
            select 'follow_accepted', follow.responded_at, follow.followee_id, null, null, null, null
              from public.follows as follow

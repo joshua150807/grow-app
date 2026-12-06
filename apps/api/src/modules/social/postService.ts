@@ -5,6 +5,7 @@ import { config } from '../../config/index.js';
 import { AppError } from '../../errors/appError.js';
 import { createAvatarUrlSigner, type AvatarUrlSigner } from '../community/avatarUrls.js';
 import type { SharedPostPreview } from '../community/conversationService.js';
+import type { CommunityNotifier } from '../community/communityNotifier.js';
 import { throwCommunityDbError } from '../community/communityErrors.js';
 import { decodeOptionalCursor, encodeCursor } from '../community/cursor.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
@@ -13,6 +14,8 @@ import type { ModerationOutcome } from '../moderation/moderationTypes.js';
 import { createFollowRepository, type FollowRepository } from './followRepository.js';
 import { canViewContent } from './followService.js';
 import { deleteUploadFiles } from './mediaUploadService.js';
+import { extractMentions } from './mentions.js';
+import { canTag, createTagRepository, type TagInput, type TagRepository } from './tagRepository.js';
 import {
   createPostRepository,
   type CommentRow,
@@ -27,9 +30,13 @@ import {
   POST_MEDIA_URL_TTL_SECONDS,
   postListQuerySchema,
   postParamsSchema,
+  TAG_SEARCH_LIMIT,
+  tagSearchQuerySchema,
   updatePostSchema,
+  usernameParamsSchema,
   type Post,
   type PostGridPage,
+  type TagCandidate,
 } from './postSchemas.js';
 import {
   COMMENT_PAGE_SIZE,
@@ -68,6 +75,14 @@ export type PostService = {
   /** Admin removal from a report (any status). */
   removePostAsAdmin(adminId: string, postId: string, note: string | null): Promise<boolean>;
   removeCommentAsAdmin(commentId: string): Promise<boolean>;
+  /** S20: people for tags and @mentions, with whether their setting allows it. */
+  searchTaggable(user: AuthUser, query: unknown): Promise<TagCandidate[]>;
+  /** S20: the viewer removes their own tag from a post. */
+  removeMyTag(user: AuthUser, params: unknown): Promise<void>;
+  /** S20: "Markiert" tab of a profile. */
+  listTaggedPosts(user: AuthUser, params: unknown, query: unknown): Promise<PostGridPage>;
+  /** S20: @name in a caption or comment → profile id (blocked people are not found). */
+  resolveUsername(user: AuthUser, params: unknown): Promise<{ id: string; username: string }>;
   /** What a report on a post or comment stores (S7); null if the reporter may not see it or it is their own. */
   reportTarget(viewerId: string, type: 'post' | 'comment', id: string): Promise<SocialReportTarget | null>;
   /** Current thumbnails of a reported post (or the post of a reported comment) for the admin view. */
@@ -99,8 +114,31 @@ export type CommentQueueItem = {
   created_at: string;
 };
 
+/** S20: someone was tagged on or mentioned in a published post or comment. */
+export type TagNotification = {
+  type: 'tag' | 'mention';
+  actorId: string;
+  recipientIds: string[];
+  postId: string;
+  commentId?: string;
+};
+
+/** One social push per tagged or mentioned person. */
+export function tagPushes(notifier: Pick<CommunityNotifier, 'notifySocialActivity'>): (event: TagNotification) => void {
+  return (event) => {
+    for (const recipientId of event.recipientIds) {
+      void notifier.notifySocialActivity(event.type === 'tag'
+        ? { type: 'tag', actorId: event.actorId, recipientId, postId: event.postId }
+        : { type: 'mention', actorId: event.actorId, recipientId, postId: event.postId, commentId: event.commentId });
+    }
+  };
+}
+
 export type PostServiceDeps = {
   repository?: PostRepository;
+  tagRepository?: TagRepository;
+  /** Push for new tags and mentions; only called for published content. */
+  notifyTags?: (event: TagNotification) => void;
   followRepository?: FollowRepository;
   storage?: MediaStorage | null;
   moderation?: ModerationService;
@@ -121,6 +159,8 @@ async function guard<T>(operation: () => Promise<T>): Promise<T> {
 
 export function createPostService(deps: PostServiceDeps = {}): PostService {
   const repository = deps.repository ?? createPostRepository();
+  const tags = deps.tagRepository ?? createTagRepository();
+  const notifyTags = deps.notifyTags ?? (() => undefined);
   const follows = deps.followRepository ?? createFollowRepository();
   const storageOrNull = deps.storage === undefined ? getConfiguredMediaStorage(config) : deps.storage;
   const moderation = deps.moderation ?? getConfiguredModerationService();
@@ -156,6 +196,8 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       comments_enabled: row.comments_enabled,
       status: row.status,
       media,
+      tags: (row.tags ?? []).map((tag) => ({ user: { id: tag.user_id, username: tag.username }, position: tag.position, x: tag.x, y: tag.y })),
+      tagged_me: (row.tags ?? []).some((tag) => tag.user_id === viewerId),
       like_count: row.like_count,
       comment_count: row.comment_count,
       liked_by_me: row.liked_by_me,
@@ -171,7 +213,31 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
     if (row.author_id === viewerId) return true;
     if (row.status !== 'published') return false;
     const profile = await follows.getProfile(viewerId, row.author_id);
-    return Boolean(profile && canViewContent(viewerId, profile));
+    if (profile && canViewContent(viewerId, profile)) return true;
+    // S20: tagged or mentioned people may open the post (like Instagram), unless blocked.
+    if (!profile || profile.blocked_by_me) return false;
+    return (row.tags ?? []).some((tag) => tag.user_id === viewerId) || tags.isTaggedOrMentioned(row.id, viewerId);
+  }
+
+  /** Keeps only people the author may tag (setting, blocks, not yourself). */
+  async function allowedTags(authorId: string, input: TagInput[]): Promise<TagInput[]> {
+    if (input.length === 0) return [];
+    const candidates = await tags.candidatesById(authorId, input.map((tag) => tag.user_id));
+    const allowed = new Set(candidates.filter((row) => canTag(authorId, row)).map((row) => row.id));
+    return input.filter((tag) => allowed.has(tag.user_id));
+  }
+
+  /** @names in a text that may be mentioned → their ids. */
+  async function mentionedIds(authorId: string, text: string): Promise<string[]> {
+    const names = extractMentions(text);
+    if (names.length === 0) return [];
+    const candidates = await tags.candidatesByUsername(authorId, names);
+    return candidates.filter((row) => canTag(authorId, row)).map((row) => row.id);
+  }
+
+  function announce(event: TagNotification) {
+    const recipientIds = event.recipientIds.filter((id) => id !== event.actorId);
+    if (recipientIds.length > 0) notifyTags({ ...event, recipientIds });
   }
 
   async function loadVisible(viewerId: string, postId: string): Promise<PostRow> {
@@ -238,6 +304,12 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
           ? 'An image was blocked by the content check.'
           : 'One or more images are not ready or do not belong to you.');
       }
+      const newTags = await tags.replaceTags(result.postId, await allowedTags(user.id, input.tags));
+      const newMentions = await tags.replaceCaptionMentions(result.postId, user.id, await mentionedIds(user.id, input.caption));
+      if (result.status === 'published') {
+        announce({ type: 'tag', actorId: user.id, recipientIds: newTags, postId: result.postId });
+        announce({ type: 'mention', actorId: user.id, recipientIds: newMentions.filter((id) => !newTags.includes(id)), postId: result.postId });
+      }
       const row = await repository.getPost(user.id, result.postId);
       if (!row) throw POST_NOT_FOUND();
       return toPost(user.id, row);
@@ -282,12 +354,23 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       if (!existing || existing.author_id !== user.id || existing.status === 'removed') throw POST_NOT_FOUND();
       const captionChanged = input.caption !== undefined && input.caption !== existing.caption;
       const captionOutcome = captionChanged ? await moderateCaption(input.caption!) : null;
-      const updated = await repository.updatePost(id, user.id, {
-        caption: captionChanged ? input.caption : undefined,
-        commentsEnabled: input.comments_enabled,
-      }, captionOutcome);
-      if (!updated) throw POST_NOT_FOUND();
+      if (input.tags?.some((tag) => tag.position >= existing.media.length)) {
+        throw new AppError(400, 'BAD_REQUEST', 'A tag points to a photo that is not part of the post.');
+      }
+      if (captionChanged || input.comments_enabled !== undefined) {
+        const updated = await repository.updatePost(id, user.id, {
+          caption: captionChanged ? input.caption : undefined,
+          commentsEnabled: input.comments_enabled,
+        }, captionOutcome);
+        if (!updated) throw POST_NOT_FOUND();
+      }
+      const newTags = input.tags ? await tags.replaceTags(id, await allowedTags(user.id, input.tags)) : [];
+      const newMentions = captionChanged ? await tags.replaceCaptionMentions(id, user.id, await mentionedIds(user.id, input.caption!)) : [];
       const row = await repository.getPost(user.id, id);
+      if (row?.status === 'published') {
+        announce({ type: 'tag', actorId: user.id, recipientIds: newTags, postId: id });
+        announce({ type: 'mention', actorId: user.id, recipientIds: newMentions.filter((userId) => !newTags.includes(userId)), postId: id });
+      }
       if (!row) throw POST_NOT_FOUND();
       return toPost(user.id, row);
     },
@@ -371,6 +454,8 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
         outcome = { decision: 'pending_review', provider: 'unavailable', flagged: false, categories: [], scores: null, error: 'Moderation could not run', attempts: 0 };
       }
       const row = await repository.addComment(id, user.id, input.body, outcome);
+      const mentioned = await tags.addCommentMentions(id, row.id, user.id, await mentionedIds(user.id, input.body));
+      if (row.status === 'published') announce({ type: 'mention', actorId: user.id, recipientIds: mentioned, postId: id, commentId: row.id });
       const avatars = await signAvatars([row.author_avatar_path]);
       return { comment: await toComment(user.id, row, post.author_id, avatars), post_author_id: post.author_id };
     },
@@ -464,6 +549,12 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       const result = await repository.applyPostDecision(postId, user.id, action, note);
       if (!result) return false;
       await removeFiles(result.files);
+      if (action === 'approve') {
+        // Tags and mentions of a post that waited for review are announced once it is visible.
+        const recipients = await tags.postRecipients(postId);
+        announce({ type: 'tag', actorId: result.author_id, recipientIds: recipients.tagged, postId });
+        announce({ type: 'mention', actorId: result.author_id, recipientIds: recipients.mentioned.filter((id) => !recipients.tagged.includes(id)), postId });
+      }
       return true;
     },
 
@@ -516,6 +607,54 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       if (!row) return [];
       const urls = await Promise.all(row.media.map((item) => sign(item.kind === 'video' ? item.thumb_key ?? item.poster_key : item.thumb_key ?? item.display_key)));
       return urls.filter((url): url is string => Boolean(url));
+    },
+
+    async searchTaggable(user, query) {
+      const { q } = tagSearchQuerySchema.parse(query ?? {});
+      const rows = await tags.search(user.id, q, TAG_SEARCH_LIMIT);
+      const avatars = await signAvatars(rows.map((row) => row.avatar_path));
+      return rows.map((row) => ({
+        id: row.id,
+        username: row.username,
+        avatar_url: row.avatar_path ? avatars.get(row.avatar_path) ?? null : null,
+        can_tag: canTag(user.id, row),
+      }));
+    },
+
+    async removeMyTag(user, params) {
+      const { id } = postParamsSchema.parse(params);
+      if (!(await tags.removeTag(id, user.id))) throw new AppError(404, 'TAG_NOT_FOUND', 'You are not tagged on this post.');
+    },
+
+    async listTaggedPosts(user, params, query) {
+      const { id } = postParamsSchema.parse(params);
+      const { cursor } = postListQuerySchema.parse(query ?? {});
+      if (id !== user.id) {
+        const profile = await follows.getProfile(user.id, id);
+        if (!profile) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+        if (!canViewContent(user.id, profile)) throw new AppError(403, 'PROFILE_PRIVATE', 'This profile is private.');
+      }
+      const rows = await tags.listTaggedPosts(user.id, id, decodeOptionalCursor(cursor), POST_GRID_PAGE_SIZE + 1);
+      const visible = rows.slice(0, POST_GRID_PAGE_SIZE);
+      const last = visible[visible.length - 1];
+      return {
+        posts: await Promise.all(visible.map(async (row) => ({
+          id: row.id,
+          thumb_url: await sign(row.thumb_key),
+          kind: row.kind,
+          media_count: row.media_count,
+          status: row.status,
+          created_at: row.created_at,
+        }))),
+        next_cursor: rows.length > POST_GRID_PAGE_SIZE && last ? encodeCursor({ t: last.tagged_at, id: last.id }) : null,
+      };
+    },
+
+    async resolveUsername(user, params) {
+      const { username } = usernameParamsSchema.parse(params);
+      const found = await tags.resolveUsername(user.id, username);
+      if (!found) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+      return found;
     },
 
     async removeCommentAsAdmin(commentId) {

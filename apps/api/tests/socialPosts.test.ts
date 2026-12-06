@@ -7,7 +7,8 @@ import type { ModerationService } from '../src/modules/moderation/moderationServ
 import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
 import type { FollowRepository, SocialProfileRow } from '../src/modules/social/followRepository.js';
 import type { CommentRow, PostRepository, PostRow } from '../src/modules/social/postRepository.js';
-import { createPostService } from '../src/modules/social/postService.js';
+import { createPostService, type TagNotification } from '../src/modules/social/postService.js';
+import type { TagCandidateRow, TagRepository } from '../src/modules/social/tagRepository.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const authorId = '22222222-2222-4222-8222-222222222222';
@@ -92,6 +93,27 @@ function followRepo(row: SocialProfileRow | null = profile()): FollowRepository 
   return { getProfile: vi.fn(async () => row) } as unknown as FollowRepository;
 }
 
+function tagRepository(overrides: Partial<TagRepository> = {}): TagRepository {
+  return {
+    candidatesById: vi.fn(async () => []),
+    candidatesByUsername: vi.fn(async () => []),
+    search: vi.fn(async () => []),
+    replaceTags: vi.fn(async (_post, tags) => tags.map((tag: { user_id: string }) => tag.user_id)),
+    removeTag: vi.fn(async () => true),
+    replaceCaptionMentions: vi.fn(async (_post, _author, ids) => ids),
+    addCommentMentions: vi.fn(async (_post, _comment, _author, ids) => ids),
+    isTaggedOrMentioned: vi.fn(async () => false),
+    postRecipients: vi.fn(async () => ({ tagged: [], mentioned: [] })),
+    listTaggedPosts: vi.fn(async () => []),
+    resolveUsername: vi.fn(async () => null),
+    ...overrides,
+  };
+}
+
+function candidate(overrides: Partial<TagCandidateRow> = {}): TagCandidateRow {
+  return { id: authorId, username: 'bravo', avatar_path: null, blocked: false, tag_permission: 'everyone', follows_author: false, ...overrides };
+}
+
 function storage(): MediaStorage {
   return {
     createUploadUrl: vi.fn(), createReadUrl: vi.fn(async (key: string) => `https://r2/get/${key}`), headObject: vi.fn(), readPrefix: vi.fn(),
@@ -114,9 +136,12 @@ function notifier(): CommunityNotifier {
   };
 }
 
-type Setup = { repo?: PostRepository; follows?: FollowRepository; store?: MediaStorage; mod?: ModerationService; push?: CommunityNotifier; socialEnabled?: boolean };
+type Setup = {
+  repo?: PostRepository; follows?: FollowRepository; store?: MediaStorage; mod?: ModerationService; push?: CommunityNotifier; socialEnabled?: boolean;
+  tags?: TagRepository; notifyTags?: (event: TagNotification) => void;
+};
 
-function app({ repo = repository(), follows = followRepo(), store = storage(), mod = moderation(), push = notifier(), socialEnabled = true }: Setup = {}) {
+function app({ repo = repository(), follows = followRepo(), store = storage(), mod = moderation(), push = notifier(), socialEnabled = true, tags = tagRepository(), notifyTags }: Setup = {}) {
   return buildApp({
     authTokenVerifier: verify,
     socialEnabled,
@@ -129,6 +154,8 @@ function app({ repo = repository(), follows = followRepo(), store = storage(), m
       moderation: mod,
       signAvatars: async () => new Map(),
       lookupRole: async (userId) => (userId === admin.id ? 'admin' : 'user'),
+      tagRepository: tags,
+      notifyTags,
     }),
   });
 }
@@ -341,7 +368,7 @@ describe('admin moderation queue with posts and comments', () => {
       authTokenVerifier: verify,
       rateLimit: { disabled: true },
       mediaUploadService: { listModerationQueue: vi.fn(async () => ({ items: [], open_count: 2 })) } as never,
-      postService: createPostService({ repository: repo, followRepository: followRepo(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(), lookupRole: async () => 'admin' }),
+      postService: createPostService({ repository: repo, followRepository: followRepo(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(), lookupRole: async () => 'admin', tagRepository: tagRepository() }),
       storyService: { listQueue: vi.fn(async () => ({ items: [], count: 0 })) } as never,
     });
     const response = await server.inject({ method: 'GET', url: '/v1/admin/social/moderation', headers: adminHeaders });
@@ -386,5 +413,187 @@ describe('video posts (S11)', () => {
     });
     const grid = (await server.inject({ method: 'GET', url: `/v1/social/profiles/${me.id}/posts`, headers })).json();
     expect(grid.posts[0]).toMatchObject({ kind: 'video', thumb_url: 'https://r2/get/social/p_t.jpg' });
+  });
+});
+
+// S20: tags and @mentions
+describe('social post tags and mentions', () => {
+  const friendId = '77777777-7777-4777-8777-777777777777';
+  const strangerId = '88888888-8888-4888-8888-888888888888';
+  const blockedId = '99999999-9999-4999-8999-999999999999';
+
+  const candidates = [
+    candidate({ id: friendId, username: 'friend', tag_permission: 'following', follows_author: true }),
+    candidate({ id: strangerId, username: 'stranger', tag_permission: 'following', follows_author: false }),
+    candidate({ id: blockedId, username: 'blocked', blocked: true }),
+    candidate({ id: authorId, username: 'bravo', tag_permission: 'off' }),
+  ];
+
+  it('keeps only allowed tags and mentions and announces published posts', async () => {
+    const tags = tagRepository({
+      candidatesById: vi.fn(async (_author, ids) => candidates.filter((row) => ids.includes(row.id))),
+      candidatesByUsername: vi.fn(async (_author, names) => [...candidates, candidate({ id: me.id, username: 'alpha' })].filter((row) => names.includes(row.username))),
+    });
+    const notifyTags = vi.fn();
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id })) });
+    const response = await app({ repo, tags, notifyTags }).inject({
+      method: 'POST', url: '/v1/social/posts', headers,
+      payload: {
+        upload_ids: [uploadId],
+        caption: 'Mit @friend und @Stranger, @alpha, a@friend.de, @bravo.',
+        tags: [
+          { user_id: friendId, position: 0, x: 0.5, y: 0.5 },
+          { user_id: strangerId, position: 0, x: 0.1, y: 0.2 },
+          { user_id: blockedId, position: 0, x: 0.3, y: 0.3 },
+        ],
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(tags.candidatesByUsername).toHaveBeenCalledWith(me.id, ['friend', 'stranger', 'alpha', 'bravo']);
+    expect(tags.replaceTags).toHaveBeenCalledWith(postId, [{ user_id: friendId, position: 0, x: 0.5, y: 0.5 }]);
+    // Self and people whose setting says no are not mentioned.
+    expect(tags.replaceCaptionMentions).toHaveBeenCalledWith(postId, me.id, [friendId]);
+    expect(notifyTags).toHaveBeenCalledWith({ type: 'tag', actorId: me.id, recipientIds: [friendId], postId });
+    // Tagged and mentioned: one push only.
+    expect(notifyTags).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not announce tags while the post waits for review, but after approval', async () => {
+    const tags = tagRepository({
+      candidatesById: vi.fn(async () => [candidates[0]!]),
+      postRecipients: vi.fn(async () => ({ tagged: [friendId], mentioned: [friendId, strangerId] })),
+    });
+    const notifyTags = vi.fn();
+    const repo = repository({
+      createPost: vi.fn(async () => ({ ok: true as const, postId, status: 'pending_review' as const })),
+      getPost: vi.fn(async () => postRow({ author_id: me.id, status: 'pending_review' })),
+    });
+    const server = app({ repo, tags, notifyTags });
+    await server.inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], tags: [{ user_id: friendId, position: 0, x: 0, y: 1 }] } });
+    expect(tags.replaceTags).toHaveBeenCalled();
+    expect(notifyTags).not.toHaveBeenCalled();
+
+    const response = await server.inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${postId}`, headers: adminHeaders, payload: { target_type: 'post', action: 'approve' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(notifyTags).toHaveBeenCalledWith({ type: 'tag', actorId: authorId, recipientIds: [friendId], postId });
+    expect(notifyTags).toHaveBeenCalledWith({ type: 'mention', actorId: authorId, recipientIds: [strangerId], postId });
+  });
+
+  it('rejects tags on photos that are not part of the post', async () => {
+    const response = await app().inject({
+      method: 'POST', url: '/v1/social/posts', headers,
+      payload: { upload_ids: [uploadId], tags: [{ user_id: friendId, position: 1, x: 0.5, y: 0.5 }] },
+    });
+    expect(response.statusCode).toBe(400);
+    const outside = await app().inject({
+      method: 'POST', url: '/v1/social/posts', headers,
+      payload: { upload_ids: [uploadId], tags: [{ user_id: friendId, position: 0, x: 1.5, y: 0.5 }] },
+    });
+    expect(outside.statusCode).toBe(400);
+  });
+
+  it('replaces tags on edit and announces only new people', async () => {
+    const tags = tagRepository({
+      candidatesById: vi.fn(async () => [candidates[0]!]),
+      replaceTags: vi.fn(async () => []),
+    });
+    const notifyTags = vi.fn();
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id })) });
+    const response = await app({ repo, tags, notifyTags }).inject({
+      method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { tags: [{ user_id: friendId, position: 0, x: 0.2, y: 0.2 }] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(repo.updatePost).not.toHaveBeenCalled();
+    expect(tags.replaceTags).toHaveBeenCalledWith(postId, [{ user_id: friendId, position: 0, x: 0.2, y: 0.2 }]);
+    expect(tags.replaceCaptionMentions).not.toHaveBeenCalled();
+    expect(notifyTags).not.toHaveBeenCalled();
+
+    const tooFar = await app({ repo, tags }).inject({
+      method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { tags: [{ user_id: friendId, position: 3, x: 0.2, y: 0.2 }] },
+    });
+    expect(tooFar.statusCode).toBe(400);
+  });
+
+  it('announces comment mentions only for published comments', async () => {
+    const tags = tagRepository({ candidatesByUsername: vi.fn(async () => [candidates[0]!]) });
+    const notifyTags = vi.fn();
+    const server = app({ tags, notifyTags });
+    const response = await server.inject({ method: 'POST', url: `/v1/social/posts/${postId}/comments`, headers, payload: { body: 'Schau mal @friend' } });
+    expect(response.statusCode).toBe(201);
+    expect(tags.addCommentMentions).toHaveBeenCalledWith(postId, commentId, me.id, [friendId]);
+    expect(notifyTags).toHaveBeenCalledWith({ type: 'mention', actorId: me.id, recipientIds: [friendId], postId, commentId });
+
+    const heldNotify = vi.fn();
+    await app({ tags, notifyTags: heldNotify, mod: moderation(held) }).inject({ method: 'POST', url: `/v1/social/posts/${postId}/comments`, headers, payload: { body: 'Hey @friend' } });
+    expect(heldNotify).not.toHaveBeenCalled();
+  });
+
+  it('returns tags with the post and lets tagged people open private posts', async () => {
+    const row = postRow({ tags: [{ user_id: me.id, username: 'alpha', position: 0, x: 0.4, y: 0.6 }, { user_id: friendId, username: 'friend', position: 0, x: 0.1, y: 0.1 }] });
+    const repo = repository({ getPost: vi.fn(async () => row) });
+    const follows = followRepo(profile({ is_private: true }));
+    const response = await app({ repo, follows }).inject({ method: 'GET', url: `/v1/social/posts/${postId}`, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().post.tags).toEqual([
+      { user: { id: me.id, username: 'alpha' }, position: 0, x: 0.4, y: 0.6 },
+      { user: { id: friendId, username: 'friend' }, position: 0, x: 0.1, y: 0.1 },
+    ]);
+    expect(response.json().post.tagged_me).toBe(true);
+
+    // Mentioned only (no tag): the tag repository decides.
+    const mentioned = tagRepository({ isTaggedOrMentioned: vi.fn(async () => true) });
+    const ok = await app({ follows, tags: mentioned }).inject({ method: 'GET', url: `/v1/social/posts/${postId}`, headers });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().post.tagged_me).toBe(false);
+
+    // Blocked by me: never.
+    const blockedFollows = followRepo(profile({ is_private: true, blocked_by_me: true }));
+    const denied = await app({ repo, follows: blockedFollows }).inject({ method: 'GET', url: `/v1/social/posts/${postId}`, headers });
+    expect(denied.statusCode).toBe(404);
+  });
+
+  it('removes my own tag', async () => {
+    const tags = tagRepository();
+    const response = await app({ tags }).inject({ method: 'DELETE', url: `/v1/social/posts/${postId}/tags/me`, headers });
+    expect(response.statusCode).toBe(204);
+    expect(tags.removeTag).toHaveBeenCalledWith(postId, me.id);
+
+    const missing = await app({ tags: tagRepository({ removeTag: vi.fn(async () => false) }) }).inject({ method: 'DELETE', url: `/v1/social/posts/${postId}/tags/me`, headers });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json().error.code).toBe('TAG_NOT_FOUND');
+  });
+
+  it('searches people to tag with their permission', async () => {
+    const tags = tagRepository({ search: vi.fn(async () => candidates.slice(0, 2)) });
+    const response = await app({ tags }).inject({ method: 'GET', url: '/v1/social/tags/search?q=fr', headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().users).toEqual([
+      { id: friendId, username: 'friend', avatar_url: null, can_tag: true },
+      { id: strangerId, username: 'stranger', avatar_url: null, can_tag: false },
+    ]);
+    expect(tags.search).toHaveBeenCalledWith(me.id, 'fr', 20);
+    const bad = await app({ tags }).inject({ method: 'GET', url: '/v1/social/tags/search?q=a%20b', headers });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('lists tagged posts unless the profile is private to me', async () => {
+    const tags = tagRepository({
+      listTaggedPosts: vi.fn(async () => [{ id: postId, status: 'published' as const, created_at: 't', tagged_at: '2026-12-09 10:00:00+00', media_count: 1, thumb_key: 'social/a_t.jpg', kind: 'image' as const }]),
+    });
+    const response = await app({ tags }).inject({ method: 'GET', url: `/v1/social/profiles/${authorId}/tagged`, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().posts[0]).toMatchObject({ id: postId, thumb_url: 'https://r2/get/social/a_t.jpg' });
+    const hidden = await app({ tags, follows: followRepo(profile({ is_private: true })) }).inject({ method: 'GET', url: `/v1/social/profiles/${authorId}/tagged`, headers });
+    expect(hidden.statusCode).toBe(403);
+  });
+
+  it('resolves @names to profiles', async () => {
+    const tags = tagRepository({ resolveUsername: vi.fn(async () => ({ id: friendId, username: 'Friend' })) });
+    const response = await app({ tags }).inject({ method: 'GET', url: '/v1/social/users/by-username/friend', headers });
+    expect(response.json()).toEqual({ user: { id: friendId, username: 'Friend' } });
+    const missing = await app().inject({ method: 'GET', url: '/v1/social/users/by-username/nobody', headers });
+    expect(missing.statusCode).toBe(404);
   });
 });

@@ -13,6 +13,7 @@ export const SOCIAL_MIGRATIONS = [
   '20261211120000_social_stories_videos.sql',
   '20261212120000_social_story_interactions.sql',
   '20261213120000_social_message_requests.sql',
+  '20261214120000_social_tags_mentions.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */
@@ -74,6 +75,7 @@ const TEARDOWN_SQL = `
       execute 'drop function if exists ' || fn.signature || ' cascade';
     end loop;
   end $$;
+  drop table if exists public.social_mentions, public.post_tags cascade;
   drop table if exists public.story_likes, public.highlight_stories, public.highlights, public.story_views, public.stories cascade;
   drop table if exists public.follows, public.social_profile_settings cascade;
   drop table if exists public.post_comments, public.post_likes, public.post_media, public.posts cascade;
