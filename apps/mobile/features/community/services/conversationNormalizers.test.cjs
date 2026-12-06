@@ -91,3 +91,23 @@ test('normalizes story replies (S18a) with and without a visible story', () => {
   assert.equal(page.messages[1].story.available, false);
   assert.equal(page.messages[2].story, null);
 });
+
+test('normalizes message requests (S18b)', () => {
+  const base = { type: 'direct', peer: { id: 'u2', username: 'bravo', avatar_url: null }, member_count: 2, unread_count: 1, muted: false, my_role: 'member', can_send: false };
+  const result = normalizers.normalizeMessageRequests({
+    conversations: [
+      { ...base, id: 'c1', request: { status: 'pending', from_me: false } },
+      { ...base, id: 'c2', request: null, can_send: true },
+    ],
+    count: 7,
+  });
+  assert.equal(result.count, 7);
+  assert.deepEqual(result.conversations[0].request, { status: 'pending', fromMe: false });
+  assert.equal(result.conversations[1].request, null);
+  assert.equal(normalizers.isIncomingRequest(result.conversations[0]), true);
+  assert.equal(normalizers.isIncomingRequest(result.conversations[1]), false);
+  assert.equal(normalizers.isIncomingRequest({ request: { status: 'pending', fromMe: true } }), false);
+  assert.equal(normalizers.isIncomingRequest({ request: { status: 'accepted', fromMe: false } }), false);
+  assert.equal(normalizers.normalizeMessageRequests({ conversations: [] }).count, 0);
+  assert.throws(() => normalizers.normalizeMessageRequests({}));
+});

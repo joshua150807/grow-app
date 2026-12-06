@@ -10,6 +10,9 @@ export function getNotificationRoute(data) {
   switch (data.type) {
     case 'chat_message':
       return isId(data.conversation_id) ? `/chat/${data.conversation_id}` : '/community';
+    // S18b: open the request itself (Accept / Delete / Block).
+    case 'message_request':
+      return isId(data.conversation_id) ? `/chat/${data.conversation_id}` : '/community/message-requests';
     case 'friend_request':
       return '/community/requests';
     case 'friend_accepted':

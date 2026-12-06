@@ -52,6 +52,12 @@ export function getLastMessagePreview(conversation, currentUserId) {
 
 export function getSendDisabledReason(conversation) {
   if (!conversation || conversation.canSend) return null;
+  // S18b message requests.
+  if (conversation.request?.status === 'pending') {
+    return conversation.request.fromMe
+      ? `Deine Anfrage ist gesendet. Du kannst frei schreiben, sobald ${conversation.peer?.username ? `@${conversation.peer.username}` : 'die Person'} sie annimmt.`
+      : 'Nimm die Anfrage an, um zu antworten.';
+  }
   return conversation.type === 'direct'
     ? 'Ihr seid nicht mehr befreundet. Neue Nachrichten sind deaktiviert.'
     : 'Du kannst in dieser Gruppe gerade keine Nachrichten senden.';

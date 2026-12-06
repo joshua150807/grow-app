@@ -5,6 +5,8 @@ const MESSAGES = {
   FRIEND_REQUEST_NOT_FOUND: 'Diese Anfrage gibt es nicht mehr.',
   FRIENDSHIP_CONFLICT: 'Ihr seid schon befreundet oder es gibt bereits eine Anfrage.',
   NOT_FRIENDS: 'Das geht nur mit Freunden.',
+  STORY_REPLIES_OFF: 'Diese Person hat Antworten auf ihre Stories eingeschränkt.',
+  MESSAGE_REQUEST_NOT_FOUND: 'Diese Anfrage gibt es nicht mehr.',
   USER_BLOCKED: 'Mit dieser Person kannst du gerade nicht interagieren.',
   GROUP_MEMBER_LIMIT: 'Eine Gruppe kann höchstens 20 Mitglieder haben.',
   CONVERSATION_FORBIDDEN: 'Das darf nur der Admin der Gruppe.',

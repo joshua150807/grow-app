@@ -77,6 +77,8 @@ export function normalizeStoryData(raw) {
     viewCount: raw.view_count === null || raw.view_count === undefined ? null : count(raw.view_count),
     // S18a: likes are private; only the author gets a number.
     likedByMe: raw.liked_by_me === true,
+    // S18b: the server decides (the author's "Story-Antworten von" setting). Missing on older APIs → null.
+    canReply: typeof raw.can_reply === 'boolean' ? raw.can_reply : null,
     likeCount: raw.like_count === null || raw.like_count === undefined ? null : count(raw.like_count),
   };
 }

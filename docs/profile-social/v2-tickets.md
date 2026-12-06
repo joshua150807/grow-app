@@ -64,14 +64,14 @@ Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur
 
 ---
 
-## S18 – Story-Interaktionen  (S18a ✅ Code fertig – Gerätetest offen · S18b offen)
+## S18 – Story-Interaktionen  (S18a + S18b ✅ Code fertig – Gerätetest offen)
 
 ### S18a umgesetzt (06.12.2026)
 - Herz unten rechts im Story-Viewer (statt Senden-Pfeil, solange nichts getippt ist). Liken nur bei fremden, laufenden Stories, die man sehen darf. Nur die Person mit der Story sieht Likes: Zahl neben „Gesehen von“ und Herz in der Zuschauer-Liste. Aktivität: „gefällt deine Story.“ (öffnet die Zuschauer-Liste)
 - Schnell-Reaktionen 😂 😮 😍 😢 👏 🔥 🎉 💯 erscheinen, sobald man ins Antwortfeld tippt. Eine Reaktion ist eine Story-Antwort mit genau diesem Emoji; im Chat groß dargestellt, Push „hat auf deine Story reagiert: 🔥“
 - Antworten und Reaktionen landen als neue Nachrichtenart `story_reply` im Direkt-Chat, mit Story-Vorschau („Hat auf deine Story geantwortet“). Tippen öffnet die Stories, solange die Story läuft. Danach „Story nicht mehr verfügbar“ (die Person mit der Story sieht ihr Bild weiter, abgedunkelt). Bestätigung „Gesendet“ direkt auf der Story statt Dialog
 - Alte App-Versionen zeigen `story_reply` als normalen Text (ohne den früheren Vorsatz „Story-Antwort:“)
-- Weiterhin nur unter Freunden; Nachrichtenanfragen folgen mit S18b
+- (S18a: nur unter Freunden; seit S18b auch als Nachrichtenanfrage, siehe unten)
 
 **Freischalten S18a in der Testumgebung:**
 1. Migration im Supabase SQL Editor ausführen: `supabase/migrations/20261212120000_social_story_interactions.sql`. Kontrolle: `select to_regclass('public.story_likes'), (select count(*) from information_schema.columns where table_name = 'messages' and column_name = 'story_id');` liefert `story_likes` und `1`. **Vorher schlagen auf `community-test` alle Chats fehl** (die API liest `messages.story_id`). Die Prod-API ist nicht betroffen.
@@ -83,6 +83,26 @@ Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur
    - B tippt ins Antwortfeld → Reaktionen erscheinen → 🔥 → „🔥 gesendet“; A bekommt Push und sieht im Chat die Story-Vorschau mit großem 🔥
    - B schreibt eine Antwort → Chat zeigt Vorschau + Text; Tippen auf die Vorschau öffnet A's Stories
    - Story löschen → im Chat steht „Story nicht mehr verfügbar“, der Text bleibt
+
+### S18b umgesetzt (06.12.2026) – Nachrichtenanfragen
+- Wer eine Story sehen darf, kann antworten oder reagieren (öffentliches Profil: alle, privates: Follower), sofern die Einstellung der Person das erlaubt. Unter Freunden bleibt alles wie bisher.
+- Ohne Freundschaft entsteht ein Direkt-Chat mit Status **Anfrage**. Er steht nicht in der Chat-Liste, sondern unter Community → „Nachrichtenanfragen“ (Zahl auch im Chats-Badge). Öffnen zeigt die Story-Antwort mit Vorschau und statt des Eingabefelds **Blockieren** (mit „Melden“), **Löschen**, **Annehmen**.
+- Bis zur Annahme kann der Absender nur weitere Story-Antworten schicken; im Chat steht „Deine Anfrage ist gesendet …“. **Annehmen** = normaler Chat ohne Freundschaft. **Löschen** = Anfrage verschwindet still; eine spätere Story-Antwort erzeugt eine neue Anfrage. Antworten beide Seiten gegenseitig auf Stories, wird die Anfrage automatisch angenommen.
+- Einstellungen → „Story-Antworten von: Alle · Denen ich folge · Niemand“ (Standard: Alle). Bei „Niemand“ oder fehlender Erlaubnis zeigt der Story-Viewer kein Antwortfeld.
+- Push „Neue Nachrichtenanfrage – @x möchte dir eine Nachricht senden.“ ohne Text; Tippen öffnet die Anfrage.
+- Alte App-Versionen: Anfrage-Chats erscheinen dort nicht in der Liste (die API filtert sie), angenommene Chats als normale Chats.
+
+**Freischalten S18b in der Testumgebung:**
+1. Migration im Supabase SQL Editor ausführen: `supabase/migrations/20261213120000_social_message_requests.sql`. Kontrolle: `select count(*) from information_schema.columns where (table_name = 'conversations' and column_name in ('request_status','request_from','request_updated_at')) or (table_name = 'social_profile_settings' and column_name = 'story_replies');` liefert `4`. **Vorher schlagen auf `community-test` alle Chats fehl** (die API liest `conversations.request_status`). Die Prod-API ist nicht betroffen.
+   Notfall: `docs/profile-social/rollback_social_message_requests.sql` (vor `rollback_social_story_interactions.sql`).
+2. Railway `community-test` deployt den Branch automatisch.
+3. OTA (am Ende gesammelt): `npm run update:community -- "S18b: Nachrichtenanfragen"`
+4. Testen mit A (öffentlich) und C (nicht befreundet, folgt A):
+   - C antwortet auf A's Story → A bekommt Push „Neue Nachrichtenanfrage“, Community zeigt „Nachrichtenanfragen 1“, Chat-Liste zeigt sie nicht
+   - C öffnet den Chat → kein freies Schreiben, Hinweis „Deine Anfrage ist gesendet …“
+   - A öffnet die Anfrage → Annehmen → beide können frei schreiben; Löschen → Anfrage weg, neue Story-Antwort von C → neue Anfrage
+   - A stellt „Story-Antworten von: Niemand“ → C sieht kein Antwortfeld mehr; „Denen ich folge“ → nur wenn A C folgt
+   - A privat: nur Follower sehen die Story und können antworten
 
 - [ ] **Story liken** (Herz unten rechts). Nur die Person, die die Story erstellt hat, sieht die Likes (in der Zuschauer-Liste mit Herz); keine öffentliche Zahl, wie bei Instagram
 - [ ] **Schnell-Reaktionen** (😂 😮 😍 😢 👏 🔥, Grow-Auswahl offen): gehen als Nachricht in den privaten Chat
@@ -96,7 +116,7 @@ Entschieden: Wer die Story sehen darf, darf antworten und reagieren (siehe Entsc
 ### Plan: Nachrichtenanfragen (Teil von S18)
 Heute sind Chats **in der Datenbank** nur unter Freunden erlaubt (`community_get_or_create_direct`, `community_send_message`, `community_share_post` prüfen bei jeder Nachricht die Freundschaft). Antworten von Nicht-Freunden brauchen deshalb Nachrichtenanfragen wie bei Instagram:
 - Antwortet jemand ohne Freundschaft auf eine Story, entsteht ein Direkt-Chat mit Status **Anfrage**. Unter Freunden bleibt alles wie heute.
-- Die Person mit der Story sieht in der Chat-Liste oben „Anfragen (n)“, nicht in der normalen Liste. Öffnen zeigt die Nachricht mit Story-Vorschau und drei Knöpfe: **Annehmen**, **Löschen**, **Blockieren/Melden**. Lesebestätigung und „schreibt …“ gibt es erst nach dem Annehmen.
+- Die Person mit der Story sieht in der Chat-Liste oben „Anfragen (n)“, nicht in der normalen Liste. Öffnen zeigt die Nachricht mit Story-Vorschau und drei Knöpfe: **Annehmen**, **Löschen**, **Blockieren/Melden**.
 - Bis zur Annahme kann der Absender nur weitere Story-Antworten und Reaktionen schicken (keine freien Nachrichten, keine Videos oder Beiträge). Kein eigenes Limit (Gründer, 06.12.2026), es gilt das allgemeine Nachrichten-Limit (60 pro Minute).
 - **Annehmen** macht daraus einen normalen Chat zwischen den beiden, **ohne** Freundschaft. **Löschen** blendet die Anfrage aus; eine spätere Story-Antwort erzeugt eine neue Anfrage (wie Instagram).
 - Neue Einstellung „Story-Antworten von: Alle · Personen, denen ich folge · Niemand“. Standard für neue und bestehende Nutzer: Alle (Gründer, 06.12.2026).

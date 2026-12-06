@@ -53,7 +53,10 @@ test('normalizes follow pages, results and settings', () => {
   assert.equal(page.users[1].followStatus, 'accepted');
   assert.equal(page.nextCursor, 'abc');
   assert.deepEqual(normalizers.normalizeFollowResult({ follow: { user_id: 'b', status: 'accepted' } }), { userId: 'b', status: 'accepted' });
-  assert.deepEqual(normalizers.normalizeSocialSettings({ settings: { is_private: false, accepted_requests: 3 } }), { isPrivate: false, acceptedRequests: 3 });
+  assert.deepEqual(normalizers.normalizeSocialSettings({ settings: { is_private: false, accepted_requests: 3 } }), { isPrivate: false, acceptedRequests: 3, storyReplies: 'everyone' });
+  assert.equal(normalizers.normalizeSocialSettings({ settings: { is_private: true, story_replies: 'following' } }).storyReplies, 'following');
+  assert.equal(normalizers.normalizeSocialSettings({ settings: { is_private: true, story_replies: 'off' } }).storyReplies, 'off');
+  assert.equal(normalizers.normalizeSocialSettings({ settings: { is_private: true, story_replies: 'weird' } }).storyReplies, 'everyone');
   assert.throws(() => normalizers.normalizeSocialSettings({ settings: { is_private: 'no' } }));
 });
 

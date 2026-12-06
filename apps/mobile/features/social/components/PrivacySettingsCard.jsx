@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { getSocialSettings, updateSocialSettings } from '../services/socialApi';
 
-/** "Privates Profil" switch for the settings screen (rendered only while Social is available). */
+const STORY_REPLY_OPTIONS = [
+  { value: 'everyone', label: 'Alle' },
+  { value: 'following', label: 'Denen ich folge' },
+  { value: 'off', label: 'Niemand' },
+];
+
+/** "Privates Profil" switch and "Story-Antworten von" choice (S18b) for the settings screen
+ * (rendered only while Social is available). */
 export default function PrivacySettingsCard({ cardStyle }) {
   const [isPrivate, setIsPrivate] = useState(null);
+  const [storyReplies, setStoryReplies] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
@@ -16,17 +24,20 @@ export default function PrivacySettingsCard({ cardStyle }) {
   useEffect(() => {
     mountedRef.current = true;
     getSocialSettings()
-      .then((settings) => { if (mountedRef.current) setIsPrivate(settings.isPrivate); })
+      .then((settings) => { if (mountedRef.current) { setIsPrivate(settings.isPrivate); setStoryReplies(settings.storyReplies); } })
       .catch((err) => { if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht geladen werden.')); });
     return () => { mountedRef.current = false; };
   }, []);
 
-  const save = useCallback(async (next) => {
+  const save = useCallback(async (changes) => {
     setSaving(true);
     setError(null);
     try {
-      const settings = await updateSocialSettings({ isPrivate: next });
-      if (mountedRef.current) setIsPrivate(settings.isPrivate);
+      const settings = await updateSocialSettings(changes);
+      if (mountedRef.current) {
+        setIsPrivate(settings.isPrivate);
+        setStoryReplies(settings.storyReplies);
+      }
     } catch (err) {
       if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht gespeichert werden.'));
     } finally {
@@ -42,12 +53,12 @@ export default function PrivacySettingsCard({ cardStyle }) {
         'Alle können dann deine Beiträge, Stories und Follower sehen. Offene Follow-Anfragen werden automatisch bestätigt.',
         [
           { text: 'Abbrechen', style: 'cancel' },
-          { text: 'Öffentlich machen', onPress: () => { void save(false); } },
+          { text: 'Öffentlich machen', onPress: () => { void save({ isPrivate: false }); } },
         ],
       );
       return;
     }
-    void save(true);
+    void save({ isPrivate: true });
   }, [isPrivate, save, saving]);
 
   return (
@@ -72,6 +83,31 @@ export default function PrivacySettingsCard({ cardStyle }) {
           />
         )}
       </View>
+      <View style={styles.divider} />
+      <View style={styles.block}>
+        <Text style={styles.label}>Story-Antworten von</Text>
+        <Text style={styles.hint}>
+          Wer auf deine Stories antworten darf. Antworten von Personen, die nicht deine Freunde sind, landen als Anfrage im Chat.
+        </Text>
+        <View style={styles.options}>
+          {STORY_REPLY_OPTIONS.map((option) => {
+            const active = storyReplies === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                onPress={() => { if (!active && !saving && storyReplies !== null) void save({ storyReplies: option.value }); }}
+                disabled={saving || storyReplies === null}
+                style={({ pressed }) => [styles.option, active && styles.optionActive, pressed && styles.pressed]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active, disabled: saving || storyReplies === null }}
+                accessibilityLabel={`Story-Antworten von ${option.label}`}
+              >
+                <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={1}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -88,5 +124,22 @@ const styles = StyleSheet.create({
   text: { flex: 1, marginRight: s(12) },
   label: { color: COLORS.textSecondary, fontSize: sf(14), fontWeight: '700' },
   hint: { color: COLORS.textDim, fontSize: sf(11.5), lineHeight: sf(16), marginTop: sv(3) },
+  divider: { height: 1, backgroundColor: COLORS.borderDeep, marginHorizontal: s(16) },
+  block: { paddingHorizontal: s(16), paddingVertical: sv(12) },
+  options: { flexDirection: 'row', gap: s(8), marginTop: sv(10) },
+  option: {
+    flex: 1,
+    minHeight: sv(36),
+    borderRadius: s(10),
+    borderWidth: 1,
+    borderColor: COLORS.borderMid,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: s(6),
+  },
+  optionActive: { borderColor: COLORS.gold, backgroundColor: COLORS.toolsCard },
+  optionText: { color: COLORS.textDim, fontSize: sf(12.5), fontWeight: '700' },
+  optionTextActive: { color: COLORS.gold },
+  pressed: { opacity: 0.75 },
   error: { color: COLORS.errorLight, fontSize: sf(11.5), paddingHorizontal: s(16), paddingBottom: sv(12) },
 });

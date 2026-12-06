@@ -45,7 +45,7 @@ import { MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '
  * Story viewer (S10, S13): a user's active stories (`userId`) or a highlight (`highlightId`).
  * Tap right/left to skip, hold to pause. Authors see viewers and likes and can delete; others can
  * like (S18a, only the author sees it), react with a quick emoji or reply (both land in the direct
- * chat with a story preview, friends only until message requests arrive in S18b) or report.
+ * chat with a story preview; non-friends land as a message request, S18b) or report.
  */
 export default function StoryViewerScreen() {
   const params = useLocalSearchParams();
@@ -217,9 +217,7 @@ export default function StoryViewerScreen() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => null);
       showNotice(reaction ? `${body} gesendet` : 'Gesendet');
     } catch (err) {
-      Alert.alert('Nicht gesendet', err?.code === 'NOT_FRIENDS' || err?.code === 'CONVERSATION_FORBIDDEN'
-        ? 'Auf Stories antworten kannst du im Moment nur Freunden.'
-        : getCommunityErrorMessage(err, 'Die Antwort konnte nicht gesendet werden.'));
+      Alert.alert('Nicht gesendet', getCommunityErrorMessage(err, 'Die Antwort konnte nicht gesendet werden.'));
     } finally {
       setSending(false);
       setReplyFocused(false);
@@ -264,7 +262,7 @@ export default function StoryViewerScreen() {
     );
   }
 
-  const canReply = !story.isOwn && story.isActive && story.status === 'published';
+  const canReply = !story.isOwn && story.isActive && story.status === 'published' && story.canReply !== false;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>

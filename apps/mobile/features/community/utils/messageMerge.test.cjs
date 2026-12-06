@@ -101,3 +101,9 @@ test('formats conversation titles, previews and times in German', () => {
   assert.match(format.getSendDisabledReason({ type: 'direct', canSend: false }), /nicht mehr befreundet/);
   assert.equal(format.getSendDisabledReason({ type: 'direct', canSend: true }), null);
 });
+
+test('message requests explain why sending is off (S18b)', () => {
+  assert.match(format.getSendDisabledReason({ type: 'direct', canSend: false, peer: { username: 'bravo' }, request: { status: 'pending', fromMe: true } }), /sobald @bravo sie annimmt/);
+  assert.match(format.getSendDisabledReason({ type: 'direct', canSend: false, request: { status: 'pending', fromMe: false } }), /Nimm die Anfrage an/);
+  assert.equal(format.getSendDisabledReason({ type: 'direct', canSend: true, request: { status: 'accepted', fromMe: false } }), null);
+});

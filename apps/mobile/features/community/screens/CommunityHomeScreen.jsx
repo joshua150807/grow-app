@@ -205,7 +205,7 @@ export default function CommunityHomeScreen() {
           onChange={setSegment}
           segments={[
             ...(socialAvailable ? [{ key: 'feed', label: 'Feed' }] : []),
-            { key: 'chats', label: 'Chats', badge: chats.conversations.some((item) => item.unreadCount > 0) },
+            { key: 'chats', label: 'Chats', badge: chats.requestCount > 0 || chats.conversations.some((item) => item.unreadCount > 0) },
             { key: 'friends', label: 'Freunde', badge: incomingCount > 0 },
           ]}
         />
@@ -235,6 +235,25 @@ export default function CommunityHomeScreen() {
                 <Ionicons name="add" size={s(20)} color={COLORS.gold} />
               </View>
             </Pressable>
+            {chats.requestCount > 0 ? (
+              <Pressable
+                onPress={() => router.push('/community/message-requests')}
+                style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`${chats.requestCount} Nachrichtenanfragen`}
+              >
+                <View style={styles.row}>
+                  <Ionicons name="mail-unread-outline" size={s(22)} color={COLORS.softGold} />
+                  <View style={styles.rowText}>
+                    <Text style={styles.rowTitle}>Nachrichtenanfragen</Text>
+                    <Text style={styles.rowSubtitle}>Antworten auf deine Stories von Personen, die nicht deine Freunde sind</Text>
+                  </View>
+                  <View style={localStyles.countBadge}>
+                    <Text style={localStyles.countText}>{chats.requestCount > 99 ? '99+' : chats.requestCount}</Text>
+                  </View>
+                </View>
+              </Pressable>
+            ) : null}
             {showChatsLoading ? (
               <ToolStateCard loading title="Chats werden geladen" />
             ) : chats.loaded && chats.conversations.length === 0 ? (
@@ -330,4 +349,12 @@ export default function CommunityHomeScreen() {
 
 const activityDotStyle = {
   position: 'absolute', top: s(6), right: s(6), width: s(8), height: s(8), borderRadius: s(4), backgroundColor: COLORS.errorLight,
+};
+
+const localStyles = {
+  countBadge: {
+    minWidth: s(24), height: s(24), borderRadius: s(12), paddingHorizontal: s(6),
+    alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.gold,
+  },
+  countText: { color: COLORS.background, fontSize: s(12), fontWeight: '800' },
 };

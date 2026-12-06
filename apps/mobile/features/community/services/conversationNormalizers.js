@@ -121,6 +121,10 @@ export function normalizeConversation(raw) {
     myRole: raw.my_role === 'owner' ? 'owner' : 'member',
     canSend: raw.can_send === true,
     createdAt: nullableText(raw.created_at),
+    // S18b message request: null for ordinary chats.
+    request: raw.request && typeof raw.request === 'object'
+      ? { status: raw.request.status === 'accepted' ? 'accepted' : 'pending', fromMe: raw.request.from_me === true }
+      : null,
     members: Array.isArray(raw.members)
       ? raw.members
         .map((member) => {
@@ -138,6 +142,17 @@ export function normalizeConversationPage(payload) {
     conversations: payload.conversations.map(normalizeConversation).filter(Boolean),
     nextCursor: nullableText(payload.next_cursor),
   };
+}
+
+export function normalizeMessageRequests(payload) {
+  if (!Array.isArray(payload?.conversations)) throw new CommunityResponseError();
+  const conversations = payload.conversations.map(normalizeConversation).filter(Boolean);
+  return { conversations, count: Number.isFinite(payload.count) ? Math.max(0, payload.count) : conversations.length };
+}
+
+/** True while someone else's request waits for my answer (S18b). */
+export function isIncomingRequest(conversation) {
+  return conversation?.request?.status === 'pending' && conversation.request.fromMe === false;
 }
 
 export function normalizeConversationDetails(payload) {

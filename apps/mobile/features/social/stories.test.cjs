@@ -258,3 +258,10 @@ test('activity shows story likes', () => {
   assert.equal(page.items[0].key, 'story_like:u1:s1:2026-12-11 10:00:00+00');
   assert.equal(activity.activityText(page.items[0]), 'gefällt deine Story.');
 });
+
+test('story reply permission comes from the server (S18b)', () => {
+  assert.equal(stories.normalizeStoryData({ ...rawStory, is_own: false, can_reply: true }).canReply, true);
+  assert.equal(stories.normalizeStoryData({ ...rawStory, is_own: false, can_reply: false }).canReply, false);
+  // Older APIs: unknown, the viewer falls back to its own rule.
+  assert.equal(stories.normalizeStoryData({ ...rawStory, is_own: false }).canReply, null);
+});

@@ -71,11 +71,16 @@ export function normalizeFollowResult(payload) {
   return { userId: raw.user_id, status: followStatus(raw.status, 'pending') };
 }
 
+/** Who may answer your stories (S18b). */
+export const STORY_REPLY_SETTINGS = ['everyone', 'following', 'off'];
+
 export function normalizeSocialSettings(payload) {
   const raw = payload?.settings;
   if (!raw || typeof raw.is_private !== 'boolean') throw new SocialResponseError();
   return {
     isPrivate: raw.is_private,
     acceptedRequests: count(raw.accepted_requests),
+    // S18b: older APIs do not send it; "everyone" is also the server default.
+    storyReplies: STORY_REPLY_SETTINGS.includes(raw.story_replies) ? raw.story_replies : 'everyone',
   };
 }

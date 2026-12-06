@@ -21,11 +21,13 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatComposer from '../components/ChatComposer';
 import ErrorBanner from '../components/ErrorBanner';
 import MessageBubble from '../components/MessageBubble';
+import MessageRequestBar from '../components/MessageRequestBar';
 import ReportSheet from '../components/ReportSheet';
 import UserAvatar from '../components/UserAvatar';
 import { useChat } from '../hooks/useChat';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
+import { isIncomingRequest } from '../services/conversationNormalizers';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
 import { formatSystemEvent } from '../utils/systemEvents';
@@ -199,7 +201,19 @@ export default function ChatScreen() {
           </View>
         ) : null}
 
-        {conversation ? <ChatComposer onSend={chat.send} disabledReason={disabledReason} /> : null}
+        {conversation && isIncomingRequest(conversation) && !conversation.removed ? (
+          <MessageRequestBar
+            conversation={conversation}
+            onAccepted={() => chat.reload()}
+            onGone={() => router.back()}
+            onReport={() => setReportTarget({
+              type: 'conversation',
+              id: conversation.id,
+              userId: conversation.peer?.id ?? null,
+              username: conversation.peer?.username ?? null,
+            })}
+          />
+        ) : conversation ? <ChatComposer onSend={chat.send} disabledReason={disabledReason} /> : null}
       </KeyboardAvoidingView>
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => chat.reload()} />
     </SafeAreaView>

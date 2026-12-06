@@ -49,6 +49,11 @@ export function getSocialSettings() {
   return requestApiV1('/v1/social/me/settings', {}, normalizeSocialSettings);
 }
 
-export function updateSocialSettings({ isPrivate }) {
-  return requestApiV1('/v1/social/me/settings', { method: 'PATCH', body: { is_private: Boolean(isPrivate) } }, normalizeSocialSettings);
+/** Sends only what changes: `isPrivate` and/or `storyReplies` (S18b). */
+export function updateSocialSettings({ isPrivate, storyReplies } = {}) {
+  const body = {
+    ...(isPrivate !== undefined ? { is_private: Boolean(isPrivate) } : {}),
+    ...(storyReplies !== undefined ? { story_replies: storyReplies } : {}),
+  };
+  return requestApiV1('/v1/social/me/settings', { method: 'PATCH', body }, normalizeSocialSettings);
 }
