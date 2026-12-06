@@ -170,6 +170,7 @@ function spyNotifier(): CommunityNotifier & Record<string, ReturnType<typeof vi.
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),
+    notifyModerationQueued: vi.fn(async () => undefined),
   };
 }
 

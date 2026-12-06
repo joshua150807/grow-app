@@ -29,6 +29,7 @@ import type { VideoShareService } from './modules/community/videoShareService.js
 import type { ReportService } from './modules/community/reportService.js';
 import type { PushTokenService } from './modules/community/pushTokenService.js';
 import type { FollowService } from './modules/social/followService.js';
+import type { MediaUploadService } from './modules/social/mediaUploadService.js';
 import {
   createCommunityNotifier,
   silentNotifier,
@@ -61,6 +62,7 @@ export type BuildAppOptions = {
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
   followService?: FollowService;
+  mediaUploadService?: MediaUploadService;
   /** Push notifications for community events. Defaults to silent in tests. */
   communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
@@ -120,6 +122,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,
     followService: options.followService,
+    mediaUploadService: options.mediaUploadService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,
     trainingTemplateService: options.trainingTemplateService,

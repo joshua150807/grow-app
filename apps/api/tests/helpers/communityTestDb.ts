@@ -7,6 +7,7 @@ const expectedPort = '55432';
 /** Social-Profil migrations in deploy order (applied by setupSocialDatabase). */
 export const SOCIAL_MIGRATIONS = [
   '20261207120000_social_follows.sql',
+  '20261208120000_social_media_moderation.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */
@@ -69,6 +70,7 @@ const TEARDOWN_SQL = `
     end loop;
   end $$;
   drop table if exists public.follows, public.social_profile_settings cascade;
+  drop table if exists public.moderation_checks, public.social_media_uploads cascade;
   drop table if exists public.push_tokens, public.content_reports cascade;
   drop table if exists public.messages, public.conversation_members, public.conversations cascade;
   drop function if exists public.set_community_conversation_updated_at() cascade;

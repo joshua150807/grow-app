@@ -1,0 +1,136 @@
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { AppConfig } from '../../config/env.js';
+
+export type StoredObjectInfo = { size: number; contentType: string | null };
+
+/**
+ * Private object storage for social media (Cloudflare R2 over its S3 API).
+ * Objects are never public: the app only gets short-lived presigned URLs from the backend.
+ */
+export type MediaStorage = {
+  /** Presigned PUT; content type and length are part of the signature. */
+  createUploadUrl(key: string, contentType: string, byteSize: number, expiresInSeconds: number): Promise<string>;
+  createReadUrl(key: string, expiresInSeconds: number): Promise<string>;
+  /** null when the object does not exist. */
+  headObject(key: string): Promise<StoredObjectInfo | null>;
+  /** First bytes of an object (for file signature checks). */
+  readPrefix(key: string, bytes: number): Promise<Uint8Array>;
+  /** Idempotent: deleting a missing object succeeds. */
+  deleteObject(key: string): Promise<void>;
+};
+
+export type R2Settings = {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  bucket: string;
+  jurisdiction: 'eu' | 'fedramp' | null;
+};
+
+const ACCOUNT_ID = /^[a-f0-9]{32}$/i;
+const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+/** Reads the R2 settings; null (uploads switched off) when anything is missing or malformed. */
+export function readR2Settings(config: Pick<AppConfig,
+  'R2_ACCOUNT_ID' | 'R2_ACCESS_KEY_ID' | 'R2_SECRET_ACCESS_KEY' | 'R2_SOCIAL_BUCKET' | 'R2_JURISDICTION'>): R2Settings | null {
+  const accountId = config.R2_ACCOUNT_ID ?? '';
+  const accessKeyId = config.R2_ACCESS_KEY_ID ?? '';
+  const secretAccessKey = config.R2_SECRET_ACCESS_KEY ?? '';
+  const bucket = config.R2_SOCIAL_BUCKET ?? '';
+  const jurisdiction = config.R2_JURISDICTION ?? '';
+
+  if (!ACCOUNT_ID.test(accountId) || !accessKeyId || !secretAccessKey || !BUCKET.test(bucket)) return null;
+  if (jurisdiction && !['eu', 'fedramp', 'default'].includes(jurisdiction)) return null;
+
+  return {
+    accountId,
+    accessKeyId,
+    secretAccessKey,
+    bucket,
+    jurisdiction: jurisdiction === 'eu' || jurisdiction === 'fedramp' ? jurisdiction : null,
+  };
+}
+
+export function r2Endpoint(settings: Pick<R2Settings, 'accountId' | 'jurisdiction'>): string {
+  const region = settings.jurisdiction ? `.${settings.jurisdiction}` : '';
+  return `https://${settings.accountId}${region}.r2.cloudflarestorage.com`;
+}
+
+function isNotFound(error: unknown): boolean {
+  const candidate = error as { name?: string; $metadata?: { httpStatusCode?: number } } | null;
+  return candidate?.name === 'NotFound'
+    || candidate?.name === 'NoSuchKey'
+    || candidate?.$metadata?.httpStatusCode === 404;
+}
+
+export function createR2Storage(settings: R2Settings): MediaStorage {
+  const client = new S3Client({
+    region: 'auto',
+    endpoint: r2Endpoint(settings),
+    forcePathStyle: true,
+    credentials: { accessKeyId: settings.accessKeyId, secretAccessKey: settings.secretAccessKey },
+    // Default checksums would add x-amz-checksum-* to presigned PUTs, which a phone upload
+    // cannot send. R2 does not need them.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+    maxAttempts: 3,
+  });
+  const bucket = settings.bucket;
+
+  return {
+    createUploadUrl(key, contentType, byteSize, expiresInSeconds) {
+      return getSignedUrl(
+        client,
+        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: byteSize }),
+        { expiresIn: expiresInSeconds, signableHeaders: new Set(['content-type', 'content-length']) },
+      );
+    },
+
+    createReadUrl(key, expiresInSeconds) {
+      return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: expiresInSeconds });
+    },
+
+    async headObject(key) {
+      try {
+        const result = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        return { size: Number(result.ContentLength ?? 0), contentType: result.ContentType ?? null };
+      } catch (error) {
+        if (isNotFound(error)) return null;
+        throw error;
+      }
+    },
+
+    async readPrefix(key, bytes) {
+      const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=0-${bytes - 1}` }));
+      if (!result.Body) return new Uint8Array();
+      const data = await result.Body.transformToByteArray();
+      return data.subarray(0, bytes);
+    },
+
+    async deleteObject(key) {
+      try {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      } catch (error) {
+        if (!isNotFound(error)) throw error;
+      }
+    },
+  };
+}
+
+let cachedStorage: MediaStorage | null | undefined;
+
+/** Storage from the environment; null when R2 is not configured. */
+export function getConfiguredMediaStorage(config: Parameters<typeof readR2Settings>[0]): MediaStorage | null {
+  if (cachedStorage === undefined) {
+    const settings = readR2Settings(config);
+    cachedStorage = settings ? createR2Storage(settings) : null;
+  }
+  return cachedStorage;
+}

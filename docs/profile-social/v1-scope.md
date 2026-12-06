@@ -152,7 +152,7 @@ Die App fragt beim Anmelden `GET /v1/social/me/settings` (`features/social/socia
 |---|---|---|
 | S0 | Dieses Dokument, Entscheidungen 1–5 klären, Preflight-SQL | fertig bis auf OpenAI-Key (Gründer) |
 | S1 | Fundament: Kill-Switch `SOCIAL_ENABLED` + Verfügbarkeits-Prüfung in der App, Modul `social`, Migration `social_profile_settings` + `follows` mit Rückbau-Skript. Nativer Build erst, wenn ein Ticket ihn braucht (Kamera/Editor ab S9/S12; Bilder werden serverseitig verkleinert) | Code fertig (07.12.2026) – Migration, Railway und Gerätetest offen |
-| S2 | Medien und Moderation: Upload-Freigabe, signierte URLs, Löschung, Moderations-Baustein mit OpenAI-Adapter und Wortfilter, Admin-Ansicht „Automatisch blockiert“ | offen |
+| S2 | Medien und Moderation: Upload-Freigabe, signierte URLs, Löschung, Moderations-Baustein mit OpenAI-Adapter und Wortfilter, Admin-Ansicht „Automatisch blockiert“ | Code fertig (08.12.2026) – Migration offen. In der App sichtbar ist nur die Admin-Karte „KI-Prüfung“; hochgeladen wird ab S5. Vorschaubilder (serverseitig) kommen mit S5 |
 | S3 | Folgen und Privatsphäre: API, Folgen-Button, Anfragen, Follower- und Gefolgt-Listen, Follower entfernen, Wechsel öffentlich/privat, Zusammenspiel mit Blockieren | Code fertig (07.12.2026) – Gerätetest offen. Suche in Follower-Listen folgt später |
 | S4 | Profil-Tab neu: eigenes und fremdes Profil im neuen Aufbau, Statistik-Button, Hinweis für bestehende Nutzer | Code fertig (07.12.2026) – Gerätetest und Design-Feedback offen. Hinweis für bestehende Nutzer folgt mit S15 |
 | S5 | Foto-Beiträge: erstellen (Auswahl, Zuschneiden, Bildunterschrift), Raster, Detailansicht, bearbeiten, löschen | offen |
@@ -184,6 +184,18 @@ Reihenfolge einhalten – vorher ist alles unsichtbar (Profil-Tab bleibt wie bis
    - Follower-/Gefolgt-Listen öffnen, Folgen aus der Liste, eigenen Follower entfernen
    - Blockieren entfernt Follows in beide Richtungen; Blockierte sehen das Profil nicht
    - Railway-Logs beim ersten Aufruf auf `PGRST20x` prüfen (sollte nicht vorkommen: Zugriff läuft direkt über Postgres)
+
+## Freischalten S2 in der Testumgebung
+1. **Migration** `supabase/migrations/20261208120000_social_media_moderation.sql` im Supabase SQL Editor zwischen `begin;` und `commit;` ausführen (rein additiv, zwei neue Tabellen). Kontrolle: `select to_regclass('public.social_media_uploads'), to_regclass('public.moderation_checks');` liefert beide Namen. Notfall: `docs/profile-social/rollback_social_media_moderation.sql`.
+2. **Railway `community-test`** (erledigt 08.12.2026): `OPENAI_API_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_SOCIAL_BUCKET=grow-social-media`, `R2_JURISDICTION=eu`. Optional `OPENAI_MODERATION_MODEL` (Standard `omni-moderation-latest`). Fehlt oder ist ein R2-Wert falsch, antworten nur die Upload-Routen mit 503; die API startet trotzdem. Ohne OpenAI-Key landet jeder Upload in der Admin-Warteschlange (fail-closed).
+3. **Prüfen:** CEO-Dashboard zeigt die Karte „KI-Prüfung“ mit 0. Echte Uploads gibt es ab S5.
+
+### Ablauf Upload und Prüfung (S2)
+1. `POST /v1/social/media/uploads` `{purpose, content_type, byte_size}` → signierte PUT-URL (10 min). Erlaubt: JPEG, PNG, WebP bis 15 MB. Content-Type und Content-Length sind Teil der Signatur. Pro Nutzer höchstens 20 offene und 150 Uploads am Tag
+2. Die App lädt direkt zu R2 hoch (`social/<user_id>/<upload_id>.<ext>`, privater Bucket in der EU)
+3. `POST /v1/social/media/uploads/:id/complete` → das Backend prüft Größe und echten Dateityp (Datei-Signatur), dann die KI-Prüfung über eine 5-Minuten-URL. Ergebnis `approved`, `pending_review` oder `blocked`; jede Prüfung steht in `moderation_checks`. Ungültige Dateien werden sofort gelöscht. Nicht bestätigte Uploads verfallen nach einer Stunde
+4. `pending_review`/`blocked` → Push an Admins/CEO (ohne Inhalt) und Eintrag in der Admin-Ansicht „KI-Prüfung“ (`/v1/admin/social/moderation`, Vorschau zunächst unscharf). Aktionen: freigeben oder entfernen (Datei wird gelöscht); beides wird protokolliert
+5. Account-Löschung: Die Datensätze gehen per Cascade, die Dateien liegen unter dem Präfix `social/<user_id>/` und werden in S15 mit gelöscht
 
 ## Preflight – bitte in Supabase ausführen (nur lesend, Testumgebung und Prod)
 ```sql

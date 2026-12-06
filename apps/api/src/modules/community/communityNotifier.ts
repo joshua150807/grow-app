@@ -6,6 +6,8 @@ export type CommunityNotifier = {
   notifyFriendRequestReceived(senderId: string, recipientId: string): Promise<void>;
   notifyFriendRequestAccepted(accepterId: string, requesterId: string): Promise<void>;
   notifyNewReport(reportId: string): Promise<void>;
+  /** Admin/CEO alert: an upload landed in the social moderation queue. */
+  notifyModerationQueued(decision: 'pending_review' | 'blocked'): Promise<void>;
 };
 
 type Log = (context: Record<string, unknown>, message: string) => void;
@@ -117,6 +119,20 @@ export function createCommunityNotifier(
         priority: 'high',
       }));
     }),
+
+    // No content and no user in the push, only that the queue needs a look.
+    notifyModerationQueued: (decision) => safely('social_push_moderation_failed', async () => {
+      const recipients = await repository.getAdminTokens();
+      await deliver(recipients, () => ({
+        title: decision === 'blocked' ? 'Inhalt automatisch blockiert' : 'Inhalt zur Prüfung',
+        body: decision === 'blocked'
+          ? 'Die KI-Prüfung hat einen Upload blockiert. Bitte im Dashboard prüfen.'
+          : 'Ein Upload wartet auf Freigabe im Dashboard.',
+        data: { type: 'admin_moderation', decision },
+        channelId: 'moderation',
+        priority: 'high',
+      }));
+    }),
   };
 }
 
@@ -126,4 +142,5 @@ export const silentNotifier: CommunityNotifier = {
   notifyFriendRequestReceived: async () => undefined,
   notifyFriendRequestAccepted: async () => undefined,
   notifyNewReport: async () => undefined,
+  notifyModerationQueued: async () => undefined,
 };
