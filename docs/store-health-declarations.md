@@ -61,7 +61,8 @@ Zusätzlich zu den bestehenden Angaben:
 - Nutzer kann die Löschung der Daten beantragen: **Ja**
 
 ### 3. Datenschutzerklärung
-Die öffentliche Datenschutzerklärung (URL im Store-Eintrag) muss denselben Abschnitt zu Gesundheitsdaten enthalten wie die App (`features/legal/screens/PrivacyScreen.jsx`, Abschnitt 3a).
+Öffentliche URL für beide Stores: **https://joingrow.app/datenschutz.html**
+(Repo `Grow-website`, Branch `claude/privacy-policy-page`, nach dem Merge live). Der Text ist aus der App erzeugt (`features/legal/screens/PrivacyScreen.jsx`, inkl. Abschnitt 3a). Bei Änderungen an einer Stelle bitte die andere mitziehen.
 
 ---
 
@@ -97,7 +98,8 @@ HealthKit muss am App Identifier `app.joingrow.grow` aktiv sein. Das Expo-Plugin
 
 - [ ] Migrationen `20261203120000_add_run_activities.sql` und `20261204120000_link_run_activities_to_training_sessions.sql` in Produktion ausgeführt
 - [ ] Backend mit `/v1/runs` deployt, bevor der neue App-Build live geht
-- [ ] Öffentliche Datenschutzerklärung (Website) um Abschnitt 3a ergänzt
+- [x] Öffentliche Datenschutzerklärung als Seite angelegt (`Grow-website`, Branch `claude/privacy-policy-page`)
+- [ ] Website-Branch gemergt, https://joingrow.app/datenschutz.html erreichbar und in beiden Stores als Datenschutz-URL eingetragen
 - [ ] Play Console: Health-Connect-Deklaration abgeschickt (+ Video)
 - [ ] Play Console: Datensicherheit aktualisiert
 - [ ] App Store Connect: App Privacy aktualisiert, Review-Notiz mit Demo-Account
