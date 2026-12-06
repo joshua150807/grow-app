@@ -17,7 +17,7 @@ export default function PrivacyScreen() {
       <Text style={styles.text}>
         Dominik Vilz / GROW{'\n'}
         Neustraße 50, 53949 Dahlem{'\n'}
-        E-Mail: d.vilz2004@gmail.com
+        E-Mail: {SUPPORT_EMAIL}
       </Text>
  
       <Text style={styles.heading}>2. Allgemeines zur Datenverarbeitung</Text>
@@ -134,9 +134,8 @@ export default function PrivacyScreen() {
  
       <Text style={styles.heading}>12. Kontakt</Text>
       <Text style={styles.text}>
-        Bei Fragen zum Datenschutz können Sie uns jederzeit kontaktieren:{'\n'}
-        E-Mail: d.vilz2004@gmail.com{'\n\n'}
-        Support und Meldungen aus der Community:{'\n'}
+        Bei Fragen zum Datenschutz, für Support und für Meldungen aus der Community erreichen Sie
+        uns jederzeit:{'\n'}
         E-Mail: {SUPPORT_EMAIL}
       </Text>
  
@@ -204,7 +203,7 @@ export default function PrivacyScreen() {
       <Text style={styles.heading}>Kontakt für Datenschutzanfragen</Text>
       <Text style={styles.text}>
         Für alle Anfragen zu deinen Daten kannst du uns jederzeit kontaktieren:{'\n'}
-        E-Mail: d.vilz2004@gmail.com{'\n\n'}
+        E-Mail: {SUPPORT_EMAIL}{'\n\n'}
         Für bestimmte Anfragen (z. B. Datenauskunft oder Datenübertragbarkeit) kann es
         erforderlich sein, dass du uns direkt kontaktierst. Wir bearbeiten solche Anfragen
         zeitnah im Rahmen der gesetzlichen Vorgaben.

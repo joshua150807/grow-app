@@ -31,7 +31,10 @@ test('support address is shared and builds an encoded mailto link', () => {
   assert.equal(support.SUPPORT_EMAIL, 'joingrowapp@gmail.com');
   assert.equal(support.buildSupportMailto('Grow Community'), 'mailto:joingrowapp@gmail.com?subject=Grow%20Community');
   assert.match(read('../components/ReportSheet.jsx'), /SUPPORT_EMAIL/);
-  assert.match(read('../../legal/screens/PrivacyScreen.jsx'), /SUPPORT_EMAIL/);
+  for (const legal of ['../../legal/screens/PrivacyScreen.jsx', '../../legal/screens/ImprintScreen.jsx']) {
+    assert.match(read(legal), /SUPPORT_EMAIL/);
+    assert.doesNotMatch(read(legal), /d\.vilz2004/);
+  }
 });
 
 test('touched screens are valid JSX', () => {
@@ -43,6 +46,7 @@ test('touched screens are valid JSX', () => {
     '../screens/CommunityGuidelinesScreen.jsx',
     '../screens/CommunityHomeScreen.jsx',
     '../../legal/screens/PrivacyScreen.jsx',
+    '../../legal/screens/ImprintScreen.jsx',
     '../../profile/screens/ProfileSettingsScreen.jsx',
   ]) {
     assert.doesNotThrow(() => transformFileSync(path.resolve(__dirname, relative), {
