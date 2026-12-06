@@ -28,6 +28,7 @@ import type { ConversationService } from './modules/community/conversationServic
 import type { VideoShareService } from './modules/community/videoShareService.js';
 import type { ReportService } from './modules/community/reportService.js';
 import type { PushTokenService } from './modules/community/pushTokenService.js';
+import type { FollowService } from './modules/social/followService.js';
 import {
   createCommunityNotifier,
   silentNotifier,
@@ -59,11 +60,14 @@ export type BuildAppOptions = {
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
+  followService?: FollowService;
   /** Push notifications for community events. Defaults to silent in tests. */
   communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
   /** Overrides COMMUNITY_ENABLED (server-side kill switch for community routes). */
   communityEnabled?: boolean;
+  /** Overrides SOCIAL_ENABLED (server-side kill switch for Social-Profil routes). */
+  socialEnabled?: boolean;
   trainingPlanService?: TrainingPlanService;
   trainingExerciseService?: TrainingExerciseService;
   trainingTemplateService?: TrainingTemplateService;
@@ -92,6 +96,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       : createCommunityNotifier(undefined, undefined, (context, message) => app.log.warn(context, message))
   ));
   app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
+  app.decorate('requireSocial', createCommunityGate(() => options.socialEnabled ?? config.SOCIAL_ENABLED));
   app.register(usernameLoginRoutes, {
     prefix: '/v1',
     enabled: options.usernameLoginEnabled ?? config.USERNAME_LOGIN_V1_ENABLED === 'true',
@@ -114,6 +119,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     videoShareService: options.videoShareService,
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,
+    followService: options.followService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,
     trainingTemplateService: options.trainingTemplateService,

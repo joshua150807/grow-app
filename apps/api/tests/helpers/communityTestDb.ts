@@ -4,6 +4,11 @@ import { Pool, type PoolClient } from 'pg';
 const expectedDatabaseName = 'grow_api_integration_test';
 const expectedPort = '55432';
 
+/** Social-Profil migrations in deploy order (applied by setupSocialDatabase). */
+export const SOCIAL_MIGRATIONS = [
+  '20261207120000_social_follows.sql',
+] as const;
+
 /** Community migrations in deploy order. Tests apply the real files. */
 export const COMMUNITY_MIGRATIONS = [
   '20261201120000_community_foundation.sql',
@@ -58,11 +63,12 @@ const TEARDOWN_SQL = `
     for fn in
       select p.oid::regprocedure as signature
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-      where n.nspname = 'public' and p.proname like 'community\\_%'
+      where n.nspname = 'public' and (p.proname like 'community\\_%' or p.proname like 'social\\_%')
     loop
       execute 'drop function if exists ' || fn.signature || ' cascade';
     end loop;
   end $$;
+  drop table if exists public.follows, public.social_profile_settings cascade;
   drop table if exists public.push_tokens, public.content_reports cascade;
   drop table if exists public.messages, public.conversation_members, public.conversations cascade;
   drop function if exists public.set_community_conversation_updated_at() cascade;
@@ -118,6 +124,15 @@ export async function setupCommunityDatabase(pool: Pool): Promise<void> {
   `);
 
   for (const migration of COMMUNITY_MIGRATIONS) {
+    const sql = await readFile(new URL(`../../../../supabase/migrations/${migration}`, import.meta.url), 'utf8');
+    await pool.query(sql);
+  }
+}
+
+/** Community surface plus the real Social-Profil migrations. */
+export async function setupSocialDatabase(pool: Pool): Promise<void> {
+  await setupCommunityDatabase(pool);
+  for (const migration of SOCIAL_MIGRATIONS) {
     const sql = await readFile(new URL(`../../../../supabase/migrations/${migration}`, import.meta.url), 'utf8');
     await pool.query(sql);
   }

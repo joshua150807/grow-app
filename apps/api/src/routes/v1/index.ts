@@ -33,6 +33,8 @@ import type { VideoShareService } from '../../modules/community/videoShareServic
 import { communityReportRoutes } from './communityReports.js';
 import type { ReportService } from '../../modules/community/reportService.js';
 import { communityPushRoutes } from './communityPush.js';
+import { socialFollowRoutes } from './socialFollows.js';
+import type { FollowService } from '../../modules/social/followService.js';
 import type { PushTokenService } from '../../modules/community/pushTokenService.js';
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
@@ -53,6 +55,7 @@ export type V1RoutesOptions = {
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
+  followService?: FollowService;
   trainingPlanService?: TrainingPlanService;
   trainingExerciseService?: TrainingExerciseService;
   trainingTemplateService?: TrainingTemplateService;
@@ -98,6 +101,9 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(communityPushRoutes, {
     pushTokenService: options.pushTokenService,
+  });
+  await app.register(socialFollowRoutes, {
+    followService: options.followService,
   });
   await app.register(trainingRoutes, {
     trainingPlanService: options.trainingPlanService,

@@ -17,6 +17,8 @@ const envSchema = z.object({
   CLIENT_IP_HEADER: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional().or(z.literal('')),
   SUPABASE_JWT_SECRET: z.string().min(1).optional().or(z.literal('')),
   COMMUNITY_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Kill switch for the Social-Profil routes (follows, posts, stories). Off unless set.
+  SOCIAL_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   EXPO_ACCESS_TOKEN: z.string().min(1).optional().or(z.literal('')),
 });
 
