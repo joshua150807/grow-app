@@ -24,6 +24,8 @@ export type MediaStorage = {
   headObject(key: string): Promise<StoredObjectInfo | null>;
   /** First bytes of an object (for file signature checks). */
   readPrefix(key: string, bytes: number): Promise<Uint8Array>;
+  /** Bytes [start, start + length) of an object (shorter at the end of the file). */
+  readRange(key: string, start: number, length: number): Promise<Uint8Array>;
   /** Whole object; refuses objects larger than maxBytes. */
   getObject(key: string, maxBytes: number): Promise<Uint8Array>;
   putObject(key: string, body: Uint8Array, contentType: string): Promise<void>;
@@ -119,6 +121,13 @@ export function createR2Storage(settings: R2Settings): MediaStorage {
       if (!result.Body) return new Uint8Array();
       const data = await result.Body.transformToByteArray();
       return data.subarray(0, bytes);
+    },
+
+    async readRange(key, start, length) {
+      const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: `bytes=${start}-${start + length - 1}` }));
+      if (!result.Body) return new Uint8Array();
+      const data = await result.Body.transformToByteArray();
+      return data.subarray(0, length);
     },
 
     async getObject(key, maxBytes) {

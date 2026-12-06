@@ -28,7 +28,7 @@ export const socialMediaRoutes: FastifyPluginAsync<SocialMediaRoutesOptions> = a
   app.post('/social/media/uploads/:id/complete', {
     preHandler: [...base, app.rateLimit({ name: 'social.media.complete', max: 120, windowMs: HOUR })],
   }, async (request) => {
-    const upload = await getService().completeUpload(request.auth.user!, request.params);
+    const upload = await getService().completeUpload(request.auth.user!, request.params, request.body);
     if (upload.moderation_status === 'pending_review' || upload.moderation_status === 'blocked') {
       void app.communityNotifier.notifyModerationQueued(upload.moderation_status);
     }

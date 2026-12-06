@@ -84,6 +84,7 @@ export type PostQueueItem = {
   caption: string;
   categories: string[];
   preview_urls: string[];
+  video_urls: string[];
   created_at: string;
 };
 
@@ -134,6 +135,13 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
   async function toPost(viewerId: string, row: PostRow, avatars?: Map<string, string>): Promise<Post> {
     const avatarMap = avatars ?? await signAvatars([row.author_avatar_path]);
     const media = await Promise.all(row.media.map(async (item) => {
+      if (item.kind === 'video') {
+        const [url, thumbUrl, posterUrl] = await Promise.all([sign(item.display_key ?? item.object_key), sign(item.thumb_key), sign(item.poster_key)]);
+        return {
+          id: item.upload_id, kind: 'video' as const, url, thumb_url: thumbUrl, poster_url: posterUrl,
+          duration_seconds: item.duration_ms ? Math.round(item.duration_ms / 100) / 10 : null, width: item.width, height: item.height,
+        };
+      }
       const [url, thumbUrl] = await Promise.all([sign(item.display_key ?? item.object_key), sign(item.thumb_key ?? item.display_key)]);
       return { id: item.upload_id, kind: 'image' as const, url, thumb_url: thumbUrl, width: item.width, height: item.height };
     }));
@@ -256,6 +264,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
         posts: await Promise.all(visible.map(async (row) => ({
           id: row.id,
           thumb_url: await sign(row.thumb_key),
+          kind: row.kind,
           media_count: row.media_count,
           status: row.status,
           created_at: row.created_at,
@@ -405,7 +414,9 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
           id: post.id,
           author: post.author,
           caption: post.caption.slice(0, 140),
-          thumb_url: post.media[0]?.thumb_url ?? post.media[0]?.url ?? null,
+          thumb_url: post.media[0]?.kind === 'video'
+            ? post.media[0].thumb_url ?? post.media[0].poster_url ?? null
+            : post.media[0]?.thumb_url ?? post.media[0]?.url ?? null,
           media_count: post.media.length,
         });
       }));
@@ -427,7 +438,10 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
           owner: { id: row.author_id, username: row.author_username },
           caption: row.caption,
           categories: row.categories ?? [],
-          preview_urls: (await Promise.all(row.media.map((item) => sign(item.display_key ?? item.object_key))))
+          preview_urls: (await Promise.all(row.media.map((item) => sign(item.kind === 'video' ? item.poster_key : item.display_key ?? item.object_key))))
+            .filter((url): url is string => Boolean(url)),
+          // Videos always need a person: the admin plays them from these URLs.
+          video_urls: (await Promise.all(row.media.filter((item) => item.kind === 'video').map((item) => sign(item.display_key ?? item.object_key))))
             .filter((url): url is string => Boolean(url)),
           created_at: row.created_at,
         }))),
@@ -500,7 +514,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       if (!postId) return [];
       const row = await repository.getPost(postId, postId);
       if (!row) return [];
-      const urls = await Promise.all(row.media.map((item) => sign(item.thumb_key ?? item.display_key)));
+      const urls = await Promise.all(row.media.map((item) => sign(item.kind === 'video' ? item.thumb_key ?? item.poster_key : item.thumb_key ?? item.display_key)));
       return urls.filter((url): url is string => Boolean(url));
     },
 

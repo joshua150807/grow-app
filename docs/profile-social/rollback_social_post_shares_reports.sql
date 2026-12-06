@@ -1,6 +1,7 @@
 -- Emergency rollback for supabase/migrations/20261210120000_social_post_shares_reports.sql.
 -- DELETES all shared-post chat messages and all reports on posts, comments and stories.
--- Run BEFORE rollback_social_posts.sql (messages.post_id references public.posts).
+-- Run BEFORE rollback_social_posts.sql (messages.post_id references public.posts),
+-- and AFTER rollback_social_stories_videos.sql if that migration is applied.
 -- Run in the Supabase SQL editor; everything runs in one transaction.
 begin;
 

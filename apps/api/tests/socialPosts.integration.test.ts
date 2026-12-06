@@ -314,6 +314,7 @@ describe('social posts (PostgreSQL)', () => {
 
   it('rollback removes the post tables and columns and allows re-applying', async () => {
     await publish();
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_stories_videos.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_post_shares_reports.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_posts.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.posts') as posts, to_regclass('public.post_comments') as comments,
@@ -322,6 +323,7 @@ describe('social posts (PostgreSQL)', () => {
     expect(rows[0]).toEqual({ posts: null, comments: null, display_key: 0, uploads: 1 });
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261209120000_social_posts.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261210120000_social_post_shares_reports.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261211120000_social_stories_videos.sql', import.meta.url), 'utf8'));
     expect(await publish()).toBeTruthy();
   });
 });

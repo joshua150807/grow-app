@@ -36,7 +36,7 @@ describe('social media uploads (PostgreSQL)', () => {
   async function newUpload(ownerId = me) {
     const id = randomUUID();
     return repo.insertUpload({
-      id, ownerId, purpose: 'post', objectKey: `social/${ownerId}/${id}.jpg`, contentType: 'image/jpeg', declaredBytes: 2048,
+      id, ownerId, purpose: 'post', kind: 'image', objectKey: `social/${ownerId}/${id}.jpg`, contentType: 'image/jpeg', declaredBytes: 2048,
     });
   }
 
@@ -159,6 +159,7 @@ describe('social media uploads (PostgreSQL)', () => {
   it('rollback removes both tables and allows re-applying', async () => {
     await readyUpload('approved');
     // Later migrations reference the uploads, so their rollbacks run first (documented in the scripts).
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_stories_videos.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_post_shares_reports.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_posts.sql', import.meta.url), 'utf8'));
     const rollback = await readFile(new URL('../../../docs/profile-social/rollback_social_media_moderation.sql', import.meta.url), 'utf8');
@@ -170,6 +171,8 @@ describe('social media uploads (PostgreSQL)', () => {
     const migration = await readFile(new URL('../../../supabase/migrations/20261208120000_social_media_moderation.sql', import.meta.url), 'utf8');
     await pool.query(migration);
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261209120000_social_posts.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261210120000_social_post_shares_reports.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261211120000_social_stories_videos.sql', import.meta.url), 'utf8'));
     expect(await newUpload()).toMatchObject({ status: 'pending' });
   });
 });

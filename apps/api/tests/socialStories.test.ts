@@ -1,0 +1,513 @@
+import { describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../src/app.js';
+import type { AuthTokenVerifier } from '../src/auth/types.js';
+import type { CommunityNotifier } from '../src/modules/community/communityNotifier.js';
+import type { ConversationRepository } from '../src/modules/community/conversationRepository.js';
+import type { MediaStorage } from '../src/modules/media/r2Storage.js';
+import type { ModerationService } from '../src/modules/moderation/moderationService.js';
+import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
+import type { FollowRepository, SocialProfileRow } from '../src/modules/social/followRepository.js';
+import type { StoryRepository, StoryRow } from '../src/modules/social/storyRepository.js';
+import { createStoryService, overlayText, storyReplyBody } from '../src/modules/social/storyService.js';
+
+const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
+const authorId = '22222222-2222-4222-8222-222222222222';
+const admin = { id: '33333333-3333-4333-8333-333333333333', email: null, role: 'authenticated' };
+const storyId = '44444444-4444-4444-8444-444444444444';
+const uploadId = '55555555-5555-4555-8555-555555555555';
+const highlightId = '66666666-6666-4666-8666-666666666666';
+const conversationId = '77777777-7777-4777-8777-777777777777';
+const verify: AuthTokenVerifier = async (token) => (token === 'me' ? me : token === 'admin' ? admin : null);
+const headers = { authorization: 'Bearer me' };
+const adminHeaders = { authorization: 'Bearer admin' };
+
+const approved: ModerationOutcome = { decision: 'approved', provider: 'openai', flagged: false, categories: [], scores: {}, error: null, attempts: 1 };
+const held: ModerationOutcome = { decision: 'pending_review', provider: 'word_filter', flagged: true, categories: ['word_filter'], scores: null, error: null, attempts: 0 };
+
+function storyRow(overrides: Partial<StoryRow> = {}): StoryRow {
+  return {
+    id: storyId,
+    author_id: authorId,
+    author_username: 'bravo',
+    author_avatar_path: null,
+    overlays: [{ type: 'text', text: 'Push day', color: '#FFFFFF', background: 'none', font: 'classic', x: 0.5, y: 0.5, scale: 1, rotation: 0 }],
+    status: 'published',
+    created_at: '2026-12-11 10:00:00+00',
+    expires_at: '2026-12-12 10:00:00+00',
+    is_active: true,
+    seen_by_me: false,
+    view_count: 3,
+    kind: 'image',
+    object_key: 'social/s.jpg',
+    display_key: 'social/s_d.jpg',
+    thumb_key: 'social/s_t.jpg',
+    poster_key: null,
+    duration_ms: null,
+    width: 1080,
+    height: 1920,
+    ...overrides,
+  };
+}
+
+function profile(overrides: Partial<SocialProfileRow> = {}): SocialProfileRow {
+  return {
+    id: authorId, username: 'bravo', avatar_path: null, bio: null, is_private: false, blocked_by_me: false,
+    follow_status: null, follows_you_status: null, friendship_status: null, friendship_requester_id: null,
+    followers_count: 0, following_count: 0, posts_count: 1, ...overrides,
+  };
+}
+
+function repository(overrides: Partial<StoryRepository> = {}): StoryRepository {
+  return {
+    assertCanAct: vi.fn(async () => undefined),
+    countRecentStories: vi.fn(async () => 0),
+    createStory: vi.fn(async () => ({ ok: true as const, storyId, status: 'published' as const })),
+    getStory: vi.fn(async () => storyRow()),
+    listActiveStories: vi.fn(async () => [storyRow()]),
+    listTray: vi.fn(async () => []),
+    recordView: vi.fn(async () => undefined),
+    listViewers: vi.fn(async () => []),
+    listArchive: vi.fn(async () => []),
+    deleteStory: vi.fn(async () => ({ object_key: 'social/s.jpg', display_key: 'social/s_d.jpg', thumb_key: 'social/s_t.jpg' })),
+    listHighlights: vi.fn(async () => []),
+    getHighlight: vi.fn(async () => null),
+    listHighlightStories: vi.fn(async () => []),
+    countHighlights: vi.fn(async () => 0),
+    createHighlight: vi.fn(async () => highlightId),
+    updateHighlight: vi.fn(async () => true),
+    deleteHighlight: vi.fn(async () => true),
+    listQueue: vi.fn(async () => []),
+    countQueue: vi.fn(async () => 0),
+    applyDecision: vi.fn(async () => ({ author_id: authorId, files: null })),
+    removeStory: vi.fn(async () => ({ object_key: 'social/s.jpg', display_key: null, thumb_key: null })),
+    ...overrides,
+  };
+}
+
+function followRepo(row: SocialProfileRow | null = profile()): FollowRepository {
+  return { getProfile: vi.fn(async () => row) } as unknown as FollowRepository;
+}
+
+function conversations(overrides: Partial<ConversationRepository> = {}): ConversationRepository {
+  return {
+    getOrCreateDirect: vi.fn(async () => conversationId),
+    sendMessage: vi.fn(async () => ({ message_id: '88888888-8888-4888-8888-888888888888', inserted: true })),
+    ...overrides,
+  } as unknown as ConversationRepository;
+}
+
+function storage(): MediaStorage {
+  return {
+    createReadUrl: vi.fn(async (key: string) => `https://r2/get/${key}`),
+    deleteObject: vi.fn(async () => undefined),
+  } as unknown as MediaStorage;
+}
+
+function moderation(outcome = approved): ModerationService {
+  return { moderateImage: vi.fn(async () => outcome), moderateText: vi.fn(async () => outcome) };
+}
+
+function notifier(): CommunityNotifier {
+  return {
+    notifyNewMessage: vi.fn(async () => undefined),
+    notifyFriendRequestReceived: vi.fn(async () => undefined),
+    notifyFriendRequestAccepted: vi.fn(async () => undefined),
+    notifyNewReport: vi.fn(async () => undefined),
+    notifyModerationQueued: vi.fn(async () => undefined),
+    notifySocialActivity: vi.fn(async () => undefined),
+  };
+}
+
+type Setup = {
+  repo?: StoryRepository; follows?: FollowRepository; chats?: ConversationRepository; store?: MediaStorage;
+  mod?: ModerationService; push?: CommunityNotifier; socialEnabled?: boolean; storiesEnabled?: boolean;
+};
+
+function app({
+  repo = repository(), follows = followRepo(), chats = conversations(), store = storage(), mod = moderation(), push = notifier(),
+  socialEnabled = true, storiesEnabled = true,
+}: Setup = {}) {
+  return buildApp({
+    authTokenVerifier: verify,
+    socialEnabled,
+    storiesEnabled,
+    communityEnabled: true,
+    rateLimit: { disabled: true },
+    communityNotifier: push,
+    storyService: createStoryService({
+      repository: repo,
+      followRepository: follows,
+      conversations: chats,
+      storage: store,
+      moderation: mod,
+      signAvatars: async () => new Map(),
+      lookupRole: async (userId) => (userId === admin.id ? 'admin' : 'user'),
+    }),
+  });
+}
+
+const ROUTES: Array<['GET' | 'POST' | 'PATCH' | 'DELETE', string]> = [
+  ['POST', '/v1/social/stories'],
+  ['GET', '/v1/social/stories/tray'],
+  ['GET', '/v1/social/stories/archive'],
+  ['GET', `/v1/social/users/${authorId}/stories`],
+  ['POST', `/v1/social/stories/${storyId}/view`],
+  ['GET', `/v1/social/stories/${storyId}/viewers`],
+  ['DELETE', `/v1/social/stories/${storyId}`],
+  ['GET', `/v1/social/users/${authorId}/highlights`],
+  ['GET', `/v1/social/highlights/${highlightId}`],
+  ['POST', '/v1/social/highlights'],
+  ['PATCH', `/v1/social/highlights/${highlightId}`],
+  ['DELETE', `/v1/social/highlights/${highlightId}`],
+];
+
+describe('story kill switches and auth', () => {
+  it.each(ROUTES)('%s %s answers 404 while SOCIAL_ENABLED is off', async (method, url) => {
+    const repo = repository();
+    const response = await app({ repo, socialEnabled: false }).inject({ method, url, headers });
+    expect(response.statusCode).toBe(404);
+    expect(repo.getStory).not.toHaveBeenCalled();
+  });
+
+  it.each(ROUTES)('%s %s answers 404 while STORIES_ENABLED is off', async (method, url) => {
+    const response = await app({ storiesEnabled: false }).inject({ method, url, headers });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it.each(ROUTES)('%s %s needs a session', async (method, url) => {
+    const response = await app().inject({ method, url });
+    expect(response.statusCode).toBe(401);
+  });
+});
+
+describe('creating stories', () => {
+  it('publishes a story and checks the overlay text', async () => {
+    const repo = repository({ getStory: vi.fn(async () => storyRow({ author_id: me.id })) });
+    const mod = moderation();
+    const response = await app({ repo, mod }).inject({
+      method: 'POST', url: '/v1/social/stories', headers,
+      payload: { upload_id: uploadId, overlays: [{ type: 'text', text: 'Push day', x: 0.5, y: 0.4 }, { type: 'emoji', emoji: '🔥', x: 0.2, y: 0.8 }] },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(mod.moderateText).toHaveBeenCalledWith('Push day\n🔥');
+    expect(repo.createStory).toHaveBeenCalledWith(expect.objectContaining({ authorId: me.id, uploadId, overlayOutcome: approved }));
+    const story = response.json().story;
+    expect(story).toMatchObject({ id: storyId, is_own: true, view_count: 3, media: { kind: 'image', url: 'https://r2/get/social/s_d.jpg' } });
+  });
+
+  it('skips the text check without overlays', async () => {
+    const mod = moderation();
+    const repo = repository();
+    await app({ repo, mod }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId } });
+    expect(mod.moderateText).not.toHaveBeenCalled();
+    expect(repo.createStory).toHaveBeenCalledWith(expect.objectContaining({ overlayOutcome: null, overlays: [] }));
+  });
+
+  it('holds stories when the text check fails and tells the admins', async () => {
+    const mod: ModerationService = { moderateImage: vi.fn(), moderateText: vi.fn(async () => { throw new Error('down'); }) };
+    const repo = repository({
+      createStory: vi.fn(async () => ({ ok: true as const, storyId, status: 'pending_review' as const })),
+      getStory: vi.fn(async () => storyRow({ author_id: me.id, status: 'pending_review' })),
+    });
+    const push = notifier();
+    const response = await app({ repo, mod, push }).inject({
+      method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: [{ type: 'text', text: 'Hi', x: 0, y: 0 }] },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(repo.createStory).toHaveBeenCalledWith(expect.objectContaining({ overlayOutcome: expect.objectContaining({ decision: 'pending_review', provider: 'unavailable' }) }));
+    expect(push.notifyModerationQueued).toHaveBeenCalled();
+  });
+
+  it('passes a flagged text outcome on', async () => {
+    const repo = repository();
+    await app({ repo, mod: moderation(held) }).inject({
+      method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: [{ type: 'text', text: 'x', x: 0, y: 0 }] },
+    });
+    expect(repo.createStory).toHaveBeenCalledWith(expect.objectContaining({ overlayOutcome: held }));
+  });
+
+  it('refuses invalid or blocked uploads', async () => {
+    const invalid = repository({ createStory: vi.fn(async () => ({ ok: false as const, reason: 'invalid_upload' as const })) });
+    const blocked = repository({ createStory: vi.fn(async () => ({ ok: false as const, reason: 'blocked_media' as const })) });
+    for (const repo of [invalid, blocked]) {
+      const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId } });
+      expect(response.statusCode).toBe(422);
+      expect(response.json().error.code).toBe('POST_MEDIA_INVALID');
+    }
+  });
+
+  it('enforces the daily limit', async () => {
+    const repo = repository({ countRecentStories: vi.fn(async () => 50) });
+    const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId } });
+    expect(response.statusCode).toBe(429);
+    expect(repo.createStory).not.toHaveBeenCalled();
+  });
+
+  it('validates overlays strictly', async () => {
+    const bad = [
+      { type: 'text', text: 'x', x: 2, y: 0 },
+      { type: 'text', text: 'x'.repeat(151), x: 0, y: 0 },
+      { type: 'text', text: 'x', x: 0, y: 0, color: 'red' },
+      { type: 'image', url: 'https://evil', x: 0, y: 0 },
+      { type: 'emoji', emoji: '🔥', x: 0, y: 0, extra: true },
+    ];
+    for (const overlay of bad) {
+      const response = await app().inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: [overlay] } });
+      expect(response.statusCode).toBe(400);
+    }
+    const tooMany = Array.from({ length: 13 }, () => ({ type: 'emoji', emoji: '🔥', x: 0, y: 0 }));
+    expect((await app().inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: tooMany } })).statusCode).toBe(400);
+  });
+});
+
+describe('watching stories', () => {
+  it('lists the tray with unseen state', async () => {
+    const repo = repository({
+      listTray: vi.fn(async () => [
+        { author_id: me.id, author_username: 'alpha', author_avatar_path: null, story_count: 1, unseen_count: 1, latest_at: 't' },
+        { author_id: authorId, author_username: 'bravo', author_avatar_path: null, story_count: 2, unseen_count: 0, latest_at: 't' },
+      ]),
+    });
+    const response = await app({ repo }).inject({ method: 'GET', url: '/v1/social/stories/tray', headers });
+    expect(response.json().items).toEqual([
+      expect.objectContaining({ is_own: true, has_unseen: true, story_count: 1 }),
+      expect.objectContaining({ is_own: false, has_unseen: false, story_count: 2, author: expect.objectContaining({ username: 'bravo' }) }),
+    ]);
+  });
+
+  it('shows stories of public profiles and hides private ones without following', async () => {
+    const open = await app().inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(open.json().stories).toHaveLength(1);
+    expect(open.json().stories[0].view_count).toBeNull();
+
+    const repo = repository();
+    const closed = await app({ repo, follows: followRepo(profile({ is_private: true })) }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(closed.json().stories).toEqual([]);
+    expect(repo.listActiveStories).not.toHaveBeenCalled();
+
+    const blocked = await app({ follows: followRepo(profile({ blocked_by_me: true })) }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(blocked.json().stories).toEqual([]);
+
+    const missing = await app({ follows: followRepo(null) }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('records views only for visible, active stories of others', async () => {
+    const repo = repository();
+    expect((await app({ repo }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/view`, headers })).statusCode).toBe(204);
+    expect(repo.recordView).toHaveBeenCalledWith(storyId, me.id);
+
+    const own = repository({ getStory: vi.fn(async () => storyRow({ author_id: me.id })) });
+    await app({ repo: own }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/view`, headers });
+    expect(own.recordView).not.toHaveBeenCalled();
+
+    for (const row of [storyRow({ is_active: false }), storyRow({ status: 'pending_review' }), storyRow({ status: 'removed' }), null]) {
+      const hidden = repository({ getStory: vi.fn(async () => row) });
+      const response = await app({ repo: hidden }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/view`, headers });
+      expect(response.statusCode).toBe(404);
+      expect(hidden.recordView).not.toHaveBeenCalled();
+    }
+
+    const privateRepo = repository();
+    const response = await app({ repo: privateRepo, follows: followRepo(profile({ is_private: true })) }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/view`, headers });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it('lists viewers for the author only', async () => {
+    const repo = repository({
+      getStory: vi.fn(async () => storyRow({ author_id: me.id })),
+      listViewers: vi.fn(async () => [{ id: authorId, username: 'bravo', avatar_path: null, viewed_at: '2026-12-11 11:00:00+00' }]),
+    });
+    const response = await app({ repo }).inject({ method: 'GET', url: `/v1/social/stories/${storyId}/viewers`, headers });
+    expect(response.json()).toEqual({ viewers: [expect.objectContaining({ username: 'bravo' })], view_count: 3, next_cursor: null });
+
+    const foreign = await app().inject({ method: 'GET', url: `/v1/social/stories/${storyId}/viewers`, headers });
+    expect(foreign.statusCode).toBe(404);
+  });
+
+  it('deletes own stories and their files', async () => {
+    const store = storage();
+    const repo = repository();
+    expect((await app({ repo, store }).inject({ method: 'DELETE', url: `/v1/social/stories/${storyId}`, headers })).statusCode).toBe(204);
+    expect(repo.deleteStory).toHaveBeenCalledWith(storyId, me.id);
+    expect(store.deleteObject).toHaveBeenCalledWith('social/s.jpg');
+
+    const notMine = repository({ deleteStory: vi.fn(async () => null) });
+    expect((await app({ repo: notMine }).inject({ method: 'DELETE', url: `/v1/social/stories/${storyId}`, headers })).statusCode).toBe(404);
+  });
+
+  it('returns video stories with poster and duration', async () => {
+    const repo = repository({
+      listActiveStories: vi.fn(async () => [storyRow({ kind: 'video', object_key: 'social/v_v.mp4', display_key: null, thumb_key: null, poster_key: 'social/p_d.jpg', duration_ms: 12_345 })]),
+    });
+    const response = await app({ repo }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(response.json().stories[0].media).toEqual(expect.objectContaining({
+      kind: 'video', url: 'https://r2/get/social/v_v.mp4', poster_url: 'https://r2/get/social/p_d.jpg', thumb_url: null, duration_seconds: 12.3,
+    }));
+  });
+});
+
+describe('story replies', () => {
+  const payload = { client_message_id: 'reply-12345678', body: 'Stark!' };
+
+  it('sends a text into the direct chat', async () => {
+    const chats = conversations();
+    const push = notifier();
+    const response = await app({ chats, push }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
+    expect(response.statusCode).toBe(200);
+    expect(chats.getOrCreateDirect).toHaveBeenCalledWith(me.id, authorId);
+    expect(chats.sendMessage).toHaveBeenCalledWith(me.id, conversationId, { client_message_id: 'reply-12345678', kind: 'text', body: 'Story-Antwort: Stark!' });
+    expect(push.notifyNewMessage).toHaveBeenCalled();
+  });
+
+  it('refuses own stories, hidden stories and non-friends', async () => {
+    const own = repository({ getStory: vi.fn(async () => storyRow({ author_id: me.id })) });
+    expect((await app({ repo: own }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload })).statusCode).toBe(400);
+
+    const expired = repository({ getStory: vi.fn(async () => storyRow({ is_active: false })) });
+    expect((await app({ repo: expired }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload })).statusCode).toBe(404);
+
+    const notFriends = conversations({ getOrCreateDirect: vi.fn(async () => { throw Object.assign(new Error('not friends'), { code: 'GRFRD' }); }) });
+    const response = await app({ chats: notFriends }).inject({ method: 'POST', url: `/v1/social/stories/${storyId}/reply`, headers, payload });
+    expect(response.statusCode).toBeGreaterThanOrEqual(400);
+    expect(notFriends.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('builds the reply text', () => {
+    expect(storyReplyBody('Hi')).toBe('Story-Antwort: Hi');
+    expect(overlayText([{ type: 'emoji', emoji: '💪', x: 0, y: 0, scale: 1, rotation: 0 }])).toBe('💪');
+  });
+});
+
+describe('highlights', () => {
+  const summary = { id: highlightId, owner_id: authorId, title: 'Gym', story_count: 2, created_at: 't', cover_key: 'social/s_t.jpg' };
+
+  it('lists highlights on visible profiles only', async () => {
+    const repo = repository({ listHighlights: vi.fn(async () => [summary]) });
+    const response = await app({ repo }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/highlights`, headers });
+    expect(response.json().highlights).toEqual([{ id: highlightId, title: 'Gym', cover_url: 'https://r2/get/social/s_t.jpg', story_count: 2, created_at: 't' }]);
+
+    const hidden = repository({ listHighlights: vi.fn(async () => [summary]) });
+    const closed = await app({ repo: hidden, follows: followRepo(profile({ is_private: true })) }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/highlights`, headers });
+    expect(closed.json().highlights).toEqual([]);
+    expect(hidden.listHighlights).not.toHaveBeenCalled();
+  });
+
+  it('opens a highlight with its stories', async () => {
+    const repo = repository({
+      getHighlight: vi.fn(async () => ({ ...summary, story_count: 0, cover_key: null })),
+      listHighlights: vi.fn(async () => [summary]),
+      listHighlightStories: vi.fn(async () => [storyRow({ is_active: false })]),
+    });
+    const response = await app({ repo }).inject({ method: 'GET', url: `/v1/social/highlights/${highlightId}`, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().highlight.title).toBe('Gym');
+    expect(response.json().stories).toHaveLength(1);
+
+    const closed = await app({ repo, follows: followRepo(profile({ is_private: true })) }).inject({ method: 'GET', url: `/v1/social/highlights/${highlightId}`, headers });
+    expect(closed.statusCode).toBe(404);
+  });
+
+  it('creates, updates and deletes own highlights', async () => {
+    const repo = repository({ listHighlights: vi.fn(async () => [{ ...summary, owner_id: me.id }]) });
+    const created = await app({ repo }).inject({ method: 'POST', url: '/v1/social/highlights', headers, payload: { title: ' Gym ', story_ids: [storyId, storyId] } });
+    expect(created.statusCode).toBe(201);
+    expect(repo.createHighlight).toHaveBeenCalledWith(me.id, 'Gym', [storyId]);
+
+    const updated = await app({ repo }).inject({ method: 'PATCH', url: `/v1/social/highlights/${highlightId}`, headers, payload: { title: 'Beine', cover_story_id: storyId } });
+    expect(updated.statusCode).toBe(200);
+    expect(repo.updateHighlight).toHaveBeenCalledWith(highlightId, me.id, expect.objectContaining({ title: 'Beine', coverStoryId: storyId }));
+
+    expect((await app({ repo }).inject({ method: 'DELETE', url: `/v1/social/highlights/${highlightId}`, headers })).statusCode).toBe(204);
+  });
+
+  it('rejects foreign highlights, empty patches, long titles and the limit', async () => {
+    const foreign = repository({ updateHighlight: vi.fn(async () => false), deleteHighlight: vi.fn(async () => false) });
+    expect((await app({ repo: foreign }).inject({ method: 'PATCH', url: `/v1/social/highlights/${highlightId}`, headers, payload: { title: 'x' } })).statusCode).toBe(404);
+    expect((await app({ repo: foreign }).inject({ method: 'DELETE', url: `/v1/social/highlights/${highlightId}`, headers })).statusCode).toBe(404);
+    expect((await app().inject({ method: 'PATCH', url: `/v1/social/highlights/${highlightId}`, headers, payload: {} })).statusCode).toBe(400);
+    expect((await app().inject({ method: 'POST', url: '/v1/social/highlights', headers, payload: { title: 'x'.repeat(31), story_ids: [storyId] } })).statusCode).toBe(400);
+    const full = repository({ countHighlights: vi.fn(async () => 50) });
+    expect((await app({ repo: full }).inject({ method: 'POST', url: '/v1/social/highlights', headers, payload: { title: 'x', story_ids: [storyId] } })).statusCode).toBe(429);
+    const noneOwn = repository({ createHighlight: vi.fn(async () => null) });
+    expect((await app({ repo: noneOwn }).inject({ method: 'POST', url: '/v1/social/highlights', headers, payload: { title: 'x', story_ids: [storyId] } })).statusCode).toBe(404);
+  });
+});
+
+describe('story moderation', () => {
+  function adminApp(repo: StoryRepository, store = storage()) {
+    return buildApp({
+      authTokenVerifier: verify,
+      rateLimit: { disabled: true },
+      mediaUploadService: { listModerationQueue: vi.fn(async () => ({ items: [], open_count: 0 })) } as never,
+      postService: { listQueue: vi.fn(async () => ({ posts: [], comments: [], counts: { posts: 0, comments: 0 } })) } as never,
+      storyService: createStoryService({
+        repository: repo, followRepository: followRepo(), conversations: conversations(), storage: store, moderation: moderation(),
+        signAvatars: async () => new Map(), lookupRole: async (userId) => (userId === admin.id ? 'admin' : 'user'),
+      }),
+    });
+  }
+
+  it('adds held stories to the admin queue with video links', async () => {
+    const repo = repository({
+      listQueue: vi.fn(async () => [{
+        ...storyRow({ status: 'pending_review', kind: 'video', object_key: 'social/v_v.mp4', display_key: null, thumb_key: null, poster_key: 'social/p.jpg' }),
+        upload_id: uploadId, categories: [],
+      }]),
+      countQueue: vi.fn(async () => 1),
+    });
+    const response = await adminApp(repo).inject({ method: 'GET', url: '/v1/admin/social/moderation', headers: adminHeaders });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().open_count).toBe(1);
+    expect(response.json().items).toEqual([expect.objectContaining({
+      target_type: 'story', id: storyId, text: 'Push day', preview_urls: ['https://r2/get/social/p.jpg'], video_urls: ['https://r2/get/social/v_v.mp4'],
+    })]);
+  });
+
+  it('approves and removes stories', async () => {
+    const repo = repository({ applyDecision: vi.fn(async () => ({ author_id: authorId, files: { object_key: 'social/s.jpg', display_key: null, thumb_key: null } })) });
+    const store = storage();
+    const response = await adminApp(repo, store).inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${storyId}`, headers: adminHeaders, payload: { target_type: 'story', action: 'remove' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().item).toEqual({ id: storyId, target_type: 'story', moderation_status: 'removed' });
+    expect(repo.applyDecision).toHaveBeenCalledWith(storyId, admin.id, 'remove', null);
+    expect(store.deleteObject).toHaveBeenCalledWith('social/s.jpg');
+
+    const gone = repository({ applyDecision: vi.fn(async () => null) });
+    const missing = await adminApp(gone).inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${storyId}`, headers: adminHeaders, payload: { target_type: 'story', action: 'approve' },
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('keeps the queue admin-only', async () => {
+    const repo = repository();
+    const response = await adminApp(repo).inject({
+      method: 'PATCH', url: `/v1/admin/social/moderation/${storyId}`, headers, payload: { target_type: 'story', action: 'approve' },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(repo.applyDecision).not.toHaveBeenCalled();
+  });
+});
+
+describe('story reports', () => {
+  it('builds a report target for visible stories of others only', async () => {
+    const service = createStoryService({
+      repository: repository(), followRepository: followRepo(), conversations: conversations(), storage: storage(), moderation: moderation(),
+      signAvatars: async () => new Map(), lookupRole: async () => 'user',
+    });
+    expect(await service.reportTarget(me.id, storyId)).toEqual({
+      target_user_id: authorId,
+      snapshot: expect.objectContaining({ story_id: storyId, author_username: 'bravo', text: 'Push day', kind: 'image' }),
+    });
+    expect(await service.reportPreviewUrls(storyId)).toEqual(['https://r2/get/social/s_t.jpg']);
+
+    const own = createStoryService({
+      repository: repository({ getStory: vi.fn(async () => storyRow({ author_id: me.id })) }), followRepository: followRepo(),
+      conversations: conversations(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(), lookupRole: async () => 'user',
+    });
+    expect(await own.reportTarget(me.id, storyId)).toBeNull();
+  });
+});

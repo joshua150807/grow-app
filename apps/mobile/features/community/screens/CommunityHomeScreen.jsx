@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
@@ -19,6 +19,10 @@ import { useConversations } from '../hooks/useConversations';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useFriendsOverview } from '../hooks/useFriendsOverview';
 import { communityStyles as styles } from '../styles/communityStyles';
+import FollowingFeed from '../../social/components/FollowingFeed';
+import { useSocialAvailability } from '../../social/socialAvailability';
+
+const FEED_INSET = s(16);
 
 function formatSuspension(value) {
   const date = value ? new Date(value) : null;
@@ -31,6 +35,12 @@ export default function CommunityHomeScreen() {
   const overview = useFriendsOverview();
   const currentUserId = useCurrentUserId();
   const [segment, setSegment] = useState('chats');
+  const socialAvailable = useSocialAvailability() === true;
+  const feedRef = useRef(null);
+  const [scrollY, setScrollY] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [screenFocused, setScreenFocused] = useState(true);
+  const showFeed = socialAvailable && segment === 'feed';
   const termsAccepted = community.state?.termsAccepted === true;
   const chats = useConversations({ enabled: termsAccepted });
   const showCommunityLoading = useDelayedLoading(community.loading && !community.state, 300);
@@ -45,6 +55,27 @@ export default function CommunityHomeScreen() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [termsAccepted])
   );
+
+  // Feed (S8): loads when the segment opens and on every focus (refs attach before effects run);
+  // videos pause while another screen is on top.
+  useFocusEffect(
+    useCallback(() => {
+      setScreenFocused(true);
+      if (showFeed) void feedRef.current?.reload();
+      return () => setScreenFocused(false);
+    }, [showFeed])
+  );
+
+  useEffect(() => {
+    if (!socialAvailable && segment === 'feed') setSegment('chats');
+  }, [segment, socialAvailable]);
+
+  const handleScroll = useCallback((event) => {
+    if (!showFeed) return;
+    const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+    setScrollY(contentOffset.y);
+    if (contentOffset.y + layoutMeasurement.height > contentSize.height - 600) feedRef.current?.loadMore();
+  }, [showFeed]);
 
   if (!community.state) {
     return (
@@ -96,12 +127,28 @@ export default function CommunityHomeScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        onScroll={handleScroll}
+        scrollEventThrottle={120}
+        onLayout={(event) => setViewportHeight(event.nativeEvent.layout.height)}
+      >
         <View style={[styles.header, styles.row]}>
           <View style={styles.rowText}>
             <Text style={styles.title}>COMMUNITY</Text>
-            <Text style={styles.subtitle}>Chats und Freunde auf Grow</Text>
+            <Text style={styles.subtitle}>{socialAvailable ? 'Feed, Chats und Freunde auf Grow' : 'Chats und Freunde auf Grow'}</Text>
           </View>
+          {socialAvailable ? (
+            <Pressable
+              onPress={() => router.push('/social/create-post')}
+              style={[styles.topBarAction, { marginRight: s(8) }]}
+              accessibilityLabel="Beitrag erstellen"
+              accessibilityRole="button"
+            >
+              <Ionicons name="add-circle-outline" size={s(21)} color={COLORS.softGold} />
+            </Pressable>
+          ) : null}
           <Pressable
             onPress={() => router.push('/community/search')}
             style={styles.topBarAction}
@@ -123,12 +170,21 @@ export default function CommunityHomeScreen() {
           value={segment}
           onChange={setSegment}
           segments={[
+            ...(socialAvailable ? [{ key: 'feed', label: 'Feed' }] : []),
             { key: 'chats', label: 'Chats', badge: chats.conversations.some((item) => item.unreadCount > 0) },
             { key: 'friends', label: 'Freunde', badge: incomingCount > 0 },
           ]}
         />
 
-        {segment === 'chats' ? (
+        {showFeed ? (
+          <FollowingFeed
+            ref={feedRef}
+            horizontalInset={FEED_INSET}
+            scrollY={scrollY}
+            viewportHeight={viewportHeight}
+            active={screenFocused}
+          />
+        ) : segment === 'chats' ? (
           <View>
             <ErrorBanner message={chats.error} onDismiss={() => chats.setError(null)} />
             <Pressable

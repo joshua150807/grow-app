@@ -1,5 +1,6 @@
 export type ModerationDecision = 'approved' | 'pending_review' | 'blocked';
-export type ModerationProviderName = 'openai' | 'word_filter' | 'unavailable';
+/** manual: no automatic check exists (videos), a person decides. */
+export type ModerationProviderName = 'openai' | 'word_filter' | 'unavailable' | 'manual';
 
 export type ModerationInput =
   | { kind: 'image'; url: string }

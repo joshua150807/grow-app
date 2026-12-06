@@ -15,6 +15,9 @@ export type PostMediaRow = {
   width: number | null;
   height: number | null;
   moderation_status: string;
+  kind: 'image' | 'video';
+  duration_ms: number | null;
+  poster_key: string | null;
 };
 
 export type PostRow = {
@@ -39,6 +42,7 @@ export type PostGridRow = {
   created_at: string;
   media_count: number;
   thumb_key: string | null;
+  kind: 'image' | 'video';
 };
 
 export type CommentRow = {
@@ -66,7 +70,7 @@ export type CreatePostResult =
   | { ok: true; postId: string; status: PostStatus }
   | { ok: false; reason: 'invalid_uploads' | 'blocked_media' };
 
-export type FileKeys = { object_key: string; display_key: string | null; thumb_key: string | null };
+export type FileKeys = { object_key: string; display_key: string | null; thumb_key: string | null; poster_key?: string | null };
 
 export type PostQueueRow = PostRow & { categories: string[] | null };
 export type CommentQueueRow = CommentRow & { post_author_id: string; categories: string[] | null };
@@ -185,7 +189,10 @@ const POST_SELECT = `
         'object_key', upload.object_key,
         'width', upload.width,
         'height', upload.height,
-        'moderation_status', upload.moderation_status
+        'moderation_status', upload.moderation_status,
+        'kind', upload.kind,
+        'duration_ms', upload.duration_ms,
+        'poster_key', upload.poster_key
       ) order by media.position)
       from public.post_media as media
       join public.social_media_uploads as upload on upload.id = media.upload_id
@@ -280,12 +287,17 @@ export function createPostRepository(db: Queryable | null = null): PostRepositor
            post.status,
            post.created_at::text as created_at,
            (select count(*)::int from public.post_media as media where media.post_id = post.id) as media_count,
-           (select coalesce(upload.thumb_key, upload.display_key)
-              from public.post_media as media
-              join public.social_media_uploads as upload on upload.id = media.upload_id
-             where media.post_id = post.id
-             order by media.position limit 1) as thumb_key
+           first_media.thumb_key,
+           coalesce(first_media.kind, 'image') as kind
          from public.posts as post
+         left join lateral (
+           select case when upload.kind = 'video' then upload.thumb_key else coalesce(upload.thumb_key, upload.display_key) end as thumb_key,
+                  upload.kind
+             from public.post_media as media
+             join public.social_media_uploads as upload on upload.id = media.upload_id
+            where media.post_id = post.id
+            order by media.position limit 1
+         ) as first_media on true
          where post.author_id = $1
            and (post.status = 'published' or ($2 and post.status = 'pending_review'))
            and ($3::timestamptz is null or (post.created_at, post.id) < ($3::timestamptz, $4::uuid))
@@ -371,7 +383,7 @@ export function createPostRepository(db: Queryable | null = null): PostRepositor
            set status = 'deleted', deleted_at = now()
            from public.post_media as media
            where media.post_id = $1 and media.upload_id = upload.id
-           returning upload.object_key, upload.display_key, upload.thumb_key`,
+           returning upload.object_key, upload.display_key, upload.thumb_key, upload.poster_key`,
           [postId],
         );
         await client.query(`delete from public.posts where id = $1`, [postId]);
@@ -574,7 +586,7 @@ async function removePost(client: Pick<pg.PoolClient, 'query'>, postId: string):
      set status = 'deleted', deleted_at = now(), moderation_status = 'blocked'
      from public.post_media as media
      where media.post_id = $1 and media.upload_id = upload.id
-     returning upload.object_key, upload.display_key, upload.thumb_key`,
+     returning upload.object_key, upload.display_key, upload.thumb_key, upload.poster_key`,
     [postId],
   );
   return files.rows;

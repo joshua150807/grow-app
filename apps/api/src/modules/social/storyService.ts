@@ -1,0 +1,445 @@
+import { requireAdminOrCeoFromProfile } from '../../auth/permissions.js';
+import { createProfileRoleLookup, type ProfileRoleLookup } from '../../auth/profileRoleRepository.js';
+import type { AuthUser } from '../../auth/types.js';
+import { config } from '../../config/index.js';
+import { AppError } from '../../errors/appError.js';
+import { createAvatarUrlSigner, type AvatarUrlSigner } from '../community/avatarUrls.js';
+import { throwCommunityDbError } from '../community/communityErrors.js';
+import { createConversationRepository, type ConversationRepository } from '../community/conversationRepository.js';
+import { decodeOptionalCursor, encodeCursor } from '../community/cursor.js';
+import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
+import { getConfiguredModerationService, type ModerationService } from '../moderation/moderationService.js';
+import type { ModerationOutcome } from '../moderation/moderationTypes.js';
+import { createFollowRepository, type FollowRepository } from './followRepository.js';
+import { canViewContent } from './followService.js';
+import { deleteUploadFiles } from './mediaUploadService.js';
+import type { FileKeys } from './postRepository.js';
+import { createStoryRepository, type StoryRepository, type StoryRow } from './storyRepository.js';
+import {
+  createHighlightSchema,
+  createStorySchema,
+  cursorQuerySchema,
+  MAX_HIGHLIGHTS,
+  MAX_STORIES_PER_DAY,
+  STORY_ARCHIVE_PAGE_SIZE,
+  STORY_URL_TTL_SECONDS,
+  STORY_VIEWERS_PAGE_SIZE,
+  storyParamsSchema,
+  storyReplySchema,
+  updateHighlightSchema,
+  type Highlight,
+  type Story,
+  type StoryOverlay,
+  type StoryTrayItem,
+} from './storySchemas.js';
+
+export type StoryViewer = { id: string; username: string; avatar_url: string | null; viewed_at: string };
+
+export type StoryQueueItem = {
+  id: string;
+  target_type: 'story';
+  moderation_status: 'pending_review';
+  owner: { id: string; username: string | null };
+  text: string;
+  categories: string[];
+  preview_urls: string[];
+  video_urls: string[];
+  created_at: string;
+};
+
+export type StoryService = {
+  createStory(user: AuthUser, body: unknown): Promise<Story>;
+  tray(user: AuthUser): Promise<{ items: StoryTrayItem[] }>;
+  listUserStories(user: AuthUser, params: unknown): Promise<{ stories: Story[] }>;
+  markViewed(user: AuthUser, params: unknown): Promise<void>;
+  listViewers(user: AuthUser, params: unknown, query: unknown): Promise<{ viewers: StoryViewer[]; view_count: number; next_cursor: string | null }>;
+  deleteStory(user: AuthUser, params: unknown): Promise<void>;
+  /** Text reply into the direct chat (friends only, like every chat). */
+  reply(user: AuthUser, params: unknown, body: unknown): Promise<{ conversation_id: string; message_id: string; inserted: boolean }>;
+  archive(user: AuthUser, query: unknown): Promise<{ stories: Story[]; next_cursor: string | null }>;
+  listHighlights(user: AuthUser, params: unknown): Promise<{ highlights: Highlight[] }>;
+  getHighlight(user: AuthUser, params: unknown): Promise<{ highlight: Highlight; stories: Story[] }>;
+  createHighlight(user: AuthUser, body: unknown): Promise<Highlight>;
+  updateHighlight(user: AuthUser, params: unknown, body: unknown): Promise<Highlight>;
+  deleteHighlight(user: AuthUser, params: unknown): Promise<void>;
+  listQueue(user: AuthUser, limit: number, offset: number): Promise<{ items: StoryQueueItem[]; count: number }>;
+  review(user: AuthUser, storyId: string, action: 'approve' | 'remove', note: string | null): Promise<boolean>;
+  /** For reports (S7 flow): what a report stores; null if the reporter may not see it or it is their own. */
+  reportTarget(viewerId: string, storyId: string): Promise<{ target_user_id: string; snapshot: Record<string, unknown> } | null>;
+  reportPreviewUrls(storyId: string): Promise<string[]>;
+  removeAsAdmin(adminId: string, storyId: string, note: string | null): Promise<boolean>;
+};
+
+export type StoryServiceDeps = {
+  repository?: StoryRepository;
+  followRepository?: FollowRepository;
+  conversations?: ConversationRepository;
+  storage?: MediaStorage | null;
+  moderation?: ModerationService;
+  signAvatars?: AvatarUrlSigner;
+  lookupRole?: ProfileRoleLookup;
+  warn?: (context: Record<string, unknown>, message: string) => void;
+};
+
+const STORY_NOT_FOUND = () => new AppError(404, 'STORY_NOT_FOUND', 'Story not found.');
+const HIGHLIGHT_NOT_FOUND = () => new AppError(404, 'HIGHLIGHT_NOT_FOUND', 'Highlight not found.');
+
+/** Text the content check reads: every text layer plus emoji (emoji alone rarely matter, but are cheap). */
+export function overlayText(overlays: StoryOverlay[]): string {
+  return overlays
+    .map((overlay) => (overlay.type === 'text' ? overlay.text : overlay.emoji))
+    .join('\n')
+    .trim();
+}
+
+export function storyReplyBody(body: string): string {
+  return `Story-Antwort: ${body}`;
+}
+
+async function guard<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    throwCommunityDbError(error);
+  }
+}
+
+export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
+  const repository = deps.repository ?? createStoryRepository();
+  const follows = deps.followRepository ?? createFollowRepository();
+  const conversations = deps.conversations ?? createConversationRepository();
+  const storageOrNull = deps.storage === undefined ? getConfiguredMediaStorage(config) : deps.storage;
+  const moderation = deps.moderation ?? getConfiguredModerationService();
+  const signAvatars = deps.signAvatars ?? createAvatarUrlSigner();
+  const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
+  const warn = deps.warn ?? (() => undefined);
+
+  const sign = (key: string | null) => (key && storageOrNull
+    ? storageOrNull.createReadUrl(key, STORY_URL_TTL_SECONDS)
+    : Promise.resolve(null));
+
+  async function toStory(viewerId: string, row: StoryRow, avatars?: Map<string, string>): Promise<Story> {
+    const avatarMap = avatars ?? await signAvatars([row.author_avatar_path]);
+    const isOwn = row.author_id === viewerId;
+    const [url, thumbUrl, posterUrl] = await Promise.all([
+      sign(row.display_key ?? row.object_key),
+      sign(row.thumb_key ?? (row.kind === 'image' ? row.display_key : null)),
+      sign(row.poster_key),
+    ]);
+    return {
+      id: row.id,
+      author: {
+        id: row.author_id,
+        username: row.author_username,
+        avatar_url: row.author_avatar_path ? avatarMap.get(row.author_avatar_path) ?? null : null,
+      },
+      media: {
+        kind: row.kind,
+        url,
+        thumb_url: thumbUrl,
+        poster_url: posterUrl,
+        duration_seconds: row.duration_ms ? Math.round(row.duration_ms / 100) / 10 : null,
+        width: row.width,
+        height: row.height,
+      },
+      overlays: row.overlays ?? [],
+      status: row.status,
+      created_at: row.created_at,
+      expires_at: row.expires_at,
+      is_active: row.is_active,
+      is_own: isOwn,
+      seen_by_me: row.seen_by_me,
+      view_count: isOwn ? row.view_count : null,
+    };
+  }
+
+  async function canViewAuthor(viewerId: string, authorId: string): Promise<boolean> {
+    if (viewerId === authorId) return true;
+    const profile = await follows.getProfile(viewerId, authorId);
+    return Boolean(profile && canViewContent(viewerId, profile));
+  }
+
+  /**
+   * The author sees own stories except removed ones. Others see published stories on profiles they
+   * may view: active ones, or expired ones the author kept in a highlight.
+   */
+  async function canSee(viewerId: string, row: StoryRow, options: { activeOnly: boolean }): Promise<boolean> {
+    if (row.status === 'removed') return false;
+    if (row.author_id === viewerId) return true;
+    if (row.status !== 'published') return false;
+    if (options.activeOnly && !row.is_active) return false;
+    return canViewAuthor(viewerId, row.author_id);
+  }
+
+  async function loadVisible(viewerId: string, storyId: string, activeOnly: boolean): Promise<StoryRow> {
+    const row = await repository.getStory(viewerId, storyId);
+    if (!row || !(await canSee(viewerId, row, { activeOnly }))) throw STORY_NOT_FOUND();
+    return row;
+  }
+
+  async function moderateOverlays(overlays: StoryOverlay[]): Promise<ModerationOutcome | null> {
+    const text = overlayText(overlays);
+    if (!text) return null;
+    try {
+      return await moderation.moderateText(text);
+    } catch {
+      return { decision: 'pending_review', provider: 'unavailable', flagged: false, categories: [], scores: null, error: 'Moderation could not run', attempts: 0 };
+    }
+  }
+
+  async function removeFiles(files: FileKeys | null) {
+    if (!storageOrNull || !files || !files.object_key) return;
+    try {
+      await deleteUploadFiles(storageOrNull, files);
+    } catch {
+      warn({ event: 'social_story_files_delete_failed' }, 'Story files could not be deleted');
+    }
+  }
+
+  async function toHighlight(row: { id: string; title: string; story_count: number; created_at: string; cover_key: string | null }): Promise<Highlight> {
+    return { id: row.id, title: row.title, cover_url: await sign(row.cover_key), story_count: row.story_count, created_at: row.created_at };
+  }
+
+  async function ownHighlight(ownerId: string, highlightId: string) {
+    const highlights = await repository.listHighlights(ownerId);
+    return highlights.find((item) => item.id === highlightId) ?? null;
+  }
+
+  async function requireAdmin(user: AuthUser) {
+    await requireAdminOrCeoFromProfile(user, lookupRole);
+  }
+
+  return {
+    async createStory(user, body) {
+      const input = createStorySchema.parse(body);
+      await guard(() => repository.assertCanAct(user.id));
+      if (await repository.countRecentStories(user.id) >= MAX_STORIES_PER_DAY) {
+        throw new AppError(429, 'RATE_LIMITED', 'Daily story limit reached. Please try again tomorrow.');
+      }
+      const overlayOutcome = await moderateOverlays(input.overlays);
+      const result = await guard(() => repository.createStory({
+        authorId: user.id,
+        uploadId: input.upload_id,
+        overlays: input.overlays,
+        overlayOutcome,
+      }));
+      if (!result.ok) {
+        throw new AppError(422, 'POST_MEDIA_INVALID', result.reason === 'blocked_media'
+          ? 'This image or video was blocked by the content check.'
+          : 'The upload is not ready, already used or does not belong to you.');
+      }
+      const row = await repository.getStory(user.id, result.storyId);
+      if (!row) throw STORY_NOT_FOUND();
+      return toStory(user.id, row);
+    },
+
+    async tray(user) {
+      const rows = await repository.listTray(user.id);
+      const avatars = await signAvatars(rows.map((row) => row.author_avatar_path));
+      return {
+        items: rows.map((row) => ({
+          author: {
+            id: row.author_id,
+            username: row.author_username,
+            avatar_url: row.author_avatar_path ? avatars.get(row.author_avatar_path) ?? null : null,
+          },
+          is_own: row.author_id === user.id,
+          has_unseen: row.unseen_count > 0,
+          story_count: row.story_count,
+          latest_at: row.latest_at,
+        })),
+      };
+    },
+
+    async listUserStories(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      if (id !== user.id) {
+        const profile = await follows.getProfile(user.id, id);
+        if (!profile) throw new AppError(404, 'USER_NOT_FOUND', 'User not found.');
+        if (!canViewContent(user.id, profile)) return { stories: [] };
+      }
+      const rows = await repository.listActiveStories(user.id, id);
+      const avatars = await signAvatars(rows.slice(0, 1).map((row) => row.author_avatar_path));
+      return { stories: await Promise.all(rows.map((row) => toStory(user.id, row, avatars))) };
+    },
+
+    async markViewed(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      const row = await loadVisible(user.id, id, true);
+      if (row.author_id === user.id) return;
+      await repository.recordView(id, user.id);
+    },
+
+    async listViewers(user, params, query) {
+      const { id } = storyParamsSchema.parse(params);
+      const { cursor } = cursorQuerySchema.parse(query ?? {});
+      const row = await repository.getStory(user.id, id);
+      if (!row || row.author_id !== user.id || row.status === 'removed') throw STORY_NOT_FOUND();
+      const rows = await repository.listViewers(id, decodeOptionalCursor(cursor), STORY_VIEWERS_PAGE_SIZE + 1);
+      const visible = rows.slice(0, STORY_VIEWERS_PAGE_SIZE);
+      const avatars = await signAvatars(visible.map((viewer) => viewer.avatar_path));
+      const last = visible[visible.length - 1];
+      return {
+        viewers: visible.map((viewer) => ({
+          id: viewer.id,
+          username: viewer.username,
+          avatar_url: viewer.avatar_path ? avatars.get(viewer.avatar_path) ?? null : null,
+          viewed_at: viewer.viewed_at,
+        })),
+        view_count: row.view_count,
+        next_cursor: rows.length > STORY_VIEWERS_PAGE_SIZE && last ? encodeCursor({ t: last.viewed_at, id: last.id }) : null,
+      };
+    },
+
+    async deleteStory(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      const files = await repository.deleteStory(id, user.id);
+      if (!files) throw STORY_NOT_FOUND();
+      await removeFiles(files);
+    },
+
+    async reply(user, params, body) {
+      const { id } = storyParamsSchema.parse(params);
+      const input = storyReplySchema.parse(body);
+      const row = await loadVisible(user.id, id, true);
+      if (row.author_id === user.id) throw new AppError(400, 'VALIDATION_ERROR', 'You cannot reply to your own story.');
+      // Chats stay friends-only: the database refuses a direct chat without a friendship.
+      const conversationId = await guard(() => conversations.getOrCreateDirect(user.id, row.author_id));
+      const sent = await guard(() => conversations.sendMessage(user.id, conversationId, {
+        client_message_id: input.client_message_id,
+        kind: 'text',
+        body: storyReplyBody(input.body),
+      }));
+      return { conversation_id: conversationId, message_id: sent.message_id, inserted: sent.inserted };
+    },
+
+    async archive(user, query) {
+      const { cursor } = cursorQuerySchema.parse(query ?? {});
+      const rows = await repository.listArchive(user.id, decodeOptionalCursor(cursor), STORY_ARCHIVE_PAGE_SIZE + 1);
+      const visible = rows.slice(0, STORY_ARCHIVE_PAGE_SIZE);
+      const avatars = await signAvatars(visible.slice(0, 1).map((row) => row.author_avatar_path));
+      const last = visible[visible.length - 1];
+      return {
+        stories: await Promise.all(visible.map((row) => toStory(user.id, row, avatars))),
+        next_cursor: rows.length > STORY_ARCHIVE_PAGE_SIZE && last ? encodeCursor({ t: last.created_at, id: last.id }) : null,
+      };
+    },
+
+    async listHighlights(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      if (!(await canViewAuthor(user.id, id))) return { highlights: [] };
+      const rows = await repository.listHighlights(id);
+      return { highlights: await Promise.all(rows.map(toHighlight)) };
+    },
+
+    async getHighlight(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      const base = await repository.getHighlight(id);
+      if (!base || !(await canViewAuthor(user.id, base.owner_id))) throw HIGHLIGHT_NOT_FOUND();
+      const summary = await ownHighlight(base.owner_id, id);
+      if (!summary) throw HIGHLIGHT_NOT_FOUND();
+      const rows = await repository.listHighlightStories(user.id, id);
+      const avatars = await signAvatars(rows.slice(0, 1).map((row) => row.author_avatar_path));
+      return {
+        highlight: await toHighlight(summary),
+        stories: await Promise.all(rows.map((row) => toStory(user.id, row, avatars))),
+      };
+    },
+
+    async createHighlight(user, body) {
+      const input = createHighlightSchema.parse(body);
+      if (await repository.countHighlights(user.id) >= MAX_HIGHLIGHTS) {
+        throw new AppError(429, 'RATE_LIMITED', 'You have reached the highlight limit.');
+      }
+      const highlightId = await repository.createHighlight(user.id, input.title, [...new Set(input.story_ids)]);
+      if (!highlightId) throw STORY_NOT_FOUND();
+      const summary = await ownHighlight(user.id, highlightId);
+      // Only held stories (not yet published) in it: still return the highlight to its owner.
+      return summary
+        ? toHighlight(summary)
+        : { id: highlightId, title: input.title, cover_url: null, story_count: 0, created_at: new Date().toISOString() };
+    },
+
+    async updateHighlight(user, params, body) {
+      const { id } = storyParamsSchema.parse(params);
+      const input = updateHighlightSchema.parse(body);
+      const updated = await repository.updateHighlight(id, user.id, {
+        title: input.title,
+        addStoryIds: input.add_story_ids,
+        removeStoryIds: input.remove_story_ids,
+        coverStoryId: input.cover_story_id,
+      });
+      if (!updated) throw HIGHLIGHT_NOT_FOUND();
+      const summary = await ownHighlight(user.id, id);
+      if (summary) return toHighlight(summary);
+      const base = await repository.getHighlight(id);
+      if (!base) throw HIGHLIGHT_NOT_FOUND();
+      return { id, title: base.title, cover_url: null, story_count: 0, created_at: base.created_at };
+    },
+
+    async deleteHighlight(user, params) {
+      const { id } = storyParamsSchema.parse(params);
+      if (!(await repository.deleteHighlight(id, user.id))) throw HIGHLIGHT_NOT_FOUND();
+    },
+
+    async listQueue(user, limit, offset) {
+      await requireAdmin(user);
+      const [rows, count] = await Promise.all([repository.listQueue(limit, offset), repository.countQueue()]);
+      return {
+        items: await Promise.all(rows.map(async (row) => {
+          const preview = await sign(row.kind === 'video' ? row.poster_key ?? row.thumb_key : row.display_key ?? row.object_key);
+          const video = row.kind === 'video' ? await sign(row.display_key ?? row.object_key) : null;
+          return {
+            id: row.id,
+            target_type: 'story' as const,
+            moderation_status: 'pending_review' as const,
+            owner: { id: row.author_id, username: row.author_username },
+            text: overlayText(row.overlays ?? []),
+            categories: row.categories ?? [],
+            preview_urls: preview ? [preview] : [],
+            video_urls: video ? [video] : [],
+            created_at: row.created_at,
+          };
+        })),
+        count,
+      };
+    },
+
+    async review(user, storyId, action, note) {
+      await requireAdmin(user);
+      const result = await repository.applyDecision(storyId, user.id, action, note);
+      if (!result) return false;
+      await removeFiles(result.files);
+      return true;
+    },
+
+    async reportTarget(viewerId, storyId) {
+      const row = await repository.getStory(viewerId, storyId);
+      if (!row || row.author_id === viewerId || !(await canSee(viewerId, row, { activeOnly: false }))) return null;
+      return {
+        target_user_id: row.author_id,
+        snapshot: {
+          story_id: row.id,
+          author_username: row.author_username,
+          kind: row.kind,
+          text: overlayText(row.overlays ?? []).slice(0, 500),
+          story_created_at: row.created_at,
+        },
+      };
+    },
+
+    async reportPreviewUrls(storyId) {
+      const row = await repository.getStory(storyId, storyId);
+      if (!row) return [];
+      const url = await sign(row.kind === 'video' ? row.thumb_key ?? row.poster_key : row.thumb_key ?? row.display_key);
+      return url ? [url] : [];
+    },
+
+    async removeAsAdmin(adminId, storyId, note) {
+      const files = await repository.removeStory(storyId, adminId, note);
+      if (!files) return false;
+      await removeFiles(files);
+      return true;
+    },
+  };
+}

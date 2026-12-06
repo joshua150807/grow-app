@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier } from '../src/auth/types.js';
@@ -38,6 +39,8 @@ function uploadRow(overrides: Partial<MediaUploadRow> = {}): MediaUploadRow {
     width: null,
     height: null,
     attached_at: null,
+    duration_ms: null,
+    poster_key: null,
     ...overrides,
   };
 }
@@ -45,7 +48,9 @@ function uploadRow(overrides: Partial<MediaUploadRow> = {}): MediaUploadRow {
 function repository(overrides: Partial<MediaUploadRepository> = {}): MediaUploadRepository {
   return {
     countRecentUploads: vi.fn(async () => ({ open: 0, day: 0 })),
-    insertUpload: vi.fn(async (input) => uploadRow({ id: input.id, object_key: input.objectKey, declared_bytes: input.declaredBytes })),
+    insertUpload: vi.fn(async (input) => uploadRow({
+      id: input.id, object_key: input.objectKey, declared_bytes: input.declaredBytes, kind: input.kind, content_type: input.contentType,
+    })),
     getUpload: vi.fn(async () => uploadRow()),
     claimForProcessing: vi.fn(async () => uploadRow({ status: 'processing' })),
     releaseProcessing: vi.fn(async () => undefined),
@@ -57,6 +62,8 @@ function repository(overrides: Partial<MediaUploadRepository> = {}): MediaUpload
       thumb_key: files.thumbKey,
       width: files.width,
       height: files.height,
+      duration_ms: files.durationMs ?? null,
+      poster_key: files.posterKey ?? null,
       moderation_status: outcome.decision,
       ready_at: NOW.toISOString(),
     })),
@@ -78,6 +85,7 @@ function storage(overrides: Partial<MediaStorage> = {}): MediaStorage {
     createReadUrl: vi.fn(async (key) => `https://r2/get/${key}`),
     headObject: vi.fn(async () => ({ size: 2048, contentType: 'image/jpeg' })),
     readPrefix: vi.fn(async () => JPEG),
+    readRange: vi.fn(async () => new Uint8Array()),
     getObject: vi.fn(async () => JPEG),
     putObject: vi.fn(async () => undefined),
     deleteObject: vi.fn(async () => undefined),
@@ -181,8 +189,10 @@ describe('social media uploads API', () => {
 
   it.each([
     [{ ...createBody, content_type: 'image/heic' }],
-    [{ ...createBody, content_type: 'video/mp4' }],
+    [{ ...createBody, content_type: 'video/webm' }],
     [{ ...createBody, byte_size: MAX_IMAGE_BYTES + 1 }],
+    [{ ...createBody, content_type: 'video/mp4', byte_size: 100 * 1024 * 1024 + 1 }],
+    [{ ...createBody, purpose: 'story', content_type: 'video/mp4', byte_size: 50 * 1024 * 1024 + 1 }],
     [{ ...createBody, byte_size: 0 }],
     [{ ...createBody, purpose: 'avatar' }],
     [{ ...createBody, object_key: 'social/other/x.jpg' }],
@@ -396,6 +406,7 @@ describe('admin social moderation API', () => {
         categories: ['sexual/minors'],
         error: null,
         preview_url: `https://r2/get/${uploadRow().object_key}`,
+        video_url: null,
         created_at: queueRow.created_at,
         checked_at: NOW.toISOString(),
       }],
@@ -437,5 +448,115 @@ describe('admin social moderation API', () => {
       method: 'PATCH', url: `/v1/admin/social/moderation/${uploadId}`, headers: adminHeaders, payload: { action: 'publish' },
     });
     expect(response.statusCode).toBe(400);
+  });
+});
+
+describe('video uploads (S11)', () => {
+  const videoId = '55555555-5555-4555-8555-555555555555';
+  const posterId = '66666666-6666-4666-8666-666666666666';
+  const fixture = (name: string) => readFile(new URL(`./fixtures/${name}`, import.meta.url)).then((buffer) => new Uint8Array(buffer));
+
+  function videoApp(repo: MediaUploadRepository, store: MediaStorage, videoEnabled = true) {
+    return buildApp({
+      authTokenVerifier: verify,
+      socialEnabled: true,
+      rateLimit: { disabled: true },
+      communityNotifier: notifier(),
+      mediaUploadService: createMediaUploadService({
+        repository: repo, storage: store, moderation: moderation(), processImage: processed, now: () => NOW, videoEnabled: () => videoEnabled,
+        lookupRole: async () => 'user',
+      }),
+    });
+  }
+
+  const videoRow = (overrides: Partial<MediaUploadRow> = {}) => uploadRow({
+    id: videoId, kind: 'video', content_type: 'video/mp4', object_key: objectKeyFor(me.id, videoId, 'video/mp4'), declared_bytes: 0, ...overrides,
+  });
+
+  async function setup(file: string, overrides: { poster?: Partial<MediaUploadRow> | null; purpose?: 'post' | 'story' } = {}) {
+    const bytes = await fixture(file);
+    const video = videoRow({ declared_bytes: bytes.byteLength, purpose: overrides.purpose ?? 'post' });
+    const poster = overrides.poster === null ? null : uploadRow({
+      id: posterId, status: 'ready', moderation_status: 'approved', display_key: 'social/me/p_d.jpg', thumb_key: 'social/me/p_t.jpg', width: 1080, height: 1920,
+      ...overrides.poster,
+    });
+    const repo = repository({
+      getUpload: vi.fn(async (id: string) => (id === posterId ? poster : video)),
+      claimForProcessing: vi.fn(async () => ({ ...video, status: 'processing' as const })),
+    });
+    const store = storage({
+      headObject: vi.fn(async () => ({ size: bytes.byteLength, contentType: 'video/mp4' })),
+      readPrefix: vi.fn(async () => bytes.subarray(0, 16)),
+      getObject: vi.fn(async () => bytes),
+    });
+    return { repo, store, bytes };
+  }
+
+  it('creates video upload grants with an mp4 key and refuses them while videos are switched off', async () => {
+    const repo = repository();
+    const response = await videoApp(repo, storage()).inject({
+      method: 'POST', url: '/v1/social/media/uploads', headers, payload: { purpose: 'post', content_type: 'video/mp4', byte_size: 50_000_000 },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(repo.insertUpload).toHaveBeenCalledWith(expect.objectContaining({ kind: 'video', contentType: 'video/mp4' }));
+    expect(response.json().upload.kind).toBe('video');
+    expect(response.json().upload_url).toMatch(/\.mp4$/);
+
+    const off = await videoApp(repository(), storage(), false).inject({
+      method: 'POST', url: '/v1/social/media/uploads', headers, payload: { purpose: 'post', content_type: 'video/mp4', byte_size: 1000 },
+    });
+    expect(off.statusCode).toBe(403);
+  });
+
+  it('checks the video, strips metadata, keeps the poster and always queues it for a person', async () => {
+    const { repo, store } = await setup('clip_metadata.mov');
+    const response = await videoApp(repo, store).inject({
+      method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers, payload: { poster_upload_id: posterId },
+    });
+    expect(response.statusCode).toBe(200);
+    const [key, body] = (store.putObject as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(key).toMatch(/_v\.mp4$/);
+    expect(Buffer.from(body as Uint8Array).toString('latin1')).not.toContain('+48.1351');
+    expect(store.deleteObject).toHaveBeenCalledWith(videoRow().object_key);
+    const [, files, outcome] = (repo.markReady as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    expect(files).toMatchObject({ durationMs: 2500, thumbKey: 'social/me/p_t.jpg', posterKey: 'social/me/p_d.jpg', width: 1080, height: 1920 });
+    expect(outcome).toMatchObject({ decision: 'pending_review', provider: 'manual' });
+    expect(repo.markDeleted).toHaveBeenCalledWith(posterId);
+    expect(response.json().upload).toMatchObject({ kind: 'video', moderation_status: 'pending_review', duration_ms: 2500 });
+  });
+
+  it('blocks a video whose poster was blocked and works without a poster', async () => {
+    const blocked = await setup('clip_faststart.mp4', { poster: { moderation_status: 'blocked' } });
+    await videoApp(blocked.repo, blocked.store).inject({ method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers, payload: { poster_upload_id: posterId } });
+    expect((blocked.repo.markReady as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toMatchObject({ decision: 'blocked' });
+
+    const plain = await setup('clip_faststart.mp4', { poster: null });
+    const response = await videoApp(plain.repo, plain.store).inject({ method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers });
+    expect(response.statusCode).toBe(200);
+    expect((plain.repo.markReady as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toMatchObject({ thumbKey: null, width: 64, height: 48 });
+  });
+
+  it('refuses foreign or used posters, non-videos and too long videos', async () => {
+    for (const poster of [{ owner_id: admin.id }, { attached_at: 't' }, { kind: 'video' as const }, { status: 'pending' as const }]) {
+      const { repo, store } = await setup('clip_faststart.mp4', { poster });
+      const response = await videoApp(repo, store).inject({ method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers, payload: { poster_upload_id: posterId } });
+      expect(response.statusCode).toBe(422);
+      expect(repo.claimForProcessing).not.toHaveBeenCalled();
+    }
+
+    const notVideo = await setup('clip_faststart.mp4', { poster: null });
+    (notVideo.store.readPrefix as ReturnType<typeof vi.fn>).mockResolvedValue(JPEG);
+    const invalid = await videoApp(notVideo.repo, notVideo.store).inject({ method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers });
+    expect(invalid.json().error.code).toBe('MEDIA_UPLOAD_INVALID');
+    expect(notVideo.repo.markDeleted).toHaveBeenCalledWith(videoId);
+
+    // 32 s: too long for a story (30 s), fine for a post (60 s).
+    const story = await setup('clip_long.mp4', { poster: null, purpose: 'story' });
+    const tooLong = await videoApp(story.repo, story.store).inject({ method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers });
+    expect(tooLong.statusCode).toBe(422);
+    expect(tooLong.json().error.code).toBe('MEDIA_VIDEO_TOO_LONG');
+    expect(story.repo.markDeleted).toHaveBeenCalledWith(videoId);
+    const post = await setup('clip_long.mp4', { poster: null, purpose: 'post' });
+    expect((await videoApp(post.repo, post.store).inject({ method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers })).statusCode).toBe(200);
   });
 });

@@ -5,13 +5,19 @@ import type { AuthUser } from '../../auth/types.js';
 import { config } from '../../config/index.js';
 import { AppError } from '../../errors/appError.js';
 import { detectImageType, IMAGE_EXTENSIONS, SIGNATURE_BYTES } from '../media/fileSignature.js';
+import { detectVideoType, readVideoInfo, stripVideoMetadata, VIDEO_EXTENSIONS } from '../media/videoInfo.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
 import { processImage, type ImageProcessor } from '../media/imageProcessor.js';
 import { getConfiguredModerationService, type ModerationService } from '../moderation/moderationService.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
 import {
+  completeUploadSchema,
   createUploadSchema,
+  isVideoType,
   MAX_IMAGE_BYTES,
+  MAX_VIDEO_BYTES,
+  MAX_VIDEO_SECONDS,
+  type MediaContentType,
   MAX_OPEN_UPLOADS,
   MAX_UPLOADS_PER_DAY,
   MODERATION_QUEUE_STATUSES,
@@ -34,7 +40,7 @@ import {
 
 export type MediaUploadService = {
   createUpload(user: AuthUser, body: unknown): Promise<UploadGrant>;
-  completeUpload(user: AuthUser, params: unknown): Promise<MediaUpload>;
+  completeUpload(user: AuthUser, params: unknown, body?: unknown): Promise<MediaUpload>;
   getUpload(user: AuthUser, params: unknown): Promise<MediaUpload>;
   deleteUpload(user: AuthUser, params: unknown): Promise<void>;
   listModerationQueue(user: AuthUser, query: unknown): Promise<{ items: ModerationQueueItem[]; open_count: number }>;
@@ -49,23 +55,33 @@ export type MediaUploadServiceDeps = {
   lookupRole?: ProfileRoleLookup;
   processImage?: ImageProcessor;
   now?: () => Date;
+  /** SOCIAL_VIDEO_ENABLED; read on every request. */
+  videoEnabled?: () => boolean;
   warn?: (context: Record<string, unknown>, message: string) => void;
 };
 
 const NOT_FOUND = () => new AppError(404, 'MEDIA_UPLOAD_NOT_FOUND', 'Upload not found.');
 
-/** Every file that belongs to an upload (original, display, thumbnail). */
-export function uploadFileKeys(row: Pick<MediaUploadRow, 'object_key' | 'display_key' | 'thumb_key'>): string[] {
-  return [row.object_key, row.display_key, row.thumb_key].filter((key): key is string => Boolean(key));
+type UploadFiles = Pick<MediaUploadRow, 'object_key' | 'display_key' | 'thumb_key'> & { poster_key?: string | null };
+
+/** Every file that belongs to an upload (original, display, thumbnail, video poster). */
+export function uploadFileKeys(row: UploadFiles): string[] {
+  return [...new Set([row.object_key, row.display_key, row.thumb_key, row.poster_key ?? null])]
+    .filter((key): key is string => Boolean(key));
 }
 
-export async function deleteUploadFiles(storage: MediaStorage, row: Pick<MediaUploadRow, 'object_key' | 'display_key' | 'thumb_key'>) {
+export async function deleteUploadFiles(storage: MediaStorage, row: UploadFiles) {
   await Promise.all(uploadFileKeys(row).map((key) => storage.deleteObject(key)));
 }
 
-export function objectKeyFor(ownerId: string, uploadId: string, contentType: keyof typeof IMAGE_EXTENSIONS): string {
-  return `social/${ownerId}/${uploadId}.${IMAGE_EXTENSIONS[contentType]}`;
+export function objectKeyFor(ownerId: string, uploadId: string, contentType: MediaContentType): string {
+  const extension = isVideoType(contentType) ? VIDEO_EXTENSIONS[contentType] : IMAGE_EXTENSIONS[contentType];
+  return `social/${ownerId}/${uploadId}.${extension}`;
 }
+
+const MANUAL_VIDEO_REVIEW: ModerationOutcome = {
+  decision: 'pending_review', provider: 'manual', flagged: false, categories: [], scores: null, error: null, attempts: 0,
+};
 
 export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): MediaUploadService {
   const repository = deps.repository ?? createMediaUploadRepository();
@@ -73,6 +89,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
   const moderation = deps.moderation ?? getConfiguredModerationService();
   const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
   const now = deps.now ?? (() => new Date());
+  const videoEnabled = deps.videoEnabled ?? (() => config.SOCIAL_VIDEO_ENABLED);
   const process = deps.processImage ?? processImage;
   const warn = deps.warn ?? (() => undefined);
 
@@ -85,10 +102,11 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
 
   async function view(row: MediaUploadRow): Promise<MediaUpload> {
     const ready = row.status === 'ready' && storageOrNull;
+    const thumbSource = row.kind === 'video' ? row.thumb_key : row.thumb_key ?? row.display_key ?? row.object_key;
     const [url, thumbUrl] = ready
       ? await Promise.all([
         storageOrNull.createReadUrl(row.display_key ?? row.object_key, READ_URL_TTL_SECONDS),
-        storageOrNull.createReadUrl(row.thumb_key ?? row.display_key ?? row.object_key, READ_URL_TTL_SECONDS),
+        thumbSource ? storageOrNull.createReadUrl(thumbSource, READ_URL_TTL_SECONDS) : Promise.resolve(null),
       ])
       : [null, null];
     return {
@@ -102,6 +120,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
       thumb_url: thumbUrl,
       width: row.width,
       height: row.height,
+      duration_ms: row.duration_ms,
       created_at: row.created_at,
     };
   }
@@ -129,9 +148,85 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
     await requireAdminOrCeoFromProfile(user, lookupRole);
   }
 
+  /** A poster must be the owner's own checked image that is not used anywhere yet. */
+  async function loadPoster(ownerId: string, posterId: string | null): Promise<MediaUploadRow | null> {
+    if (!posterId) return null;
+    const poster = await repository.getUpload(posterId);
+    if (!poster || poster.owner_id !== ownerId || poster.kind !== 'image' || poster.status !== 'ready' || poster.attached_at) {
+      throw new AppError(422, 'MEDIA_UPLOAD_INVALID', 'The poster image is not usable.');
+    }
+    return poster;
+  }
+
+  /**
+   * Videos (S11): size, container and duration are checked without decoding; metadata such as
+   * the location is removed. Videos are never approved automatically: they wait for an admin.
+   * A poster the AI blocked blocks the video too.
+   */
+  async function completeVideo(ownerId: string, existing: MediaUploadRow, posterId: string | null): Promise<MediaUpload> {
+    const poster = await loadPoster(ownerId, posterId);
+    const store = storage();
+    const row = await repository.claimForProcessing(existing.id, ownerId);
+    if (!row) return view((await repository.getUpload(existing.id)) ?? existing);
+
+    const maxBytes = MAX_VIDEO_BYTES[row.purpose];
+    let files: { byteSize: number; displayKey: string; thumbKey: string | null; posterKey: string | null; width: number | null; height: number | null; durationMs: number };
+    try {
+      const head = await store.headObject(row.object_key);
+      if (!head) {
+        await repository.releaseProcessing(row.id);
+        throw new AppError(409, 'MEDIA_UPLOAD_MISSING', 'The file has not been uploaded yet.');
+      }
+      if (head.size <= 0 || head.size > maxBytes || head.size !== row.declared_bytes) {
+        return await reject(row, 'The uploaded file does not match the announced size.');
+      }
+      const prefix = await store.readPrefix(row.object_key, SIGNATURE_BYTES);
+      // MP4 and MOV are both accepted whatever the app declared; anything else is refused.
+      if (!detectVideoType(prefix)) return await reject(row, 'The uploaded file is not a valid MP4 or MOV video.');
+      const original = await store.getObject(row.object_key, maxBytes);
+      const info = await readVideoInfo(async (start, length) => original.subarray(start, start + length), original.byteLength);
+      if (!info) return await reject(row, 'The uploaded video could not be read.');
+      if (info.durationMs > MAX_VIDEO_SECONDS[row.purpose] * 1000 + 500) {
+        await deleteUploadFiles(store, row);
+        await repository.markDeleted(row.id);
+        throw new AppError(422, 'MEDIA_VIDEO_TOO_LONG', `Videos may be at most ${MAX_VIDEO_SECONDS[row.purpose]} seconds long.`);
+      }
+      const cleaned = stripVideoMetadata(original);
+      const displayKey = row.object_key.replace(/\.[a-z0-9]+$/, '_v.') + (row.object_key.endsWith('.mov') ? 'mov' : 'mp4');
+      await store.putObject(displayKey, cleaned.bytes, row.content_type);
+      await store.deleteObject(row.object_key);
+      files = {
+        byteSize: head.size,
+        displayKey,
+        thumbKey: poster?.thumb_key ?? null,
+        posterKey: poster?.display_key ?? null,
+        // The poster frame knows the real orientation; the container is the fallback.
+        width: poster?.width ?? info.width,
+        height: poster?.height ?? info.height,
+        durationMs: info.durationMs,
+      };
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      await repository.releaseProcessing(row.id);
+      throw error;
+    }
+
+    const outcome: ModerationOutcome = poster?.moderation_status === 'blocked'
+      ? { ...MANUAL_VIDEO_REVIEW, decision: 'blocked', categories: ['poster_blocked'] }
+      : MANUAL_VIDEO_REVIEW;
+    const ready = await repository.markReady(row, files, outcome);
+    // The poster files now belong to the video; the poster upload itself is void.
+    if (poster) await repository.markDeleted(poster.id);
+    return view(ready);
+  }
+
   return {
     async createUpload(user, body) {
       const input = createUploadSchema.parse(body);
+      const isVideo = isVideoType(input.content_type);
+      if (isVideo && !videoEnabled()) {
+        throw new AppError(403, 'FORBIDDEN', 'Video uploads are switched off right now.');
+      }
       const store = storage();
 
       const counts = await repository.countRecentUploads(user.id, UPLOAD_EXPIRY_MINUTES);
@@ -146,6 +241,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
         id,
         ownerId: user.id,
         purpose: input.purpose,
+        kind: isVideo ? 'video' : 'image',
         objectKey,
         contentType: input.content_type,
         declaredBytes: input.byte_size,
@@ -160,7 +256,8 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
       };
     },
 
-    async completeUpload(user, params) {
+    async completeUpload(user, params, body) {
+      const input = completeUploadSchema.parse(body ?? {});
       const existing = await loadOwned(user.id, params);
       if (existing.status === 'deleted') throw NOT_FOUND();
       // Idempotent: a repeated confirm returns the result of the first one.
@@ -172,6 +269,8 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
       }
 
       const store = storage();
+      if (existing.kind === 'video') return completeVideo(user.id, existing, input.poster_upload_id ?? null);
+
       const row = await repository.claimForProcessing(existing.id, user.id);
       // Another request is checking this upload right now.
       if (!row) return view((await repository.getUpload(existing.id)) ?? existing);
@@ -264,7 +363,13 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
         provider: row.provider,
         categories: row.categories ?? [],
         error: row.error,
-        preview_url: storageOrNull ? await storageOrNull.createReadUrl(row.display_key ?? row.object_key, READ_URL_TTL_SECONDS) : null,
+        preview_url: !storageOrNull ? null
+          : row.kind === 'video'
+            ? (row.poster_key ? await storageOrNull.createReadUrl(row.poster_key, READ_URL_TTL_SECONDS) : null)
+            : await storageOrNull.createReadUrl(row.display_key ?? row.object_key, READ_URL_TTL_SECONDS),
+        video_url: storageOrNull && row.kind === 'video'
+          ? await storageOrNull.createReadUrl(row.display_key ?? row.object_key, READ_URL_TTL_SECONDS)
+          : null,
         created_at: row.created_at,
         checked_at: row.ready_at,
       })));

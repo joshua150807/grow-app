@@ -141,3 +141,14 @@ test('optimistic like toggle never goes below zero', () => {
   assert.deepEqual(actions.toggleLikeState({ likedByMe: false, likeCount: 2 }), { likedByMe: true, likeCount: 3 });
   assert.deepEqual(actions.toggleLikeState({ likedByMe: true, likeCount: 0 }), { likedByMe: false, likeCount: 0 });
 });
+
+test('feed paging and the playing card', () => {
+  const feed = loadModule(path.resolve(__dirname, './utils/feedState.js'));
+  assert.deepEqual(feed.mergeFeedPage([{ id: 'a' }], [{ id: 'a' }, { id: 'b' }], true).map((post) => post.id), ['a', 'b']);
+  assert.deepEqual(feed.mergeFeedPage([{ id: 'a' }], [{ id: 'c' }], false).map((post) => post.id), ['c']);
+  const layouts = [{ y: 0, height: 500 }, { y: 500, height: 500 }, undefined];
+  assert.equal(feed.activeIndexFor(layouts, 0, 800), 0);
+  assert.equal(feed.activeIndexFor(layouts, 400, 800), 1);
+  assert.equal(feed.activeIndexFor(layouts, 2000, 800), -1);
+  assert.equal(feed.activeIndexFor(layouts, 0, 0), -1);
+});

@@ -1,0 +1,249 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { ModerationOutcome } from '../src/modules/moderation/moderationTypes.js';
+import { createFollowRepository } from '../src/modules/social/followRepository.js';
+import { createStoryRepository } from '../src/modules/social/storyRepository.js';
+import {
+  createPool,
+  createUser,
+  inRole,
+  resetCommunityData,
+  setupSocialDatabase,
+  teardownCommunityDatabase,
+} from './helpers/communityTestDb.js';
+
+const author = '11111111-1111-4111-8111-111111111111';
+const follower = '22222222-2222-4222-8222-222222222222';
+const stranger = '33333333-3333-4333-8333-333333333333';
+const admin = '44444444-4444-4444-8444-444444444444';
+
+const ok: ModerationOutcome = { decision: 'approved', provider: 'openai', flagged: false, categories: [], scores: {}, error: null, attempts: 1 };
+const flagged: ModerationOutcome = { decision: 'pending_review', provider: 'word_filter', flagged: true, categories: ['word_filter'], scores: null, error: null, attempts: 0 };
+
+const errorCode = async (operation: Promise<unknown>) => {
+  try {
+    await operation;
+    return null;
+  } catch (error) {
+    return (error as { code?: string }).code ?? 'unknown';
+  }
+};
+
+describe('social stories (PostgreSQL)', () => {
+  let pool: Pool;
+  let stories: ReturnType<typeof createStoryRepository>;
+  let follows: ReturnType<typeof createFollowRepository>;
+
+  async function readyUpload(ownerId = author, moderation = 'approved', options: { purpose?: string; video?: boolean } = {}) {
+    const id = randomUUID();
+    const video = options.video ?? false;
+    await pool.query(
+      `insert into public.social_media_uploads
+         (id, owner_id, purpose, kind, object_key, content_type, declared_bytes, byte_size, status, moderation_status,
+          ready_at, display_key, thumb_key, poster_key, duration_ms, width, height)
+       values ($1, $2, $3, $4, $5, $6, 100, 100, 'ready', $7, now(), $8, $9, $10, $11, 1080, 1920)`,
+      [
+        id, ownerId, options.purpose ?? 'story', video ? 'video' : 'image',
+        `social/${ownerId}/${id}.${video ? 'mp4' : 'jpg'}`, video ? 'video/mp4' : 'image/jpeg', moderation,
+        video ? `social/${ownerId}/${id}_v.mp4` : `social/${ownerId}/${id}_d.jpg`,
+        video ? null : `social/${ownerId}/${id}_t.jpg`,
+        video ? `social/${ownerId}/${id}_p.jpg` : null,
+        video ? 12_000 : null,
+      ],
+    );
+    return id;
+  }
+
+  async function post(ownerId = author, outcome: ModerationOutcome | null = null, uploadModeration = 'approved') {
+    const result = await stories.createStory({
+      authorId: ownerId, uploadId: await readyUpload(ownerId, uploadModeration),
+      overlays: [{ type: 'text', text: 'Push day', color: '#FFFFFF', background: 'none', font: 'classic', x: 0.5, y: 0.5, scale: 1, rotation: 0 }],
+      overlayOutcome: outcome,
+    });
+    if (!result.ok) throw new Error('story not created');
+    return result;
+  }
+
+  beforeAll(async () => {
+    pool = createPool();
+    await setupSocialDatabase(pool);
+    stories = createStoryRepository(pool);
+    follows = createFollowRepository(pool);
+  });
+
+  beforeEach(async () => {
+    await resetCommunityData(pool);
+    await createUser(pool, author, 'author');
+    await createUser(pool, follower, 'follower');
+    await createUser(pool, stranger, 'stranger');
+    await createUser(pool, admin, 'admin');
+    await follows.follow(follower, author);
+    await follows.respondFollowRequest(author, follower, true);
+  });
+
+  afterAll(async () => {
+    if (!pool) return;
+    try {
+      await teardownCommunityDatabase(pool);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  it('publishes a story from an approved story upload and attaches it once', async () => {
+    const uploadId = await readyUpload();
+    const result = await stories.createStory({ authorId: author, uploadId, overlays: [], overlayOutcome: null });
+    expect(result).toMatchObject({ ok: true, status: 'published' });
+    const row = await stories.getStory(follower, (result as { storyId: string }).storyId);
+    expect(row).toMatchObject({ author_username: 'author', status: 'published', is_active: true, seen_by_me: false, view_count: 0, kind: 'image' });
+    const lifetime = await pool.query(`select extract(epoch from expires_at - created_at)::int as seconds from public.stories where id = $1`, [row!.id]);
+    expect(lifetime.rows[0].seconds).toBe(24 * 3600);
+
+    expect(await stories.createStory({ authorId: author, uploadId, overlays: [], overlayOutcome: null })).toEqual({ ok: false, reason: 'invalid_upload' });
+  });
+
+  it('refuses foreign, post-purpose and blocked uploads; holds videos, flagged text and unchecked images', async () => {
+    expect(await stories.createStory({ authorId: follower, uploadId: await readyUpload(author), overlays: [], overlayOutcome: null }))
+      .toEqual({ ok: false, reason: 'invalid_upload' });
+    expect(await stories.createStory({ authorId: author, uploadId: await readyUpload(author, 'approved', { purpose: 'post' }), overlays: [], overlayOutcome: null }))
+      .toEqual({ ok: false, reason: 'invalid_upload' });
+    expect(await stories.createStory({ authorId: author, uploadId: await readyUpload(author, 'blocked'), overlays: [], overlayOutcome: null }))
+      .toEqual({ ok: false, reason: 'blocked_media' });
+
+    expect(await stories.createStory({ authorId: author, uploadId: await readyUpload(author, 'pending_review', { video: true }), overlays: [], overlayOutcome: null }))
+      .toMatchObject({ ok: true, status: 'pending_review' });
+    expect((await post(author, flagged)).status).toBe('pending_review');
+    expect((await post(author, null, 'pending_review')).status).toBe('pending_review');
+    expect((await post(author, ok)).status).toBe('published');
+
+    const checks = await pool.query(`select provider, decision from public.moderation_checks where target_type = 'story' order by created_at`);
+    expect(checks.rows).toEqual([{ provider: 'word_filter', decision: 'pending_review' }, { provider: 'openai', decision: 'approved' }]);
+  });
+
+  it('shows the tray to the author and accepted followers, unseen first, never across blocks', async () => {
+    const { storyId } = await post();
+    const held = await post(author, flagged);
+    expect(held.status).toBe('pending_review');
+
+    expect(await stories.listTray(author)).toEqual([expect.objectContaining({ author_id: author, story_count: 2 })]);
+    expect(await stories.listTray(follower)).toEqual([expect.objectContaining({ author_id: author, story_count: 1, unseen_count: 1 })]);
+    expect(await stories.listTray(stranger)).toEqual([]);
+
+    await stories.recordView(storyId, follower);
+    await stories.recordView(storyId, follower);
+    expect(await stories.listTray(follower)).toEqual([expect.objectContaining({ unseen_count: 0 })]);
+    expect((await stories.getStory(author, storyId))!.view_count).toBe(1);
+    expect((await stories.listViewers(storyId, null, 10)).map((viewer) => viewer.username)).toEqual(['follower']);
+
+    await pool.query('insert into public.user_blocks (blocker_id, blocked_id) values ($1, $2)', [author, follower]);
+    expect(await stories.listTray(follower)).toEqual([]);
+  });
+
+  it('lists active stories oldest first; held ones for the author only; expired ones drop out', async () => {
+    const first = await post();
+    const second = await post();
+    await post(author, flagged);
+    expect((await stories.listActiveStories(follower, author)).map((row) => row.id)).toEqual([first.storyId, second.storyId]);
+    expect(await stories.listActiveStories(author, author)).toHaveLength(3);
+
+    await pool.query(`update public.stories set created_at = now() - interval '25 hours', expires_at = now() - interval '1 hour' where id = $1`, [first.storyId]);
+    expect((await stories.listActiveStories(follower, author)).map((row) => row.id)).toEqual([second.storyId]);
+    expect((await stories.getStory(follower, first.storyId))!.is_active).toBe(false);
+    expect(await stories.listTray(follower)).toEqual([expect.objectContaining({ story_count: 1 })]);
+
+    // The archive keeps expired stories for the author.
+    expect((await stories.listArchive(author, null, 10)).map((row) => row.id)).toContain(first.storyId);
+    expect(await stories.countRecentStories(author)).toBe(2);
+  });
+
+  it('admin approval publishes held stories for a full day; removal deletes the media', async () => {
+    const held = await post(author, flagged);
+    await pool.query(`update public.stories set created_at = now() - interval '20 hours', expires_at = now() + interval '4 hours' where id = $1`, [held.storyId]);
+    const queue = await stories.listQueue(10, 0);
+    expect(queue).toEqual([expect.objectContaining({ id: held.storyId, categories: ['word_filter'] })]);
+    expect(await stories.countQueue()).toBe(1);
+
+    expect(await stories.applyDecision(held.storyId, admin, 'approve', null)).toEqual({ author_id: author, files: null });
+    const { rows } = await pool.query(`select status, expires_at > now() + interval '23 hours' as full_day from public.stories where id = $1`, [held.storyId]);
+    expect(rows[0]).toEqual({ status: 'published', full_day: true });
+    expect(await stories.applyDecision(held.storyId, admin, 'approve', null)).toBeNull();
+
+    const other = await post(author, flagged);
+    const removed = await stories.applyDecision(other.storyId, admin, 'remove', 'spam');
+    expect(removed?.files?.object_key).toMatch(/^social\//);
+    const upload = await pool.query(`select upload.status from public.social_media_uploads as upload join public.stories as story on story.upload_id = upload.id where story.id = $1`, [other.storyId]);
+    expect(upload.rows[0].status).toBe('deleted');
+    expect(await stories.listQueue(10, 0)).toEqual([]);
+
+    const reported = await post();
+    expect(await stories.removeStory(reported.storyId, admin, null)).toMatchObject({ object_key: expect.any(String) });
+    expect(await stories.removeStory(reported.storyId, admin, null)).toBeNull();
+  });
+
+  it('deletes only own stories with their views', async () => {
+    const { storyId } = await post();
+    await stories.recordView(storyId, follower);
+    expect(await stories.deleteStory(storyId, follower)).toBeNull();
+    expect(await stories.deleteStory(storyId, author)).toMatchObject({ object_key: expect.stringMatching(/^social\//) });
+    expect(await stories.getStory(author, storyId)).toBeNull();
+    const { rows } = await pool.query('select count(*)::int as count from public.story_views');
+    expect(rows[0].count).toBe(0);
+  });
+
+  it('keeps highlights of own stories past expiry, with cover, order and limits', async () => {
+    const first = await post();
+    const second = await post();
+    const foreign = await post(follower);
+    const held = await post(author, flagged);
+
+    expect(await stories.createHighlight(author, 'Gym', [foreign.storyId])).toBeNull();
+    const highlightId = await stories.createHighlight(author, 'Gym', [first.storyId, second.storyId, foreign.storyId, held.storyId]);
+    expect(highlightId).toBeTruthy();
+
+    await pool.query(`update public.stories set created_at = now() - interval '30 hours', expires_at = now() - interval '6 hours' where author_id = $1`, [author]);
+    const [summary] = await stories.listHighlights(author);
+    // Held stories stay out until approved; foreign ones were never added.
+    expect(summary).toMatchObject({ id: highlightId, title: 'Gym', story_count: 2, cover_key: expect.stringMatching(/_t\.jpg$/) });
+    expect((await stories.listHighlightStories(follower, highlightId!)).map((row) => row.id).sort()).toEqual([first.storyId, second.storyId].sort());
+
+    expect(await stories.updateHighlight(highlightId!, follower, { title: 'x' })).toBe(false);
+    expect(await stories.updateHighlight(highlightId!, author, { title: 'Beine', removeStoryIds: [second.storyId], coverStoryId: first.storyId })).toBe(true);
+    expect((await stories.listHighlights(author))[0]).toMatchObject({ title: 'Beine', story_count: 1 });
+    // A cover must be part of the highlight.
+    await stories.updateHighlight(highlightId!, author, { coverStoryId: second.storyId });
+    const cover = await pool.query('select cover_story_id from public.highlights where id = $1', [highlightId]);
+    expect(cover.rows[0].cover_story_id).toBeNull();
+
+    expect(await errorCode(pool.query(`insert into public.highlights (owner_id, title) values ($1, '   ')`, [author]))).toBe('23514');
+    expect(await stories.countHighlights(author)).toBe(1);
+
+    // Deleting a story removes it from highlights; an empty highlight is no longer listed.
+    await stories.deleteStory(first.storyId, author);
+    expect(await stories.listHighlights(author)).toEqual([]);
+    expect(await stories.deleteHighlight(highlightId!, follower)).toBe(false);
+    expect(await stories.deleteHighlight(highlightId!, author)).toBe(true);
+  });
+
+  it('keeps the story tables backend-only', async () => {
+    for (const role of ['anon', 'authenticated'] as const) {
+      for (const table of ['stories', 'story_views', 'highlights', 'highlight_stories']) {
+        expect(await errorCode(inRole(pool, role, author, (client) => client.query(`select * from public.${table}`)))).toBe('42501');
+      }
+    }
+    expect(await errorCode(pool.query(`insert into public.stories (author_id, upload_id, status, overlays) values ($1, $2, 'published', '{}'::jsonb)`, [author, await readyUpload()]))).toBe('23514');
+  });
+
+  it('rollback removes stories and video support and allows re-applying', async () => {
+    await post();
+    const video = await readyUpload(author, 'pending_review', { video: true });
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_stories_videos.sql', import.meta.url), 'utf8'));
+    const { rows } = await pool.query(`select to_regclass('public.stories') as stories, to_regclass('public.highlights') as highlights,
+      (select count(*)::int from information_schema.columns where table_name = 'social_media_uploads' and column_name = 'duration_ms') as duration,
+      (select count(*)::int from public.social_media_uploads where id = $1) as video`, [video]);
+    expect(rows[0]).toEqual({ stories: null, highlights: null, duration: 0, video: 0 });
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261211120000_social_stories_videos.sql', import.meta.url), 'utf8'));
+    expect((await post()).status).toBe('published');
+  });
+});

@@ -38,7 +38,7 @@ function postRow(overrides: Partial<PostRow> = {}): PostRow {
     liked_by_me: false,
     media: [{
       upload_id: uploadId, position: 0, display_key: 'social/a_d.jpg', thumb_key: 'social/a_t.jpg', object_key: 'social/a.jpg',
-      width: 1440, height: 1080, moderation_status: 'approved',
+      width: 1440, height: 1080, moderation_status: 'approved', kind: 'image' as const, duration_ms: null, poster_key: null,
     }],
     ...overrides,
   };
@@ -342,6 +342,7 @@ describe('admin moderation queue with posts and comments', () => {
       rateLimit: { disabled: true },
       mediaUploadService: { listModerationQueue: vi.fn(async () => ({ items: [], open_count: 2 })) } as never,
       postService: createPostService({ repository: repo, followRepository: followRepo(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(), lookupRole: async () => 'admin' }),
+      storyService: { listQueue: vi.fn(async () => ({ items: [], count: 0 })) } as never,
     });
     const response = await server.inject({ method: 'GET', url: '/v1/admin/social/moderation', headers: adminHeaders });
     expect(response.statusCode).toBe(200);
@@ -365,5 +366,25 @@ describe('admin moderation queue with posts and comments', () => {
     const comment = await server.inject({ method: 'PATCH', url: `/v1/admin/social/moderation/${commentId}`, headers: adminHeaders, payload: { target_type: 'comment', action: 'approve' } });
     expect(comment.statusCode).toBe(200);
     expect(repo.applyCommentDecision).toHaveBeenCalledWith(commentId, admin.id, 'approve', null);
+  });
+});
+
+describe('video posts (S11)', () => {
+  it('returns playable video, poster and duration, and the grid shows the poster', async () => {
+    const video = {
+      upload_id: uploadId, position: 0, display_key: 'social/a_v.mp4', thumb_key: 'social/p_t.jpg', object_key: 'social/a.mp4',
+      width: 1080, height: 1920, moderation_status: 'approved', kind: 'video' as const, duration_ms: 12_345, poster_key: 'social/p_d.jpg',
+    };
+    const repo = repository({
+      getPost: vi.fn(async () => postRow({ author_id: me.id, media: [video] })),
+      listAuthorPosts: vi.fn(async () => [{ id: postId, status: 'published' as const, created_at: 't', media_count: 1, thumb_key: 'social/p_t.jpg', kind: 'video' as const }]),
+    });
+    const server = app({ repo });
+    const post = (await server.inject({ method: 'GET', url: `/v1/social/posts/${postId}`, headers })).json().post;
+    expect(post.media[0]).toMatchObject({
+      kind: 'video', url: 'https://r2/get/social/a_v.mp4', thumb_url: 'https://r2/get/social/p_t.jpg', poster_url: 'https://r2/get/social/p_d.jpg', duration_seconds: 12.3,
+    });
+    const grid = (await server.inject({ method: 'GET', url: `/v1/social/profiles/${me.id}/posts`, headers })).json();
+    expect(grid.posts[0]).toMatchObject({ kind: 'video', thumb_url: 'https://r2/get/social/p_t.jpg' });
   });
 });

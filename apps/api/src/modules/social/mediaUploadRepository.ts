@@ -1,16 +1,15 @@
 import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
-import type { ImageContentType } from '../media/fileSignature.js';
-import type { ModerationStatus, UploadStatus } from './mediaSchemas.js';
+import type { MediaContentType, ModerationStatus, UploadStatus } from './mediaSchemas.js';
 
 export type MediaUploadRow = {
   id: string;
   owner_id: string;
   purpose: 'post' | 'story';
-  kind: 'image';
+  kind: 'image' | 'video';
   object_key: string;
-  content_type: ImageContentType;
+  content_type: MediaContentType;
   declared_bytes: number;
   byte_size: number | null;
   status: UploadStatus;
@@ -22,14 +21,20 @@ export type MediaUploadRow = {
   width: number | null;
   height: number | null;
   attached_at: string | null;
+  duration_ms: number | null;
+  poster_key: string | null;
 };
 
 export type ProcessedFiles = {
   byteSize: number;
+  /** Images: re-encoded display file. Videos: the cleaned video file. */
   displayKey: string;
-  thumbKey: string;
-  width: number;
-  height: number;
+  /** Images: thumbnail. Videos: poster thumbnail (null without poster). */
+  thumbKey: string | null;
+  width: number | null;
+  height: number | null;
+  durationMs?: number | null;
+  posterKey?: string | null;
 };
 
 export type ReviewQueueRow = MediaUploadRow & {
@@ -43,8 +48,9 @@ export type NewUpload = {
   id: string;
   ownerId: string;
   purpose: 'post' | 'story';
+  kind: 'image' | 'video';
   objectKey: string;
-  contentType: ImageContentType;
+  contentType: MediaContentType;
   declaredBytes: number;
 };
 
@@ -72,7 +78,8 @@ function columns(alias = ''): string {
   const p = alias ? `${alias}.` : '';
   return `${p}id, ${p}owner_id, ${p}purpose, ${p}kind, ${p}object_key, ${p}content_type, ${p}declared_bytes,
     ${p}byte_size, ${p}status, ${p}moderation_status, ${p}created_at::text as created_at, ${p}ready_at::text as ready_at,
-    ${p}display_key, ${p}thumb_key, ${p}width, ${p}height, ${p}attached_at::text as attached_at`;
+    ${p}display_key, ${p}thumb_key, ${p}width, ${p}height, ${p}attached_at::text as attached_at,
+    ${p}duration_ms, ${p}poster_key`;
 }
 
 const COLUMNS = columns();
@@ -153,9 +160,9 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
     async insertUpload(input) {
       const result = await pool().query<MediaUploadRow>(
         `insert into public.social_media_uploads (id, owner_id, purpose, kind, object_key, content_type, declared_bytes)
-         values ($1, $2, $3, 'image', $4, $5, $6)
+         values ($1, $2, $3, $4, $5, $6, $7)
          returning ${COLUMNS}`,
-        [input.id, input.ownerId, input.purpose, input.objectKey, input.contentType, input.declaredBytes],
+        [input.id, input.ownerId, input.purpose, input.kind, input.objectKey, input.contentType, input.declaredBytes],
       );
       return result.rows[0]!;
     },
@@ -193,10 +200,11 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
         const updated = await client.query<MediaUploadRow>(
           `update public.social_media_uploads
            set status = 'ready', moderation_status = $2, byte_size = $3, ready_at = now(),
-               display_key = $4, thumb_key = $5, width = $6, height = $7
+               display_key = $4, thumb_key = $5, width = $6, height = $7, duration_ms = $8, poster_key = $9
            where id = $1 and status = 'processing'
            returning ${COLUMNS}`,
-          [row.id, outcome.decision, files.byteSize, files.displayKey, files.thumbKey, files.width, files.height],
+          [row.id, outcome.decision, files.byteSize, files.displayKey, files.thumbKey, files.width, files.height,
+            files.durationMs ?? null, files.posterKey ?? null],
         );
         const next = updated.rows[0];
         if (!next) throw new Error('Upload left processing while it was checked');

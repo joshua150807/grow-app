@@ -31,9 +31,14 @@ export type PostStatus = 'published' | 'pending_review' | 'removed';
 
 export type PostMedia = {
   id: string;
-  kind: 'image';
+  kind: 'image' | 'video';
+  /** Images: display file. Videos: the playable video. */
   url: string | null;
+  /** Images: thumbnail. Videos: poster thumbnail (null without poster). */
   thumb_url: string | null;
+  /** Videos: full-size poster frame shown until playback starts. */
+  poster_url?: string | null;
+  duration_seconds?: number | null;
   width: number | null;
   height: number | null;
 };
@@ -59,6 +64,7 @@ export type Post = {
 export type PostGridItem = {
   id: string;
   thumb_url: string | null;
+  kind: 'image' | 'video';
   media_count: number;
   status: PostStatus;
   created_at: string;

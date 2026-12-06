@@ -32,6 +32,7 @@ import type { FollowService } from './modules/social/followService.js';
 import type { MediaUploadService } from './modules/social/mediaUploadService.js';
 import type { PostService } from './modules/social/postService.js';
 import type { PostShareService } from './modules/social/postShareService.js';
+import type { StoryService } from './modules/social/storyService.js';
 import {
   createCommunityNotifier,
   silentNotifier,
@@ -67,6 +68,9 @@ export type BuildAppOptions = {
   mediaUploadService?: MediaUploadService;
   postService?: PostService;
   postShareService?: PostShareService;
+  storyService?: StoryService;
+  /** Overrides STORIES_ENABLED (kill switch for stories and highlights). */
+  storiesEnabled?: boolean;
   /** Push notifications for community events. Defaults to silent in tests. */
   communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
@@ -104,6 +108,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
   app.decorate('requireSocial', createCommunityGate(() => options.socialEnabled ?? config.SOCIAL_ENABLED));
   app.decorate('isSocialEnabled', () => options.socialEnabled ?? config.SOCIAL_ENABLED);
+  app.decorate('requireStories', createCommunityGate(() => options.storiesEnabled ?? config.STORIES_ENABLED));
   app.register(usernameLoginRoutes, {
     prefix: '/v1',
     enabled: options.usernameLoginEnabled ?? config.USERNAME_LOGIN_V1_ENABLED === 'true',
@@ -130,6 +135,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     mediaUploadService: options.mediaUploadService,
     postService: options.postService,
     postShareService: options.postShareService,
+    storyService: options.storyService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,
     trainingTemplateService: options.trainingTemplateService,

@@ -41,6 +41,8 @@ import { socialPostRoutes } from './socialPosts.js';
 import type { PostService } from '../../modules/social/postService.js';
 import type { PostShareService } from '../../modules/social/postShareService.js';
 import { adminSocialModerationRoutes } from './adminSocialModeration.js';
+import { socialStoryRoutes } from './socialStories.js';
+import type { StoryService } from '../../modules/social/storyService.js';
 import type { PushTokenService } from '../../modules/community/pushTokenService.js';
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
@@ -65,6 +67,7 @@ export type V1RoutesOptions = {
   mediaUploadService?: MediaUploadService;
   postService?: PostService;
   postShareService?: PostShareService;
+  storyService?: StoryService;
   trainingPlanService?: TrainingPlanService;
   trainingExerciseService?: TrainingExerciseService;
   trainingTemplateService?: TrainingTemplateService;
@@ -109,6 +112,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   await app.register(communityReportRoutes, {
     reportService: options.reportService,
     postService: options.postService,
+    storyService: options.storyService,
   });
   await app.register(communityPushRoutes, {
     pushTokenService: options.pushTokenService,
@@ -123,9 +127,13 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     postService: options.postService,
     postShareService: options.postShareService,
   });
+  await app.register(socialStoryRoutes, {
+    storyService: options.storyService,
+  });
   await app.register(adminSocialModerationRoutes, {
     mediaUploadService: options.mediaUploadService,
     postService: options.postService,
+    storyService: options.storyService,
   });
   await app.register(trainingRoutes, {
     trainingPlanService: options.trainingPlanService,
