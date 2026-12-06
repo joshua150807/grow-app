@@ -2,7 +2,7 @@
 
 Stand: 06.12.2026 · Branch: `claude/social-profile-v1` (von `main`) · Ziel: komplett vor dem öffentlichen Release.
 
-**Testumgebung:** API `community-test` auf Railway (`https://grow-api-community-test.up.railway.app`), Test-Build über das EAS-Profil `community-testflight`. Neue Flags werden dort ergänzt; `scripts/betaBuildConfig.test.cjs` hält die Profile synchron. Hat die Testumgebung eine eigene Datenbank, werden Migrationen zuerst dort eingespielt und erst nach der QA in Prod (zu klären in S0).
+**Testumgebung:** API `community-test` auf Railway (`https://grow-api-community-test.up.railway.app`), Test-Build über das EAS-Profil `community-testflight`. Neue Flags werden dort ergänzt; `scripts/betaBuildConfig.test.cjs` hält die Profile synchron. **Die Testumgebung hängt an der Prod-Datenbank.** Daraus folgt: Jede Migration ist rein additiv (keine Änderung an bestehenden Spalten oder Daten), läuft in `begin;`/`commit;` und bekommt ein lokal getestetes Rückbau-Skript (`docs/profile-social/rollback_*.sql`). Auf der Prod-API (`grow-api`) bleiben alle neuen Flags aus, bis die QA durch ist; Testdaten aus der Beta landen in Prod und werden vor dem Release gezielt gelöscht.
 
 Grow bekommt ein persönliches Profil mit dem Funktionsumfang von Instagram: Folgen, Beiträge, Likes, Kommentare, Stories, Highlights, Beiträge senden und ein Feed der Leute, denen man folgt. Funktional orientieren wir uns an Instagram. Aussehen, Texte und Bezeichnungen bleiben im Grow-Design und bauen Instagram nicht nach.
 
@@ -130,10 +130,10 @@ Ohne Flag bleibt der Profil-Tab wie bisher. So lässt sich kurz vor dem Release 
 | Offene ausgehende Follow-Anfragen | 200 |
 
 ## Offene Entscheidungen für S0
-1. **Speicherort der Medien:** Empfehlung **Cloudflare R2** für Bilder und Videos (wie die Feed-Videos, kein Aufpreis für Abrufe). Bei Supabase Storage (wie die Profilbilder) wachsen die Kosten mit jedem Abruf im Feed
+1. **Speicherort der Medien:** ✅ **Cloudflare R2** für Bilder und Videos (entschieden 06.12.2026). Eigener Bucket bzw. Präfix für Social-Medien, privat, Zugriff nur über signierte URLs
 2. **Video-Verarbeitung** (Umwandlung, Vorschaubild, Einzelbilder für die Moderation), gemeinsam mit Creator Video-Upload V1: eigener Worker mit ffmpeg auf Railway oder Cloudflare Stream (kostenpflichtig). Entscheidung in S10
 3. **Neuer nativer Build:** Alle neuen nativen Module kommen gemeinsam in **einen** Build: `expo-image-manipulator` (Verkleinern, Zuschneiden), `expo-camera` (Story-Kamera), `react-native-view-shot` (Story-Editor) und eventuell `expo-video-thumbnails`. Die genaue Liste wird in S1 festgelegt. Wegen `runtimeVersion: appVersion` gibt es eine neue App-Version; OTA-Updates der alten Version erreichen den Build nicht
-4. **OpenAI-API-Key** für den Moderations-Endpunkt anlegen. Er liegt nur auf Railway, nie im Client. Vor dem Start prüfen, dass der Endpunkt weiterhin kostenlos ist und Bilder unterstützt
+4. **OpenAI-API-Key** für den Moderations-Endpunkt anlegen (Gründer besorgt den Key, Stand 06.12.2026). Er liegt nur auf Railway, nie im Client. Vor dem Start prüfen, dass der Endpunkt weiterhin kostenlos ist und Bilder unterstützt
 5. **Bestehende Nutzer:** Sie starten privat. Einmaliger Hinweis beim ersten Öffnen des neuen Profils mit der Möglichkeit, auf öffentlich umzustellen
 
 ## Recht & App Store
@@ -146,7 +146,7 @@ Ohne Flag bleibt der Profil-Tab wie bisher. So lässt sich kurz vor dem Release 
 ## Tickets
 | Ticket | Inhalt | Status |
 |---|---|---|
-| S0 | Dieses Dokument, Entscheidungen 1–5 klären, Preflight-SQL | in Arbeit |
+| S0 | Dieses Dokument, Entscheidungen 1–5 klären, Preflight-SQL | fast fertig: Preflight 1+2 und OpenAI-Key offen |
 | S1 | Fundament: Flags (auch im EAS-Profil `community-testflight` und auf `community-test`), Modul `social`, nativer Build mit allen neuen Modulen, Migration `social_profile_settings` + `follows` | offen |
 | S2 | Medien und Moderation: Upload-Freigabe, signierte URLs, Löschung, Moderations-Baustein mit OpenAI-Adapter und Wortfilter, Admin-Ansicht „Automatisch blockiert“ | offen |
 | S3 | Folgen und Privatsphäre: API, Folgen-Button, Anfragen, Follower- und Gefolgt-Listen, Follower entfernen, Wechsel öffentlich/privat, Zusammenspiel mit Blockieren | offen |
@@ -187,4 +187,4 @@ where conname = 'content_reports_target_type_check';
 |---|---|
 | Anzahl Profile | offen |
 | Namenskonflikte | offen |
-| `content_reports_target_type_check` | offen |
+| `content_reports_target_type_check` | `CHECK (target_type = ANY (ARRAY['user','message','conversation']))` (06.12.2026) – S7 ersetzt den Constraint additiv um `post`, `comment`, `story` |
