@@ -4,12 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../constants/colors';
 import { s } from '../../../constants/layout';
 import UserAvatar from '../../community/components/UserAvatar';
+import { avatarPreviewProps } from '../utils/avatarPreview';
 
 /**
  * Avatar with a story ring (S10): gold while something is unseen, grey once all is seen,
  * no ring without stories. `showAdd` puts a small "+" on your own avatar.
+ * `preview` (S19): long press shows the picture large, unless `onLongPress` is taken.
  */
-export default function StoryRing({ uri, username, size = s(64), state = 'none', showAdd = false, onPress, onLongPress, accessibilityLabel }) {
+export default function StoryRing({ uri, username, size = s(64), state = 'none', showAdd = false, onPress, onLongPress, preview = false, accessibilityLabel }) {
   const ring = state === 'unseen' ? COLORS.gold : state === 'seen' ? COLORS.borderStrong : 'transparent';
   const outer = size + s(8);
   const content = (
@@ -22,9 +24,10 @@ export default function StoryRing({ uri, username, size = s(64), state = 'none',
       ) : null}
     </View>
   );
-  if (!onPress && !onLongPress) return content;
+  const previewProps = preview && !onLongPress ? avatarPreviewProps(uri, username) : {};
+  if (!onPress && !onLongPress && !previewProps.onLongPress) return content;
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} hitSlop={s(4)}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} {...previewProps} accessibilityRole={onPress ? 'button' : 'image'} accessibilityLabel={accessibilityLabel} hitSlop={s(4)}>
       {content}
     </Pressable>
   );

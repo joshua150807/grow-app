@@ -70,10 +70,13 @@ Offene Frage: Antworten heute nur unter **Freunden** (Chat-Regel der Community).
 
 ---
 
-## S19 – Profilbild groß ansehen
-- [ ] Langes Drücken auf ein Profilbild (Profil, Listen, Kommentare, Feed) öffnet es groß, mit abgedunkeltem Hintergrund; Loslassen oder Tippen schließt es
-- [ ] Bei privaten Profilen ist das Bild ebenfalls sichtbar (wie heute klein)
-- [ ] Kein Backend, per OTA
+## S19 – Profilbild groß ansehen  ✅ Code fertig – Gerätetest offen
+- [x] Langes Drücken (0,3 s) auf ein Profilbild öffnet es groß, mit abgedunkeltem Hintergrund; Loslassen schließt es
+- [x] Eingebaut in: eigenes und fremdes Profil (auch mit Story-Ring), Story-Leiste, Feed-Beiträge, Kommentare, Aktivität, Follower-/Gefolgt-Listen, Freundes- und Suchlisten
+- [x] Bei privaten Profilen ist das Bild ebenfalls sichtbar (wie heute klein); ohne Profilbild (Buchstabe) passiert nichts
+- [x] Kein Backend, per OTA. Nicht eingebaut: Chat-Liste und Chat-Kopf (bei Bedarf nachziehen)
+
+Umsetzung: `features/social/utils/avatarPreview.js` (kleiner Store), `components/AvatarPreviewHost.jsx` im Root-Layout. Kein Modal, weil ein Modal den laufenden Finger übernehmen würde und das Loslassen dann nicht mehr ankommt.
 
 ---
 

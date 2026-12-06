@@ -191,3 +191,29 @@ test('activity list (S14): normalizes, words and the unseen dot', () => {
   assert.equal(activity.hasUnseenActivity([], 0), false);
   assert.throws(() => activity.normalizeActivityPage({}));
 });
+
+// S19: profile picture preview
+const avatarPreview = loadModule(path.resolve(__dirname, './utils/avatarPreview.js'));
+
+test('avatar preview opens only for real pictures and closes on release', () => {
+  const seen = [];
+  const unsubscribe = avatarPreview.subscribeAvatarPreview((value) => seen.push(value));
+  assert.equal(avatarPreview.showAvatarPreview({ uri: null, username: 'a' }), false);
+  assert.equal(avatarPreview.showAvatarPreview({ uri: 'javascript:alert(1)' }), false);
+  assert.equal(avatarPreview.getAvatarPreview(), null);
+
+  const props = avatarPreview.avatarPreviewProps('https://cdn/a.jpg', 'alpha');
+  assert.equal(props.delayLongPress, avatarPreview.AVATAR_PREVIEW_DELAY_MS);
+  props.onLongPress();
+  assert.deepEqual(avatarPreview.getAvatarPreview(), { uri: 'https://cdn/a.jpg', username: 'alpha' });
+  props.onPressOut();
+  assert.equal(avatarPreview.getAvatarPreview(), null);
+  props.onPressOut();
+  assert.equal(seen.length, 2);
+  unsubscribe();
+});
+
+test('avatar preview props are empty without a picture', () => {
+  assert.deepEqual(avatarPreview.avatarPreviewProps(null, 'alpha'), {});
+  assert.deepEqual(avatarPreview.avatarPreviewProps('', 'alpha'), {});
+});

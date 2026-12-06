@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import UserAvatar from '../../community/components/UserAvatar';
+import { avatarPreviewProps } from '../utils/avatarPreview';
 import { formatRelativeTime } from '../services/postNormalizers';
 import { formatCount } from '../utils/followState';
 import MediaCarousel from './MediaCarousel';
@@ -43,7 +44,7 @@ function PostCard({
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <Pressable onPress={() => onAuthor?.(post)} style={styles.author} accessibilityRole="button">
+        <Pressable onPress={() => onAuthor?.(post)} {...avatarPreviewProps(post.author.avatarUrl, post.author.username)} style={styles.author} accessibilityRole="button">
           <UserAvatar uri={post.author.avatarUrl} username={post.author.username} size={s(34)} />
           <Text style={styles.username} numberOfLines={1}>{post.author.username}</Text>
         </Pressable>

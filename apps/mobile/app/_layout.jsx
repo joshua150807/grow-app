@@ -42,6 +42,7 @@ import {
 } from '../features/profile/context/ProfileContext';
 import { OnboardingProvider } from '../features/onboarding/context/OnboardingContext';
 import OnboardingLayer from '../features/onboarding/components/OnboardingLayer';
+import AvatarPreviewHost from '../features/social/components/AvatarPreviewHost';
 import RootErrorBoundary from '../components/system/RootErrorBoundary';
 import { preloadRatingIconAssets } from '../constants/ratingAssets';
 import { logger } from '../lib/logger';
@@ -537,6 +538,7 @@ export default function RootLayout() {
               />
               <OnboardingLayer />
               <OfflineBanner />
+              <AvatarPreviewHost />
             </RootErrorBoundary>
           </OnboardingProvider>
         </StartupProfileContext.Provider>

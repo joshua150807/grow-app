@@ -10,6 +10,7 @@ import ProfileHighlights from '../components/ProfileHighlights';
 import ProfilePostGrid from '../components/ProfilePostGrid';
 import { useProfileStories } from '../hooks/useProfileStories';
 import SocialProfileHeader from '../components/SocialProfileHeader';
+import { avatarPreviewProps } from '../utils/avatarPreview';
 import { getFollowRequests, getSocialProfile } from '../services/socialApi';
 import { isSocialUnavailableError, refreshSocialAvailability } from '../socialAvailability';
 
@@ -133,7 +134,8 @@ export default function MyProfileSocialView({
   const avatar = (
     <Pressable
       onPress={pressAvatar}
-      disabled={(!isAvatarEditingEnabled && stories.state === 'none') || isUpdatingAvatar}
+      {...avatarPreviewProps(hasRemoteAvatar ? avatarUrl : null, profile.username)}
+      disabled={(!isAvatarEditingEnabled && stories.state === 'none' && !hasRemoteAvatar) || isUpdatingAvatar}
       accessibilityRole="button"
       accessibilityLabel="Profilbild ändern"
       style={[styles.avatarWrap, stories.state !== 'none' && styles.avatarStory]}

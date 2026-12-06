@@ -54,6 +54,7 @@ function StoryTray({ me, horizontalInset = 0, bleed = true }, ref) {
             username={item.author.username}
             state={item.hasUnseen ? 'unseen' : 'seen'}
             onPress={() => openUser(item.author.id)}
+            preview
             accessibilityLabel={`Story von ${item.author.username}`}
           />
           <Text style={[styles.name, !item.hasUnseen && styles.seen]} numberOfLines={1}>{item.author.username}</Text>

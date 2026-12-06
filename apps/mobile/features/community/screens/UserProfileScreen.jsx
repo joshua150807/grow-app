@@ -208,6 +208,7 @@ export default function UserProfileScreen() {
                     username={user.username}
                     size={s(86)}
                     state={storyRing.state}
+                    preview
                     onPress={storyRing.state !== 'none' ? () => router.push({ pathname: '/social/stories/[userId]', params: { userId: social.id } }) : undefined}
                     accessibilityLabel={`Story von ${user.username}`}
                   />
@@ -230,7 +231,7 @@ export default function UserProfileScreen() {
               </SocialProfileHeader>
             ) : (
               <View style={styles.hero}>
-                <UserAvatar uri={user.avatarUrl} username={user.username} size={s(96)} />
+                <UserAvatar uri={user.avatarUrl} username={user.username} size={s(96)} preview />
                 <Text style={styles.username}>@{user.username}</Text>
                 {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
               </View>

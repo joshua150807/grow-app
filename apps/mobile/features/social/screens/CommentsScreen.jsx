@@ -22,6 +22,7 @@ import CommunityTopBar from '../../community/components/CommunityTopBar';
 import ErrorBanner from '../../community/components/ErrorBanner';
 import ReportSheet from '../../community/components/ReportSheet';
 import UserAvatar from '../../community/components/UserAvatar';
+import { avatarPreviewProps } from '../utils/avatarPreview';
 import { useCurrentUserId } from '../../community/hooks/useCurrentUserId';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles } from '../../community/styles/communityStyles';
@@ -123,7 +124,7 @@ export default function CommentsScreen() {
 
   const renderItem = useCallback(({ item }) => (
     <Pressable onLongPress={() => openOptions(item)} delayLongPress={350} style={styles.comment}>
-      <Pressable onPress={() => openProfile(item.author.id, currentUserId)} hitSlop={s(4)}>
+      <Pressable onPress={() => openProfile(item.author.id, currentUserId)} {...avatarPreviewProps(item.author.avatarUrl, item.author.username)} hitSlop={s(4)}>
         <UserAvatar uri={item.author.avatarUrl} username={item.author.username} size={s(34)} />
       </Pressable>
       <View style={styles.commentText}>

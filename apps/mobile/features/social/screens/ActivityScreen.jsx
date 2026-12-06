@@ -9,6 +9,7 @@ import { s, sf, sv } from '../../../constants/layout';
 import CommunityTopBar from '../../community/components/CommunityTopBar';
 import ErrorBanner from '../../community/components/ErrorBanner';
 import UserAvatar from '../../community/components/UserAvatar';
+import { avatarPreviewProps } from '../utils/avatarPreview';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles } from '../../community/styles/communityStyles';
 import { activityText, getActivity, markActivitySeen } from '../services/activityApi';
@@ -64,7 +65,7 @@ export default function ActivityScreen() {
         onRefresh={() => load()}
         renderItem={({ item }) => (
           <Pressable onPress={() => open(item)} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button">
-            <Pressable onPress={() => router.push(`/user/${item.actor.id}`)} hitSlop={s(4)} accessibilityRole="button" accessibilityLabel={`Profil von ${item.actor.username}`}>
+            <Pressable onPress={() => router.push(`/user/${item.actor.id}`)} {...avatarPreviewProps(item.actor.avatarUrl, item.actor.username)} hitSlop={s(4)} accessibilityRole="button" accessibilityLabel={`Profil von ${item.actor.username}`}>
               <UserAvatar uri={item.actor.avatarUrl} username={item.actor.username} size={s(42)} />
             </Pressable>
             <Text style={styles.text} numberOfLines={3}>

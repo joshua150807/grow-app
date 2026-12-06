@@ -28,7 +28,7 @@ export default function SocialProfileHeader({ profile, avatar = null, onPressFol
   return (
     <View style={styles.root}>
       <View style={styles.topRow}>
-        {avatar ?? <UserAvatar uri={profile.avatarUrl} username={profile.username} size={s(86)} />}
+        {avatar ?? <UserAvatar uri={profile.avatarUrl} username={profile.username} size={s(86)} preview />}
         <View style={styles.stats}>
           <Stat value={profile.counts.posts} label="Beiträge" />
           <Stat value={profile.counts.followers} label="Follower" onPress={onPressFollowers} />
