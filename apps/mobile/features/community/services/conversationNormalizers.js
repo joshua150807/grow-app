@@ -165,3 +165,27 @@ export function normalizeUnreadCount(payload) {
   const value = payload?.unread_count;
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
+
+// Scheduled messages ("Nachricht planen"): only the sender sees them until they are sent.
+export function normalizeScheduledMessage(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || typeof raw.send_at !== 'string') return null;
+  return {
+    id: raw.id,
+    conversationId: nullableText(raw.conversation_id),
+    clientMessageId: nullableText(raw.client_message_id),
+    body: typeof raw.body === 'string' ? raw.body : '',
+    sendAt: raw.send_at,
+    status: nullableText(raw.status) ?? 'pending',
+  };
+}
+
+export function normalizeScheduledMessageList(payload) {
+  if (!Array.isArray(payload?.scheduled_messages)) throw new CommunityResponseError();
+  return payload.scheduled_messages.map(normalizeScheduledMessage).filter(Boolean);
+}
+
+export function normalizeCreatedScheduledMessage(payload) {
+  const message = normalizeScheduledMessage(payload?.scheduled_message);
+  if (!message) throw new CommunityResponseError();
+  return message;
+}

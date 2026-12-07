@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -23,9 +23,11 @@ import ErrorBanner from '../components/ErrorBanner';
 import MessageBubble from '../components/MessageBubble';
 import MessageRequestBar from '../components/MessageRequestBar';
 import ReportSheet from '../components/ReportSheet';
+import ScheduledMessagesBar from '../components/ScheduledMessagesBar';
 import UserAvatar from '../components/UserAvatar';
 import { useChat } from '../hooks/useChat';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
+import { useScheduledMessages } from '../hooks/useScheduledMessages';
 import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
 import { isIncomingRequest } from '../services/conversationNormalizers';
 import { communityStyles } from '../styles/communityStyles';
@@ -57,6 +59,17 @@ export default function ChatScreen() {
   const disabledReason = conversation?.removed
     ? 'Du bist nicht mehr Mitglied dieses Chats.'
     : getSendDisabledReason(conversation);
+
+  // Scheduled messages: refreshed on focus; one that already arrived in the chat is hidden at once.
+  const scheduled = useScheduledMessages(conversationId, Boolean(conversation) && !conversation?.removed);
+  const reloadScheduled = scheduled.reload;
+  useEffect(() => {
+    if (focused) void reloadScheduled();
+  }, [focused, reloadScheduled]);
+  const pendingScheduled = useMemo(() => {
+    const delivered = new Set(chat.messages.map((message) => message.clientMessageId).filter(Boolean));
+    return scheduled.items.filter((item) => !delivered.has(item.clientMessageId));
+  }, [chat.messages, scheduled.items]);
 
   const openHeader = useCallback(() => {
     if (!conversation) return;
@@ -213,7 +226,12 @@ export default function ChatScreen() {
               username: conversation.peer?.username ?? null,
             })}
           />
-        ) : conversation ? <ChatComposer onSend={chat.send} disabledReason={disabledReason} /> : null}
+        ) : conversation ? (
+          <>
+            {!disabledReason ? <ScheduledMessagesBar items={pendingScheduled} onCancel={scheduled.cancel} /> : null}
+            <ChatComposer onSend={chat.send} onSchedule={scheduled.schedule} disabledReason={disabledReason} />
+          </>
+        ) : null}
       </KeyboardAvoidingView>
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => chat.reload()} />
     </SafeAreaView>

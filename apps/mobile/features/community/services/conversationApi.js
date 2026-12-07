@@ -1,6 +1,8 @@
 import { requestApiV1 } from '../../../services/apiClient';
 import {
   normalizeConversationDetails,
+  normalizeCreatedScheduledMessage,
+  normalizeScheduledMessageList,
   normalizeConversationPage,
   normalizeMessageRequests,
   normalizeMessagePage,
@@ -49,6 +51,25 @@ export function sendTextMessage(conversationId, { clientMessageId, body }) {
     method: 'POST',
     body: { client_message_id: clientMessageId, kind: 'text', body },
   }, normalizeSentMessage);
+}
+
+export function getScheduledMessages(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/scheduled-messages`, {}, normalizeScheduledMessageList);
+}
+
+export function scheduleTextMessage(conversationId, { clientMessageId, body, sendAt }) {
+  return requestApiV1(`${conversationPath(conversationId)}/scheduled-messages`, {
+    method: 'POST',
+    body: { client_message_id: clientMessageId, body, send_at: sendAt },
+  }, normalizeCreatedScheduledMessage);
+}
+
+export function cancelScheduledMessage(conversationId, scheduledId) {
+  return requestApiV1(
+    `${conversationPath(conversationId)}/scheduled-messages/${encodeURIComponent(scheduledId)}`,
+    { method: 'DELETE' },
+    ignore,
+  );
 }
 
 export function markConversationRead(conversationId, messageId) {
