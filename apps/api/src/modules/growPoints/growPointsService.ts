@@ -39,7 +39,7 @@ const HINTS: Record<string, string> = {
   copy_of_question: 'Für Grow Points bitte in eigenen Worten antworten.',
   duplicate_answer: 'Diese Antwort ähnelt einer anderen Antwort zu sehr. Für Grow Points bitte individuell antworten.',
   ai_rejected: 'Für Grow Points bitte ernsthaft auf die Frage eingehen.',
-  daily_limit: 'Tageslimit für diese Aktion erreicht. Morgen gibt es wieder Grow Points.',
+  // daily_limit: bewusst kein Hinweis. Am Limit bleibt die App still, die Aktion selbst klappt normal.
   too_fast: 'Kurz durchatmen – Grow Points gibt es nicht für Antworten im Sekundentakt.',
   not_watched_enough: 'Schau das Video weiter, um Grow Points zu bekommen.',
 };

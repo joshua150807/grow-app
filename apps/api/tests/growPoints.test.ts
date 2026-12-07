@@ -124,7 +124,7 @@ describe('grow points routes', () => {
       await app.close();
     });
 
-    it('reports the daily limit with a hint', async () => {
+    it('reports the daily limit silently, without a hint', async () => {
       const repository = mockRepository({ awardVideo: vi.fn(async () => ({ awarded: false, points: 0, status: 'daily_limit' as const })) });
       const { app } = setup(repository);
       const response = await app.inject({
@@ -132,7 +132,7 @@ describe('grow points routes', () => {
         payload: { videoId: VIDEO_ID, durationSeconds: 30, watchedSeconds: 30 },
       });
       expect(response.json().growPoints).toMatchObject({ awarded: false, reason: 'daily_limit' });
-      expect(response.json().growPoints.hint).toMatch(/Tageslimit/);
+      expect(response.json().growPoints.hint).toBeNull();
       await app.close();
     });
   });
