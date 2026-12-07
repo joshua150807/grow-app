@@ -14,7 +14,10 @@ import { useTrainingV2RecentSessions } from '../hooks/useTrainingV2History';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2PlanDetail } from '../hooks/useTrainingV2PlanDetail';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
-import { estimateTrainingV2UnitDurationMinutes, findActiveTrainingV2Plan } from '../models/trainingV2ViewModel';
+import {
+  estimateTrainingV2UnitDurationMinutes, findActiveTrainingV2Plan, findActiveTrainingV2Plans, trainingV2PlanCategory,
+  trainingV2PlanCategoryLabel,
+} from '../models/trainingV2ViewModel';
 import { findTrainingV2SessionDraftForPlan, requireTrainingV2SessionOwner } from '../services/trainingV2SessionDraftStorage';
 import { styles } from '../styles/trainingV2Styles';
 import { useTrainingV2ContentStyle } from '../hooks/useTrainingV2ContentStyle';
@@ -95,6 +98,8 @@ export default function TrainingV2MyTrainingScreen() {
   const pending = useTrainingV2PendingSessions({ onUploaded: () => { void recent.retry(); } });
   const { plans, initialLoading, fetching: plansFetching, error, retry, refreshing: plansRefreshing, refresh: refreshPlans } = useTrainingV2Plans();
   const activePlan = findActiveTrainingV2Plan(plans);
+  // Plans of other categories (e.g. a running plan next to the gym plan) are listed below.
+  const otherActivePlans = findActiveTrainingV2Plans(plans).filter((candidate) => candidate.id !== activePlan?.id);
   const {
     plan, loading: planLoading, fetching: planFetching, error: planError, retry: retryPlan, refreshing, refresh,
   } = useTrainingV2PlanDetail(activePlan?.id ?? null);
@@ -357,6 +362,29 @@ export default function TrainingV2MyTrainingScreen() {
         </Pressable>
 
       </> : null}
+
+      {otherActivePlans.length > 0 ? (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Weitere aktive Pläne</Text>
+          {otherActivePlans.map((other) => (
+            <Pressable
+              key={other.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${other.name} öffnen`}
+              onPress={() => router.push({
+                pathname: '/tools/training-v2-plan-detail',
+                params: other.sourceTemplateId ? { templateId: other.sourceTemplateId, planId: other.id } : { planId: other.id },
+              })}
+              style={styles.emptyCard}
+            >
+              <Text style={styles.emptyTitle}>{other.name}</Text>
+              <View style={styles.categoryBadge}>
+                <Text style={styles.categoryBadgeText}>{trainingV2PlanCategoryLabel(trainingV2PlanCategory(other))}</Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
 
       <RecentTrainingSection recent={recent} pending={pending} />
 

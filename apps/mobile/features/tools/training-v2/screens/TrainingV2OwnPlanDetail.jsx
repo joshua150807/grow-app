@@ -6,7 +6,7 @@ import { COLORS } from '../../../../constants/colors';
 import { useTrainingV2PlanActions } from '../hooks/useTrainingV2PlanActions';
 import { useTrainingV2PlanDetail } from '../hooks/useTrainingV2PlanDetail';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
-import { targetSetLabel } from '../models/trainingV2ViewModel';
+import { targetSetLabel, findConflictingActiveTrainingV2Plan, trainingV2PlanCategory, trainingV2PlanCategoryLabel } from '../models/trainingV2ViewModel';
 import { styles } from '../styles/trainingV2Styles';
 import { useTrainingV2ContentStyle } from '../hooks/useTrainingV2ContentStyle';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
@@ -50,16 +50,16 @@ export default function TrainingV2OwnPlanDetail({ planId }) {
   }, [actions, plan]);
 
   const handleActivate = useCallback(() => {
-    const otherActivePlan = allPlans.some((candidate) => (
-      candidate.status === 'active' && candidate.id !== planId
-    ));
+    // Only an active plan of the same category gets replaced (Gym + Laufen may run together).
+    const category = trainingV2PlanCategory(plan);
+    const otherActivePlan = findConflictingActiveTrainingV2Plan(allPlans, planId, category);
     if (!otherActivePlan) {
       runActivate();
       return;
     }
     Alert.alert(
       'Plan sofort aktivieren',
-      'Ein aktuell aktiver Plan wird dabei automatisch archiviert. Fortfahren?',
+      `Dein aktiver ${trainingV2PlanCategoryLabel(category)}-Plan „${otherActivePlan.name}“ wird dabei automatisch archiviert. Fortfahren?`,
       [
         { text: 'Abbrechen', style: 'cancel' },
         { text: 'Bestätigen', style: 'destructive', onPress: runActivate },

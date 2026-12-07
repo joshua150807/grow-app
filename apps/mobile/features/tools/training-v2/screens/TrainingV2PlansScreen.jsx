@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -5,11 +6,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
 import { TRAINING_V2_CREATE_PLAN_HERO } from '../../../../constants/toolAssets';
+import { TrainingV2CategoryTabs } from '../components/TrainingV2CategoryTabs';
 import { TrainingV2PlanSections } from '../components/TrainingV2PlanSections';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
 import { useTrainingV2Templates } from '../hooks/useTrainingV2Templates';
-import { selectTrainingV2SavedPlans } from '../models/trainingV2ViewModel';
+import { selectTrainingV2SavedPlans, trainingV2PlanCategory } from '../models/trainingV2ViewModel';
 import { styles } from '../styles/trainingV2Styles';
 import { useTrainingV2ContentStyle } from '../hooks/useTrainingV2ContentStyle';
 
@@ -20,6 +22,8 @@ const HERO_MAX_WIDTH = 640;
 
 export default function TrainingV2PlansScreen() {
   const contentStyle = useTrainingV2ContentStyle();
+  // Gym / Laufen / Regeneration — plans and Grow templates are listed per category.
+  const [category, setCategory] = useState('gym');
   const { width: windowWidth } = useWindowDimensions();
   const { paddingLeft = 0, paddingRight = 0 } = contentStyle.at(-1) ?? {};
   const heroWidth = Math.max(0, Math.min(windowWidth - paddingLeft - paddingRight, HERO_MAX_WIDTH));
@@ -43,9 +47,11 @@ export default function TrainingV2PlansScreen() {
     );
   }
 
-  const openEditor = () => router.push({ pathname: '/tools/training-v2-plan-editor' });
+  const openEditor = () => router.push({ pathname: '/tools/training-v2-plan-editor', params: { category } });
 
   const savedPlans = selectTrainingV2SavedPlans(plans);
+  const categoryPlans = savedPlans.filter((plan) => trainingV2PlanCategory(plan) === category);
+  const categoryTemplates = templates.filter((item) => trainingV2PlanCategory(item.template) === category);
 
   const openTemplateDetail = (templateId, planId) => router.push({
     pathname: '/tools/training-v2-plan-detail',
@@ -85,6 +91,8 @@ export default function TrainingV2PlansScreen() {
       <Text style={[styles.subtitle, styles.plansCenteredText]}>Deine Trainingspläne im Überblick.</Text>
       {error ? <TrainingV2StateView error={error} onRetry={() => { void retryPlans(); void retryTemplates(); }} /> : null}
 
+      <TrainingV2CategoryTabs value={category} onChange={setCategory} />
+
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Eigenen Plan erstellen"
@@ -109,8 +117,9 @@ export default function TrainingV2PlansScreen() {
       </Pressable>
 
       <TrainingV2PlanSections
-        templates={templates}
-        savedPlans={savedPlans}
+        templates={categoryTemplates}
+        savedPlans={categoryPlans}
+        category={category}
         onTemplatePress={openTemplateDetail}
         onPlanPress={openPlanDetail}
       />

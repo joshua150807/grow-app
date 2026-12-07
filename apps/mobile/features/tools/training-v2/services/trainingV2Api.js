@@ -179,6 +179,8 @@ async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId, onR
       method,
       headers: {
         Authorization: `Bearer ${session.access_token}`,
+        // Opt-in: the API only adds plan/template `category` for clients that send this.
+        'X-Grow-Plan-Categories': '1',
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),

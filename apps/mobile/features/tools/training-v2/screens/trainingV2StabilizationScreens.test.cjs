@@ -14,7 +14,8 @@ function editor({ saving = false, clear = async () => {} } = {}) {
       '@react-navigation/native': { useNavigation: () => ({ dispatch: () => events.push('navigate') }),
         usePreventRemove: (enabled, callback) => { guard = { enabled, callback }; } },
       '../../../../constants/colors': { COLORS: {} },
-      '../components/TrainingV2StateView': {}, '../components/TrainingV2UnitEditorCard': {},
+      '../components/TrainingV2StateView': {}, '../components/TrainingV2UnitEditorCard': {}, '../components/TrainingV2CategoryTabs': {},
+      '../models/trainingV2ViewModel': { TRAINING_V2_PLAN_CATEGORIES: [{ key: 'gym' }] },
       '../styles/trainingV2Styles': { styles: {} },
       '../hooks/useTrainingV2PlanEditor': { useTrainingV2PlanEditor: () => ({
         mode: 'edit', state: { name: 'Edited', weeklyGoal: '3', units: [] },

@@ -7,9 +7,11 @@ import { useNavigation, usePreventRemove } from '@react-navigation/native';
 
 import { COLORS } from '../../../../constants/colors';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
+import { TrainingV2CategoryTabs } from '../components/TrainingV2CategoryTabs';
 import { TrainingV2UnitEditorCard } from '../components/TrainingV2UnitEditorCard';
 import { useTrainingV2PlanDraft } from '../hooks/useTrainingV2PlanDraft';
 import { useTrainingV2PlanEditor } from '../hooks/useTrainingV2PlanEditor';
+import { TRAINING_V2_PLAN_CATEGORIES } from '../models/trainingV2ViewModel';
 import { styles } from '../styles/trainingV2Styles';
 
 function saveErrorMessage(saveError) {
@@ -23,6 +25,8 @@ function saveErrorMessage(saveError) {
 export default function TrainingV2PlanEditorScreen() {
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
+  const rawCategory = Array.isArray(params.category) ? params.category[0] : params.category;
+  const initialCategory = TRAINING_V2_PLAN_CATEGORIES.some((item) => item.key === rawCategory) ? rawCategory : 'gym';
   const navigation = useNavigation();
   const [finishing, setFinishing] = useState(false);
   const finishingRef = useRef(false);
@@ -49,7 +53,7 @@ export default function TrainingV2PlanEditorScreen() {
     save,
     reloadAfterConflict,
     sourceTemplateId,
-  } = useTrainingV2PlanEditor(planId);
+  } = useTrainingV2PlanEditor(planId, initialCategory);
   const draft = useTrainingV2PlanDraft({
     mode, planId, loading, state, dispatch, initialState, expectedVersion, dirty,
   });
@@ -200,6 +204,18 @@ export default function TrainingV2PlanEditorScreen() {
           style={styles.formInput}
           value={state.name}
         />
+      </View>
+
+      <View style={styles.formGroup}>
+        <Text style={styles.formLabel}>Kategorie</Text>
+        <TrainingV2CategoryTabs
+          value={state.category ?? 'gym'}
+          disabled={mode !== 'create' || createPending}
+          onChange={(category) => dispatch({ type: 'SET_CATEGORY', category })}
+        />
+        {mode === 'edit' ? (
+          <Text style={styles.formHint}>Die Kategorie wird beim Erstellen festgelegt.</Text>
+        ) : null}
       </View>
 
       <View style={styles.formGroup}>
