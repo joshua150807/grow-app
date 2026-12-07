@@ -123,7 +123,7 @@ export default function TagPeopleSheet({ visible, photos, tags, onDone, onClose 
                     <Text style={styles.videoText}>Auf Videos kann man niemanden markieren.</Text>
                   </View>
                 ) : (
-                  <Image source={{ uri: item.uri }} style={{ width, height }} resizeMode="cover" />
+                  <Image source={{ uri: item.uri }} style={[styles.fullImage, { width, height }]} resizeMode="contain" />
                 )}
                 {draft.filter((tag) => tag.key === item.key).map((tag) => (
                   <TagLabel
@@ -196,6 +196,8 @@ export default function TagPeopleSheet({ visible, photos, tags, onDone, onClose 
 }
 
 const styles = StyleSheet.create({
+  // Pictures are never cropped: the whole image is shown, the rest is filled black.
+  fullImage: { backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: COLORS.background },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(16), paddingVertical: sv(12) },
   cancel: { color: COLORS.textSecondary, fontSize: sf(15), fontWeight: '600' },

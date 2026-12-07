@@ -388,7 +388,7 @@ export default function CreateStoryScreen() {
           {video ? (
             <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={boxWidth} height={boxHeight} playing={!busy} />
           ) : (
-            <Image source={{ uri: asset.uri }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
+            <Image source={{ uri: asset.uri }} style={[styles.fullImage, { width: boxWidth, height: boxHeight }]} resizeMode="contain" />
           )}
           {strokes.length ? <StoryDrawingLayer strokes={strokes} width={boxWidth} height={boxHeight} /> : null}
           {overlays.map((overlay) => (
@@ -561,6 +561,8 @@ export default function CreateStoryScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Pictures are never cropped: the whole image is shown, the rest is filled black.
+  fullImage: { backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: COLORS.black },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(14), height: sv(52) },
   tools: { flexDirection: 'row', gap: s(10) },
