@@ -39,6 +39,8 @@ import type { TrainingTemplateService } from './modules/trainingTemplates/traini
 import type { TrainingSessionService } from './modules/trainingSessions/trainingSessionService.js';
 import type { RecommendationRatingService } from './modules/recommendationRatings/recommendationRatingService.js';
 import type { AdminVideoRatingService } from './modules/adminVideoRatings/adminVideoRatingService.js';
+import type { GrowPointsService } from './modules/growPoints/growPointsService.js';
+import type { LeitfragenService } from './modules/leitfragen/leitfragenService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -71,6 +73,8 @@ export type BuildAppOptions = {
   trainingAnalyticsService?: TrainingAnalyticsService;
   recommendationRatingService?: RecommendationRatingService;
   adminVideoRatingService?: AdminVideoRatingService;
+  growPointsService?: GrowPointsService;
+  leitfragenService?: LeitfragenService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -121,6 +125,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     trainingAnalyticsService: options.trainingAnalyticsService,
     recommendationRatingService: options.recommendationRatingService,
     adminVideoRatingService: options.adminVideoRatingService,
+    growPointsService: options.growPointsService,
+    leitfragenService: options.leitfragenService,
   });
 
   return app;
