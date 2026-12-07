@@ -2,16 +2,17 @@ import { ApiError, requestApiV1 } from '../../../services/apiClient';
 import { supabase } from '../../../services/supabaseClient';
 import { emitGrowPointsAward, emitGrowPointsEvent } from './growPointsEvents';
 
-// Grow Points werden ausschließlich vom Backend vergeben (/v1). Nur wenn das Backend nicht erreichbar ist
-// (Netzwerk/5xx), fällt die App auf die alten Supabase-Funktionen zurück. Beide Wege teilen dieselben
-// Regeln und Limits in der Datenbank, doppelte Punkte sind daher ausgeschlossen.
+// Grow Points werden vom Backend vergeben (/v1). Die App fällt auf die alten Supabase-Funktionen zurück, wenn
+// das Backend nicht erreichbar ist (Netzwerk/5xx), die Route noch nicht kennt (404, ältere API) oder Grow Points
+// V2 dort ausgeschaltet ist ('disabled'). Beide Wege teilen dieselben Regeln und Limits in der Datenbank,
+// doppelte Punkte sind daher ausgeschlossen.
 
 export const POINTS_PER_COIN_FALLBACK = 1000;
 
 function isBackendUnavailable(error) {
   if (!(error instanceof ApiError)) return true;
   if (error.status === null || error.status === undefined) return true;
-  return error.status >= 500;
+  return error.status === 404 || error.status >= 500;
 }
 
 function normalizeAward(payload) {
@@ -57,11 +58,12 @@ export async function awardVideoPoints(userId, videoId, { durationSeconds, watch
       { method: 'POST', body: { videoId: String(videoId), durationSeconds: duration, watchedSeconds: Math.max(0, watched) } },
       normalizeAward,
     );
+    if (award.reason === 'disabled') return legacyVideoAward(videoId);
     // Der Feed zeigt selbst ein „+1“. Hier nur den Kontostand aktualisieren.
     emitGrowPointsAward(award, { silent: true });
     if (award.awarded) return { awarded: true, reason: 'success', points: award.points };
     // Endgültige Gründe: nicht erneut versuchen. Vorübergehende (z. B. too_fast) dürfen später erneut fragen.
-    const final = ['duplicate', 'daily_limit', 'video_not_found', 'disabled'].includes(award.reason);
+    const final = ['duplicate', 'daily_limit', 'video_not_found'].includes(award.reason);
     return { awarded: false, reason: final ? 'already_awarded' : award.reason };
   } catch (error) {
     if (isBackendUnavailable(error)) return legacyVideoAward(videoId);
@@ -70,17 +72,23 @@ export async function awardVideoPoints(userId, videoId, { durationSeconds, watch
 }
 
 /** Nach erfolgreich gesendetem Feedback: Punkte beim Backend anfragen. Liefert true, wenn vergeben. */
+async function legacyFeedbackAward(client) {
+  const { data, error } = await client.rpc('award_feedback_points');
+  if (error) throw error;
+  return Boolean(data);
+}
+
 export async function awardFeedbackPoints({ client = supabase } = {}) {
+  let award;
   try {
-    const award = await requestApiV1('/v1/grow-points/feedback', { method: 'POST', body: {} }, normalizeAward);
-    emitGrowPointsAward(award, { silent: true });
-    return award.awarded;
+    award = await requestApiV1('/v1/grow-points/feedback', { method: 'POST', body: {} }, normalizeAward);
   } catch (error) {
     if (!isBackendUnavailable(error)) return false;
-    const { data, error: rpcError } = await client.rpc('award_feedback_points');
-    if (rpcError) throw rpcError;
-    return Boolean(data);
+    return legacyFeedbackAward(client);
   }
+  if (award.reason === 'disabled') return legacyFeedbackAward(client);
+  emitGrowPointsAward(award, { silent: true });
+  return award.awarded;
 }
 
 function toCount(value) {

@@ -51,7 +51,7 @@ test('awardVideoPoints sends watch data to the backend and reports success', asy
 });
 
 test('awardVideoPoints treats duplicate and daily limit as final', async () => {
-  for (const reason of ['duplicate', 'daily_limit', 'video_not_found', 'disabled']) {
+  for (const reason of ['duplicate', 'daily_limit', 'video_not_found']) {
     const { service } = setup({ api: async () => ({ growPoints: { awarded: false, points: 0, reason } }) });
     const result = await service.awardVideoPoints('user-1', 'video-1', { durationSeconds: 30, watchedSeconds: 25 });
     assert.deepEqual(result, { awarded: false, reason: 'already_awarded' });
@@ -66,6 +66,25 @@ test('awardVideoPoints falls back to the legacy RPC when the backend is down', a
   const result = await service.awardVideoPoints('user-1', 'video-1', { durationSeconds: 30, watchedSeconds: 25 });
   assert.equal(result.awarded, true);
   assert.deepEqual(calls[1], ['rpc', 'award_video_watch_point', { input_video_id: 'video-1' }]);
+});
+
+test('awardVideoPoints uses the legacy RPC when V2 is disabled on the server or the route is missing', async () => {
+  const disabled = setup({ api: async () => ({ growPoints: { awarded: false, points: 0, reason: 'disabled' } }) });
+  const result = await disabled.service.awardVideoPoints('user-1', 'video-1', { durationSeconds: 30, watchedSeconds: 25 });
+  assert.equal(result.awarded, true);
+  assert.deepEqual(disabled.calls[1], ['rpc', 'award_video_watch_point', { input_video_id: 'video-1' }]);
+
+  const missing = setup({ api: async () => { throw new ApiError('not found', { status: 404 }); } });
+  const old = await missing.service.awardVideoPoints('user-1', 'video-1', { durationSeconds: 30, watchedSeconds: 25 });
+  assert.equal(old.awarded, true);
+  assert.equal(missing.calls[1][0], 'rpc');
+});
+
+test('awardFeedbackPoints uses the legacy RPC when V2 is disabled on the server', async () => {
+  const { service, calls, emitted } = setup({ api: async () => ({ growPoints: { awarded: false, points: 0, reason: 'disabled' } }) });
+  assert.equal(await service.awardFeedbackPoints(), true);
+  assert.deepEqual(calls[1], ['rpc', 'award_feedback_points', undefined]);
+  assert.equal(emitted.length, 0);
 });
 
 test('awardVideoPoints does not fall back on client errors', async () => {
