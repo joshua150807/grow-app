@@ -166,7 +166,7 @@ export default function TrainingV2PlanEditorScreen() {
           <Text style={styles.title}>{mode === 'create' ? 'Neuer Plan' : 'Plan bearbeiten'}</Text>
         </View>
       </TrainingV2FixedHeader>
-      <ScrollView contentContainerStyle={[styles.content, styles.contentBelowHeader]} style={styles.screen} pointerEvents={saving || finishing ? 'none' : 'auto'}>
+      <ScrollView contentContainerStyle={[styles.content, styles.contentBelowHeader]} style={styles.screen} keyboardShouldPersistTaps="handled" pointerEvents={saving || finishing ? 'none' : 'auto'}>
         {draft.persistenceError ? <Text style={styles.formErrorText}>{draft.persistenceError.message}</Text> : null}
         {sourceTemplateId ? <Text style={styles.formHint}>Du bearbeitest deine eigene Version. Der Grow-Plan bleibt für alle anderen unverändert.</Text> : null}
         {createPending ? <Text style={styles.formHint}>Die Planerstellung ist noch nicht abgeschlossen. Erneutes Speichern prüft denselben Vorgang; deine Eingaben bleiben dafür unverändert.</Text> : null}
