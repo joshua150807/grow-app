@@ -197,7 +197,7 @@ test('activity list (S14): normalizes, words and the unseen dot', () => {
 // S19: profile picture preview
 const avatarPreview = loadModule(path.resolve(__dirname, './utils/avatarPreview.js'));
 
-test('avatar preview opens only for real pictures and closes on release', () => {
+test('avatar preview opens only for real pictures and stays open after release until closed', () => {
   const seen = [];
   const unsubscribe = avatarPreview.subscribeAvatarPreview((value) => seen.push(value));
   assert.equal(avatarPreview.showAvatarPreview({ uri: null, username: 'a' }), false);
@@ -208,9 +208,11 @@ test('avatar preview opens only for real pictures and closes on release', () => 
   assert.equal(props.delayLongPress, avatarPreview.AVATAR_PREVIEW_DELAY_MS);
   props.onLongPress();
   assert.deepEqual(avatarPreview.getAvatarPreview(), { uri: 'https://cdn/a.jpg', username: 'alpha' });
-  props.onPressOut();
+  // Lifting the finger keeps the zoomable viewer open; it closes via hideAvatarPreview.
+  assert.equal(props.onPressOut, undefined);
+  avatarPreview.hideAvatarPreview();
   assert.equal(avatarPreview.getAvatarPreview(), null);
-  props.onPressOut();
+  avatarPreview.hideAvatarPreview();
   assert.equal(seen.length, 2);
   unsubscribe();
 });

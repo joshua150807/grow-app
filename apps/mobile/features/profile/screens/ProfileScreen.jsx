@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../../../constants/colors';
@@ -71,6 +72,8 @@ function ProfileEditModal({
   isSaving,
   saveError,
   isV1Enabled,
+  canChangeAvatar,
+  onChangeAvatar,
   onClose,
   onDraftChange,
   onSave,
@@ -114,7 +117,18 @@ function ProfileEditModal({
           >
             <View style={styles.editHandle} />
             <Text style={styles.editTitle}>Profil bearbeiten</Text>
-            <Text style={styles.editSubtitle}>Passe deinen Benutzernamen und deinen Leitsatz an.</Text>
+            <Text style={styles.editSubtitle}>Passe dein Profilbild, deinen Benutzernamen und deinen Leitsatz an.</Text>
+
+            {canChangeAvatar ? (
+              <Pressable
+                onPress={onChangeAvatar}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.avatarChangeButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="camera-outline" size={s(18)} color={COLORS.softGold} />
+                <Text style={styles.avatarChangeText}>Profilbild ändern</Text>
+              </Pressable>
+            ) : null}
 
             <Text style={styles.inputLabel}>Username</Text>
             <TextInput
@@ -268,6 +282,14 @@ export default function ProfileScreen() {
     setEditVisible(false);
   }
 
+  // The camera/library picker must not open on top of the closing edit sheet (iOS cannot
+  // present it over a dismissing modal), so the sheet closes first.
+  function handleChangeAvatarFromEdit() {
+    if (isSavingProfile) return;
+    setEditVisible(false);
+    setTimeout(() => { if (isMountedRef.current) showAvatarActions(); }, 400);
+  }
+
   const tabBarBottom = IS_SAMSUNG_ANDROID && insets.bottom > SAMSUNG_LARGE_NAV_INSET_THRESHOLD
     ? insets.bottom
     : TAB_BAR_DEFAULT_BOTTOM;
@@ -325,6 +347,8 @@ export default function ProfileScreen() {
         isSaving={isSavingProfile}
         saveError={profileSaveError}
         isV1Enabled={profileApiV1Enabled}
+        canChangeAvatar={isAvatarEditingEnabled && !isUpdatingAvatar}
+        onChangeAvatar={handleChangeAvatarFromEdit}
         onClose={handleEditClose}
         onDraftChange={() => { if (profileSaveError) setProfileSaveError(''); }}
         onSave={handleProfileSave}
@@ -336,6 +360,19 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
+  avatarChangeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: s(8),
+    marginTop: sv(14),
+    paddingHorizontal: s(14),
+    paddingVertical: sv(10),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+  },
+  avatarChangeText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '800' },
   modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.62)' },
   editSheet: {
     maxHeight: '76%',

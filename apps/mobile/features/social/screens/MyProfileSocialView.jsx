@@ -10,7 +10,7 @@ import ProfileHighlights from '../components/ProfileHighlights';
 import ProfilePostGrid from '../components/ProfilePostGrid';
 import { useProfileStories } from '../hooks/useProfileStories';
 import SocialProfileHeader from '../components/SocialProfileHeader';
-import { avatarPreviewProps } from '../utils/avatarPreview';
+import { showAvatarPreview } from '../utils/avatarPreview';
 import { getFollowRequests, getSocialProfile } from '../services/socialApi';
 import { isSocialUnavailableError, refreshSocialAvailability } from '../socialAvailability';
 
@@ -122,22 +122,18 @@ export default function MyProfileSocialView({
       { text: 'Abbrechen', style: 'cancel' },
     ]);
   }, []);
+  // Tapping your own picture only shows it large (zoomable). Changing it lives in
+  // "Profil bearbeiten"; your story stays reachable from the story tray.
   const pressAvatar = useCallback(() => {
-    if (stories.state === 'none' || !userId) { onAvatarPress?.(); return; }
-    Alert.alert('Profilbild', undefined, [
-      { text: 'Story ansehen', onPress: () => router.push({ pathname: '/social/stories/[userId]', params: { userId } }) },
-      ...(isAvatarEditingEnabled ? [{ text: 'Profilbild ändern', onPress: () => onAvatarPress?.() }] : []),
-      { text: 'Abbrechen', style: 'cancel' },
-    ]);
-  }, [isAvatarEditingEnabled, onAvatarPress, stories.state, userId]);
+    if (hasRemoteAvatar) showAvatarPreview({ uri: avatarUrl, username: profile.username });
+  }, [avatarUrl, hasRemoteAvatar, profile.username]);
 
   const avatar = (
     <Pressable
       onPress={pressAvatar}
-      {...avatarPreviewProps(hasRemoteAvatar ? avatarUrl : null, profile.username)}
-      disabled={(!isAvatarEditingEnabled && stories.state === 'none' && !hasRemoteAvatar) || isUpdatingAvatar}
-      accessibilityRole="button"
-      accessibilityLabel="Profilbild ändern"
+      disabled={!hasRemoteAvatar || isUpdatingAvatar}
+      accessibilityRole="imagebutton"
+      accessibilityLabel="Profilbild groß anzeigen"
       style={[styles.avatarWrap, stories.state !== 'none' && styles.avatarStory]}
     >
       {hasRemoteAvatar ? (
@@ -148,11 +144,6 @@ export default function MyProfileSocialView({
       {isUpdatingAvatar ? (
         <View style={styles.avatarBusy}>
           <ActivityIndicator color={COLORS.softGold} />
-        </View>
-      ) : null}
-      {isAvatarEditingEnabled ? (
-        <View style={styles.avatarBadge}>
-          <Ionicons name="add" size={s(14)} color={COLORS.background} />
         </View>
       ) : null}
     </Pressable>
