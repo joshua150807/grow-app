@@ -20,6 +20,8 @@
 -- Ledger
 -- ---------------------------------------------------------------------------------------------------------
 
+begin;
+
 create table if not exists public.grow_points_log (
   id uuid primary key default gen_random_uuid(),
   user_id uuid,
@@ -491,3 +493,5 @@ begin
   end loop;
 end
 $$;
+
+commit;

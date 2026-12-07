@@ -111,6 +111,7 @@ export const GROW_POINTS_TEARDOWN = `
   drop function if exists public.grow_points_revoke(uuid, text);
   drop function if exists public.grow_points_day_start();
   drop table if exists public.grow_points_log, public.video_views, public.leitfragen_answers, public.profiles,
-    public.videos, public.feedback, public.grow_point_rejections, public.grow_wallets, public.grow_coin_ledger cascade;
+    public.videos, public.feedback, public.grow_point_rejections, public.grow_wallets, public.grow_coin_ledger,
+    public.grow_point_rejections_rolled_back, public.grow_wallets_rolled_back, public.grow_coin_ledger_rolled_back cascade;
   drop function if exists public.prevent_profile_sensitive_changes();
 `;

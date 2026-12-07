@@ -19,7 +19,7 @@ const envSchema = z.object({
   COMMUNITY_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   EXPO_ACCESS_TOKEN: z.string().min(1).optional().or(z.literal('')),
   // Grow Points V2 kill switch: 'false' stops all new awards and coin conversions (reads keep working).
-  GROW_POINTS_V2_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  GROW_POINTS_V2_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   // Optional AI check for borderline free-text answers. Off until both the flag and the key are set.
   GROW_POINTS_AI_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   ANTHROPIC_API_KEY: z.string().min(1).optional().or(z.literal('')),

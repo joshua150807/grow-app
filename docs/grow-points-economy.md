@@ -65,7 +65,10 @@ If the AI fails, times out, or the budget is used up, the fallback is "approve".
 
 ## Kill switch
 
-`GROW_POINTS_V2_ENABLED=false`:
+`GROW_POINTS_V2_ENABLED` is **off unless set to `true`**. Only the test API (`community-test`) sets it until the QA is done.
+The production API (`grow-api`) keeps it off, following the rule for the test environment in `docs/profile-social/v1-scope.md`.
+
+`GROW_POINTS_V2_ENABLED=false` (or not set):
 - No new awards through `/v1`.
 - Converting returns 503 `GROW_POINTS_DISABLED`.
 - The wallet can still be read.
@@ -83,14 +86,62 @@ If the AI fails, times out, or the budget is used up, the fallback is "approve".
 
 Training, Deep Work and ratings award points as a side effect of their existing endpoints. Their **responses are unchanged** because older app builds parse them strictly. The app reads the award from `recentAwards` in `/me` and shows it.
 
-## Deployment order
+## Rollout to the test build only (community-test)
 
-1. Migration `supabase/migrations/20261208120000_protect_profile_grow_points.sql`. This is the hotfix: it closes direct client writes to `grow_points` and caps feedback.
-2. Migration `supabase/migrations/20261208130000_grow_points_v2_ledger_and_coins.sql`. Adds the ledger columns, `grow_points_grant`, the wallet and coin tables, and the Leitfragen quality columns.
-3. Deploy the backend.
-4. Ship the app (EAS update / build). Old builds keep working via the legacy RPCs and direct Leitfragen writes, just without Leitfragen points.
+The test environment shares the **production database** (`docs/profile-social/v1-scope.md`). So the migrations also affect beta users:
+- `profiles.grow_points` can no longer be set by the app.
+- Feedback points: at most 3 per day, and only for real feedback (≥ 20 characters).
+- Video points: at most 30 per day, and only for active videos.
 
-If the Supabase API returns PGRST205/PGRST202 after the migration, work through the checklist in `docs/architecture-security-review-notes.md`.
+Everything new (the `/v1` routes, the app code) stays on the test build: the test build talks to `community-test`, the beta talks to `grow-api`.
+
+### 1. Database (Supabase, production project)
+1. Check or create a backup.
+2. Run the BEFORE block of `docs/grow-points/preflight_and_verify.sql` and keep the result.
+3. Run `supabase/migrations/20261208120000_protect_profile_grow_points.sql`.
+4. Run `supabase/migrations/20261208130000_grow_points_v2_ledger_and_coins.sql`.
+
+   Both files run in `begin;`/`commit;`.
+5. Run the AFTER block of `preflight_and_verify.sql`. Every row must show `ok = true`.
+6. If the Supabase API returns PGRST205/PGRST202, work through the checklist in `docs/architecture-security-review-notes.md`.
+
+### 2. Backend (Railway)
+1. Bring the branch that `community-test` deploys from up to this state.
+2. On `community-test`: set `GROW_POINTS_V2_ENABLED=true`. Leave the AI off.
+3. On `grow-api` (production): change nothing.
+4. `GET https://grow-api-community-test.up.railway.app/v1/grow-points/me` without a login must return **401**. A 404 means the old code is still running.
+
+### 3. App (test channel only)
+1. `cd apps/mobile`
+2. `npm run update:community -- --dry-run "Grow Points V2"`. Check that it shows channel `community-testflight` and API `grow-api-community-test`.
+3. `npm run update:community -- "Grow Points V2"`
+4. **Never** run `update:beta` / `eas update --channel beta` with this code while `grow-api` has V2 off. Beta users would then stop getting video and feedback points.
+
+### 4. Acceptance test in the test build
+- **Video ≥ 80 %:** +1. The same video again earns nothing.
+- **Feedback:** "gut" shows a hint. Detailed feedback gives +5.
+- **Leitfrage:** "1" shows a hint and the answer is still saved. A detailed answer gives +3. Finishing every question of an area gives +15.
+- **Training:** under 15 min earns nothing. ≥ 15 min with ≥ 4 sets gives +20.
+- **Deep Work:** ≥ 15 min gives +N.
+- **Rating:** the first rating of a recommendation gives +2. Changing it earns nothing.
+- **Grow Coin page:**
+  - Points are shown as pending.
+  - The button is disabled.
+  - The rule table shows today's progress.
+- **Conversion (optional):** the template at the end of `preflight_and_verify.sql` moves your own points out of the hold period. Then convert: 1 coin.
+- **Cross-check with the normal beta app:** video points still arrive, through the legacy RPC.
+
+### 5. Emergency
+- **Backend:** `GROW_POINTS_V2_ENABLED=false` on `community-test`.
+- **Database:** Part A of `docs/grow-points/rollback_grow_points_v2.sql`.
+  - It removes V2 and keeps all data in `*_rolled_back` tables.
+  - The profile protection stays.
+  - Part B (commented out) restores the exact pre-hotfix state, for a real emergency only.
+  - Both parts are tested in `apps/api/tests/growPointsRollback.integration.test.ts`.
+
+### Later, before the public release
+- Deploy the code to `grow-api` and set the flag there, then ship the app to the beta and production channels.
+- Delete the test data (points and coins of the test accounts) on purpose.
 
 ## Revoking points
 

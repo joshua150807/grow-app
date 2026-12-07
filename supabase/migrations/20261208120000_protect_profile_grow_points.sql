@@ -23,6 +23,8 @@
 --
 -- Idempotent. Function bodies of the award RPCs are copied from production (only the additions are new).
 
+begin;
+
 create or replace function public.prevent_profile_sensitive_changes()
 returns trigger
 language plpgsql
@@ -212,3 +214,5 @@ begin
   end if;
 end
 $$;
+
+commit;
