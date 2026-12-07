@@ -689,4 +689,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: s(8), paddingVertical: sv(2), marginTop: sv(4),
   },
   categoryBadgeText: { color: COLORS.softGold, fontSize: sf(10), fontWeight: '800' },
+  // Fixed (non-scrolling) header holding the back control; the scroll content below starts right under it.
+  fixedHeader: { backgroundColor: 'transparent' },
+  contentBelowHeader: { paddingTop: sv(4) },
 });

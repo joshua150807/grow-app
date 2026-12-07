@@ -12,6 +12,7 @@ import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
 import { useTrainingV2Templates } from '../hooks/useTrainingV2Templates';
 import { selectTrainingV2SavedPlans, trainingV2PlanCategory } from '../models/trainingV2ViewModel';
+import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 import { useTrainingV2ContentStyle } from '../hooks/useTrainingV2ContentStyle';
 
@@ -70,59 +71,63 @@ export default function TrainingV2PlansScreen() {
   const onRefresh = () => { void refreshPlans(); void refreshTemplates(); };
 
   return (
-    <ScrollView
-      contentContainerStyle={contentStyle}
-      refreshControl={(
-        <RefreshControl
-          refreshing={Boolean(plansRefreshing || templatesRefreshing)}
-          onRefresh={onRefresh}
-          tintColor={COLORS.softGold}
-        />
-      )}
-      style={styles.screen}
-    >
-      <View style={styles.plansHeaderRow}>
+    <View style={styles.screen}>
+      <TrainingV2FixedHeader>
         <Pressable accessibilityRole="button" accessibilityLabel="Zurück" onPress={() => router.back()} style={styles.plansBackRow}>
           <Ionicons name="chevron-back" size={s(20)} color={COLORS.softGold} />
           <Text style={styles.backText}>Zurück</Text>
         </Pressable>
-        <Text accessibilityRole="header" style={styles.plansHeaderTitle}>Trainingspläne</Text>
-      </View>
-      <Text style={[styles.subtitle, styles.plansCenteredText]}>Deine Trainingspläne im Überblick.</Text>
-      {error ? <TrainingV2StateView error={error} onRetry={() => { void retryPlans(); void retryTemplates(); }} /> : null}
-
-      <TrainingV2CategoryTabs value={category} onChange={setCategory} />
-
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Eigenen Plan erstellen"
-        onPress={openEditor}
-        style={({ pressed }) => [styles.heroCard, pressed && styles.heroCardPressed]}
-      >
-        <View style={[styles.heroImage, heroImageSize]}>
-          <Image
-            source={TRAINING_V2_CREATE_PLAN_HERO}
-            style={heroImageSize}
-            resizeMode="contain"
+      </TrainingV2FixedHeader>
+      <ScrollView
+        contentContainerStyle={[contentStyle, styles.contentBelowHeader]}
+        refreshControl={(
+          <RefreshControl
+            refreshing={Boolean(plansRefreshing || templatesRefreshing)}
+            onRefresh={onRefresh}
+            tintColor={COLORS.softGold}
           />
-          {/* Caption sits in the artwork's empty middle: right of the pencil circle, left of the
-              athlete/arrow, inside the gold frame. Font sizes follow the image width so it fits. */}
-          <View style={styles.heroTextWrap}>
-            <Text maxFontSizeMultiplier={1.1} style={[styles.heroTitle, heroTitleSize]}>Eigenen Plan erstellen</Text>
-            <Text maxFontSizeMultiplier={1.1} style={[styles.heroSubtitle, heroSubtitleSize]}>
-              Erstelle deinen individuellen Trainingsplan nach deinen Vorstellungen.
-            </Text>
-          </View>
+        )}
+        style={styles.screen}
+      >
+        <View style={styles.plansHeaderRow}>
+          <Text accessibilityRole="header" style={styles.plansHeaderTitle}>Trainingspläne</Text>
         </View>
-      </Pressable>
+        <Text style={[styles.subtitle, styles.plansCenteredText]}>Deine Trainingspläne im Überblick.</Text>
+        {error ? <TrainingV2StateView error={error} onRetry={() => { void retryPlans(); void retryTemplates(); }} /> : null}
 
-      <TrainingV2PlanSections
-        templates={categoryTemplates}
-        savedPlans={categoryPlans}
-        category={category}
-        onTemplatePress={openTemplateDetail}
-        onPlanPress={openPlanDetail}
-      />
-    </ScrollView>
+        <TrainingV2CategoryTabs value={category} onChange={setCategory} />
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Eigenen Plan erstellen"
+          onPress={openEditor}
+          style={({ pressed }) => [styles.heroCard, pressed && styles.heroCardPressed]}
+        >
+          <View style={[styles.heroImage, heroImageSize]}>
+            <Image
+              source={TRAINING_V2_CREATE_PLAN_HERO}
+              style={heroImageSize}
+              resizeMode="contain"
+            />
+            {/* Caption sits in the artwork's empty middle: right of the pencil circle, left of the
+                athlete/arrow, inside the gold frame. Font sizes follow the image width so it fits. */}
+            <View style={styles.heroTextWrap}>
+              <Text maxFontSizeMultiplier={1.1} style={[styles.heroTitle, heroTitleSize]}>Eigenen Plan erstellen</Text>
+              <Text maxFontSizeMultiplier={1.1} style={[styles.heroSubtitle, heroSubtitleSize]}>
+                Erstelle deinen individuellen Trainingsplan nach deinen Vorstellungen.
+              </Text>
+            </View>
+          </View>
+        </Pressable>
+
+        <TrainingV2PlanSections
+          templates={categoryTemplates}
+          savedPlans={categoryPlans}
+          category={category}
+          onTemplatePress={openTemplateDetail}
+          onPlanPress={openPlanDetail}
+        />
+      </ScrollView>
+    </View>
   );
 }

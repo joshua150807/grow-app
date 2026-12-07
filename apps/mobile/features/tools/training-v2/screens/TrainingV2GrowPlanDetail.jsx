@@ -8,6 +8,7 @@ import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
 import { useTrainingV2TemplateActions } from '../hooks/useTrainingV2TemplateActions';
 import { useTrainingV2TemplateDetail } from '../hooks/useTrainingV2TemplateDetail';
 import { targetSetLabel, findConflictingActiveTrainingV2Plan, trainingV2PlanCategory, trainingV2PlanCategoryLabel } from '../models/trainingV2ViewModel';
+import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 import { useTrainingV2ContentStyle } from '../hooks/useTrainingV2ContentStyle';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
@@ -82,98 +83,101 @@ export default function TrainingV2GrowPlanDetail({ templateId, planId }) {
   const openEditor = () => router.push({ pathname: '/tools/training-v2-plan-editor', params: { planId: template.userPlanId } });
 
   return (
-    <ScrollView
-      contentContainerStyle={contentStyle}
-      refreshControl={(
-        <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.softGold} />
-      )}
-      style={styles.screen}
-    >
-      <View style={styles.topRow}>
-        <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
-        <Text style={styles.title}>Plandetail</Text>
-        {template.userPlanId ? (
-          <Text onPress={openEditor} style={styles.editorLink} accessibilityRole="button">Bearbeiten</Text>
-        ) : null}
-      </View>
-
-      {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}
-      {actions.error ? (
-        <View style={styles.conflictBanner}>
-          <Text style={styles.conflictBannerText}>{actionErrorMessage(actions.error)}</Text>
-          <Pressable accessibilityRole="button" onPress={handleReload} style={styles.retryButton}>
-            <Text style={styles.retryText}>Aktuellen Serverstand laden</Text>
-          </Pressable>
+    <View style={styles.screen}>
+      <TrainingV2FixedHeader>
+        <View style={styles.topRow}>
+          <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
+          <Text style={styles.title}>Plandetail</Text>
+          {template.userPlanId ? (
+            <Text onPress={openEditor} style={styles.editorLink} accessibilityRole="button">Bearbeiten</Text>
+          ) : null}
         </View>
-      ) : null}
-
-      <View style={styles.detailHeader}>
-        {template.isActive ? (
-          <View style={styles.detailStatusRow}>
-            <View style={[styles.statusBadge, styles.statusBadgeActive, styles.detailStatusBadge]}>
-              <Text style={[styles.statusBadgeText, styles.statusBadgeTextActive]}>Aktiv</Text>
-            </View>
+      </TrainingV2FixedHeader>
+      <ScrollView
+        contentContainerStyle={[contentStyle, styles.contentBelowHeader]}
+        refreshControl={(
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.softGold} />
+        )}
+        style={styles.screen}
+      >
+        {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}
+        {actions.error ? (
+          <View style={styles.conflictBanner}>
+            <Text style={styles.conflictBannerText}>{actionErrorMessage(actions.error)}</Text>
+            <Pressable accessibilityRole="button" onPress={handleReload} style={styles.retryButton}>
+              <Text style={styles.retryText}>Aktuellen Serverstand laden</Text>
+            </Pressable>
           </View>
         ) : null}
-        <Text style={styles.detailName}>{shown.name}</Text>
-        {showCopy
-          ? <Text style={styles.detailMeta}>Deine angepasste Version</Text>
-          : <Text style={styles.detailMeta}>Revision {template.revision.revisionNumber}</Text>}
-        {!showCopy && template.description ? <Text style={styles.detailMeta}>{template.description}</Text> : null}
-        {copyEdited ? (
-          <Text
-            onPress={() => setShowOriginal((value) => !value)}
-            style={styles.editorLink}
-            accessibilityRole="button"
-          >
-            {showOriginal ? 'Deine Version anzeigen' : 'Original anzeigen'}
-          </Text>
-        ) : null}
-        {!template.userPlanId ? (
-          <Text style={styles.detailMeta}>Speichere den Plan, um ihn für dich anzupassen.</Text>
-        ) : null}
-      </View>
 
-      <View style={styles.actionsPanel}>
-        {!template.isActive ? (
+        <View style={styles.detailHeader}>
+          {template.isActive ? (
+            <View style={styles.detailStatusRow}>
+              <View style={[styles.statusBadge, styles.statusBadgeActive, styles.detailStatusBadge]}>
+                <Text style={[styles.statusBadgeText, styles.statusBadgeTextActive]}>Aktiv</Text>
+              </View>
+            </View>
+          ) : null}
+          <Text style={styles.detailName}>{shown.name}</Text>
+          {showCopy
+            ? <Text style={styles.detailMeta}>Deine angepasste Version</Text>
+            : <Text style={styles.detailMeta}>Revision {template.revision.revisionNumber}</Text>}
+          {!showCopy && template.description ? <Text style={styles.detailMeta}>{template.description}</Text> : null}
+          {copyEdited ? (
+            <Text
+              onPress={() => setShowOriginal((value) => !value)}
+              style={styles.editorLink}
+              accessibilityRole="button"
+            >
+              {showOriginal ? 'Deine Version anzeigen' : 'Original anzeigen'}
+            </Text>
+          ) : null}
+          {!template.userPlanId ? (
+            <Text style={styles.detailMeta}>Speichere den Plan, um ihn für dich anzupassen.</Text>
+          ) : null}
+        </View>
+
+        <View style={styles.actionsPanel}>
+          {!template.isActive ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={actions.pending !== null}
+              onPress={handleActivate}
+              style={[styles.actionButton, actions.pending !== null && styles.actionButtonDisabled]}
+            >
+              <Text style={styles.actionButtonText}>Jetzt aktivieren</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             disabled={actions.pending !== null}
-            onPress={handleActivate}
-            style={[styles.actionButton, actions.pending !== null && styles.actionButtonDisabled]}
+            onPress={handleToggleSaved}
+            style={[styles.actionButtonSecondary, actions.pending !== null && styles.actionButtonDisabled]}
           >
-            <Text style={styles.actionButtonText}>Jetzt aktivieren</Text>
+            <Text style={styles.actionButtonSecondaryText}>
+              {template.isSaved ? 'Nicht mehr speichern' : 'Speichern'}
+            </Text>
           </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          disabled={actions.pending !== null}
-          onPress={handleToggleSaved}
-          style={[styles.actionButtonSecondary, actions.pending !== null && styles.actionButtonDisabled]}
-        >
-          <Text style={styles.actionButtonSecondaryText}>
-            {template.isSaved ? 'Nicht mehr speichern' : 'Speichern'}
-          </Text>
-        </Pressable>
-      </View>
-
-      {shown.units.map((unit) => (
-        <View key={unit.id} style={styles.unitCard}>
-          <Text style={styles.unitName}>{unit.name}</Text>
-          <Text style={styles.unitType}>{unit.unitTypeLabel}</Text>
-          {unit.exercises.map((exercise) => (
-            <View key={exercise.id} style={styles.exercise}>
-              <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
-              {exercise.note ? <Text style={styles.exerciseNote}>{exercise.note}</Text> : null}
-              {exercise.targetSets.map((targetSet, index) => (
-                <Text key={targetSet.id} style={styles.setText}>
-                  Satz {index + 1}: {targetSetLabel(targetSet)}
-                </Text>
-              ))}
-            </View>
-          ))}
         </View>
-      ))}
-    </ScrollView>
+
+        {shown.units.map((unit) => (
+          <View key={unit.id} style={styles.unitCard}>
+            <Text style={styles.unitName}>{unit.name}</Text>
+            <Text style={styles.unitType}>{unit.unitTypeLabel}</Text>
+            {unit.exercises.map((exercise) => (
+              <View key={exercise.id} style={styles.exercise}>
+                <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
+                {exercise.note ? <Text style={styles.exerciseNote}>{exercise.note}</Text> : null}
+                {exercise.targetSets.map((targetSet, index) => (
+                  <Text key={targetSet.id} style={styles.setText}>
+                    Satz {index + 1}: {targetSetLabel(targetSet)}
+                  </Text>
+                ))}
+              </View>
+            ))}
+          </View>
+        ))}
+      </ScrollView>
+    </View>
   );
 }
