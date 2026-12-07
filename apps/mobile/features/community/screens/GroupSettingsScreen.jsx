@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 
 import AppButton from '../../../components/ui/AppButton';
 import ToolStateCard from '../../../components/ui/ToolStateCard';
@@ -27,6 +28,7 @@ import {
 } from '../services/conversationApi';
 import { emitInboxChanged } from '../services/inboxStore';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
+import { closeLeftGroupScreens } from '../utils/groupNavigation';
 import { communityStyles } from '../styles/communityStyles';
 
 const GROUP_MAX_MEMBERS = 20;
@@ -36,6 +38,7 @@ export default function GroupSettingsScreen() {
   const conversationId = Array.isArray(rawId) ? rawId[0] : rawId;
   const currentUserId = useCurrentUserId();
   const mountedRef = useMountedRef();
+  const navigation = useNavigation();
   const [group, setGroup] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [error, setError] = useState(null);
@@ -166,13 +169,13 @@ export default function GroupSettingsScreen() {
           if (ok) {
             emitInboxChanged();
             // Pop settings and the left group's chat (both root-stack screens) back to the
-            // community tab. A replace pushed a second tab navigator on top of the stale chat.
-            router.dismissTo('/community');
+            // community tab; see groupNavigation.js for why this is not dismissTo/replace.
+            closeLeftGroupScreens(navigation, () => router.replace('/community'));
           }
         },
       },
     ]);
-  }, [conversationId, currentUserId, group?.members, isOwner, run]);
+  }, [conversationId, currentUserId, group?.members, isOwner, navigation, run]);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top']}>
