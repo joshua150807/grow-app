@@ -19,7 +19,7 @@ const BETA_STATE = `
 
   drop table if exists public.grow_points_log cascade;
   drop function if exists public.award_feedback_points();
-  drop function if exists public.award_video_watch_point(uuid);
+  drop function if exists public.award_video_watch_point(text);
   create table public.grow_points_log (
     id uuid primary key default gen_random_uuid(), user_id uuid, points integer not null, reason text not null,
     created_at timestamptz not null default now(), source text default 'unknown'
@@ -35,12 +35,12 @@ const BETA_STATE = `
     language sql security definer set search_path = public as $$
       insert into public.grow_points_log (user_id, points, reason, source) values (auth.uid(), 5, 'feedback_sent', 'feedback_sent')
     $$;
-  create function public.award_video_watch_point(input_video_id uuid) returns void
+  create function public.award_video_watch_point(input_video_id text) returns void
     language sql security definer set search_path = public as $$
       insert into public.grow_points_log (user_id, points, reason, source) values (auth.uid(), 1, 'video_watched', 'video_watched')
     $$;
   grant execute on function public.award_feedback_points() to authenticated;
-  grant execute on function public.award_video_watch_point(uuid) to authenticated;
+  grant execute on function public.award_video_watch_point(text) to authenticated;
 `;
 
 describe('grow_points_log hardening migration', () => {
@@ -86,7 +86,7 @@ describe('grow_points_log hardening migration', () => {
     if (!pool) return;
     await pool.query(`
       drop function if exists public.award_feedback_points();
-      drop function if exists public.award_video_watch_point(uuid);
+      drop function if exists public.award_video_watch_point(text);
       drop table if exists public.grow_points_log cascade;
     `);
     await pool.end();
