@@ -1,6 +1,6 @@
 -- Grow Points V2: server-side ledger, per-action daily limits, Grow Coins.
 --
--- Builds on 20261208120000_protect_profile_grow_points.sql (trusted-write flag 'grow.points_write').
+-- Builds on 20261208125000_protect_profile_grow_points.sql (trusted-write flag 'grow.points_write').
 --
 -- * public.grow_points_log stays the one points ledger (the statistics read it). New columns make every
 --   award idempotent (idempotency_key), traceable (ref_type/ref_id/metadata) and revocable (status).

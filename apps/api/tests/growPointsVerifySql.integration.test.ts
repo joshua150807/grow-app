@@ -41,7 +41,7 @@ describe('docs/grow-points/preflight_and_verify.sql', () => {
   });
 
   it('AFTER checks are all ok once both migrations ran', async () => {
-    await pool.query(await file('../../../supabase/migrations/20261208120000_protect_profile_grow_points.sql'));
+    await pool.query(await file('../../../supabase/migrations/20261208125000_protect_profile_grow_points.sql'));
     await pool.query(await file('../../../supabase/migrations/20261208130000_grow_points_v2_ledger_and_coins.sql'));
     const after = block(sql, 'with checks', '-- ====');
     const result = await pool.query<{ check_name: string; ok: boolean }>(after);

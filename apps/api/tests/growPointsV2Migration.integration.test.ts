@@ -9,7 +9,7 @@ import {
   PRODUCTION_PROFILE_POINTS_STATE,
 } from './helpers/growPointsTestDatabase.js';
 
-const PROTECT = new URL('../../../supabase/migrations/20261208120000_protect_profile_grow_points.sql', import.meta.url);
+const PROTECT = new URL('../../../supabase/migrations/20261208125000_protect_profile_grow_points.sql', import.meta.url);
 const V2 = new URL('../../../supabase/migrations/20261208130000_grow_points_v2_ledger_and_coins.sql', import.meta.url);
 
 type GrantRow = { awarded: boolean; points: number; status: string };

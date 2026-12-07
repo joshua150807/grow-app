@@ -37,7 +37,7 @@ describe('grow points V2 rollback script', () => {
     pool = new Pool({ connectionString: guardedStatisticsDatabaseUrl() });
     await pool.query(PRODUCTION_PROFILE_POINTS_STATE);
     await pool.query(GROW_POINTS_V2_EXTRA_STATE);
-    await pool.query(await file('../../../supabase/migrations/20261208120000_protect_profile_grow_points.sql'));
+    await pool.query(await file('../../../supabase/migrations/20261208125000_protect_profile_grow_points.sql'));
     await pool.query(await file('../../../supabase/migrations/20261208130000_grow_points_v2_ledger_and_coins.sql'));
     await pool.query(`insert into public.profiles (id, username, grow_points) values ($1, 'user', 0)`, [user]);
     // Some V2 data that must survive the rollback.
