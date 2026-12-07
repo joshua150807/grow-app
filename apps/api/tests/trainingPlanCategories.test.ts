@@ -34,7 +34,7 @@ const record = {
 };
 const createInput = {
   name: 'Laufplan', weeklyGoal: 3,
-  units: [{ logicalUnitKey, name: 'Lauf', unitType: 'rest', orderIndex: 0, exercises: [] }],
+  units: [{ logicalUnitKey, name: 'Lauf', unitType: 'rest' as const, orderIndex: 0, exercises: [] }],
 };
 
 function repository(overrides: Partial<TrainingPlanRepository> = {}): TrainingPlanRepository {
