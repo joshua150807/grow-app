@@ -122,6 +122,9 @@ export function normalizeConversation(raw) {
     canSend: raw.can_send === true,
     createdAt: nullableText(raw.created_at),
     // S18b message request: null for ordinary chats.
+    // Groups: picture and description set by the group admin.
+    groupAvatarUrl: type === 'group' ? nullableText(raw.group_avatar_url) : null,
+    description: type === 'group' ? nullableText(raw.description) : null,
     request: raw.request && typeof raw.request === 'object'
       ? { status: raw.request.status === 'accepted' ? 'accepted' : 'pending', fromMe: raw.request.from_me === true }
       : null,
@@ -188,4 +191,10 @@ export function normalizeCreatedScheduledMessage(payload) {
   const message = normalizeScheduledMessage(payload?.scheduled_message);
   if (!message) throw new CommunityResponseError();
   return message;
+}
+
+export function normalizeGroupAvatarUpload(payload) {
+  const upload = payload?.upload;
+  if (!upload || typeof upload.path !== 'string' || typeof upload.token !== 'string') throw new CommunityResponseError();
+  return { path: upload.path, token: upload.token };
 }

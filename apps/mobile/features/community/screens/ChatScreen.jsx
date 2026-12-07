@@ -20,6 +20,7 @@ import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatComposer from '../components/ChatComposer';
 import ErrorBanner from '../components/ErrorBanner';
+import GroupAvatar from '../components/GroupAvatar';
 import MessageBubble from '../components/MessageBubble';
 import MessageRequestBar from '../components/MessageRequestBar';
 import ReportSheet from '../components/ReportSheet';
@@ -155,9 +156,7 @@ export default function ChatScreen() {
         {conversation ? (
           <Pressable onPress={openHeader} style={styles.headerInfo} accessibilityRole="button">
             {isGroup ? (
-              <View style={styles.groupIcon}>
-                <Ionicons name="people" size={s(18)} color={COLORS.softGold} />
-              </View>
+              <GroupAvatar uri={conversation.groupAvatarUrl} title={getConversationTitle(conversation)} size={s(36)} preview onPress={openHeader} />
             ) : (
               <UserAvatar uri={conversation.peer?.avatarUrl} username={conversation.peer?.username} size={s(36)} />
             )}

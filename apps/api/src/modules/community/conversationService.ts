@@ -52,6 +52,9 @@ export type ConversationSummary = {
    * so a declined request still reads "pending" for them.
    */
   request: { status: 'pending' | 'accepted'; from_me: boolean } | null;
+  /** Groups only: picture (signed URL) and description set by the group admin. */
+  group_avatar_url?: string | null;
+  description?: string | null;
 };
 
 export const MESSAGE_REQUESTS_LIMIT = 100;
@@ -264,6 +267,12 @@ export function createConversationService(
       can_send: row.can_send,
       created_at: row.created_at,
       request: toRequest(row, viewerId),
+      ...(row.type === 'group'
+        ? {
+          group_avatar_url: row.group_avatar_path ? avatars.get(row.group_avatar_path) ?? null : null,
+          description: row.group_description ?? null,
+        }
+        : {}),
     };
   }
 
@@ -271,7 +280,7 @@ export function createConversationService(
     const row = await repository.getConversation(userId, conversationId);
     if (!row) throw conversationNotFound();
     const members: MemberRow[] = await repository.listMembers(conversationId);
-    const avatars = await signAvatars([row.peer_avatar_path, ...members.map((member) => member.avatar_path)]);
+    const avatars = await signAvatars([row.peer_avatar_path, row.group_avatar_path, ...members.map((member) => member.avatar_path)]);
     return {
       ...toSummary(row, avatars, userId),
       members: members.map((member) => ({
@@ -294,7 +303,7 @@ export function createConversationService(
       const cursor = decodeOptionalCursor(input.cursor);
       const rows = await repository.listConversations(user.id, cursor, input.limit + 1);
       const page = rows.slice(0, input.limit);
-      const avatars = await signAvatars(page.map((row) => row.peer_avatar_path));
+      const avatars = await signAvatars(page.flatMap((row) => [row.peer_avatar_path, row.group_avatar_path]));
       const last = page[page.length - 1];
       return {
         conversations: page.map((row) => toSummary(row, avatars, user.id)),
@@ -311,7 +320,7 @@ export function createConversationService(
         repository.listRequests(user.id, MESSAGE_REQUESTS_LIMIT),
         repository.countRequests(user.id),
       ]);
-      const avatars = await signAvatars(rows.map((row) => row.peer_avatar_path));
+      const avatars = await signAvatars(rows.flatMap((row) => [row.peer_avatar_path, row.group_avatar_path]));
       return { conversations: rows.map((row) => toSummary(row, avatars, user.id)), count };
     },
 

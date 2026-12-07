@@ -34,6 +34,9 @@ export type ConversationRow = {
   /** S18b: null for ordinary chats. Optional so older fixtures stay valid. */
   request_status?: 'pending' | 'accepted' | 'declined' | null;
   request_from?: string | null;
+  /** Group picture/description (community_group_profiles); optional for older fixtures. */
+  group_avatar_path?: string | null;
+  group_description?: string | null;
 };
 
 export type MemberRow = {
@@ -143,9 +146,13 @@ const CONVERSATION_SELECT = `
     peer.avatar_path as peer_avatar_path,
     last_message.payload as last_message,
     conversation.request_status,
-    conversation.request_from
+    conversation.request_from,
+    group_profile.avatar_path as group_avatar_path,
+    group_profile.description as group_description
   from public.conversation_members as me
   join public.conversations as conversation on conversation.id = me.conversation_id
+  left join public.community_group_profiles as group_profile
+    on conversation.type = 'group' and group_profile.conversation_id = conversation.id
   left join public.profiles as peer
     on conversation.type = 'direct'
    and peer.id = case when conversation.direct_user_low = $1

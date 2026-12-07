@@ -8,6 +8,11 @@ import { createConversationRepository } from '../../modules/community/conversati
 import { createPostService, type PostService } from '../../modules/social/postService.js';
 import { createStoryService, type StoryService } from '../../modules/social/storyService.js';
 import {
+  createGroupProfileService,
+  updateGroupSchema,
+  type GroupProfileService,
+} from '../../modules/community/groupProfileService.js';
+import {
   createScheduledMessageService,
   type ScheduledMessageService,
 } from '../../modules/community/scheduledMessageService.js';
@@ -17,6 +22,7 @@ export type CommunityConversationRoutesOptions = {
   postService?: PostService;
   storyService?: StoryService;
   scheduledMessageService?: ScheduledMessageService;
+  groupProfileService?: GroupProfileService;
 };
 
 const MINUTE = 60_000;
@@ -71,9 +77,35 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     return reply.code(201).send({ conversation });
   });
 
-  app.patch('/conversations/:id', { preHandler: limited('community.groups.rename', 30, HOUR) }, async (request) => ({
-    conversation: await getService().renameGroup(request.auth.user!, request.params, request.body),
+  let groupProfiles: GroupProfileService | null = null;
+  const getGroupProfiles = () => options.groupProfileService ?? (groupProfiles ??= createGroupProfileService());
+
+  // Title (RPC, owner checked in the database) and/or description (owner checked in the
+  // backend). Older app builds only ever send { title }.
+  app.patch('/conversations/:id', { preHandler: limited('community.groups.rename', 30, HOUR) }, async (request) => {
+    const user = request.auth.user!;
+    const input = updateGroupSchema.parse(request.body);
+    if (input.description !== undefined) await getGroupProfiles().setDescription(user, request.params, input.description);
+    if (input.title !== undefined) {
+      return { conversation: await getService().renameGroup(user, request.params, { title: input.title }) };
+    }
+    return { conversation: await getService().getConversation(user, request.params) };
+  });
+
+  // Group picture: signed upload into storage, then confirm (owner only).
+  app.post('/conversations/:id/avatar/upload', { preHandler: limited('community.groups.avatar', 20, HOUR) }, async (request) => ({
+    upload: await getGroupProfiles().createAvatarUpload(request.auth.user!, request.params, request.body),
   }));
+
+  app.post('/conversations/:id/avatar/confirm', { preHandler: limited('community.groups.avatar', 20, HOUR) }, async (request) => {
+    await getGroupProfiles().confirmAvatar(request.auth.user!, request.params, request.body);
+    return { conversation: await getService().getConversation(request.auth.user!, request.params) };
+  });
+
+  app.delete('/conversations/:id/avatar', { preHandler: limited('community.groups.avatar', 20, HOUR) }, async (request) => {
+    await getGroupProfiles().deleteAvatar(request.auth.user!, request.params);
+    return { conversation: await getService().getConversation(request.auth.user!, request.params) };
+  });
 
   app.post('/conversations/:id/members', { preHandler: limited('community.groups.members', 30, HOUR) }, async (request) => ({
     conversation: await getService().addGroupMembers(request.auth.user!, request.params, request.body),
