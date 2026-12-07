@@ -59,13 +59,13 @@ export function selectedTargets(options, selection) {
   return options.filter((option) => selection.has(option.key)).map((option) => option.target);
 }
 
-export function summarizeShareResult({ sentCount, results }) {
+export function summarizeShareResult({ sentCount, results }, noun = 'Video') {
   const failed = results.filter((result) => result.status === 'failed');
   if (sentCount > 0 && failed.length === 0) {
-    return { tone: 'success', message: sentCount === 1 ? 'Video geteilt.' : `Video an ${sentCount} Chats geteilt.` };
+    return { tone: 'success', message: sentCount === 1 ? `${noun} geteilt.` : `${noun} an ${sentCount} Chats geteilt.` };
   }
   if (sentCount > 0) {
     return { tone: 'warning', message: `An ${sentCount} geteilt, ${failed.length} fehlgeschlagen.` };
   }
-  return { tone: 'error', message: getCommunityErrorMessage({ code: failed[0]?.errorCode }, 'Video konnte nicht geteilt werden.') };
+  return { tone: 'error', message: getCommunityErrorMessage({ code: failed[0]?.errorCode }, `${noun} konnte nicht geteilt werden.`) };
 }

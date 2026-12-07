@@ -50,3 +50,10 @@ test('sends review actions with snake_case fields', async () => {
   await loadAdminReports({ status: 'all' });
   assert.deepEqual(calls[1].options.query, { status: 'all', page: 0, limit: 50 });
 });
+
+test('keeps only https preview URLs of social reports (S7)', () => {
+  const { normalizeAdminReport } = load(async () => null);
+  const report = normalizeAdminReport({ id: 'r1', target_type: 'post', preview_urls: ['https://t', 'http://x', null] });
+  assert.deepEqual(report.previewUrls, ['https://t']);
+  assert.deepEqual(normalizeAdminReport({ id: 'r2', target_type: 'user' }).previewUrls, []);
+});

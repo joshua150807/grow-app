@@ -22,6 +22,7 @@ export function normalizeAdminReport(raw) {
     targetUser: raw.target_user_id ? { id: raw.target_user_id, username: text(raw.target_user_username) } : null,
     targetUserOpenReports: Number.isFinite(raw.target_user_open_reports) ? raw.target_user_open_reports : 0,
     targetUserSuspendedUntil: text(raw.target_user_suspended_until),
+    previewUrls: Array.isArray(raw.preview_urls) ? raw.preview_urls.filter((url) => typeof url === 'string' && url.startsWith('https://')) : [],
   };
 }
 

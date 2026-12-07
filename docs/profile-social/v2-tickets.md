@@ -1,0 +1,206 @@
+# Social-Profil V2 – Tickets (Stand 06.12.2026)
+
+Wünsche des Gründers nach dem ersten Gerätetest von S5–S16. Jedes Ticket wird einzeln geplant und umgesetzt (AGENTS.md). Vor dem Bau eines Tickets klärt der Gründer die offenen Fragen.
+
+## Was es schon gibt (nicht neu bauen)
+| Wunsch | Stand heute |
+|---|---|
+| Beiträge teilen | Beitrag in einen Chat senden (S7, `SharePostSheet`). Es fehlen: in die eigene Story teilen, Link nach außen |
+| Beiträge liken + sehen, wer geliked hat | Fertig (S6: Herz, Doppeltipp, Liste `social/post/likes`) |
+| Auf Stories antworten → Chat | Antwort landet im Chat (S9), aber nur als Text „Story-Antwort: …“, ohne Story-Vorschau und nur unter Freunden |
+| Stories liken, Reaktionen | Fehlt |
+| Markieren | Fehlt |
+| Profilbild groß ansehen | Fehlt |
+
+## Entscheidungen des Gründers (06.12.2026)
+1. **Story-Antworten:** Wer die Story sehen darf, darf antworten. Öffentliches Profil: alle. Privates Profil: nur Follower. (Sichtbarkeit ist schon so gebaut: `canViewContent`.)
+2. **Markieren:** wie Instagram: erscheint sofort, die markierte Person kann sich selbst entfernen.
+3. **Teilen:** nur innerhalb der App (Beitrag an einen Account senden → antippen → Beitrag → Profil). Kein Link nach außen.
+4. **Story-Editor:** Umfrage- und Frage-Sticker kommen direkt mit rein. Kein Grow-Wasserzeichen beim Speichern.
+
+## Reihenfolge (Vorschlag)
+0. **Upload-Fehler** (`MEDIA_STORAGE_UNAVAILABLE`): R2-Variablen auf Railway `community-test`. Kein Code, blockiert alles mit Medien.
+1. **S19** Profilbild groß ansehen: klein, per OTA.
+2. **S18** Story-Interaktionen: Likes, Reaktionen, Antwort mit Vorschau. Per OTA, Migration nötig.
+3. **S20** Markieren in Beiträgen und Stories. Per OTA, Migration nötig.
+4. **S21** Teilen: Beitrag in die eigene Story. Baut auf S17 auf.
+5. **S17** Story-Kamera und Editor wie Instagram: **neuer nativer Build**. S17c (Musik) hängt am Lizenzvertrag.
+
+S17 ist das größte Ticket. Es kann parallel geplant werden, der Build wird gesammelt (mit den neuen Berechtigungstexten).
+
+---
+
+## S17 – Story-Erstellung wie Instagram
+Funktionsumfang und Ablauf wie Instagram, Optik im Grow-Design (App-Store-Guideline 4.1: keine Kopie des Aussehens).
+
+**S17a Kamera**  ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migration, kein Backend)
+- [x] „Neue Story“ startet in der Vollbild-Kamera (`expo-camera`). Galerie-Knopf unten links öffnet die System-Auswahl. **Abweichung:** kein Vorschaubild der letzten Fotos, weil das die Foto-Leseberechtigung bräuchte (Google-Play-Richtlinie, S17b-2 blockiert sie bewusst).
+- [x] Tippen = Foto, Halten (ab 0,25 s) = Video bis 30 s mit goldenem Fortschrittsring und Zeit oben. Blitz aus/auto/an (nur Rückkamera; beim Video als Licht), Kamera wechseln per Knopf oder Doppeltipp.
+- [x] Zoom: beim Halten nach oben schieben, sonst mit zwei Fingern.
+- [x] Unten „STORY · BEITRAG“: „Beitrag“ wechselt in den Beitrags-Flow.
+- [x] Nach der Aufnahme geht es in den bekannten Editor. X im Editor führt zurück zur Kamera (mit Rückfrage, wenn schon Ebenen da sind).
+- [x] Ohne Kamera-Erlaubnis: Hinweis mit „Kamera erlauben“ bzw. „Einstellungen öffnen“ und „Aus der Galerie wählen“. Ohne Mikrofon-Erlaubnis werden Videos ohne Ton aufgenommen.
+- [x] Alter Build ohne `expo-camera` (nur OTA): der bisherige Start mit „Kamera“ / „Aus der Galerie“ erscheint, kein Absturz.
+- Technik: iOS bleibt im Video-Modus (Foto und Video ohne Umschalten). Android schaltet beim Halten in den Video-Modus um (kurze Verzögerung bis zum Start der Aufnahme möglich), danach zurück. Videos unter 0,6 s werden verworfen.
+- Gerätetest (nativer Build): Foto mit Rück- und Frontkamera, Blitz auto/an, Video 5 s und volle 30 s (stoppt selbst), Zoom beim Halten und mit zwei Fingern, Doppeltipp wechselt die Kamera, „Beitrag“ öffnet den Beitrags-Flow, Galerie-Knopf, Kamera-Erlaubnis ablehnen → Hinweis, Mikrofon ablehnen → Video ohne Ton. Auf Android besonders: Halten startet die Aufnahme zuverlässig, ganz kurzes Halten erzeugt keinen Fehler.
+
+**S17b Editor**: Plan und Entscheidungen in `docs/profile-social/s17b-plan.md`
+
+S17b-1 ✅ Code fertig, Gerätetest offen (OTA, Migration `20261216120000_social_story_stickers.sql`)
+- [x] Text: Ausrichtung (links/mitte/rechts), 12 Farben, Schriften und Hintergrund wie in S12, Größe per Pinch
+- [x] Sticker-Fach (Smiley-Knopf): Uhrzeit (antippen wechselt den Stil), @Erwähnung, Umfrage (2–5 Antworten), Frage, darunter Emojis
+- [x] @Erwähnung: Suche wie S20 (nur Personen, die Erwähnungen erlauben), in Enge-Freunde-Stories nur Personen von der Liste (sonst Fehlermeldung beim Teilen). Push „Neue Erwähnung“ + Aktivität; die erwähnte Person darf die Story öffnen, auch bei privatem Profil. Antippen im Viewer öffnet das Profil.
+- [x] Umfrage: eine Stimme pro Person, nicht änderbar, nur solange die Story läuft. Wer abstimmt, sieht nur „Abgestimmt ✓“; die Autorin/der Autor sieht Prozente am Sticker und in der Zuschauerliste (Tab „Umfrage“: wer hat was gewählt).
+- [x] Frage: Antworten (≤ 200 Zeichen, höchstens 3 pro Person) gehen durch Wortfilter + KI wie Kommentare; auffällige landen in der Admin-Moderation („Antwort auf Story-Frage“). Push „Neue Antwort“ + Aktivität für jede veröffentlichte Antwort. Tab „Antworten“ in der Zuschauerliste, Antworten löschbar.
+- [x] Sticker und Texte in Umfrage/Frage laufen durch die bestehende Ebenenprüfung (auffällig → Story wird geprüft).
+- [x] Papierkorb (vorhanden), Teilen an „Deine Story“ oder „Enge Freunde“ (S17d)
+- API: `PUT /v1/social/stories/:id/poll/vote`, `GET …/poll/voters`, `POST`/`GET …/question/answers`, `DELETE …/question/answers/:answerId`; Story-Antwort hat `poll` und `question`. Admin: `target_type: 'story_answer'`.
+- Kontrolle nach der Migration: `select to_regclass('public.story_poll_votes'), to_regclass('public.story_question_answers'), to_regclass('public.story_mentions');` → alle drei Namen.
+- Rollback: `docs/profile-social/rollback_social_story_stickers.sql` (entfernt Sticker-Ebenen, Stimmen, Antworten, Erwähnungen). Muss **vor** dem S17d-Rollback laufen.
+- Gerätetest: A erstellt Story mit Uhrzeit, @B, Umfrage (3 Antworten) und Frage → B bekommt Push, öffnet die Story (auch wenn A privat ist und B nicht folgt), stimmt ab (sieht nur „Abgestimmt ✓“), antwortet → A bekommt Push, sieht Prozente am Sticker und Tabs „Umfrage“/„Antworten“. Antwort mit Schimpfwort → landet in der Admin-Moderation, A sieht sie erst nach Freigabe.
+
+S17b-2 ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migration)
+- [x] Zeichnen (Pinsel-Knopf im Editor): Stift, Marker, Neon, 3 Stärken, 12 Farben, Rückgängig, Alles löschen, Fertig. Die Zeichnung ist eine Ebene über dem Bild und unter Text/Stickern (höchstens 60 Striche / 3000 Punkte, zählt als 1 von 20 Ebenen). Gespeichert als Daten in `stories.overlays` (`type: 'drawing'`), keine neue Tabelle.
+- [x] Speichern aufs Gerät ohne Wasserzeichen: im Editor (Download-Knopf) und im Viewer bei eigenen Stories („Auf dem Gerät speichern“ im ⋯-Menü). Fotos mit allen Ebenen als JPG; Videos nur als Originalvideo ohne Ebenen (Entscheidung 06.12.2026, Option A).
+- [x] Laufzeitprüfung: Die nativen Module (`react-native-svg`, `react-native-view-shot`, `expo-media-library`, `expo-file-system`) werden erst beim Bedarf geladen. Fehlen sie (alter Build mit neuem OTA), sind Pinsel- und Speichern-Knopf unsichtbar und Zeichnungen anderer werden einfach nicht angezeigt – kein Absturz.
+- [x] Berechtigungen: iOS fragt nur „Fotos hinzufügen“ (`NSPhotoLibraryAddUsageDescription`). Android 13+ speichert ohne Abfrage; `READ_MEDIA_IMAGES/VIDEO/VISUAL_USER_SELECTED` und `ACCESS_MEDIA_LOCATION` sind blockiert (Google-Play-Richtlinie zu Foto-Berechtigungen). Android ≤ 12 fragt nach Speicherzugriff.
+- Alte App-Versionen ignorieren die Zeichen-Ebene (unbekannter Typ), die Story selbst bleibt sichtbar.
+- Wichtig für den nativen Build: **neue App-Version** (z. B. 1.0.12) setzen, weil `runtimeVersion` = `appVersion` ist. Sonst bekäme der alte Build das OTA mit Code, der die neuen Module erwartet (abgefangen, aber dann ohne Zeichnen/Speichern).
+- Rollback: Der S17b-1-Rollback entfernt auch Zeichen-Ebenen. Kein eigener Rollback nötig.
+- Gerätetest (nativer Build): Foto-Story → zeichnen mit allen 3 Werkzeugen, Rückgängig, Alles löschen, Text darüber ziehen → teilen → im Viewer bei B gleich aussehend (auch auf anderem Bildschirmformat). Speichern im Editor und im Viewer (Foto mit Ebenen, Video ohne Ebenen) auf iPhone und Android 13+ (keine Abfrage) sowie, wenn möglich, Android ≤ 12 (Abfrage). Berechtigung ablehnen → Hinweis „in den Einstellungen erlauben“. Alter Build (1.0.11) mit neuem OTA: kein Pinsel-/Speichern-Knopf, kein Absturz.
+
+**S17c Musik** (Option A: lizenzierte Bibliothek)
+- [ ] Bibliothek mit Suche, Genres und „Beliebt“; Tracks liegen bei uns (R2), nicht beim Nutzer
+- [ ] Ausschnitt wählen (5–15 s, Wellenform), Musik-Sticker in mehreren Stilen oder nur Ton
+- [ ] Gespeichert als `track_id` + Startzeit + Länge; der Viewer spielt den Ausschnitt ab
+- [ ] Voraussetzung: Lizenz, die Nutzung in nutzergenerierten Inhalten in einer App erlaubt (Recherche und Preise vor dem Bau)
+
+**S17d Enge Freunde**  ✅ Code fertig – Gerätetest offen (nur OTA, kein nativer Build)
+- [x] Liste „Enge Freunde“ verwalten (Profil-Story erstellen → „Liste bearbeiten“ oder langer Druck auf „Enge Freunde“; Route `/social/close-friends`): eigene Liste oben, darunter Follower, Suche nach Nutzernamen. Höchstens 500. Niemand wird benachrichtigt, nur du siehst die Liste.
+- [x] Teilen mit zwei Knöpfen: „Deine Story“ (alle wie bisher) oder „Enge Freunde“ (`audience = close_friends`).
+- [x] Grüner Ring (`COLORS.closeFriends`) in Story-Leiste und Profil, wenn eine ungesehene Enge-Freunde-Story dabei ist; im Viewer ein grünes „Enge Freunde“-Abzeichen.
+- [x] Backend: Tabelle `close_friends` (backend-only), Spalte `stories.audience`. Stories, Leiste und Highlights zeigen Enge-Freunde-Stories nur Personen auf der Liste (und der Autorin/dem Autor). Wer blockiert ist, kann nicht auf die Liste.
+- API: `GET /v1/social/close-friends`, `PUT`/`DELETE /v1/social/close-friends/:userId`; `POST /v1/social/stories` nimmt optional `audience`.
+- Migration: `supabase/migrations/20261215120000_social_close_friends.sql`. Kontrolle: `select to_regclass('public.close_friends'), (select count(*) from information_schema.columns where table_name='stories' and column_name='audience');` → `close_friends`, `1`.
+- Rollback: `docs/profile-social/rollback_social_close_friends.sql` (löscht Enge-Freunde-Stories). Muss **vor** dem Rollback von S20 laufen.
+- Gerätetest: A setzt B auf die Liste, teilt an Enge Freunde → B sieht grünen Ring, C (Follower, nicht auf der Liste) sieht die Story nicht. B entfernen → Story verschwindet für B.
+
+**S17e Viewer**  ✅ Wischen fertig – Gerätetest offen (nur OTA, kein nativer Build, keine Migration)
+- [x] Aus der Story-Leiste geöffnet: nach links wischen → nächste Person, nach rechts → vorige Person (eigene Story zuerst, dann Reihenfolge der Leiste). Auch nach der letzten Story einer Person geht es automatisch zur nächsten; nach der letzten Person schließt der Viewer. Abgelaufene Personen werden übersprungen.
+- [x] Nach unten wischen schließt (überall, auch bei Highlights). Während des Wischens pausieren Fortschritt und Video; am Ende der Reihe federt die Story zurück.
+- [x] Aus Profil, Chat oder Highlight geöffnet: nur diese Person, wie bisher (die Reihenfolge hängt an einem Token aus der Leiste).
+- [ ] Musik abspielen, Ton an/aus → kommt mit S17c (Musik), sobald die Lizenz steht.
+- Gerätetest: Leiste mit 3 Personen → durchwischen in beide Richtungen, Auto-Weiter am Ende, Wischen nach unten, Antwortfeld offen (dann kein Wischen), langes Drücken pausiert weiterhin.
+
+Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur die Person, die die Story erstellt hat; Antworten auf Fragen gehen durch Wortfilter und KI). Speichern aufs Gerät ohne Wasserzeichen; Videos nur als Original ohne Ebenen.
+
+---
+
+## S18 – Story-Interaktionen  (S18a + S18b ✅ Code fertig – Gerätetest offen)
+
+### S18a umgesetzt (06.12.2026)
+- Herz unten rechts im Story-Viewer (statt Senden-Pfeil, solange nichts getippt ist). Liken nur bei fremden, laufenden Stories, die man sehen darf. Nur die Person mit der Story sieht Likes: Zahl neben „Gesehen von“ und Herz in der Zuschauer-Liste. Aktivität: „gefällt deine Story.“ (öffnet die Zuschauer-Liste)
+- Schnell-Reaktionen 😂 😮 😍 😢 👏 🔥 🎉 💯 erscheinen, sobald man ins Antwortfeld tippt. Eine Reaktion ist eine Story-Antwort mit genau diesem Emoji; im Chat groß dargestellt, Push „hat auf deine Story reagiert: 🔥“
+- Antworten und Reaktionen landen als neue Nachrichtenart `story_reply` im Direkt-Chat, mit Story-Vorschau („Hat auf deine Story geantwortet“). Tippen öffnet die Stories, solange die Story läuft. Danach „Story nicht mehr verfügbar“ (die Person mit der Story sieht ihr Bild weiter, abgedunkelt). Bestätigung „Gesendet“ direkt auf der Story statt Dialog
+- Alte App-Versionen zeigen `story_reply` als normalen Text (ohne den früheren Vorsatz „Story-Antwort:“)
+- (S18a: nur unter Freunden; seit S18b auch als Nachrichtenanfrage, siehe unten)
+
+**Freischalten S18a in der Testumgebung:**
+1. Migration im Supabase SQL Editor ausführen: `supabase/migrations/20261212120000_social_story_interactions.sql`. Kontrolle: `select to_regclass('public.story_likes'), (select count(*) from information_schema.columns where table_name = 'messages' and column_name = 'story_id');` liefert `story_likes` und `1`. **Vorher schlagen auf `community-test` alle Chats fehl** (die API liest `messages.story_id`). Die Prod-API ist nicht betroffen.
+   Notfall: `docs/profile-social/rollback_social_story_interactions.sql` (vor `rollback_social_stories_videos.sql`). Story-Antworten bleiben dabei als Text erhalten.
+2. Railway `community-test` deployt den Branch automatisch.
+3. OTA aus `apps/mobile`: `npm run update:community -- "S18a: Story-Likes und Reaktionen"`
+4. Testen mit A und B (befreundet, A folgt B):
+   - B öffnet A's Story → Herz → A sieht in der Zuschauer-Liste „1 Like“ und das Herz bei B; Aktivität von A zeigt „gefällt deine Story.“
+   - B tippt ins Antwortfeld → Reaktionen erscheinen → 🔥 → „🔥 gesendet“; A bekommt Push und sieht im Chat die Story-Vorschau mit großem 🔥
+   - B schreibt eine Antwort → Chat zeigt Vorschau + Text; Tippen auf die Vorschau öffnet A's Stories
+   - Story löschen → im Chat steht „Story nicht mehr verfügbar“, der Text bleibt
+
+### S18b umgesetzt (06.12.2026) – Nachrichtenanfragen
+- Wer eine Story sehen darf, kann antworten oder reagieren (öffentliches Profil: alle, privates: Follower), sofern die Einstellung der Person das erlaubt. Unter Freunden bleibt alles wie bisher.
+- Ohne Freundschaft entsteht ein Direkt-Chat mit Status **Anfrage**. Er steht nicht in der Chat-Liste, sondern unter Community → „Nachrichtenanfragen“ (Zahl auch im Chats-Badge). Öffnen zeigt die Story-Antwort mit Vorschau und statt des Eingabefelds **Blockieren** (mit „Melden“), **Löschen**, **Annehmen**.
+- Bis zur Annahme kann der Absender nur weitere Story-Antworten schicken; im Chat steht „Deine Anfrage ist gesendet …“. **Annehmen** = normaler Chat ohne Freundschaft. **Löschen** = Anfrage verschwindet still; eine spätere Story-Antwort erzeugt eine neue Anfrage. Antworten beide Seiten gegenseitig auf Stories, wird die Anfrage automatisch angenommen.
+- Einstellungen → „Story-Antworten von: Alle · Denen ich folge · Niemand“ (Standard: Alle). Bei „Niemand“ oder fehlender Erlaubnis zeigt der Story-Viewer kein Antwortfeld.
+- Push „Neue Nachrichtenanfrage – @x möchte dir eine Nachricht senden.“ ohne Text; Tippen öffnet die Anfrage.
+- Alte App-Versionen: Anfrage-Chats erscheinen dort nicht in der Liste (die API filtert sie), angenommene Chats als normale Chats.
+
+**Freischalten S18b in der Testumgebung:**
+1. Migration im Supabase SQL Editor ausführen: `supabase/migrations/20261213120000_social_message_requests.sql`. Kontrolle: `select count(*) from information_schema.columns where (table_name = 'conversations' and column_name in ('request_status','request_from','request_updated_at')) or (table_name = 'social_profile_settings' and column_name = 'story_replies');` liefert `4`. **Vorher schlagen auf `community-test` alle Chats fehl** (die API liest `conversations.request_status`). Die Prod-API ist nicht betroffen.
+   Notfall: `docs/profile-social/rollback_social_message_requests.sql` (vor `rollback_social_story_interactions.sql`).
+2. Railway `community-test` deployt den Branch automatisch.
+3. OTA (am Ende gesammelt): `npm run update:community -- "S18b: Nachrichtenanfragen"`
+4. Testen mit A (öffentlich) und C (nicht befreundet, folgt A):
+   - C antwortet auf A's Story → A bekommt Push „Neue Nachrichtenanfrage“, Community zeigt „Nachrichtenanfragen 1“, Chat-Liste zeigt sie nicht
+   - C öffnet den Chat → kein freies Schreiben, Hinweis „Deine Anfrage ist gesendet …“
+   - A öffnet die Anfrage → Annehmen → beide können frei schreiben; Löschen → Anfrage weg, neue Story-Antwort von C → neue Anfrage
+   - A stellt „Story-Antworten von: Niemand“ → C sieht kein Antwortfeld mehr; „Denen ich folge“ → nur wenn A C folgt
+   - A privat: nur Follower sehen die Story und können antworten
+
+- [ ] **Story liken** (Herz unten rechts). Nur die Person, die die Story erstellt hat, sieht die Likes (in der Zuschauer-Liste mit Herz); keine öffentliche Zahl, wie bei Instagram
+- [ ] **Schnell-Reaktionen** (😂 😮 😍 😢 👏 🔥, Grow-Auswahl offen): gehen als Nachricht in den privaten Chat
+- [ ] **Antwort im Chat mit Story-Vorschau:** die Nachricht zeigt ein kleines Bild der Story („Hat auf deine Story geantwortet“). Nach 24 h steht dort „Story nicht mehr verfügbar“, außer sie ist in einem Highlight
+- [ ] Neue Spalte `messages.story_id` (wie `messages.post_id` aus S7), additiv mit Rückbau-Skript
+- [ ] Push und Aktivität: „hat deine Story geliked“, „hat auf deine Story reagiert“
+- [ ] Melden und Blockieren gelten weiter; Kill-Switch `STORIES_ENABLED`
+
+Entschieden: Wer die Story sehen darf, darf antworten und reagieren (siehe Entscheidung 1).
+
+### Plan: Nachrichtenanfragen (Teil von S18)
+Heute sind Chats **in der Datenbank** nur unter Freunden erlaubt (`community_get_or_create_direct`, `community_send_message`, `community_share_post` prüfen bei jeder Nachricht die Freundschaft). Antworten von Nicht-Freunden brauchen deshalb Nachrichtenanfragen wie bei Instagram:
+- Antwortet jemand ohne Freundschaft auf eine Story, entsteht ein Direkt-Chat mit Status **Anfrage**. Unter Freunden bleibt alles wie heute.
+- Die Person mit der Story sieht in der Chat-Liste oben „Anfragen (n)“, nicht in der normalen Liste. Öffnen zeigt die Nachricht mit Story-Vorschau und drei Knöpfe: **Annehmen**, **Löschen**, **Blockieren/Melden**.
+- Bis zur Annahme kann der Absender nur weitere Story-Antworten und Reaktionen schicken (keine freien Nachrichten, keine Videos oder Beiträge). Kein eigenes Limit (Gründer, 06.12.2026), es gilt das allgemeine Nachrichten-Limit (60 pro Minute).
+- **Annehmen** macht daraus einen normalen Chat zwischen den beiden, **ohne** Freundschaft. **Löschen** blendet die Anfrage aus; eine spätere Story-Antwort erzeugt eine neue Anfrage (wie Instagram).
+- Neue Einstellung „Story-Antworten von: Alle · Personen, denen ich folge · Niemand“. Standard für neue und bestehende Nutzer: Alle (Gründer, 06.12.2026).
+- Push „Neue Nachrichtenanfrage“, ohne den Text im Sperrbildschirm.
+- Blockieren, Melden, Sperren (`community_assert_can_act`) und das Nachrichten-Limit gelten weiter.
+
+**Datenbank (additiv, mit Rückbau-Skript):** `conversations.request_status` (`null` = normal, `pending`, `accepted`) und `request_from`. `messages.story_id` + Kind `story_reply`. Neue Funktion `community_send_story_reply` und `community_accept_message_request` / `community_delete_message_request`. `community_send_message` und `community_share_post` werden ersetzt (`create or replace`, gleiche Signatur): Freunde **oder** angenommene Anfrage. Für Chats ohne Anfrage ändert sich nichts. Weil die Testumgebung die Prod-Datenbank nutzt, gilt die neue Prüfung sofort auch für die Prod-API; dort entstehen aber keine Anfragen, weil nur die neue API sie anlegt.
+
+**Zuerst gebaut (S18a, ohne Chat-Änderung):** Story-Likes, Liste der Likes in der Zuschauer-Liste, Story-Antwort und Reaktion mit Vorschau **unter Freunden**. **Danach (S18b):** Nachrichtenanfragen für alle anderen.
+
+---
+
+## S19 – Profilbild groß ansehen  ✅ Code fertig – Gerätetest offen
+- [x] Langes Drücken (0,3 s) auf ein Profilbild öffnet es groß, mit abgedunkeltem Hintergrund; Loslassen schließt es
+- [x] Eingebaut in: eigenes und fremdes Profil (auch mit Story-Ring), Story-Leiste, Feed-Beiträge, Kommentare, Aktivität, Follower-/Gefolgt-Listen, Freundes- und Suchlisten
+- [x] Bei privaten Profilen ist das Bild ebenfalls sichtbar (wie heute klein); ohne Profilbild (Buchstabe) passiert nichts
+- [x] Kein Backend, per OTA. Nicht eingebaut: Chat-Liste und Chat-Kopf (bei Bedarf nachziehen)
+
+Umsetzung: `features/social/utils/avatarPreview.js` (kleiner Store), `components/AvatarPreviewHost.jsx` im Root-Layout. Kein Modal, weil ein Modal den laufenden Finger übernehmen würde und das Loslassen dann nicht mehr ankommt.
+
+---
+
+## S20 – Personen markieren  ✅ Code fertig – Gerätetest offen
+- [x] **Beiträge:** beim Erstellen und Bearbeiten „Personen markieren“ → Foto antippen → Person suchen. Namen tippen entfernt sie wieder. Höchstens 20 Personen pro Beitrag, auf Videos nicht möglich. In der Ansicht blendet ein einfaches Tippen aufs Foto die Namen ein (Doppeltippen bleibt Like); Tippen auf einen Namen öffnet das Profil. Kleines Personen-Symbol unten links zeigt, dass jemand markiert ist
+- [x] **@-Erwähnungen** in Bildunterschriften und Kommentaren sind antippbar (öffnen das Profil). Beim Tippen von „@“ erscheinen Vorschläge
+- [x] Profil: Reiter **„Markiert“** neben den Beiträgen (eigene und fremde Profile; private Profile nur für Follower)
+- [x] **Markierung selbst entfernen:** „…“ am Beitrag → „Markierung entfernen“
+- [x] Einstellungen → **„Wer darf mich markieren: Alle · Denen ich folge · Niemand“** (Standard: Alle). Gilt für Fotos und @-Erwähnungen; wer es nicht erlaubt, wird in der Suche ausgegraut. Den @-Namen kann man trotzdem schreiben, es gibt dann aber keine Benachrichtigung
+- [x] Blockierte (in beide Richtungen) werden nicht vorgeschlagen, nicht markiert und nicht angezeigt. Markierte und erwähnte Personen dürfen den Beitrag öffnen, auch wenn das Profil privat ist (wie Instagram)
+- [x] Push „Neue Markierung“ / „Neue Erwähnung“ (ohne Inhalt) und Aktivität „hat dich in einem Beitrag markiert.“ / „… erwähnt“. Bei Beiträgen in Prüfung erst nach der Freigabe
+- [x] **Stories:** Erwähnungs-Sticker „@name“ (S17b-1)
+
+Umsetzung: neue Tabellen `post_tags` und `social_mentions` (Backend-only), Spalte `social_profile_settings.tag_permission`. API: `tags` bei `POST/PATCH /v1/social/posts`, `GET /v1/social/tags/search`, `DELETE /v1/social/posts/:id/tags/me`, `GET /v1/social/profiles/:id/tagged`, `GET /v1/social/users/by-username/:username`. Alte App-Versionen senden keine Tags und ignorieren die neuen Felder.
+
+**Freischalten S20 in der Testumgebung:**
+1. Migration im Supabase SQL Editor ausführen: `supabase/migrations/20261214120000_social_tags_mentions.sql`. Kontrolle: `select to_regclass('public.post_tags'), to_regclass('public.social_mentions'), (select count(*) from information_schema.columns where table_name = 'social_profile_settings' and column_name = 'tag_permission');` liefert `post_tags`, `social_mentions`, `1`. **Vorher schlagen auf `community-test` Beiträge und Feed fehl** (die API liest `post_tags`). Die Prod-API ist nicht betroffen.
+   Notfall: `docs/profile-social/rollback_social_tags_mentions.sql` (vor `rollback_social_message_requests.sql`).
+2. Railway `community-test` deployt den Branch automatisch.
+3. OTA (am Ende gesammelt): `npm run update:community -- "S20: Personen markieren"`
+4. Testen mit A und B:
+   - A erstellt einen Beitrag, markiert B auf dem Foto und schreibt „mit @B“ → B bekommt Push „Neue Markierung“ (nur eine), Aktivität zeigt die Markierung
+   - Im Beitrag: Foto einmal antippen → Name erscheint; antippen öffnet B's Profil. B's Profil → Reiter „Markiert“ zeigt den Beitrag
+   - B: „…“ → „Markierung entfernen“ → Name und Eintrag unter „Markiert“ verschwinden
+   - B stellt „Wer darf mich markieren: Niemand“ → A sieht B in der Suche ausgegraut
+   - Kommentar mit @B → Push „Neue Erwähnung“, Tippen auf @B öffnet das Profil
+
+---
+
+## S21 – Teilen erweitern
+- [ ] **Beitrag in die eigene Story teilen** (Beitrag als Karte in der Story, Tippen öffnet den Beitrag). Nur öffentliche Beiträge oder für Follower, die ihn ohnehin sehen dürfen
+- [ ] **Story, in der man erwähnt wurde, teilen** (aus S20)
+- [ ] Senden an mehrere Chats auf einmal (heute ein Chat)
+- [x] ~~Link nach außen~~: entschieden, nicht bauen. Teilen nur innerhalb der App.
+
+Hinweis: „Beitrag an einen Account senden, antippen, Beitrag ansehen, weiter aufs Profil“ gibt es schon (S7), allerdings nur in Chats mit Freunden. Nach S18b auch in angenommenen Anfrage-Chats.

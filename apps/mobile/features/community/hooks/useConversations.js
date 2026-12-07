@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { logger } from '../../../lib/logger';
-import { getConversations } from '../services/conversationApi';
+import { getConversations, getMessageRequests } from '../services/conversationApi';
 import { subscribeInboxChanged } from '../services/inboxStore';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { useMountedRef } from './useMountedRef';
@@ -15,14 +15,20 @@ export function useConversations({ enabled = true } = {}) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
+  const [requestCount, setRequestCount] = useState(0);
 
   const reload = useCallback(async ({ silent = false } = {}) => {
     const requestId = ++requestIdRef.current;
     if (!silent) setLoading(true);
     setError(null);
     try {
-      const page = await getConversations();
+      // S18b: open message requests; an older API without the route simply shows none.
+      const [page, requests] = await Promise.all([
+        getConversations(),
+        getMessageRequests().catch(() => null),
+      ]);
       if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      setRequestCount(requests?.count ?? 0);
       setConversations(page.conversations);
       setNextCursor(page.nextCursor);
       setLoaded(true);
@@ -61,5 +67,5 @@ export function useConversations({ enabled = true } = {}) {
     });
   }, [enabled, reload]);
 
-  return { conversations, loading, loadingMore, loaded, error, setError, reload, loadMore, hasMore: Boolean(nextCursor) };
+  return { conversations, requestCount, loading, loadingMore, loaded, error, setError, reload, loadMore, hasMore: Boolean(nextCursor) };
 }

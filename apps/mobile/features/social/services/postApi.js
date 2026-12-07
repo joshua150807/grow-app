@@ -1,0 +1,128 @@
+import { requestApiV1 } from '../../../services/apiClient';
+import { normalizeShareResults } from '../../community/services/videoShareApi';
+import {
+  normalizeComment,
+  normalizeCommentPage,
+  normalizeFeedPage,
+  normalizeGridPage,
+  normalizeLikeResult,
+  normalizeLikerPage,
+  normalizePost,
+  normalizeResolvedUser,
+  normalizeTagCandidates,
+  normalizeUpload,
+  normalizeUploadGrant,
+} from './postNormalizers';
+
+const ignore = () => null;
+const id = (value) => encodeURIComponent(value);
+const page = (cursor) => ({ query: cursor ? { cursor } : undefined });
+
+export function createMediaUpload({ purpose = 'post', contentType, byteSize }) {
+  return requestApiV1('/v1/social/media/uploads', {
+    method: 'POST',
+    body: { purpose, content_type: contentType, byte_size: byteSize },
+  }, normalizeUploadGrant);
+}
+
+export function completeMediaUpload(uploadId, { posterUploadId } = {}) {
+  return requestApiV1(`/v1/social/media/uploads/${id(uploadId)}/complete`, {
+    method: 'POST',
+    ...(posterUploadId ? { body: { poster_upload_id: posterUploadId } } : {}),
+  }, normalizeUpload);
+}
+
+export function deleteMediaUpload(uploadId) {
+  return requestApiV1(`/v1/social/media/uploads/${id(uploadId)}`, { method: 'DELETE' }, ignore);
+}
+
+const toTagBody = (tags) => tags.map((tag) => ({ user_id: tag.userId, position: tag.position, x: tag.x, y: tag.y }));
+
+export function createPost({ uploadIds, caption, commentsEnabled, tags = [] }) {
+  return requestApiV1('/v1/social/posts', {
+    method: 'POST',
+    body: {
+      upload_ids: uploadIds,
+      caption: caption ?? '',
+      comments_enabled: commentsEnabled !== false,
+      // Older APIs reject unknown fields, so tags are only sent when there are some.
+      ...(tags.length ? { tags: toTagBody(tags) } : {}),
+    },
+  }, normalizePost);
+}
+
+export function getPost(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}`, {}, normalizePost);
+}
+
+export function updatePost(postId, { caption, commentsEnabled, tags }) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}`, {
+    method: 'PATCH',
+    body: {
+      ...(caption !== undefined ? { caption } : {}),
+      ...(commentsEnabled !== undefined ? { comments_enabled: commentsEnabled } : {}),
+      ...(tags !== undefined ? { tags: toTagBody(tags) } : {}),
+    },
+  }, normalizePost);
+}
+
+// S20: tags and @mentions
+export function searchTaggablePeople(query) {
+  return requestApiV1('/v1/social/tags/search', { query: { q: query } }, normalizeTagCandidates);
+}
+
+export function removeMyTag(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/tags/me`, { method: 'DELETE' }, ignore);
+}
+
+export function getTaggedPosts(userId, cursor = null) {
+  return requestApiV1(`/v1/social/profiles/${id(userId)}/tagged`, page(cursor), normalizeGridPage);
+}
+
+export function resolveUsername(username) {
+  return requestApiV1(`/v1/social/users/by-username/${id(username)}`, {}, normalizeResolvedUser);
+}
+
+export function deletePost(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}`, { method: 'DELETE' }, ignore);
+}
+
+export function getProfilePosts(userId, cursor = null) {
+  return requestApiV1(`/v1/social/profiles/${id(userId)}/posts`, page(cursor), normalizeGridPage);
+}
+
+export function getFeed(cursor = null) {
+  return requestApiV1('/v1/social/feed', page(cursor), normalizeFeedPage);
+}
+
+export function likePost(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/like`, { method: 'PUT' }, normalizeLikeResult);
+}
+
+export function unlikePost(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/like`, { method: 'DELETE' }, normalizeLikeResult);
+}
+
+export function getPostLikers(postId, cursor = null) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/likes`, page(cursor), normalizeLikerPage);
+}
+
+export function getComments(postId, cursor = null) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/comments`, page(cursor), normalizeCommentPage);
+}
+
+export function addComment(postId, body) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/comments`, { method: 'POST', body: { body } }, normalizeComment);
+}
+
+export function deleteComment(commentId) {
+  return requestApiV1(`/v1/social/comments/${id(commentId)}`, { method: 'DELETE' }, ignore);
+}
+
+/** Sends a post into chats (S7); same result shape as video shares. */
+export function sharePost(postId, { targets, body, clientShareId }) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/share`, {
+    method: 'POST',
+    body: { client_share_id: clientShareId, targets, ...(body ? { body } : {}) },
+  }, normalizeShareResults);
+}

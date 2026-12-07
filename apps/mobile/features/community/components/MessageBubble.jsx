@@ -6,8 +6,9 @@ import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
 import { getVideoDisplayTitle } from '../utils/videoTitle';
+import { isStoryReaction } from '../../social/utils/storyReactions';
 
-function MessageBubble({ message, mine, showSender, systemText, onLongPress, onPressFailed, onPressVideo }) {
+function MessageBubble({ message, mine, showSender, systemText, onLongPress, onPressFailed, onPressVideo, onPressPost, onPressStory }) {
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
 
@@ -20,6 +21,8 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
   }
 
   const hasThumbnail = Boolean(message.video?.available && message.video.thumbnailUrl);
+  const isReaction = message.kind === 'story_reply' && isStoryReaction(message.body);
+  const storyPreview = message.story?.available ? message.story.preview : null;
   const videoTitle = getVideoDisplayTitle(message.video?.title);
 
   const content = message.deleted ? (
@@ -50,6 +53,66 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
         </View>
       ) : null}
     </Pressable>
+  ) : message.kind === 'post_share' ? (
+    <Pressable
+      onPress={message.post?.available ? () => onPressPost?.(message) : undefined}
+      style={styles.videoBlock}
+      accessibilityRole="button"
+      accessibilityLabel={message.post?.available ? 'Geteilten Beitrag ansehen' : 'Beitrag nicht verfügbar'}
+    >
+      {message.post?.available && message.post.preview ? (
+        <>
+          <View style={styles.postHeader}>
+            {message.post.preview.avatarUrl ? <Image source={{ uri: message.post.preview.avatarUrl }} style={styles.postAvatar} /> : null}
+            <Text style={styles.postAuthor} numberOfLines={1}>{message.post.preview.username}</Text>
+          </View>
+          {message.post.preview.thumbUrl ? (
+            <View style={styles.thumbnailWrap}>
+              <Image source={{ uri: message.post.preview.thumbUrl }} style={styles.postThumb} resizeMode="cover" />
+              {message.post.preview.mediaCount > 1 ? (
+                <Ionicons name="copy" size={s(14)} color={COLORS.white} style={styles.postMulti} />
+              ) : null}
+            </View>
+          ) : null}
+          {message.post.preview.caption ? (
+            <Text style={styles.postCaption} numberOfLines={2}>{message.post.preview.caption}</Text>
+          ) : null}
+        </>
+      ) : (
+        <View style={styles.videoCard}>
+          <Ionicons name="lock-closed-outline" size={s(20)} color={COLORS.softGold} />
+          <Text style={styles.videoText} numberOfLines={2}>Beitrag nicht verfügbar</Text>
+        </View>
+      )}
+    </Pressable>
+  ) : message.kind === 'story_reply' ? (
+    // S18a: the story above the reply, like a quote. Tappable while it still runs.
+    <Pressable
+      onPress={storyPreview?.isActive ? () => onPressStory?.(message) : undefined}
+      style={styles.videoBlock}
+      accessibilityRole={storyPreview?.isActive ? 'button' : undefined}
+      accessibilityLabel={storyPreview ? 'Story ansehen' : 'Story nicht mehr verfügbar'}
+    >
+      <Text style={styles.storyLabel}>
+        {isReaction
+          ? (mine ? 'Du hast auf die Story reagiert' : 'Hat auf deine Story reagiert')
+          : (mine ? 'Du hast auf die Story geantwortet' : 'Hat auf deine Story geantwortet')}
+      </Text>
+      {storyPreview?.thumbUrl ? (
+        <View style={styles.storyThumbWrap}>
+          <Image source={{ uri: storyPreview.thumbUrl }} style={styles.thumbnail} resizeMode="cover" />
+          {storyPreview.mediaKind === 'video' ? (
+            <Ionicons name="play" size={s(16)} color={COLORS.white} style={styles.postMulti} />
+          ) : null}
+          {!storyPreview.isActive ? <View style={styles.storyExpired} /> : null}
+        </View>
+      ) : (
+        <View style={styles.videoCard}>
+          <Ionicons name="time-outline" size={s(18)} color={COLORS.softGold} />
+          <Text style={styles.videoText} numberOfLines={2}>Story nicht mehr verfügbar</Text>
+        </View>
+      )}
+    </Pressable>
   ) : null;
 
   return (
@@ -64,7 +127,7 @@ function MessageBubble({ message, mine, showSender, systemText, onLongPress, onP
           <Text style={styles.sender}>@{message.sender.username}</Text>
         ) : null}
         {content}
-        {!message.deleted && message.body ? <Text style={styles.body}>{message.body}</Text> : null}
+        {!message.deleted && message.body ? <Text style={[styles.body, isReaction && styles.reaction]}>{message.body}</Text> : null}
         <View style={styles.meta}>
           {failed ? (
             <Text style={styles.failedText}>Nicht gesendet · tippen zum Wiederholen</Text>
@@ -131,6 +194,23 @@ const styles = StyleSheet.create({
   videoBlock: {
     marginBottom: sv(2),
   },
+  postHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: sv(6) },
+  postAvatar: { width: s(20), height: s(20), borderRadius: s(10), marginRight: s(6) },
+  postAuthor: { color: COLORS.textPrimary, fontSize: sf(13), fontWeight: '800', flexShrink: 1 },
+  postThumb: { width: '100%', height: '100%' },
+  postMulti: { position: 'absolute', top: s(8), right: s(8) },
+  postCaption: { color: COLORS.textSecondary, fontSize: sf(13), marginTop: sv(6), maxWidth: s(180) },
+  storyLabel: { color: COLORS.textDim, fontSize: sf(12), marginBottom: sv(6) },
+  storyThumbWrap: {
+    width: s(110),
+    height: s(196),
+    borderRadius: s(12),
+    overflow: 'hidden',
+    backgroundColor: COLORS.darkCard2,
+    marginBottom: sv(6),
+  },
+  storyExpired: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  reaction: { fontSize: sf(40), lineHeight: sf(48) },
   thumbnailWrap: {
     width: s(180),
     height: s(240),

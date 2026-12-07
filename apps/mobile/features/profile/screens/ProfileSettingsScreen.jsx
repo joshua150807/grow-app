@@ -21,6 +21,8 @@ import { s, sf, sv } from '../../../constants/layout';
 import { SUPPORT_EMAIL, buildSupportMailto } from '../../../constants/support';
 import { logoutCurrentUser } from '../../../services/authSession';
 import { useOnboarding } from '../../onboarding/context/OnboardingContext';
+import PrivacySettingsCard from '../../social/components/PrivacySettingsCard';
+import { useSocialAvailability } from '../../social/socialAvailability';
 import {
   changeCurrentUserPassword,
   validatePasswordChange,
@@ -70,6 +72,7 @@ function SettingsRow({ icon, label, onPress, disabled = false, destructive = fal
 export default function ProfileSettingsScreen() {
   const insets = useSafeAreaInsets();
   const { startTutorial } = useOnboarding();
+  const socialAvailable = useSocialAvailability() === true;
   const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
@@ -205,6 +208,13 @@ export default function ProfileSettingsScreen() {
             {isChangingPassword ? <ActivityIndicator color={COLORS.black} /> : <Text style={styles.primaryButtonText}>Passwort speichern</Text>}
           </Pressable>
         </View>
+
+        {socialAvailable ? (
+          <>
+            <Text style={styles.sectionTitle}>PRIVATSPHÄRE</Text>
+            <PrivacySettingsCard cardStyle={styles.card} />
+          </>
+        ) : null}
 
         <Text style={styles.sectionTitle}>APP</Text>
         <View style={styles.card}>

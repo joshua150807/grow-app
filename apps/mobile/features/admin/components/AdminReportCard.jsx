@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
@@ -24,6 +25,13 @@ function snapshotText(report) {
     if (snapshot.kind === 'video_share') return 'Geteiltes Video';
     return snapshot.body ? `„${snapshot.body}“` : 'Kein Text gespeichert';
   }
+  if (report.targetType === 'post') {
+    return snapshot.caption ? `Beitrag: „${snapshot.caption}“` : `Beitrag ohne Text · ${snapshot.media_count ?? '?'} Bild(er)`;
+  }
+  if (report.targetType === 'comment') {
+    return snapshot.body ? `Kommentar: „${snapshot.body}“` : 'Kommentar';
+  }
+  if (report.targetType === 'story') return 'Story';
   if (report.targetType === 'conversation') {
     return snapshot.type === 'group' ? `Gruppe „${snapshot.title ?? ''}“ · ${snapshot.member_count ?? '?'} Mitglieder` : 'Direktchat';
   }
@@ -34,6 +42,9 @@ export default function AdminReportCard({ report, busy, onAction }) {
   const open = report.status === 'open';
   const canDeleteMessage = report.targetType === 'message' && !report.snapshot?.deleted;
   const suspended = Boolean(report.targetUserSuspendedUntil);
+  const [revealed, setRevealed] = useState(false);
+  const socialTarget = ['post', 'comment', 'story'].includes(report.targetType);
+  const canRemoveContent = socialTarget && report.resolutionAction !== 'remove_content';
 
   return (
     <View style={styles.card}>
@@ -46,6 +57,16 @@ export default function AdminReportCard({ report, busy, onAction }) {
       </View>
 
       <Text style={styles.snapshot}>{snapshotText(report)}</Text>
+      {report.previewUrls?.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.previews}>
+          {report.previewUrls.map((url) => (
+            // Blurred until tapped, as in the AI review queue: reported images may be explicit.
+            <Pressable key={url} onPress={() => setRevealed((value) => !value)} accessibilityRole="button" accessibilityLabel="Vorschau zeigen">
+              <Image source={{ uri: url }} style={styles.preview} blurRadius={revealed ? 0 : 18} />
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
       {report.note ? <Text style={styles.note}>Notiz: {report.note}</Text> : null}
 
       <View style={styles.meta}>
@@ -67,6 +88,9 @@ export default function AdminReportCard({ report, busy, onAction }) {
         ) : null}
         {open ? (
           <ActionButton label="Erledigt" icon="check" onPress={() => onAction(report, 'reviewed')} disabled={busy} />
+        ) : null}
+        {canRemoveContent ? (
+          <ActionButton label="Inhalt entfernen" icon="trash-2" danger onPress={() => onAction(report, 'remove_content')} disabled={busy} />
         ) : null}
         {canDeleteMessage ? (
           <ActionButton label="Nachricht löschen" icon="trash-2" danger onPress={() => onAction(report, 'delete_message')} disabled={busy} />
@@ -132,6 +156,8 @@ const styles = StyleSheet.create({
     color: COLORS.textDim,
     fontSize: sf(12),
   },
+  previews: { marginTop: sv(8) },
+  preview: { width: s(72), height: s(90), borderRadius: s(8), marginRight: s(6), backgroundColor: COLORS.darkCard },
   snapshot: {
     color: COLORS.white,
     fontSize: sf(15),

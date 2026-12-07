@@ -93,6 +93,12 @@ export default function AdminReportsScreen() {
       case 'reviewed':
         void applyReview(report, { status: 'reviewed' });
         break;
+      case 'remove_content':
+        Alert.alert('Inhalt entfernen?', 'Der Beitrag oder Kommentar wird für alle entfernt.', [
+          { text: 'Abbrechen', style: 'cancel' },
+          { text: 'Entfernen', style: 'destructive', onPress: () => applyReview(report, { status: 'actioned', action: 'remove_content' }) },
+        ]);
+        break;
       case 'delete_message':
         Alert.alert('Nachricht löschen?', 'Die Nachricht wird für alle Mitglieder entfernt.', [
           { text: 'Abbrechen', style: 'cancel' },

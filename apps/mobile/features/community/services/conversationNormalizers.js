@@ -1,6 +1,6 @@
 import { CommunityResponseError, normalizeUserSummary } from './communityNormalizers';
 
-const KINDS = new Set(['text', 'video_share', 'system']);
+const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply']);
 
 function nullableText(value) {
   return typeof value === 'string' && value.length ? value : null;
@@ -20,6 +20,42 @@ export function normalizeMessage(raw) {
       available: raw.video.available === true,
     }
     : null;
+  const preview = raw.post?.preview;
+  const post = kind === 'post_share'
+    ? {
+      id: nullableText(raw.post?.id),
+      available: raw.post?.available === true && Boolean(preview),
+      preview: preview && typeof preview.id === 'string'
+        ? {
+          id: preview.id,
+          authorId: nullableText(preview.author?.id),
+          username: nullableText(preview.author?.username),
+          avatarUrl: nullableText(preview.author?.avatar_url),
+          caption: typeof preview.caption === 'string' ? preview.caption : '',
+          thumbUrl: nullableText(preview.thumb_url),
+          mediaCount: Number.isFinite(preview.media_count) ? preview.media_count : 1,
+        }
+        : null,
+    }
+    : null;
+
+  // Story reply (S18a): the story is only shown while the reader may see it.
+  const storyPreview = raw.story?.preview;
+  const story = kind === 'story_reply'
+    ? {
+      id: nullableText(raw.story?.id),
+      available: raw.story?.available === true && Boolean(storyPreview),
+      preview: storyPreview && typeof storyPreview.id === 'string'
+        ? {
+          id: storyPreview.id,
+          authorId: nullableText(storyPreview.author_id),
+          mediaKind: storyPreview.media_kind === 'video' ? 'video' : 'image',
+          thumbUrl: nullableText(storyPreview.thumb_url),
+          isActive: storyPreview.is_active === true,
+        }
+        : null,
+    }
+    : null;
 
   return {
     id: raw.id,
@@ -30,6 +66,8 @@ export function normalizeMessage(raw) {
     kind,
     body: raw.deleted ? null : nullableText(raw.body),
     video,
+    post,
+    story,
     systemEvent: raw.system_event && typeof raw.system_event === 'object' ? raw.system_event : null,
     clientMessageId: nullableText(raw.client_message_id),
     createdAt: raw.created_at,
@@ -83,6 +121,10 @@ export function normalizeConversation(raw) {
     myRole: raw.my_role === 'owner' ? 'owner' : 'member',
     canSend: raw.can_send === true,
     createdAt: nullableText(raw.created_at),
+    // S18b message request: null for ordinary chats.
+    request: raw.request && typeof raw.request === 'object'
+      ? { status: raw.request.status === 'accepted' ? 'accepted' : 'pending', fromMe: raw.request.from_me === true }
+      : null,
     members: Array.isArray(raw.members)
       ? raw.members
         .map((member) => {
@@ -100,6 +142,17 @@ export function normalizeConversationPage(payload) {
     conversations: payload.conversations.map(normalizeConversation).filter(Boolean),
     nextCursor: nullableText(payload.next_cursor),
   };
+}
+
+export function normalizeMessageRequests(payload) {
+  if (!Array.isArray(payload?.conversations)) throw new CommunityResponseError();
+  const conversations = payload.conversations.map(normalizeConversation).filter(Boolean);
+  return { conversations, count: Number.isFinite(payload.count) ? Math.max(0, payload.count) : conversations.length };
+}
+
+/** True while someone else's request waits for my answer (S18b). */
+export function isIncomingRequest(conversation) {
+  return conversation?.request?.status === 'pending' && conversation.request.fromMe === false;
 }
 
 export function normalizeConversationDetails(payload) {

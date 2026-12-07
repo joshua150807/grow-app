@@ -3,9 +3,15 @@ import {
   createConversationService,
   type ConversationService,
 } from '../../modules/community/conversationService.js';
+import { createAvatarUrlSigner } from '../../modules/community/avatarUrls.js';
+import { createConversationRepository } from '../../modules/community/conversationRepository.js';
+import { createPostService, type PostService } from '../../modules/social/postService.js';
+import { createStoryService, type StoryService } from '../../modules/social/storyService.js';
 
 export type CommunityConversationRoutesOptions = {
   conversationService?: ConversationService;
+  postService?: PostService;
+  storyService?: StoryService;
 };
 
 const MINUTE = 60_000;
@@ -13,8 +19,18 @@ const HOUR = 60 * MINUTE;
 
 export const communityConversationRoutes: FastifyPluginAsync<CommunityConversationRoutesOptions> = async (app, options) => {
   let runtimeService: ConversationService | null = null;
+  let posts: PostService | null = null;
+  // Shared posts (S7) only get a preview while Social is switched on; otherwise "not available".
+  const resolvePostPreviews = (viewerId: string, postIds: string[]) => (app.isSocialEnabled()
+    ? (options.postService ?? (posts ??= createPostService())).sharePreviews(viewerId, postIds)
+    : Promise.resolve(new Map()));
+  // Story replies (S18a) show the story only while Social and Stories are on.
+  let stories: StoryService | null = null;
+  const resolveStoryPreviews = (viewerId: string, storyIds: string[]) => (app.isSocialEnabled() && app.isStoriesEnabled()
+    ? (options.storyService ?? (stories ??= createStoryService())).sharePreviews(viewerId, storyIds)
+    : Promise.resolve(new Map()));
   const getService = () => options.conversationService
-    ?? (runtimeService ??= createConversationService());
+    ?? (runtimeService ??= createConversationService(createConversationRepository(), createAvatarUrlSigner(), resolvePostPreviews, resolveStoryPreviews));
 
   const base = [app.requireCommunity, app.requireAuth];
   const limited = (name: string, max: number, windowMs: number) => [...base, app.rateLimit({ name, max, windowMs })];
@@ -26,6 +42,20 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
   app.get('/conversations/unread-count', { preHandler: limited('community.conversations.unread', 120, MINUTE) }, async (request) => ({
     unread_count: await getService().getUnreadCount(request.auth.user!),
   }));
+
+  // S18b: message requests (story replies from people who are not friends).
+  app.get('/conversations/requests', { preHandler: limited('community.conversations.requests', 120, MINUTE) }, async (request) => (
+    getService().listRequests(request.auth.user!)
+  ));
+
+  app.post('/conversations/:id/request/accept', { preHandler: limited('community.conversations.request', 60, MINUTE) }, async (request) => ({
+    conversation: await getService().respondRequest(request.auth.user!, request.params, true),
+  }));
+
+  app.post('/conversations/:id/request/decline', { preHandler: limited('community.conversations.request', 60, MINUTE) }, async (request, reply) => {
+    await getService().respondRequest(request.auth.user!, request.params, false);
+    return reply.code(204).send();
+  });
 
   app.post('/conversations/direct', { preHandler: limited('community.conversations.direct', 30, MINUTE) }, async (request) => ({
     conversation: await getService().getOrCreateDirect(request.auth.user!, request.body),

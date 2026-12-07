@@ -34,6 +34,7 @@ import {
   setPreloadedToolData,
 } from '../lib/preloadedTools';
 import OfflineBanner from '../components/system/OfflineBanner';
+import GrowPointsToast from '../features/gamification/components/GrowPointsToast';
 import { COLORS } from '../constants/colors';
 import { loadProfileData } from '../features/profile/services/profiles';
 import {
@@ -42,6 +43,7 @@ import {
 } from '../features/profile/context/ProfileContext';
 import { OnboardingProvider } from '../features/onboarding/context/OnboardingContext';
 import OnboardingLayer from '../features/onboarding/components/OnboardingLayer';
+import AvatarPreviewHost from '../features/social/components/AvatarPreviewHost';
 import RootErrorBoundary from '../components/system/RootErrorBoundary';
 import { preloadRatingIconAssets } from '../constants/ratingAssets';
 import { logger } from '../lib/logger';
@@ -537,6 +539,8 @@ export default function RootLayout() {
               />
               <OnboardingLayer />
               <OfflineBanner />
+              <AvatarPreviewHost />
+              <GrowPointsToast />
             </RootErrorBoundary>
           </OnboardingProvider>
         </StartupProfileContext.Provider>

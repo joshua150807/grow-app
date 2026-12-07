@@ -33,10 +33,26 @@ import type { VideoShareService } from '../../modules/community/videoShareServic
 import { communityReportRoutes } from './communityReports.js';
 import type { ReportService } from '../../modules/community/reportService.js';
 import { communityPushRoutes } from './communityPush.js';
+import { socialFollowRoutes } from './socialFollows.js';
+import type { FollowService } from '../../modules/social/followService.js';
+import { socialMediaRoutes } from './socialMedia.js';
+import type { MediaUploadService } from '../../modules/social/mediaUploadService.js';
+import { socialPostRoutes } from './socialPosts.js';
+import type { PostService } from '../../modules/social/postService.js';
+import type { PostShareService } from '../../modules/social/postShareService.js';
+import { adminSocialModerationRoutes } from './adminSocialModeration.js';
+import { socialStoryRoutes } from './socialStories.js';
+import { socialActivityRoutes } from './socialActivity.js';
+import type { ActivityService } from '../../modules/social/activityService.js';
+import type { StoryService } from '../../modules/social/storyService.js';
 import type { PushTokenService } from '../../modules/community/pushTokenService.js';
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
 import { adminVideoRatingRoutes } from './adminVideoRatings.js';
+import { growPointsRoutes } from './growPoints.js';
+import { leitfragenRoutes } from './leitfragen.js';
+import type { GrowPointsService } from '../../modules/growPoints/growPointsService.js';
+import type { LeitfragenService } from '../../modules/leitfragen/leitfragenService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -53,6 +69,12 @@ export type V1RoutesOptions = {
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
+  followService?: FollowService;
+  mediaUploadService?: MediaUploadService;
+  postService?: PostService;
+  postShareService?: PostShareService;
+  storyService?: StoryService;
+  activityService?: ActivityService;
   trainingPlanService?: TrainingPlanService;
   trainingExerciseService?: TrainingExerciseService;
   trainingTemplateService?: TrainingTemplateService;
@@ -60,6 +82,8 @@ export type V1RoutesOptions = {
   trainingAnalyticsService?: TrainingAnalyticsService;
   recommendationRatingService?: RecommendationRatingService;
   adminVideoRatingService?: AdminVideoRatingService;
+  growPointsService?: GrowPointsService;
+  leitfragenService?: LeitfragenService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -89,15 +113,40 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(communityConversationRoutes, {
     conversationService: options.conversationService,
+    postService: options.postService,
+    storyService: options.storyService,
   });
   await app.register(communityVideoRoutes, {
     videoShareService: options.videoShareService,
   });
   await app.register(communityReportRoutes, {
     reportService: options.reportService,
+    postService: options.postService,
+    storyService: options.storyService,
   });
   await app.register(communityPushRoutes, {
     pushTokenService: options.pushTokenService,
+  });
+  await app.register(socialFollowRoutes, {
+    followService: options.followService,
+  });
+  await app.register(socialMediaRoutes, {
+    mediaUploadService: options.mediaUploadService,
+  });
+  await app.register(socialPostRoutes, {
+    postService: options.postService,
+    postShareService: options.postShareService,
+  });
+  await app.register(socialStoryRoutes, {
+    storyService: options.storyService,
+  });
+  await app.register(socialActivityRoutes, {
+    activityService: options.activityService,
+  });
+  await app.register(adminSocialModerationRoutes, {
+    mediaUploadService: options.mediaUploadService,
+    postService: options.postService,
+    storyService: options.storyService,
   });
   await app.register(trainingRoutes, {
     trainingPlanService: options.trainingPlanService,
@@ -111,5 +160,11 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(adminVideoRatingRoutes, {
     adminVideoRatingService: options.adminVideoRatingService,
+  });
+  await app.register(growPointsRoutes, {
+    growPointsService: options.growPointsService,
+  });
+  await app.register(leitfragenRoutes, {
+    leitfragenService: options.leitfragenService,
   });
 };

@@ -8,7 +8,7 @@ import { s, sv, sf } from '../../../constants/layout';
 import { SUPPORT_EMAIL, buildSupportMailto } from '../../../constants/support';
 import CommunityRulesList from '../components/CommunityRulesList';
 import CommunityTopBar from '../components/CommunityTopBar';
-import { COMMUNITY_GUIDELINES_INTRO } from '../data/communityGuidelines';
+import { COMMUNITY_CONTENT_NOTE, COMMUNITY_GUIDELINES_INTRO } from '../data/communityGuidelines';
 import { REPORT_THANKS } from '../utils/reportReasons';
 import { communityStyles } from '../styles/communityStyles';
 
@@ -26,10 +26,14 @@ export default function CommunityGuidelinesScreen() {
 
         <CommunityRulesList />
 
+        <View style={communityStyles.card}>
+          <Text style={styles.text}>{COMMUNITY_CONTENT_NOTE}</Text>
+        </View>
+
         <Text style={communityStyles.sectionTitle}>MELDEN & KONTAKT</Text>
         <View style={communityStyles.card}>
           <Text style={styles.text}>
-            Melden kannst du Nachrichten (lange drücken), Profile und Gruppen. {REPORT_THANKS}
+            Melden kannst du Nachrichten (lange drücken), Profile, Gruppen, Beiträge, Kommentare und Stories (über das Drei-Punkte-Menü). {REPORT_THANKS}
           </Text>
           <Text style={styles.text}>Bei dringenden Fällen oder Fragen erreichst du uns per E-Mail:</Text>
           <Pressable

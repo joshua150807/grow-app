@@ -2,7 +2,8 @@ import type pg from 'pg';
 
 type Queryable = Pick<pg.Pool, 'query'>;
 
-const FUNCTION_NAME = /^community_[a-z_]+$/;
+// community_* (Community V1) and social_* (Social-Profil, same security model).
+const FUNCTION_NAME = /^(community|social)_[a-z_]+$/;
 const PARAM_NAME = /^input_[a-z_]+$/;
 
 /**

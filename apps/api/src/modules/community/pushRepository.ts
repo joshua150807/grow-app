@@ -6,13 +6,15 @@ export type PushRecipient = { user_id: string; token: string };
 
 export type MessagePushContext = {
   id: string;
-  kind: 'text' | 'video_share';
+  kind: 'text' | 'video_share' | 'post_share' | 'story_reply';
   body: string | null;
   conversation_id: string;
   sender_id: string;
   sender_username: string | null;
   conversation_type: 'direct' | 'group';
   conversation_title: string | null;
+  /** S18b: an open request gets a neutral push without the text. */
+  request_status?: 'pending' | 'accepted' | 'declined' | null;
 };
 
 export type ReportPushContext = {
@@ -73,13 +75,14 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           message.sender_id,
           sender.username as sender_username,
           conversation.type as conversation_type,
-          conversation.title as conversation_title
+          conversation.title as conversation_title,
+          conversation.request_status
         from public.messages as message
         join public.conversations as conversation on conversation.id = message.conversation_id
         left join public.profiles as sender on sender.id = message.sender_id
         where message.id = $1
           and message.deleted_at is null
-          and message.kind in ('text', 'video_share')
+          and message.kind in ('text', 'video_share', 'post_share', 'story_reply')
           and message.sender_id is not null
       `, [messageId]);
       return result.rows[0] ?? null;

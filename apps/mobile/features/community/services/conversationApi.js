@@ -2,6 +2,7 @@ import { requestApiV1 } from '../../../services/apiClient';
 import {
   normalizeConversationDetails,
   normalizeConversationPage,
+  normalizeMessageRequests,
   normalizeMessagePage,
   normalizeSentMessage,
   normalizeUnreadCount,
@@ -16,6 +17,19 @@ export function getConversations({ cursor, limit } = {}) {
 
 export function getUnreadCount() {
   return requestApiV1('/v1/conversations/unread-count', {}, normalizeUnreadCount);
+}
+
+/** S18b: story replies from people who are not friends wait here until accepted. */
+export function getMessageRequests() {
+  return requestApiV1('/v1/conversations/requests', {}, normalizeMessageRequests);
+}
+
+export function acceptMessageRequest(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/request/accept`, { method: 'POST' }, normalizeConversationDetails);
+}
+
+export function declineMessageRequest(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/request/decline`, { method: 'POST' }, ignore);
 }
 
 export function openDirectConversation(userId) {

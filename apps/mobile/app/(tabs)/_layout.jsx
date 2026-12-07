@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { logger } from '../../lib/logger';
 import { Tabs, router, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +14,7 @@ import { useCommunityInbox } from '../../features/community/hooks/useCommunityIn
 import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserId';
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
+import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { getSavedDeepWorkSession } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
 
@@ -120,6 +122,10 @@ export default function TabsLayout() {
   const currentUserId = useCurrentUserId();
   useCommunityInbox({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
   useCommunityPush({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
+  // Ask once per signed-in user whether the Social-Profil is switched on (API kill switch).
+  useEffect(() => {
+    if (currentUserId) void refreshSocialAvailability();
+  }, [currentUserId]);
   const communityUnread = useInboxUnread();
 
   const hasLargeAndroidNavigationInset =

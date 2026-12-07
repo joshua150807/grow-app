@@ -1,11 +1,42 @@
 import { createExpoPushClient, type ExpoPushClient, type ExpoPushMessage } from './expoPushClient.js';
 import { createPushRepository, type PushRecipient, type PushRepository } from './pushRepository.js';
+import { isStoryReaction } from '../social/storySchemas.js';
 
 export type CommunityNotifier = {
   notifyNewMessage(messageId: string): Promise<void>;
   notifyFriendRequestReceived(senderId: string, recipientId: string): Promise<void>;
   notifyFriendRequestAccepted(accepterId: string, requesterId: string): Promise<void>;
   notifyNewReport(reportId: string): Promise<void>;
+  /** Admin/CEO alert: an upload landed in the social moderation queue. */
+  notifyModerationQueued(decision: 'pending_review' | 'blocked'): Promise<void>;
+  /** Social-Profil pushes (S14). Likes are not pushed one by one (scope); callers pass them anyway. */
+  notifySocialActivity(event: SocialActivityEvent): Promise<void>;
+};
+
+export type SocialActivityEvent =
+  | { type: 'like'; actorId: string; recipientId: string; postId: string }
+  | { type: 'comment'; actorId: string; recipientId: string; postId: string; commentId: string }
+  | { type: 'follow'; actorId: string; recipientId: string }
+  | { type: 'follow_request'; actorId: string; recipientId: string }
+  | { type: 'follow_accepted'; actorId: string; recipientId: string }
+  | { type: 'tag'; actorId: string; recipientId: string; postId: string }
+  | { type: 'mention'; actorId: string; recipientId: string; postId: string; commentId?: string }
+  | { type: 'story_mention'; actorId: string; recipientId: string; storyId: string }
+  | { type: 'story_answer'; actorId: string; recipientId: string; storyId: string };
+
+const SOCIAL_PUSH: Record<Exclude<SocialActivityEvent['type'], 'like'>, { title: string; body: (name: string, event: SocialActivityEvent) => string }> = {
+  comment: { title: 'Neuer Kommentar', body: (name) => `${name} hat deinen Beitrag kommentiert.` },
+  follow: { title: 'Neuer Follower', body: (name) => `${name} folgt dir jetzt.` },
+  follow_request: { title: 'Neue Follow-Anfrage', body: (name) => `${name} möchte dir folgen.` },
+  follow_accepted: { title: 'Anfrage angenommen', body: (name) => `${name} hat deine Follow-Anfrage angenommen.` },
+  tag: { title: 'Neue Markierung', body: (name) => `${name} hat dich in einem Beitrag markiert.` },
+  mention: {
+    title: 'Neue Erwähnung',
+    body: (name, event) => `${name} hat dich in einem ${'commentId' in event && event.commentId ? 'Kommentar' : 'Beitrag'} erwähnt.`,
+  },
+  story_mention: { title: 'Neue Erwähnung', body: (name) => `${name} hat dich in einer Story erwähnt.` },
+  // No answer text in the push: the author reads it in the app.
+  story_answer: { title: 'Neue Antwort', body: (name) => `${name} hat auf deine Frage in der Story geantwortet.` },
 };
 
 type Log = (context: Record<string, unknown>, message: string) => void;
@@ -26,7 +57,17 @@ const TARGET_LABELS: Record<string, string> = {
   user: 'Profil',
   message: 'Nachricht',
   conversation: 'Chat',
+  post: 'Beitrag',
+  comment: 'Kommentar',
+  story: 'Story',
 };
+
+/** Story replies (S18a): "reagierte auf deine Story: 🔥" or the reply text. */
+export function storyReplyPushText(body: string | null): string {
+  const text = (body ?? '').trim();
+  if (isStoryReaction(text)) return `hat auf deine Story reagiert: ${text}`;
+  return `hat auf deine Story geantwortet: ${truncatePushText(text, PUSH_BODY_MAX_LENGTH - 32)}`;
+}
 
 export function truncatePushText(value: string, max = PUSH_BODY_MAX_LENGTH): string {
   const clean = value.replace(/\s+/g, ' ').trim();
@@ -68,7 +109,21 @@ export function createCommunityNotifier(
       const context = await repository.getMessageContext(messageId);
       if (!context) return;
       const recipients = await repository.getMessageRecipients(context.conversation_id, context.sender_id);
-      const text = context.kind === 'video_share' ? 'hat ein Video geteilt' : truncatePushText(context.body ?? '');
+      if (context.request_status === 'pending') {
+        // Only the requester can write into an open request, so every recipient is the one asked.
+        await deliver(recipients, () => ({
+          title: 'Neue Nachrichtenanfrage',
+          body: `${at(context.sender_username)} möchte dir eine Nachricht senden.`,
+          data: { type: 'message_request', conversation_id: context.conversation_id },
+          channelId: 'messages',
+          priority: 'high',
+        }));
+        return;
+      }
+      const text = context.kind === 'video_share' ? 'hat ein Video geteilt'
+        : context.kind === 'post_share' ? 'hat einen Beitrag geteilt'
+        : context.kind === 'story_reply' ? storyReplyPushText(context.body)
+        : truncatePushText(context.body ?? '');
       const isGroup = context.conversation_type === 'group';
 
       await deliver(recipients, () => ({
@@ -117,6 +172,41 @@ export function createCommunityNotifier(
         priority: 'high',
       }));
     }),
+
+    notifySocialActivity: (event) => safely('social_push_activity_failed', async () => {
+      // Likes are bundled in the activity list instead of being pushed one by one.
+      if (event.type === 'like' || event.actorId === event.recipientId) return;
+      const recipients = await repository.getUserTokensUnlessBlocked(event.recipientId, event.actorId);
+      if (!recipients.length) return;
+      const username = await repository.getUsername(event.actorId);
+      const copy = SOCIAL_PUSH[event.type];
+      await deliver(recipients, () => ({
+        title: copy.title,
+        // No comment text in the push: it may still be under review.
+        body: copy.body(at(username), event),
+        data: {
+          type: `social_${event.type}`,
+          user_id: event.actorId,
+          ...('postId' in event ? { post_id: event.postId } : {}),
+          ...('storyId' in event ? { story_id: event.storyId } : {}),
+        },
+        channelId: 'social',
+      }));
+    }),
+
+    // No content and no user in the push, only that the queue needs a look.
+    notifyModerationQueued: (decision) => safely('social_push_moderation_failed', async () => {
+      const recipients = await repository.getAdminTokens();
+      await deliver(recipients, () => ({
+        title: decision === 'blocked' ? 'Inhalt automatisch blockiert' : 'Inhalt zur Prüfung',
+        body: decision === 'blocked'
+          ? 'Die KI-Prüfung hat einen Upload blockiert. Bitte im Dashboard prüfen.'
+          : 'Ein Upload wartet auf Freigabe im Dashboard.',
+        data: { type: 'admin_moderation', decision },
+        channelId: 'moderation',
+        priority: 'high',
+      }));
+    }),
   };
 }
 
@@ -126,4 +216,6 @@ export const silentNotifier: CommunityNotifier = {
   notifyFriendRequestReceived: async () => undefined,
   notifyFriendRequestAccepted: async () => undefined,
   notifyNewReport: async () => undefined,
+  notifyModerationQueued: async () => undefined,
+  notifySocialActivity: async () => undefined,
 };
