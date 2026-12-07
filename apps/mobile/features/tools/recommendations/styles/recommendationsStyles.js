@@ -41,6 +41,12 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(3),
+    // Floats over scrolling content, so it gets a subtle backdrop to stay readable.
+    paddingVertical: sv(5),
+    paddingLeft: s(4),
+    paddingRight: s(10),
+    borderRadius: s(16),
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   backText: {
     color: REC_THEME.softGold,

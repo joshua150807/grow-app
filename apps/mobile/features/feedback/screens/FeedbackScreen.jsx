@@ -144,6 +144,7 @@ export default function FeedbackScreen({ showBackButton = false }) {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.scrollArea}>
       <ScrollView
         ref={scrollRef}
         style={
@@ -163,22 +164,6 @@ export default function FeedbackScreen({ showBackButton = false }) {
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       >
         <View style={styles.headerRow}>
-          {showBackButton ? (
-            <Pressable
-              onPress={() =>
-                router.canGoBack() ? router.back() : router.replace("/profile")
-              }
-              style={({ pressed }) => [
-                styles.backButton,
-                pressed && styles.backButtonPressed,
-              ]}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Zurück"
-            >
-              <Ionicons name="chevron-back" size={s(26)} color={COLORS.softGold} />
-            </Pressable>
-          ) : null}
           <Image
             source={GROW_LOGO_HEADER}
             style={styles.logoImage}
@@ -245,6 +230,24 @@ export default function FeedbackScreen({ showBackButton = false }) {
           Danke, dass du Grow besser machst. 🙏
         </Text>
       </ScrollView>
+      {/* Outside the scroll view so it stays in place while the form scrolls. */}
+      {showBackButton ? (
+        <Pressable
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/profile")
+          }
+          style={({ pressed }) => [
+            styles.backButton,
+            pressed && styles.backButtonPressed,
+          ]}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Zurück"
+        >
+          <Ionicons name="chevron-back" size={s(26)} color={COLORS.softGold} />
+        </Pressable>
+      ) : null}
+      </View>
       <ImageLightboxModal
         visible={lightboxIndex !== null}
         imageUrls={selectedImages.map((image) => image.uri)}
@@ -289,11 +292,14 @@ const styles = StyleSheet.create({
   headerRow: {
     justifyContent: "center",
   },
+  scrollArea: {
+    flex: 1,
+  },
   backButton: {
     position: "absolute",
-    left: -s(8),
+    left: s(12),
     top: 0,
-    bottom: 0,
+    height: sv(46),
     width: s(44),
     alignItems: "center",
     justifyContent: "center",

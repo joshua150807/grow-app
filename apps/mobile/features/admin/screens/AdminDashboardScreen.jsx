@@ -21,6 +21,7 @@ import AdminInfoRow from '../components/AdminInfoRow';
 import { loadAdminReports } from '../services/adminReports';
 import { loadSocialModerationQueue } from '../services/adminSocialModeration';
 import { isCommunityEnabled } from '../../community/communityFlags';
+import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
 const COMMUNITY_ENABLED = isCommunityEnabled();
 
@@ -137,9 +138,7 @@ export default function AdminDashboardScreen() {
         contentContainerStyle={styles.content}
       >
         <View style={styles.header}>
-          <Pressable style={styles.headerBackButton} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={s(24)} color={COLORS.softGold} />
-          </Pressable>
+          <View style={styles.backSpacer} />
 
           <View style={styles.headerTextBox}>
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
@@ -239,6 +238,7 @@ export default function AdminDashboardScreen() {
           />
         </View>
       </ScrollView>
+      <AdminFloatingBackButton />
     </View>
   );
 }
@@ -275,6 +275,8 @@ function formatDuration(totalSeconds) {
 }
 
 const styles = StyleSheet.create({
+  // Keeps the header layout; the real back button floats above (AdminFloatingBackButton).
+  backSpacer: { width: s(42), height: s(42) },
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,

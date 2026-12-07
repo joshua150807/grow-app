@@ -13,6 +13,7 @@ import AdminFilterChip from '../components/AdminFilterChip';
 import AdminLoadingState from '../components/AdminLoadingState';
 import AdminReportCard from '../components/AdminReportCard';
 import { loadAdminReports, reviewAdminReport } from '../services/adminReports';
+import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
 const FILTERS = [
   { key: 'open', label: 'Offen' },
@@ -140,9 +141,7 @@ export default function AdminReportsScreen() {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => load({ refreshing: true })} tintColor={COLORS.softGold} />}
       >
         <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={s(24)} color={COLORS.softGold} />
-          </Pressable>
+          <View style={styles.backSpacer} />
           <View style={styles.headerTextBox}>
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
             <Text style={styles.title}>Meldungen</Text>
@@ -182,11 +181,14 @@ export default function AdminReportsScreen() {
           <AdminReportCard key={report.id} report={report} busy={busyId === report.id} onAction={handleAction} />
         ))}
       </ScrollView>
+      <AdminFloatingBackButton />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Keeps the header layout; the real back button floats above (AdminFloatingBackButton).
+  backSpacer: { width: s(42), height: s(42) },
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,
