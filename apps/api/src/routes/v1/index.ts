@@ -49,6 +49,10 @@ import type { PushTokenService } from '../../modules/community/pushTokenService.
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
 import { adminVideoRatingRoutes } from './adminVideoRatings.js';
+import { growPointsRoutes } from './growPoints.js';
+import { leitfragenRoutes } from './leitfragen.js';
+import type { GrowPointsService } from '../../modules/growPoints/growPointsService.js';
+import type { LeitfragenService } from '../../modules/leitfragen/leitfragenService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -78,6 +82,8 @@ export type V1RoutesOptions = {
   trainingAnalyticsService?: TrainingAnalyticsService;
   recommendationRatingService?: RecommendationRatingService;
   adminVideoRatingService?: AdminVideoRatingService;
+  growPointsService?: GrowPointsService;
+  leitfragenService?: LeitfragenService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -154,5 +160,11 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(adminVideoRatingRoutes, {
     adminVideoRatingService: options.adminVideoRatingService,
+  });
+  await app.register(growPointsRoutes, {
+    growPointsService: options.growPointsService,
+  });
+  await app.register(leitfragenRoutes, {
+    leitfragenService: options.leitfragenService,
   });
 };

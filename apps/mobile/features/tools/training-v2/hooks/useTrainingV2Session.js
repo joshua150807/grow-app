@@ -10,6 +10,7 @@ import {
   clearTrainingV2SessionDraft, loadTrainingV2SessionDraft, saveTrainingV2SessionDraft, requireTrainingV2SessionOwner,
 } from '../services/trainingV2SessionDraftStorage';
 import { saveTrainingV2Session } from '../services/trainingV2SessionSave';
+import { requestGrowPointsCheck } from '../../../gamification/services/growPointsEvents';
 import { enqueueTrainingV2Session } from '../services/trainingV2Offline';
 
 // Kein Netz (oder Verbindung beim Senden abgebrochen): Training in die Outbox,
@@ -205,6 +206,9 @@ export function useTrainingV2Session(planId, unitId) {
         return outcome;
       }
       await clearTrainingV2SessionDraft(ownerRef.current, planId, unitId);
+      if (outcome.created && outcome.session?.id) {
+        requestGrowPointsCheck({ refType: 'training_session', refId: outcome.session.id, label: 'Training' });
+      }
       if (sequence !== requestSequenceRef.current) return { ok: false };
       applyDraft(null);
       return outcome;

@@ -34,6 +34,7 @@ import {
   setPreloadedToolData,
 } from '../lib/preloadedTools';
 import OfflineBanner from '../components/system/OfflineBanner';
+import GrowPointsToast from '../features/gamification/components/GrowPointsToast';
 import { COLORS } from '../constants/colors';
 import { loadProfileData } from '../features/profile/services/profiles';
 import {
@@ -539,6 +540,7 @@ export default function RootLayout() {
               <OnboardingLayer />
               <OfflineBanner />
               <AvatarPreviewHost />
+              <GrowPointsToast />
             </RootErrorBoundary>
           </OnboardingProvider>
         </StartupProfileContext.Provider>
