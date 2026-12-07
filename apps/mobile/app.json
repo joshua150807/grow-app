@@ -78,6 +78,14 @@
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": []
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Profilbilder, Fotos und Videos für Beiträge und Stories aufnehmen kannst.",
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
+          "recordAudioAndroid": true
+        }
       ]
     ],
     "extra": {

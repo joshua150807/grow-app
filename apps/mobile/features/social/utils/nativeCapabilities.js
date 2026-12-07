@@ -1,5 +1,5 @@
 /**
- * S17b-2: drawing and saving need native modules that only exist from the next native build on.
+ * S17b-2 / S17a: drawing, saving and the story camera need native modules that only exist from the next native build on.
  * An OTA update can bring this JS to an older build, so the modules are loaded lazily: every one
  * of them throws while loading when its native part is missing (TurboModuleRegistry.getEnforcing
  * or requireNativeModule). A missing module simply hides the feature instead of crashing.
@@ -25,6 +25,7 @@ export const loadSvg = () => load('svg', () => require('react-native-svg'));
 export const loadViewShot = () => load('viewShot', () => require('react-native-view-shot'));
 export const loadMediaLibrary = () => load('mediaLibrary', () => require('expo-media-library'));
 export const loadFileSystem = () => load('fileSystem', () => require('expo-file-system'));
+export const loadCamera = () => load('camera', () => require('expo-camera'));
 /* eslint-enable global-require */
 
 export function canDraw() {
@@ -36,6 +37,12 @@ export function canDraw() {
 export function canSave(kind = 'image') {
   if (!loadMediaLibrary()?.saveToLibraryAsync) return false;
   return kind === 'video' ? Boolean(loadFileSystem()?.File) : Boolean(loadViewShot()?.captureRef);
+}
+
+/** S17a: the full-screen story camera (expo-camera). Without it the old picker screen is used. */
+export function canUseCamera() {
+  const camera = loadCamera();
+  return Boolean(camera?.CameraView && camera?.requestCameraPermissionsAsync);
 }
 
 /** Tests only. */

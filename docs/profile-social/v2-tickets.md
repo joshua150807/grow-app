@@ -33,11 +33,16 @@ S17 ist das größte Ticket. Es kann parallel geplant werden, der Build wird ges
 ## S17 – Story-Erstellung wie Instagram
 Funktionsumfang und Ablauf wie Instagram, Optik im Grow-Design (App-Store-Guideline 4.1: keine Kopie des Aussehens).
 
-**S17a Kamera** (nativer Build, `expo-camera`)
-- [ ] Vollbild-Kamera als Startpunkt, Galerie-Vorschau unten links (letzte Fotos/Videos)
-- [ ] Tippen = Foto, Halten = Video (max. 30 s, Fortschrittsring), Blitz, Kamera wechseln (auch Doppeltipp)
-- [ ] Zoom per Wischen beim Halten
-- [ ] Modi unten: Story · Beitrag (wechselt in den Beitrags-Flow)
+**S17a Kamera**  ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migration, kein Backend)
+- [x] „Neue Story“ startet in der Vollbild-Kamera (`expo-camera`). Galerie-Knopf unten links öffnet die System-Auswahl. **Abweichung:** kein Vorschaubild der letzten Fotos, weil das die Foto-Leseberechtigung bräuchte (Google-Play-Richtlinie, S17b-2 blockiert sie bewusst).
+- [x] Tippen = Foto, Halten (ab 0,25 s) = Video bis 30 s mit goldenem Fortschrittsring und Zeit oben. Blitz aus/auto/an (nur Rückkamera; beim Video als Licht), Kamera wechseln per Knopf oder Doppeltipp.
+- [x] Zoom: beim Halten nach oben schieben, sonst mit zwei Fingern.
+- [x] Unten „STORY · BEITRAG“: „Beitrag“ wechselt in den Beitrags-Flow.
+- [x] Nach der Aufnahme geht es in den bekannten Editor. X im Editor führt zurück zur Kamera (mit Rückfrage, wenn schon Ebenen da sind).
+- [x] Ohne Kamera-Erlaubnis: Hinweis mit „Kamera erlauben“ bzw. „Einstellungen öffnen“ und „Aus der Galerie wählen“. Ohne Mikrofon-Erlaubnis werden Videos ohne Ton aufgenommen.
+- [x] Alter Build ohne `expo-camera` (nur OTA): der bisherige Start mit „Kamera“ / „Aus der Galerie“ erscheint, kein Absturz.
+- Technik: iOS bleibt im Video-Modus (Foto und Video ohne Umschalten). Android schaltet beim Halten in den Video-Modus um (kurze Verzögerung bis zum Start der Aufnahme möglich), danach zurück. Videos unter 0,6 s werden verworfen.
+- Gerätetest (nativer Build): Foto mit Rück- und Frontkamera, Blitz auto/an, Video 5 s und volle 30 s (stoppt selbst), Zoom beim Halten und mit zwei Fingern, Doppeltipp wechselt die Kamera, „Beitrag“ öffnet den Beitrags-Flow, Galerie-Knopf, Kamera-Erlaubnis ablehnen → Hinweis, Mikrofon ablehnen → Video ohne Ton. Auf Android besonders: Halten startet die Aufnahme zuverlässig, ganz kurzes Halten erzeugt keinen Fehler.
 
 **S17b Editor**: Plan und Entscheidungen in `docs/profile-social/s17b-plan.md`
 

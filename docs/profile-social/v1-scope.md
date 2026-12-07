@@ -208,7 +208,7 @@ Reihenfolge: S1 → S2 → S3 → S4 → S5 → S6/S7 → S8 → S9 → S10 → 
    - Railway-Logs auf Fehler und `PGRST20x` prüfen
 
 ## Nächste Tickets
-S17–S21 (Story-Erstellung wie Instagram, Story-Interaktionen, Profilbild groß, Markieren, Teilen): siehe `v2-tickets.md`.
+S17–S21 (Story-Erstellung wie Instagram, Story-Interaktionen, Profilbild groß, Markieren, Teilen): siehe `v2-tickets.md`. Gesamter Gerätetest vor dem Merge: `gesamtcheck.md`.
 
 ## Offen vor dem Release (außerhalb von S5–S16)
 - **Account-Löschung in der App fehlt** (App-Store-Pflicht, Guideline 5.1.1(v)). Die Social-Daten gehen per Cascade mit dem Auth-User (per Integrationstest belegt), die Dateien löscht `purgeSocialMedia(userId)` (`modules/social/socialAccountCleanup.ts`). Der Lösch-Flow selbst ist ein eigenes Ticket.

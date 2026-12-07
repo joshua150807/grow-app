@@ -26,6 +26,7 @@ import { DrawingSurface, DrawingToolbar, DrawingTopBar } from '../components/Dra
 import StoryDrawingLayer from '../components/StoryDrawingLayer';
 import { MentionPicker, PollComposer, QuestionComposer } from '../components/StoryStickerComposers';
 import PostVideo from '../components/PostVideo';
+import StoryCamera from '../components/StoryCamera';
 import { overlayTextStyle } from '../components/StoryOverlayLayer';
 import { pickerNeedsBase64 } from '../services/mediaUpload';
 import { deleteMediaUpload } from '../services/postApi';
@@ -53,7 +54,7 @@ import {
   updateOverlay,
 } from '../utils/storyState';
 import { undoStroke } from '../utils/drawing';
-import { canDraw, canSave } from '../utils/nativeCapabilities';
+import { canDraw, canSave, canUseCamera } from '../utils/nativeCapabilities';
 
 const FONT_LABELS = { classic: 'Klassisch', bold: 'Fett', serif: 'Serif', mono: 'Mono' };
 const BACKGROUND_ICONS = { none: 'text-outline', solid: 'square', soft: 'square-outline' };
@@ -70,6 +71,7 @@ const STICKERS = [
  * New story (S10, S12): take or pick a photo or video, add text and emoji layers, share for 24 h.
  * S17b: text alignment and stickers (time, @mention, poll, question); tap a sticker to edit it.
  * Layers are stored as data and drawn by the app, so they can be checked as text by the server.
+ * S17a: starts in the full-screen story camera when the build has expo-camera (else the picker).
  * S17b-2: freehand drawing (one layer under the others) and saving to the device (needs the
  * native build that ships react-native-svg / view-shot / media-library; hidden in older builds).
  */
@@ -88,6 +90,7 @@ export default function CreateStoryScreen() {
   const [saving, setSaving] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [drawAvailable] = useState(() => canDraw());
+  const [cameraAvailable] = useState(() => canUseCamera());
   const insets = useSafeAreaInsets();
   const boxRef = useRef(null);
   const uploadRef = useRef(null);
@@ -100,6 +103,35 @@ export default function CreateStoryScreen() {
   useEffect(() => () => {
     if (!postedRef.current && uploadRef.current) void deleteMediaUpload(uploadRef.current.id).catch(() => null);
   }, []);
+
+  const dropUpload = useCallback(() => {
+    if (!uploadRef.current) return;
+    void deleteMediaUpload(uploadRef.current.id).catch(() => null);
+    uploadRef.current = null;
+  }, []);
+
+  /** From the picker or the story camera (S17a). */
+  const accept = useCallback((picked) => {
+    if (!picked) return;
+    if (isVideoAsset(picked)) {
+      const problem = videoProblem(picked, 'story');
+      if (problem) { Alert.alert('Video nicht möglich', problem); return; }
+    }
+    dropUpload();
+    setAsset(picked);
+  }, [dropUpload]);
+
+  /** Back to the camera with an empty editor (S17a). */
+  const backToCamera = useCallback(() => {
+    dropUpload();
+    setAsset(null);
+    setOverlays([]);
+    setStrokes([]);
+    setBrush(null);
+    setEditing(null);
+    setComposer(null);
+    setEmojiOpen(false);
+  }, [dropUpload]);
 
   const choose = useCallback(async (source) => {
     try {
@@ -121,20 +153,11 @@ export default function CreateStoryScreen() {
       };
       const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
       if (result.canceled || !result.assets?.[0]) return;
-      const picked = result.assets[0];
-      if (isVideoAsset(picked)) {
-        const problem = videoProblem(picked, 'story');
-        if (problem) { Alert.alert('Video nicht möglich', problem); return; }
-      }
-      if (uploadRef.current) {
-        void deleteMediaUpload(uploadRef.current.id).catch(() => null);
-        uploadRef.current = null;
-      }
-      setAsset(picked);
+      accept(result.assets[0]);
     } catch (err) {
       Alert.alert('Fehler', getCommunityErrorMessage(err, 'Kamera oder Fotos konnten nicht geöffnet werden.'));
     }
-  }, []);
+  }, [accept]);
 
   const layerCount = overlays.length + (strokes.length > 0 ? 1 : 0);
   const allOverlays = useCallback(() => (strokes.length ? [...overlays, { id: 'drawing', type: 'drawing', strokes }] : overlays), [overlays, strokes]);
@@ -268,11 +291,24 @@ export default function CreateStoryScreen() {
   const close = useCallback(() => {
     if (busy) return;
     if (!asset) { router.back(); return; }
+    const leave = cameraAvailable ? backToCamera : () => router.back();
+    if (!overlays.length && !strokes.length) { leave(); return; }
     Alert.alert('Story verwerfen?', 'Deine Auswahl und alle Ebenen gehen verloren.', [
       { text: 'Weiter bearbeiten', style: 'cancel' },
-      { text: 'Verwerfen', style: 'destructive', onPress: () => router.back() },
+      { text: 'Verwerfen', style: 'destructive', onPress: leave },
     ]);
-  }, [asset, busy]);
+  }, [asset, backToCamera, busy, cameraAvailable, overlays.length, strokes.length]);
+
+  if (!asset && cameraAvailable) {
+    return (
+      <StoryCamera
+        onCapture={accept}
+        onPickLibrary={() => { void choose('library'); }}
+        onClose={() => router.back()}
+        onSwitchToPost={() => router.replace('/social/create-post')}
+      />
+    );
+  }
 
   if (!asset) {
     return (
@@ -303,7 +339,7 @@ export default function CreateStoryScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <View style={styles.topRow}>
-        <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel="Schließen">
+        <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel={cameraAvailable ? 'Zurück zur Kamera' : 'Schließen'}>
           <Ionicons name="close" size={s(28)} color={COLORS.white} />
         </Pressable>
         <View style={styles.tools}>
