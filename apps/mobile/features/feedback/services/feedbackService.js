@@ -1,6 +1,7 @@
 import { logger } from "../../../lib/logger";
 import { decode } from "base64-arraybuffer";
 import { supabase } from "../../../services/supabaseClient";
+import { awardFeedbackPoints } from "../../gamification/services/growPoints";
 
 const FEEDBACK_IMAGE_BUCKET = "feedback-images";
 let feedbackFileCounter = 0;
@@ -130,9 +131,8 @@ async function cleanupAfterFailure(imagePaths, originalError, client) {
 
 async function awardFeedbackGrowPoints(client) {
   try {
-    const { data, error } = await client.rpc("award_feedback_points");
-    if (error) throw error;
-    return Boolean(data);
+    // Backend (/v1) prüft Frische, Qualität und Tageslimit; nur ohne Backend die alte Supabase-Funktion.
+    return await awardFeedbackPoints({ client });
   } catch (error) {
     logger.debug(
       "Grow Points für Feedback konnten nicht vergeben werden:",
