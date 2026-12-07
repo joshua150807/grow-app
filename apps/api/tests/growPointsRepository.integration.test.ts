@@ -15,7 +15,7 @@ import { createLeitfragenRepository } from '../src/modules/leitfragen/leitfragen
 import { createLeitfragenService } from '../src/modules/leitfragen/leitfragenService.js';
 
 const migrations = [
-  '20261208120000_protect_profile_grow_points.sql',
+  '20261208125000_protect_profile_grow_points.sql',
   '20261208130000_grow_points_v2_ledger_and_coins.sql',
 ].map((name) => new URL(`../../../supabase/migrations/${name}`, import.meta.url));
 

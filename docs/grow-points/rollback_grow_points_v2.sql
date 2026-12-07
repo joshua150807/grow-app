@@ -5,12 +5,12 @@
 --
 -- What it does:
 --   * The legacy RPCs award_video_watch_point / award_feedback_points go back to the versions of
---     20261208120000 (protected write, feedback capped at 3 per day). Old app builds keep working.
+--     20261208125000 (protected write, feedback capped at 3 per day). Old app builds keep working.
 --   * All V2 functions are dropped, so nothing can award points or convert coins any more.
 --   * NO data is deleted: grow_wallets, grow_coin_ledger and grow_point_rejections are renamed to
 --     *_rolled_back and stay backend-only; the new columns on grow_points_log / leitfragen_answers stay
 --     (old code ignores them). Points already granted stay on the profiles.
---   * The profile protection from 20261208120000 deliberately STAYS. It closes a real hole. Part B below
+--   * The profile protection from 20261208125000 deliberately STAYS. It closes a real hole. Part B below
 --     removes it too, only in a real emergency.
 --
 -- Tested locally in apps/api/tests/growPointsRollback.integration.test.ts.
@@ -175,7 +175,7 @@ commit;
 
 -- =========================================================================================================
 -- Part B (EMERGENCY ONLY, run after Part A): remove the profile protection as well.
--- Restores the exact production definitions from before 20261208120000 (read out on 2026-12-06).
+-- Restores the exact production definitions from before 20261208125000 (read out on 2026-12-06).
 -- WARNING: afterwards every user can set profiles.grow_points again, and feedback points are unlimited.
 -- Kept commented out on purpose. Remove the leading "-- " of each line only if you really need it.
 -- =========================================================================================================

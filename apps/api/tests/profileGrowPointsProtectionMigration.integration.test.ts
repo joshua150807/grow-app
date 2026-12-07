@@ -5,7 +5,7 @@ import { Pool, type PoolClient } from 'pg';
 import { guardedStatisticsDatabaseUrl } from './helpers/statisticsTestDatabase.js';
 import { GROW_POINTS_TEARDOWN, PRODUCTION_PROFILE_POINTS_STATE } from './helpers/growPointsTestDatabase.js';
 
-const MIGRATION = new URL('../../../supabase/migrations/20261208120000_protect_profile_grow_points.sql', import.meta.url);
+const MIGRATION = new URL('../../../supabase/migrations/20261208125000_protect_profile_grow_points.sql', import.meta.url);
 
 
 describe('profile grow_points protection migration', () => {

@@ -98,7 +98,7 @@ Everything new (the `/v1` routes, the app code) stays on the test build: the tes
 ### 1. Database (Supabase, production project)
 1. Check or create a backup.
 2. Run the BEFORE block of `docs/grow-points/preflight_and_verify.sql` and keep the result.
-3. Run `supabase/migrations/20261208120000_protect_profile_grow_points.sql`.
+3. Run `supabase/migrations/20261208125000_protect_profile_grow_points.sql`.
 4. Run `supabase/migrations/20261208130000_grow_points_v2_ledger_and_coins.sql`.
 
    Both files run in `begin;`/`commit;`.
