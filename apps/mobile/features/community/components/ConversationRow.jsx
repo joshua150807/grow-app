@@ -8,14 +8,16 @@ import {
   getConversationTitle,
   getLastMessagePreview,
 } from '../utils/chatFormat';
+import { isActiveNow } from '../utils/chatStatus';
 import GroupAvatar from './GroupAvatar';
 import GlowCard from './ui/GlowCard';
 import UserAvatar from './UserAvatar';
 
 const AVATAR = s(54);
 
-export function RingedAvatar({ uri, username, size = AVATAR, group = false, groupTitle, onPress }) {
+export function RingedAvatar({ uri, username, size = AVATAR, group = false, groupTitle, onPress, online = false }) {
   const outer = size + s(6);
+  const dot = Math.max(s(12), Math.round(size * 0.26));
   return (
     <View style={[styles.ring, { width: outer, height: outer, borderRadius: outer / 2 }]}>
       {group ? (
@@ -23,6 +25,14 @@ export function RingedAvatar({ uri, username, size = AVATAR, group = false, grou
       ) : (
         <UserAvatar uri={uri} username={username} size={size} />
       )}
+      {/* B1: green dot while the person is active (never in groups). */}
+      {online && !group ? (
+        <View
+          style={[styles.onlineDot, { width: dot, height: dot, borderRadius: dot / 2 }]}
+          accessible
+          accessibilityLabel="Gerade aktiv"
+        />
+      ) : null}
     </View>
   );
 }
@@ -49,6 +59,7 @@ export default function ConversationRow({ conversation, currentUserId, onPress }
         group={isGroup}
         groupTitle={title}
         onPress={onPress}
+        online={!isGroup && isActiveNow(conversation.peerActiveAt)}
       />
       <View style={styles.text}>
         <View style={styles.line}>
@@ -86,6 +97,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: s(14),
     paddingVertical: sv(14),
+  },
+  onlineDot: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    backgroundColor: '#3DDC84',
+    borderWidth: 2.5,
+    borderColor: '#120B1A',
   },
   ring: {
     alignItems: 'center',

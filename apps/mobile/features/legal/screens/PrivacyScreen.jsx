@@ -44,6 +44,12 @@ export default function PrivacyScreen() {
         • Freundschaften und Freundschaftsanfragen{'\n'}
         • von dir blockierte Personen (nur für dich sichtbar){'\n'}
         • Chats und Gruppen mit den darin gesendeten Nachrichten und geteilten Videos sowie dein Lesestatus{'\n'}
+        • Lesebestätigungen: In 1:1-Chats sieht dein Gegenüber, wann du seine Nachrichten gelesen hast, in Gruppen
+        nur, ob alle gelesen haben. In den Einstellungen abschaltbar (dann siehst du es bei anderen auch nicht){'\n'}
+        • Online-Status: der Zeitpunkt deiner letzten Aktivität in der App (nur der jeweils letzte, ohne Verlauf).
+        Sichtbar nur für Personen, mit denen du einen angenommenen Chat hast, und nur, wenn ihr beide ihn eingeschaltet
+        habt. In den Einstellungen abschaltbar{'\n'}
+        • „Schreibt …“-Hinweis: wird live an die Mitglieder des Chats übertragen und nicht gespeichert{'\n'}
         • Meldungen, die du abgibst, zusammen mit einer Kopie des gemeldeten Inhalts{'\n'}
         • Zeitpunkt und Version deiner Zustimmung zu den Community-Regeln{'\n\n'}
         <Text style={styles.subheading}>Bei Nutzung des Social-Profils:{'\n'}</Text>

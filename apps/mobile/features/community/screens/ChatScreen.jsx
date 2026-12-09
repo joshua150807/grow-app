@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,14 +26,18 @@ import MessageBubble from '../components/MessageBubble';
 import MessageRequestBar from '../components/MessageRequestBar';
 import ReportSheet from '../components/ReportSheet';
 import ScheduledMessagesBar from '../components/ScheduledMessagesBar';
+import TypingIndicator from '../components/TypingIndicator';
 import { RingedAvatar } from '../components/ConversationRow';
 import { useChat } from '../hooks/useChat';
+import { useConversationStatus } from '../hooks/useConversationStatus';
+import { useTypingChannel } from '../hooks/useTypingChannel';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useScheduledMessages } from '../hooks/useScheduledMessages';
 import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
 import { isIncomingRequest } from '../services/conversationNormalizers';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
+import { formatActivity, messageReceipt, newestOwnMessageId } from '../utils/chatStatus';
 import { canCopy, copyText } from '../utils/clipboard';
 import { formatDayLabel, runPosition, startsNewDay } from '../utils/messageDays';
 import { formatSystemEvent } from '../utils/systemEvents';
@@ -57,13 +61,49 @@ export default function ChatScreen() {
     }, [conversationId])
   );
 
-  const chat = useChat(conversationId, { currentUserId, active: focused });
+  // B1: the "read" hint goes out over the private channel, which is set up below.
+  const notifyReadRef = useRef(null);
+  const chat = useChat(conversationId, {
+    currentUserId,
+    active: focused,
+    onMarkedRead: () => notifyReadRef.current?.(),
+  });
   const showLoading = useDelayedLoading(chat.loading && !chat.conversation, 300);
   const conversation = chat.conversation;
   const isGroup = conversation?.type === 'group';
   const disabledReason = conversation?.removed
     ? 'Du bist nicht mehr Mitglied dieses Chats.'
     : getSendDisabledReason(conversation);
+
+  // B1: read receipts, online status and "typing" (docs/community/b1-plan.md).
+  const live = Boolean(conversation) && !conversation?.removed;
+  const accepted = live && (!conversation.request || conversation.request.status === 'accepted');
+  const status = useConversationStatus(conversationId, { active: focused, enabled: live });
+  const typing = useTypingChannel(conversationId, {
+    enabled: accepted && !disabledReason,
+    currentUserId,
+    onRead: status.refresh,
+  });
+  notifyReadRef.current = typing.notifyRead;
+  const activity = !isGroup ? formatActivity(status.peerActiveAt ?? conversation?.peerActiveAt, status.now) : { text: null, online: false };
+  const readLabelId = !isGroup && status.lastReadByOthersAt ? newestOwnMessageId(chat.messages, currentUserId) : null;
+
+  // A newly arrived message from someone ends their "typing" at once (older ones do not).
+  const newestMessage = chat.messages[0];
+  const newestIdRef = useRef(null);
+  const { clearTypingFor, typingUserIds } = typing;
+  useEffect(() => {
+    if (!newestMessage || newestMessage.id === newestIdRef.current) return;
+    const isFirstLoad = newestIdRef.current === null;
+    newestIdRef.current = newestMessage.id;
+    if (!isFirstLoad && newestMessage.sender?.id) clearTypingFor(newestMessage.sender.id);
+  }, [clearTypingFor, newestMessage]);
+
+  const handleSend = useCallback((text) => {
+    const sent = chat.send(text);
+    if (sent) typing.resetTyping();
+    return sent;
+  }, [chat, typing]);
 
   // Scheduled messages: refreshed on focus; one that already arrived in the chat is hidden at once.
   const scheduled = useScheduledMessages(conversationId, Boolean(conversation) && !conversation?.removed);
@@ -179,9 +219,11 @@ export default function ChatScreen() {
     if (message.sender?.id) router.push(`/user/${message.sender.id}`);
   }, []);
 
+  const lastReadByOthersAt = status.lastReadByOthersAt;
   const renderItem = useCallback(({ item, index }) => {
     const mine = item.status !== 'sent' || (currentUserId && item.sender?.id === currentUserId);
     const run = runPosition(chat.messages, index);
+    const receipt = mine ? messageReceipt(item, lastReadByOthersAt) : null;
     return (
       <View>
         {startsNewDay(chat.messages, index) ? (
@@ -205,10 +247,26 @@ export default function ChatScreen() {
           onPressStory={handleStoryPress}
           onPressAvatar={handleAvatarPress}
           avatarUrl={item.sender?.id ? avatarsById.get(item.sender.id) ?? null : null}
+          receipt={receipt}
+          readLabel={item.id === readLabelId && receipt === 'read'}
         />
       </View>
     );
-  }, [avatarsById, chat.messages, currentUserId, handleAvatarPress, handleFailedPress, handleLongPress, handlePostPress, handleStoryPress, handleVideoPress, isGroup]);
+  }, [avatarsById, chat.messages, currentUserId, handleAvatarPress, handleFailedPress, handleLongPress, handlePostPress, handleStoryPress, handleVideoPress, isGroup, lastReadByOthersAt, readLabelId]);
+
+  // Newest at the bottom of the inverted list: shown as its header.
+  const typingUserId = typingUserIds[0] ?? null;
+  const typingName = typingUserId
+    ? (conversation?.members ?? []).find((member) => member.id === typingUserId)?.username
+      ?? (conversation?.peer?.id === typingUserId ? conversation.peer.username : null)
+    : null;
+  const typingHeader = typingUserId ? (
+    <TypingIndicator
+      avatarUrl={avatarsById.get(typingUserId) ?? null}
+      username={typingName}
+      label={typingName ? `${typingName} schreibt …` : 'Schreibt …'}
+    />
+  ) : null;
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top', 'bottom']}>
@@ -226,13 +284,20 @@ export default function ChatScreen() {
               groupTitle={getConversationTitle(conversation)}
               size={s(48)}
               onPress={openHeader}
+              online={activity.online}
             />
             <View style={styles.headerText}>
               <Text style={styles.headerTitle} numberOfLines={1}>
                 {isGroup ? getConversationTitle(conversation) : (conversation.peer?.username ?? 'Unbekannt')}
               </Text>
-              <Text style={styles.headerSubtitle} numberOfLines={1}>
-                {isGroup ? `${conversation.memberCount} Mitglieder` : conversation.peer?.username ? `@${conversation.peer.username}` : ''}
+              <Text
+                style={[styles.headerSubtitle, !isGroup && typingUserId ? styles.headerTyping : !isGroup && activity.online ? styles.headerOnline : null]}
+                numberOfLines={1}
+              >
+                {isGroup
+                  ? `${conversation.memberCount} Mitglieder`
+                  : typingUserId ? 'schreibt …'
+                    : activity.text ?? (conversation.peer?.username ? `@${conversation.peer.username}` : '')}
               </Text>
             </View>
           </Pressable>
@@ -274,6 +339,7 @@ export default function ChatScreen() {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="interactive"
             contentContainerStyle={styles.listContent}
+            ListHeaderComponent={typingHeader}
             ListFooterComponent={chat.loadingOlder ? <ActivityIndicator color={COLORS.gold} style={styles.olderSpinner} /> : null}
             ListEmptyComponent={conversation && !chat.loading ? (
               <View style={styles.emptyWrap}>
@@ -305,7 +371,8 @@ export default function ChatScreen() {
           <>
             {!disabledReason ? <ScheduledMessagesBar items={pendingScheduled} onCancel={scheduled.cancel} /> : null}
             <ChatComposer
-              onSend={chat.send}
+              onSend={handleSend}
+              onTyping={typing.notifyTyping}
               onSchedule={scheduled.schedule}
               disabledReason={disabledReason}
               placeholder={isGroup ? 'Nachricht an die Gruppe …' : 'Nachricht …'}
@@ -358,6 +425,13 @@ const styles = StyleSheet.create({
     color: '#B8B0BE',
     fontSize: sf(14),
     marginTop: sv(2),
+  },
+  headerOnline: {
+    color: '#7FE3A8',
+  },
+  headerTyping: {
+    color: COLORS.softGold,
+    fontStyle: 'italic',
   },
   menuButton: {
     padding: s(6),

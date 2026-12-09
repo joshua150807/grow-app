@@ -34,7 +34,7 @@ const CONVERSATION_REFRESH_CODES = new Set(['NOT_FRIENDS', 'USER_BLOCKED', 'CONV
  * Chat state for one conversation. Realtime is only a hint: every change is loaded
  * through the backend (catch-up after the newest cursor), so nothing is missed on reconnect.
  */
-export function useChat(conversationId, { currentUserId, active = true } = {}) {
+export function useChat(conversationId, { currentUserId, active = true, onMarkedRead } = {}) {
   const mountedRef = useMountedRef();
   const messagesRef = useRef([]);
   const localOrderRef = useRef(0);
@@ -44,6 +44,8 @@ export function useChat(conversationId, { currentUserId, active = true } = {}) {
   const markReadTimeoutRef = useRef(null);
   const lastReadIdRef = useRef(null);
   const activeRef = useRef(active);
+  const onMarkedReadRef = useRef(onMarkedRead);
+  onMarkedReadRef.current = onMarkedRead;
 
   const [conversation, setConversation] = useState(null);
   const [messages, setMessagesState] = useState([]);
@@ -269,6 +271,8 @@ export function useChat(conversationId, { currentUserId, active = true } = {}) {
         await markConversationRead(conversationId, newest.id);
         lastReadIdRef.current = newest.id;
         emitInboxChanged();
+        // B1: live "read" hint for the other side (it reloads the status from the backend).
+        onMarkedReadRef.current?.();
       } catch (error) {
         logger.debug('[Chat] Mark read failed:', error?.code ?? 'UNKNOWN');
       }

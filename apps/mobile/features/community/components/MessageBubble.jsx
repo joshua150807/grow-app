@@ -97,6 +97,8 @@ function MessageBubble({
   onPressStory,
   onPressAvatar,
   avatarUrl = null,
+  receipt = null,
+  readLabel = false,
 }) {
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
@@ -124,6 +126,15 @@ function MessageBubble({
         <Text style={styles.time}>{time}</Text>
       )}
       {pending ? <Ionicons name="time-outline" size={s(12)} color={COLORS.textFaint} /> : null}
+      {/* B1: ✓ sent, ✓✓ gold read (own messages only). */}
+      {mine && receipt ? (
+        <Ionicons
+          name={receipt === 'read' ? 'checkmark-done' : 'checkmark'}
+          size={s(15)}
+          color={receipt === 'read' ? COLORS.gold : '#B8B0BE'}
+          accessibilityLabel={receipt === 'read' ? 'Gelesen' : 'Gesendet'}
+        />
+      ) : null}
       {failed ? <Ionicons name="alert-circle" size={s(13)} color={COLORS.errorLight} /> : null}
     </View>
   );
@@ -234,6 +245,7 @@ function MessageBubble({
             </View>
           )}
         </Pressable>
+        {mine && readLabel ? <Text style={styles.readLabel}>Gelesen</Text> : null}
       </View>
     </View>
   );
@@ -328,6 +340,12 @@ const styles = StyleSheet.create({
   time: {
     color: '#B8B0BE',
     fontSize: sf(12.5),
+    marginRight: s(4),
+  },
+  readLabel: {
+    color: COLORS.softGold,
+    fontSize: sf(12.5),
+    marginTop: sv(4),
     marginRight: s(4),
   },
   failedText: {

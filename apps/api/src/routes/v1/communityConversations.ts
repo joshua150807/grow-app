@@ -16,6 +16,7 @@ import {
   createScheduledMessageService,
   type ScheduledMessageService,
 } from '../../modules/community/scheduledMessageService.js';
+import { createPresenceService, type PresenceService } from '../../modules/community/presenceService.js';
 
 export type CommunityConversationRoutesOptions = {
   conversationService?: ConversationService;
@@ -23,6 +24,7 @@ export type CommunityConversationRoutesOptions = {
   storyService?: StoryService;
   scheduledMessageService?: ScheduledMessageService;
   groupProfileService?: GroupProfileService;
+  presenceService?: PresenceService;
 };
 
 const MINUTE = 60_000;
@@ -46,9 +48,34 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
   const base = [app.requireCommunity, app.requireAuth];
   const limited = (name: string, max: number, windowMs: number) => [...base, app.rateLimit({ name, max, windowMs })];
 
-  app.get('/conversations', { preHandler: limited('community.conversations.list', 120, MINUTE) }, async (request) => (
-    getService().listConversations(request.auth.user!, request.query)
-  ));
+  let presence: PresenceService | null = null;
+  const getPresence = () => options.presenceService ?? (presence ??= createPresenceService());
+
+  app.get('/conversations', { preHandler: limited('community.conversations.list', 120, MINUTE) }, async (request) => {
+    const user = request.auth.user!;
+    const result = await getService().listConversations(user, request.query);
+    // B1 (additive): peer_active_at per direct chat for the green dot. The backend applies the
+    // visibility rules; a failure here must never break the chat list.
+    const peerIds = result.conversations.flatMap((conversation) => (
+      conversation.type === 'direct' && conversation.peer ? [conversation.peer.id] : []
+    ));
+    let activity = new Map<string, string>();
+    if (peerIds.length > 0) {
+      try {
+        activity = await getPresence().activityFor(user, peerIds);
+      } catch (error) {
+        request.log.warn({ err: error }, 'community_presence_lookup_failed');
+      }
+    }
+    return {
+      ...result,
+      conversations: result.conversations.map((conversation) => (
+        conversation.type === 'direct'
+          ? { ...conversation, peer_active_at: (conversation.peer && activity.get(conversation.peer.id)) ?? null }
+          : conversation
+      )),
+    };
+  });
 
   app.get('/conversations/unread-count', { preHandler: limited('community.conversations.unread', 120, MINUTE) }, async (request) => ({
     unread_count: await getService().getUnreadCount(request.auth.user!),

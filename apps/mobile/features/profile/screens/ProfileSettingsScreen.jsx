@@ -21,6 +21,8 @@ import { s, sf, sv } from '../../../constants/layout';
 import { SUPPORT_EMAIL, buildSupportMailto } from '../../../constants/support';
 import { logoutCurrentUser } from '../../../services/authSession';
 import { useOnboarding } from '../../onboarding/context/OnboardingContext';
+import { isCommunityEnabled } from '../../community/communityFlags';
+import ChatPrivacyCard from '../../community/components/ChatPrivacyCard';
 import PrivacySettingsCard from '../../social/components/PrivacySettingsCard';
 import { useSocialAvailability } from '../../social/socialAvailability';
 import {
@@ -213,6 +215,13 @@ export default function ProfileSettingsScreen() {
           <>
             <Text style={styles.sectionTitle}>PRIVATSPHÄRE</Text>
             <PrivacySettingsCard cardStyle={styles.card} />
+          </>
+        ) : null}
+
+        {isCommunityEnabled() ? (
+          <>
+            <Text style={styles.sectionTitle}>CHATS</Text>
+            <ChatPrivacyCard cardStyle={styles.card} />
           </>
         ) : null}
 

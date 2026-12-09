@@ -123,6 +123,8 @@ export function normalizeConversation(raw) {
     createdAt: nullableText(raw.created_at),
     // S18b message request: null for ordinary chats.
     // Groups: picture and description set by the group admin.
+    // B1: last visible activity of the peer (green dot). The backend applies all rules.
+    peerActiveAt: type === 'direct' ? nullableText(raw.peer_active_at) : null,
     groupAvatarUrl: type === 'group' ? nullableText(raw.group_avatar_url) : null,
     description: type === 'group' ? nullableText(raw.description) : null,
     request: raw.request && typeof raw.request === 'object'
@@ -197,4 +199,22 @@ export function normalizeGroupAvatarUpload(payload) {
   const upload = payload?.upload;
   if (!upload || typeof upload.path !== 'string' || typeof upload.token !== 'string') throw new CommunityResponseError();
   return { path: upload.path, token: upload.token };
+}
+
+/** B1: GET /v1/conversations/:id/status. Missing parts mean "show nothing". */
+export function normalizeConversationStatus(payload) {
+  return {
+    lastReadByOthersAt: nullableText(payload?.read_state?.last_read_by_others_at),
+    peerActiveAt: nullableText(payload?.peer_activity?.last_active_at),
+  };
+}
+
+/** B1: community privacy switches; both default to on. */
+export function normalizeCommunitySettings(payload) {
+  const settings = payload?.settings;
+  if (!settings || typeof settings !== 'object') throw new CommunityResponseError();
+  return {
+    showActivity: settings.show_activity !== false,
+    readReceipts: settings.read_receipts !== false,
+  };
 }

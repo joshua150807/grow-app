@@ -31,6 +31,8 @@ import type { GroupProfileService } from '../../modules/community/groupProfileSe
 import type { ScheduledMessageService } from '../../modules/community/scheduledMessageService.js';
 import type { ConversationService } from '../../modules/community/conversationService.js';
 import { communityVideoRoutes } from './communityVideos.js';
+import { communityPresenceRoutes } from './communityPresence.js';
+import type { PresenceService } from '../../modules/community/presenceService.js';
 import type { VideoShareService } from '../../modules/community/videoShareService.js';
 import { communityReportRoutes } from './communityReports.js';
 import type { ReportService } from '../../modules/community/reportService.js';
@@ -70,6 +72,7 @@ export type V1RoutesOptions = {
   conversationService?: ConversationService;
   scheduledMessageService?: ScheduledMessageService;
   groupProfileService?: GroupProfileService;
+  presenceService?: PresenceService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
@@ -119,8 +122,12 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     conversationService: options.conversationService,
     scheduledMessageService: options.scheduledMessageService,
     groupProfileService: options.groupProfileService,
+    presenceService: options.presenceService,
     postService: options.postService,
     storyService: options.storyService,
+  });
+  await app.register(communityPresenceRoutes, {
+    presenceService: options.presenceService,
   });
   await app.register(communityVideoRoutes, {
     videoShareService: options.videoShareService,

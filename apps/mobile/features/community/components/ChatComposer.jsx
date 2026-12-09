@@ -9,7 +9,7 @@ import ScheduleMessageSheet from './ScheduleMessageSheet';
 export const MESSAGE_MAX_LENGTH = 2000;
 const COUNTER_THRESHOLD = 1800;
 
-export default function ChatComposer({ onSend, onSchedule = null, disabledReason = null, placeholder = 'Nachricht …' }) {
+export default function ChatComposer({ onSend, onSchedule = null, onTyping = null, disabledReason = null, placeholder = 'Nachricht …' }) {
   const [text, setText] = useState('');
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const canSend = !disabledReason && text.trim().length > 0;
@@ -48,7 +48,11 @@ export default function ChatComposer({ onSend, onSchedule = null, disabledReason
       <View style={styles.inputWrap}>
         <TextInput
           value={text}
-          onChangeText={setText}
+          onChangeText={(value) => {
+            setText(value);
+            // B1: "typing" hint (throttled by the caller); not for clearing the field.
+            if (onTyping && value.length > 0) onTyping();
+          }}
           placeholder={placeholder}
           placeholderTextColor="#9C94A3"
           multiline

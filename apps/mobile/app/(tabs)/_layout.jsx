@@ -14,6 +14,7 @@ import CommunityTabIcon from '../../features/community/components/ui/CommunityTa
 import { useCommunityInbox } from '../../features/community/hooks/useCommunityInbox';
 import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserId';
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
+import { usePresenceHeartbeat } from '../../features/community/hooks/usePresenceHeartbeat';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { getSavedDeepWorkSession } from '../../features/tools/deep-work/services/deepWorkStore';
@@ -125,6 +126,8 @@ export default function TabsLayout() {
   const currentUserId = useCurrentUserId();
   useCommunityInbox({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
   useCommunityPush({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
+  // B1: online status ("Gerade aktiv"); the backend decides who may see it.
+  usePresenceHeartbeat(COMMUNITY_ENABLED && Boolean(currentUserId));
   // Ask once per signed-in user whether the Social-Profil is switched on (API kill switch).
   useEffect(() => {
     if (currentUserId) void refreshSocialAvailability();

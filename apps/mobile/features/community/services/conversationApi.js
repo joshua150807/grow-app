@@ -1,6 +1,8 @@
 import { requestApiV1 } from '../../../services/apiClient';
 import {
+  normalizeCommunitySettings,
   normalizeConversationDetails,
+  normalizeConversationStatus,
   normalizeCreatedScheduledMessage,
   normalizeGroupAvatarUpload,
   normalizeScheduledMessageList,
@@ -138,4 +140,25 @@ export function removeGroupMember(conversationId, userId) {
 
 export function leaveConversation(conversationId) {
   return requestApiV1(`${conversationPath(conversationId)}/leave`, { method: 'POST' }, ignore);
+}
+
+// B1: read state and online status of an open chat.
+export function getConversationStatus(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/status`, {}, normalizeConversationStatus);
+}
+
+// B1: "I am active" heartbeat; at most once a minute from the app.
+export function sendPresenceHeartbeat() {
+  return requestApiV1('/v1/community/presence', { method: 'POST' }, ignore);
+}
+
+export function getCommunitySettings() {
+  return requestApiV1('/v1/community/settings', {}, normalizeCommunitySettings);
+}
+
+export function updateCommunitySettings({ showActivity, readReceipts } = {}) {
+  const body = {};
+  if (typeof showActivity === 'boolean') body.show_activity = showActivity;
+  if (typeof readReceipts === 'boolean') body.read_receipts = readReceipts;
+  return requestApiV1('/v1/community/settings', { method: 'PATCH', body }, normalizeCommunitySettings);
 }

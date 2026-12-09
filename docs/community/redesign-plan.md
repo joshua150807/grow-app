@@ -33,7 +33,7 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 ### Phase B – neue Funktionen (Backend + App)
 | Ticket | Inhalt | Status |
 |---|---|---|
-| B1 | Lesestatus (Haken, „Gelesen“), „tippt …“, Online-Status + Einstellung | offen |
+| B1 | Lesestatus (Haken, „Gelesen“), „tippt …“, Online-Status + Einstellung | umgesetzt, Abnahme offen ([Plan](./b1-plan.md); Migration `20261218120000_community_presence.sql` muss vor dem Update laufen) |
 | B2 | Antworten mit Zitat, Reaktionen, Bearbeiten, Weiterleiten, Nachricht anpinnen, Für mich löschen | offen |
 | B3 | Chats anpinnen, stummschalten, archivieren (+ „Archivierte Chats“) | offen |
 | B4 | Fotos und Kamera im Chat (Upload, automatische Moderation, Melden) | offen |

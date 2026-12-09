@@ -60,6 +60,18 @@ Stand: 09.12.2026 · Teil des [Community-Redesigns](./redesign-plan.md) · Branc
 - App: Status-Text („Gerade aktiv“ …), Haken-Logik (1:1, Gruppe, Lesebestätigung aus), Drosselung des Tippen-Signals.
 - **Manuell im Test-Build mit zwei Accounts:** Haken und „Gelesen“, „tippt …“, Online-Status, beide Schalter, Blockieren. Dazu prüfen, ob in Supabase unter Realtime → Settings private Kanäle erlaubt sind.
 
-## Offene Punkte vor dem Start
-1. Lesebestätigungen abschaltbar (gegenseitig, Standard an)? Empfehlung: ja.
-2. Grüner Punkt auch in der Chat-Liste? Empfehlung: ja.
+## Entschieden (09.12.)
+1. Lesebestätigungen abschaltbar, gegenseitig, Standard an: **ja**.
+2. Grüner Punkt auch in der Chat-Liste: **ja**.
+
+## Umsetzung (Stand 09.12.)
+- Backend: `presenceRepository.ts`, `presenceService.ts`, Route `communityPresence.ts`, `peer_active_at` in `GET /v1/conversations` (Fehler beim Nachschlagen brechen die Liste nicht).
+- Lesestand wird auf die nächste Millisekunde aufgerundet, weil Nachrichten Mikrosekunden haben und die App Millisekunden vergleicht.
+- Die Realtime-Regel steckt in der Funktion `community_realtime_topic_allowed(topic)` (security definer, liefert nur ja/nein für den eigenen Zugang); die beiden Policies auf `realtime.messages` rufen sie auf.
+- App: `utils/chatStatus.js` (Status-Text, Haken, Drosselung), `useConversationStatus`, `useTypingChannel`, `usePresenceHeartbeat`, `TypingIndicator`, `ChatPrivacyCard` (Profil → Einstellungen → Chats).
+- Tests: `apps/api/tests/communityPresence.test.ts`, `communityPresence.integration.test.ts` (inkl. Rückbau), `apps/mobile/features/community/utils/chatStatus.test.cjs`.
+
+## Vor dem Ausrollen
+1. Migration `20261218120000_community_presence.sql` im Supabase SQL Editor ausführen (vor Backend-Deploy und OTA-Update).
+2. Supabase → Realtime → Settings: „Allow public access“ darf an bleiben, private Kanäle müssen erlaubt sein (sonst gibt es nur kein „tippt …“; alles andere läuft).
+3. Railway-Logs beim ersten Aufruf auf `community_presence_lookup_failed` prüfen.
