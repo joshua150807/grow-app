@@ -26,8 +26,8 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | Ticket | Inhalt | Status |
 |---|---|---|
 | R1 | Design-Bausteine (Glow-Karte, Tabs, Suchfeld, Abschnittstitel), Kopfzeile, Tab-Icon 03, Chats-Tab (Momente, Nachrichten, Anfragen-Link), Menschen-Seite (Freunde · Entdecken = Suche · Anfragen) | fertig (abgenommen 09.12.) |
-| R2 | Chat-Screen im neuen Look: Kopfzeile mit ⋮-Menü, Tagestrenner, Bubbles mit Avatar/Name, Seed-/Beitrags-Karten, Eingabefeld, Halten-Menü (Kopieren, Zurückrufen, Melden). Das „+“-Menü kommt mit B4 (vorher hätte es keine funktionierenden Einträge) | umgesetzt, Abnahme offen |
-| R3 | Feed im neuen Look: Gefolgt/Entdecken-Umschalter (Entdecken folgt mit B10), Beitragskarte | offen |
+| R2 | Chat-Screen im neuen Look: Kopfzeile mit ⋮-Menü, Tagestrenner, Bubbles mit Avatar/Name, Seed-/Beitrags-Karten, Eingabefeld, Halten-Menü (Kopieren, Zurückrufen, Melden). Das „+“-Menü kommt mit B4 (vorher hätte es keine funktionierenden Einträge) | fertig (abgenommen 09.12.) |
+| R3 | Feed im neuen Look: Momente-Überschrift, gerahmte Beitragskarte (Kopf mit @Name · Zeit, Medien mit „1 / 3“, Zähler neben den Icons, Kommentar-Link). Der Umschalter Gefolgt/Entdecken und das Lesezeichen kommen mit B10, vorher hätten sie keine Funktion | umgesetzt, Abnahme offen |
 | R4 | Gruppen-Info/-Einstellungen und Nachrichtenanfragen im neuen Look | offen |
 
 ### Phase B – neue Funktionen (Backend + App)

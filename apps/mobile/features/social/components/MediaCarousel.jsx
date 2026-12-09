@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
-import { s } from '../../../constants/layout';
+import { s, sf } from '../../../constants/layout';
 import PostVideo from './PostVideo';
 import TagLabel from './TagLabel';
 
@@ -102,7 +102,7 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
         <>
           <View style={styles.counter} pointerEvents="none">
             <View style={styles.counterPill}>
-              <Ionicons name="copy-outline" size={s(11)} color={COLORS.white} />
+              <Text style={styles.counterText}>{index + 1} / {media.length}</Text>
             </View>
           </View>
           <View style={styles.dots} pointerEvents="none">
@@ -125,8 +125,9 @@ const styles = StyleSheet.create({
     position: 'absolute', left: s(10), bottom: s(10), width: s(24), height: s(24), borderRadius: s(12),
     backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
   },
-  counter: { position: 'absolute', top: s(10), right: s(10) },
-  counterPill: { backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: s(10), padding: s(5) },
+  counter: { position: 'absolute', top: s(12), right: s(12) },
+  counterPill: { backgroundColor: 'rgba(10,8,12,0.68)', borderRadius: s(14), paddingHorizontal: s(10), paddingVertical: s(4) },
+  counterText: { color: COLORS.white, fontSize: sf(13), fontWeight: '600' },
   dots: { position: 'absolute', bottom: s(10), left: 0, right: 0, flexDirection: 'row', justifyContent: 'center' },
   dot: { width: s(6), height: s(6), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.45)', marginHorizontal: s(3) },
   dotActive: { backgroundColor: COLORS.gold },

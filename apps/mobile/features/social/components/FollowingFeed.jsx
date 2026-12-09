@@ -13,6 +13,7 @@ import { activeIndexFor, mergeFeedPage } from '../utils/feedState';
 import PostCard from './PostCard';
 import SharePostSheet from './SharePostSheet';
 import StoryTray from './StoryTray';
+import SectionHeader from '../../community/components/ui/SectionHeader';
 
 /**
  * Story row (S10) and posts of accounts you follow plus your own (S8), rendered inside the Community ScrollView.
@@ -87,7 +88,9 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
       style={{ marginHorizontal: -horizontalInset }}
       onLayout={(event) => { offsetRef.current = event.nativeEvent.layout.y; }}
     >
+      <SectionHeader title="Momente" style={{ paddingHorizontal: horizontalInset, marginTop: sv(4), marginBottom: sv(2) }} />
       <StoryTray ref={trayRef} horizontalInset={horizontalInset} bleed={false} />
+      <View style={{ height: sv(12) }} />
       {error ? (
         <Pressable onPress={() => load()} style={styles.error} accessibilityRole="button">
           <Text style={styles.errorText}>{error} Tippen zum Wiederholen.</Text>
@@ -114,6 +117,7 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
         >
           <PostCard
             post={post}
+            framed
             active={index === playingIndex}
             onLike={actions.toggleLike}
             onDoubleTapLike={actions.likeFromDoubleTap}
