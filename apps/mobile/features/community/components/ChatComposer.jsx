@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
@@ -9,7 +9,7 @@ import ScheduleMessageSheet from './ScheduleMessageSheet';
 export const MESSAGE_MAX_LENGTH = 2000;
 const COUNTER_THRESHOLD = 1800;
 
-export default function ChatComposer({ onSend, onSchedule = null, disabledReason = null }) {
+export default function ChatComposer({ onSend, onSchedule = null, disabledReason = null, placeholder = 'Nachricht …' }) {
   const [text, setText] = useState('');
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const canSend = !disabledReason && text.trim().length > 0;
@@ -49,8 +49,8 @@ export default function ChatComposer({ onSend, onSchedule = null, disabledReason
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder="Nachricht"
-          placeholderTextColor={COLORS.textFaint}
+          placeholder={placeholder}
+          placeholderTextColor="#9C94A3"
           multiline
           maxLength={MESSAGE_MAX_LENGTH}
           style={styles.input}
@@ -73,7 +73,7 @@ export default function ChatComposer({ onSend, onSchedule = null, disabledReason
         accessibilityActions={onSchedule && canSend ? [{ name: 'longpress', label: 'Nachricht planen' }] : undefined}
         onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') handleLongPress(); }}
       >
-        <Ionicons name="arrow-up" size={s(20)} color={COLORS.background} />
+        <Ionicons name="arrow-up" size={s(22)} color="#1A1206" />
       </Pressable>
       {onSchedule ? (
         <ScheduleMessageSheet
@@ -91,30 +91,29 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: s(12),
+    paddingHorizontal: s(14),
     paddingTop: sv(8),
-    paddingBottom: sv(8),
-    borderTopWidth: 1,
-    borderTopColor: COLORS.borderDeep,
+    paddingBottom: sv(10),
     backgroundColor: COLORS.background,
   },
   inputWrap: {
     flex: 1,
-    borderRadius: s(20),
+    borderRadius: s(26),
     borderWidth: 1,
-    borderColor: COLORS.goldBorder,
-    backgroundColor: COLORS.toolsCardSoft,
-    paddingHorizontal: s(14),
-    paddingVertical: sv(6),
-    minHeight: sv(40),
+    borderColor: 'rgba(196,170,214,0.24)',
+    backgroundColor: '#1A1220',
+    paddingHorizontal: s(18),
+    paddingVertical: sv(7),
+    minHeight: sv(50),
     justifyContent: 'center',
   },
   input: {
     color: COLORS.white,
-    fontSize: sf(15),
-    maxHeight: sv(120),
-    paddingTop: sv(4),
-    paddingBottom: sv(4),
+    fontSize: sf(17),
+    maxHeight: sv(130),
+    paddingTop: sv(5),
+    paddingBottom: sv(5),
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
   },
   counter: {
     alignSelf: 'flex-end',
@@ -122,16 +121,18 @@ const styles = StyleSheet.create({
     fontSize: sf(11),
   },
   sendButton: {
-    width: s(40),
-    height: s(40),
-    borderRadius: s(20),
-    marginLeft: s(8),
+    width: s(50),
+    height: s(50),
+    borderRadius: s(25),
+    marginLeft: s(10),
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.gold,
+    backgroundColor: '#D9B46C',
+    borderWidth: 1,
+    borderColor: '#F3D99A',
   },
   sendButtonDisabled: {
-    opacity: 0.4,
+    opacity: 0.35,
   },
   pressed: {
     opacity: 0.8,

@@ -17,6 +17,7 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | Online-Status | „Gerade aktiv“ mit grünem Punkt, abschaltbar in den Einstellungen (dann sieht man ihn auch bei anderen nicht) |
 | Entdecken | Feed-Entdecken zeigt nur Beiträge öffentlicher Profile. Vorschläge bei Menschen zeigen von privaten Profilen nur Name und Bild |
 | Challenges | Erst nach dem Redesign, mit eigenem Plan. Nur Challenges mit nachvollziehbarer Datenquelle (z. B. Schritte), kein reines Selbst-Abhaken |
+| Native Abhängigkeiten | `expo-clipboard` für „Kopieren“ (kommt mit dem nächsten nativen Build, der wegen Sentry ohnehin ansteht). Alte Builds bekommen das OTA-Update trotzdem, dort wird „Kopieren“ ausgeblendet (`utils/clipboard.js`) |
 | Look | Ohne neue native Abhängigkeiten (Verläufe und Sternen-Textur über `react-native-svg`), damit alles per OTA-Update ausgeliefert werden kann |
 
 ## Tickets
@@ -24,8 +25,8 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 ### Phase R – Redesign mit bestehenden Funktionen (nur App)
 | Ticket | Inhalt | Status |
 |---|---|---|
-| R1 | Design-Bausteine (Glow-Karte, Tabs, Suchfeld, Abschnittstitel), Kopfzeile, Tab-Icon 03, Chats-Tab (Momente, Nachrichten, Anfragen-Link), Menschen-Seite (Freunde · Entdecken = Suche · Anfragen) | umgesetzt, Abnahme offen |
-| R2 | Chat-Screen im neuen Look: Kopfzeile, Bubbles, Seed-/Beitrags-Karten, Eingabefeld, „+“-Menü, Halten-Menü (Antworten folgt in B2, Kopieren sofort) | offen |
+| R1 | Design-Bausteine (Glow-Karte, Tabs, Suchfeld, Abschnittstitel), Kopfzeile, Tab-Icon 03, Chats-Tab (Momente, Nachrichten, Anfragen-Link), Menschen-Seite (Freunde · Entdecken = Suche · Anfragen) | fertig (abgenommen 09.12.) |
+| R2 | Chat-Screen im neuen Look: Kopfzeile mit ⋮-Menü, Tagestrenner, Bubbles mit Avatar/Name, Seed-/Beitrags-Karten, Eingabefeld, Halten-Menü (Kopieren, Zurückrufen, Melden). Das „+“-Menü kommt mit B4 (vorher hätte es keine funktionierenden Einträge) | umgesetzt, Abnahme offen |
 | R3 | Feed im neuen Look: Gefolgt/Entdecken-Umschalter (Entdecken folgt mit B10), Beitragskarte | offen |
 | R4 | Gruppen-Info/-Einstellungen und Nachrichtenanfragen im neuen Look | offen |
 

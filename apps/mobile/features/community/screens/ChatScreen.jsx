@@ -21,11 +21,12 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatComposer from '../components/ChatComposer';
 import ErrorBanner from '../components/ErrorBanner';
 import GroupAvatar from '../components/GroupAvatar';
+import MessageActionSheet from '../components/MessageActionSheet';
 import MessageBubble from '../components/MessageBubble';
 import MessageRequestBar from '../components/MessageRequestBar';
 import ReportSheet from '../components/ReportSheet';
 import ScheduledMessagesBar from '../components/ScheduledMessagesBar';
-import UserAvatar from '../components/UserAvatar';
+import { RingedAvatar } from '../components/ConversationRow';
 import { useChat } from '../hooks/useChat';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useScheduledMessages } from '../hooks/useScheduledMessages';
@@ -33,6 +34,8 @@ import { clearActiveConversationId, setActiveConversationId } from '../push/acti
 import { isIncomingRequest } from '../services/conversationNormalizers';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
+import { canCopy, copyText } from '../utils/clipboard';
+import { formatDayLabel, runPosition, startsNewDay } from '../utils/messageDays';
 import { formatSystemEvent } from '../utils/systemEvents';
 
 export default function ChatScreen() {
@@ -41,6 +44,7 @@ export default function ChatScreen() {
   const currentUserId = useCurrentUserId();
   const [focused, setFocused] = useState(true);
   const [reportTarget, setReportTarget] = useState(null);
+  const [heldMessage, setHeldMessage] = useState(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -83,29 +87,63 @@ export default function ChatScreen() {
 
   const handleLongPress = useCallback((message) => {
     if (message.deleted || message.status !== 'sent' || message.kind === 'system') return;
+    setHeldMessage(message);
+  }, []);
 
-    if (message.sender?.id === currentUserId) {
-      Alert.alert('Nachricht löschen?', 'Die Nachricht wird für alle im Chat entfernt.', [
-        { text: 'Abbrechen', style: 'cancel' },
-        { text: 'Löschen', style: 'destructive', onPress: () => chat.remove(message) },
-      ]);
-      return;
+  // Actions of the "Nachricht halten" sheet. Antworten, Bearbeiten, Weiterleiten, Anpinnen and
+  // reactions follow in B2 (they need the backend).
+  const heldMine = Boolean(heldMessage && heldMessage.sender?.id === currentUserId);
+  const heldActions = useMemo(() => {
+    if (!heldMessage) return [];
+    const close = () => setHeldMessage(null);
+    const list = [];
+    if (heldMessage.body && canCopy()) {
+      list.push({ key: 'copy', icon: 'copy-outline', label: 'Kopieren', onPress: () => { close(); void copyText(heldMessage.body); } });
     }
+    if (heldMine) {
+      list.push({
+        key: 'recall',
+        icon: 'arrow-undo-outline',
+        label: 'Zurückrufen',
+        onPress: () => {
+          close();
+          Alert.alert('Nachricht zurückrufen?', 'Die Nachricht wird für alle im Chat entfernt.', [
+            { text: 'Abbrechen', style: 'cancel' },
+            { text: 'Zurückrufen', style: 'destructive', onPress: () => chat.remove(heldMessage) },
+          ]);
+        },
+      });
+    }
+    return list;
+  }, [chat, heldMessage, heldMine]);
+  const heldFooter = heldMessage && !heldMine ? {
+    key: 'report',
+    icon: 'flag-outline',
+    label: 'Melden',
+    destructive: true,
+    onPress: () => {
+      const message = heldMessage;
+      setHeldMessage(null);
+      setReportTarget({
+        type: 'message',
+        id: message.id,
+        userId: message.sender?.id ?? null,
+        username: message.sender?.username ?? null,
+      });
+    },
+  } : null;
 
-    Alert.alert('Nachricht', undefined, [
-      { text: 'Abbrechen', style: 'cancel' },
-      {
-        text: 'Melden',
-        style: 'destructive',
-        onPress: () => setReportTarget({
-          type: 'message',
-          id: message.id,
-          userId: message.sender?.id ?? null,
-          username: message.sender?.username ?? null,
-        }),
-      },
-    ]);
-  }, [chat, currentUserId]);
+  const openMenu = useCallback(() => {
+    if (!conversation) return;
+    const report = () => setReportTarget(isGroup
+      ? { type: 'conversation', id: conversation.id }
+      : { type: 'user', id: conversation.peer?.id, userId: conversation.peer?.id ?? null, username: conversation.peer?.username ?? null });
+    const buttons = [];
+    if (!conversation.removed) buttons.push({ text: isGroup ? 'Gruppeninfo' : 'Profil ansehen', onPress: openHeader });
+    if (isGroup || conversation.peer?.id) buttons.push({ text: isGroup ? 'Gruppe melden' : 'Melden', style: 'destructive', onPress: report });
+    buttons.push({ text: 'Abbrechen', style: 'cancel' });
+    Alert.alert(getConversationTitle(conversation), undefined, buttons);
+  }, [conversation, isGroup, openHeader]);
 
   const handleFailedPress = useCallback((message) => {
     Alert.alert('Nachricht nicht gesendet', undefined, [
@@ -129,43 +167,81 @@ export default function ChatScreen() {
     if (authorId) router.push({ pathname: '/social/stories/[userId]', params: { userId: authorId } });
   }, []);
 
-  const renderItem = useCallback(({ item }) => {
+  // Messages carry no picture; the chat details do (peer and group members).
+  const avatarsById = useMemo(() => {
+    const map = new Map();
+    if (conversation?.peer?.id) map.set(conversation.peer.id, conversation.peer.avatarUrl);
+    (conversation?.members ?? []).forEach((member) => map.set(member.id, member.avatarUrl));
+    return map;
+  }, [conversation]);
+
+  const handleAvatarPress = useCallback((message) => {
+    if (message.sender?.id) router.push(`/user/${message.sender.id}`);
+  }, []);
+
+  const renderItem = useCallback(({ item, index }) => {
     const mine = item.status !== 'sent' || (currentUserId && item.sender?.id === currentUserId);
+    const run = runPosition(chat.messages, index);
     return (
-      <MessageBubble
-        message={item}
-        mine={Boolean(mine)}
-        showSender={isGroup}
-        systemText={item.kind === 'system' ? formatSystemEvent(item.systemEvent, currentUserId) : null}
-        onLongPress={handleLongPress}
-        onPressFailed={handleFailedPress}
-        onPressVideo={handleVideoPress}
-        onPressPost={handlePostPress}
-        onPressStory={handleStoryPress}
-      />
+      <View>
+        {startsNewDay(chat.messages, index) ? (
+          <View style={styles.dayRow} accessibilityRole="header">
+            <View style={styles.dayLine} />
+            <Text style={styles.dayText}>{formatDayLabel(item.createdAt)}</Text>
+            <View style={styles.dayLine} />
+          </View>
+        ) : null}
+        <MessageBubble
+          message={item}
+          mine={Boolean(mine)}
+          showSender={isGroup}
+          showName={run.first}
+          showAvatar={run.last}
+          systemText={item.kind === 'system' ? formatSystemEvent(item.systemEvent, currentUserId) : null}
+          onLongPress={handleLongPress}
+          onPressFailed={handleFailedPress}
+          onPressVideo={handleVideoPress}
+          onPressPost={handlePostPress}
+          onPressStory={handleStoryPress}
+          onPressAvatar={handleAvatarPress}
+          avatarUrl={item.sender?.id ? avatarsById.get(item.sender.id) ?? null : null}
+        />
+      </View>
     );
-  }, [currentUserId, handleFailedPress, handleLongPress, handlePostPress, handleStoryPress, handleVideoPress, isGroup]);
+  }, [avatarsById, chat.messages, currentUserId, handleAvatarPress, handleFailedPress, handleLongPress, handlePostPress, handleStoryPress, handleVideoPress, isGroup]);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top', 'bottom']}>
       <Stack.Screen options={{ animation: 'slide_from_right', gestureEnabled: true }} />
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} hitSlop={s(10)} style={styles.backButton} accessibilityLabel="Zurück">
-          <Ionicons name="chevron-back" size={s(26)} color={COLORS.softGold} />
+          <Ionicons name="chevron-back" size={s(30)} color={COLORS.gold} />
         </Pressable>
         {conversation ? (
-          <Pressable onPress={openHeader} style={styles.headerInfo} accessibilityRole="button">
-            {isGroup ? (
-              <GroupAvatar uri={conversation.groupAvatarUrl} title={getConversationTitle(conversation)} size={s(36)} preview onPress={openHeader} />
-            ) : (
-              <UserAvatar uri={conversation.peer?.avatarUrl} username={conversation.peer?.username} size={s(36)} />
-            )}
+          <Pressable onPress={openHeader} style={styles.headerInfo} accessibilityRole="button" accessibilityLabel={isGroup ? 'Gruppeninfo öffnen' : 'Profil öffnen'}>
+            <RingedAvatar
+              uri={isGroup ? conversation.groupAvatarUrl : conversation.peer?.avatarUrl}
+              username={conversation.peer?.username}
+              group={isGroup}
+              groupTitle={getConversationTitle(conversation)}
+              size={s(48)}
+              onPress={openHeader}
+            />
             <View style={styles.headerText}>
-              <Text style={styles.headerTitle} numberOfLines={1}>{getConversationTitle(conversation)}</Text>
-              {isGroup ? <Text style={styles.headerSubtitle}>{conversation.memberCount} Mitglieder</Text> : null}
+              <Text style={styles.headerTitle} numberOfLines={1}>
+                {isGroup ? getConversationTitle(conversation) : (conversation.peer?.username ?? 'Unbekannt')}
+              </Text>
+              <Text style={styles.headerSubtitle} numberOfLines={1}>
+                {isGroup ? `${conversation.memberCount} Mitglieder` : conversation.peer?.username ? `@${conversation.peer.username}` : ''}
+              </Text>
             </View>
           </Pressable>
         ) : <View style={styles.headerInfo} />}
+        {conversation ? (
+          <Pressable onPress={openMenu} hitSlop={s(10)} style={styles.menuButton} accessibilityRole="button" accessibilityLabel="Weitere Optionen">
+            <Ionicons name="ellipsis-vertical" size={s(24)} color={COLORS.gold} />
+          </Pressable>
+        ) : null}
       </View>
 
       <KeyboardAvoidingView
@@ -228,10 +304,22 @@ export default function ChatScreen() {
         ) : conversation ? (
           <>
             {!disabledReason ? <ScheduledMessagesBar items={pendingScheduled} onCancel={scheduled.cancel} /> : null}
-            <ChatComposer onSend={chat.send} onSchedule={scheduled.schedule} disabledReason={disabledReason} />
+            <ChatComposer
+              onSend={chat.send}
+              onSchedule={scheduled.schedule}
+              disabledReason={disabledReason}
+              placeholder={isGroup ? 'Nachricht an die Gruppe …' : 'Nachricht …'}
+            />
           </>
         ) : null}
       </KeyboardAvoidingView>
+      <MessageActionSheet
+        message={heldMessage}
+        mine={heldMine}
+        actions={heldActions}
+        footerAction={heldFooter}
+        onClose={() => setHeldMessage(null)}
+      />
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => chat.reload()} />
     </SafeAreaView>
   );
@@ -244,10 +332,9 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: s(8),
-    paddingVertical: sv(8),
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.borderDeep,
+    paddingHorizontal: s(10),
+    paddingTop: sv(4),
+    paddingBottom: sv(10),
   },
   backButton: {
     padding: s(4),
@@ -256,30 +343,41 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    marginLeft: s(4),
+    marginLeft: s(6),
   },
   headerText: {
     flex: 1,
-    marginLeft: s(10),
+    marginLeft: s(12),
   },
   headerTitle: {
-    color: COLORS.textPrimary,
-    fontSize: sf(16),
-    fontWeight: '800',
+    color: '#F7F1E8',
+    fontSize: sf(21),
+    fontWeight: '700',
   },
   headerSubtitle: {
-    color: COLORS.textDim,
-    fontSize: sf(12),
+    color: '#B8B0BE',
+    fontSize: sf(14),
+    marginTop: sv(2),
   },
-  groupIcon: {
-    width: s(36),
-    height: s(36),
-    borderRadius: s(18),
+  menuButton: {
+    padding: s(6),
+  },
+  dayRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(231,201,138,0.10)',
-    borderWidth: 1,
-    borderColor: COLORS.goldBorder,
+    paddingHorizontal: s(40),
+    marginTop: sv(14),
+    marginBottom: sv(4),
+  },
+  dayLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(231,201,138,0.22)',
+  },
+  dayText: {
+    color: '#D9D2DE',
+    fontSize: sf(14),
+    marginHorizontal: s(14),
   },
   listContent: {
     paddingVertical: sv(10),
