@@ -1,11 +1,28 @@
 import { buildApp } from './app.js';
 import { config } from './config/index.js';
 import { closeDb } from './db/client.js';
+import { createScheduledMessageDispatcher } from './modules/community/scheduledMessageService.js';
 
 const app = buildApp();
 let isShuttingDown = false;
 
+// Scheduled community messages ("Nachricht planen"): a small poller in the API process.
+// SKIP LOCKED in the claim query keeps several instances from sending a message twice.
+const SCHEDULED_MESSAGE_POLL_MS = 30_000;
+let scheduledMessageTimer: NodeJS.Timeout | null = null;
+if (config.COMMUNITY_ENABLED) {
+  const dispatcher = createScheduledMessageDispatcher({
+    notifyNewMessage: (messageId) => app.communityNotifier.notifyNewMessage(messageId),
+    log: (context, message) => app.log.warn(context, message),
+  });
+  scheduledMessageTimer = setInterval(() => {
+    dispatcher.tick().catch((error) => app.log.error({ error }, 'community_scheduled_message_tick_failed'));
+  }, SCHEDULED_MESSAGE_POLL_MS);
+  scheduledMessageTimer.unref();
+}
+
 app.addHook('onClose', async () => {
+  if (scheduledMessageTimer) clearInterval(scheduledMessageTimer);
   await closeDb();
 });
 

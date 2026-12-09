@@ -13,8 +13,10 @@ import { TrainingV2TemplateCard } from './TrainingV2TemplateCard';
 // "Gespeicherte Pläne" is the caller's already-filtered savedPlans list — a self-created plan
 // must never disappear from it just because it was archived, so no further filtering happens
 // here.
+const EMPTY_ICON = { gym: 'barbell-outline', run: 'walk-outline', recovery: 'leaf-outline' };
+
 export function TrainingV2PlanSections({
-  templates, savedPlans, onTemplatePress, onPlanPress,
+  templates, savedPlans, onTemplatePress, onPlanPress, category = 'gym',
 }) {
   return (
     <>
@@ -31,7 +33,7 @@ export function TrainingV2PlanSections({
         <Text style={[styles.sectionTitle, styles.plansCenteredText]}>Gespeicherte Pläne</Text>
         {savedPlans.length === 0 ? (
           <View style={styles.plansEmptyCard}>
-            <Ionicons name="barbell-outline" size={s(28)} color={COLORS.goldBorderLight} />
+            <Ionicons name={EMPTY_ICON[category] ?? 'barbell-outline'} size={s(28)} color={COLORS.goldBorderLight} />
             <Text style={styles.plansEmptyTitle}>Noch keine gespeicherten Pläne</Text>
             <Text style={styles.plansEmptyText}>
               Speichere einen Grow-Trainingsplan oder erstelle deinen eigenen — er erscheint dann hier.

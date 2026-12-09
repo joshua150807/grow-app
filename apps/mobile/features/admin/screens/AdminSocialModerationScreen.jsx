@@ -27,6 +27,7 @@ import {
   moderationCategoryLabel,
   reviewSocialModerationItem,
 } from '../services/adminSocialModeration';
+import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
 const FILTERS = [
   { key: 'all', label: 'Alle' },
@@ -237,9 +238,7 @@ export default function AdminSocialModerationScreen() {
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={() => load({ refreshing: true })} tintColor={COLORS.softGold} />}
       >
         <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Zurück">
-            <Feather name="chevron-left" size={s(24)} color={COLORS.softGold} />
-          </Pressable>
+          <View style={styles.backSpacer} />
           <View style={styles.headerTextBox}>
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
             <Text style={styles.title}>KI-Prüfung</Text>
@@ -283,11 +282,14 @@ export default function AdminSocialModerationScreen() {
           />
         ))}
       </ScrollView>
+      <AdminFloatingBackButton />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Keeps the header layout; the real back button floats above (AdminFloatingBackButton).
+  backSpacer: { width: s(42), height: s(42) },
   itemText: { color: COLORS.textPrimary, fontSize: sf(14), lineHeight: sf(20), marginBottom: sv(10) },
   previewCount: {
     position: 'absolute', top: s(8), right: s(8), color: COLORS.white, fontWeight: '800', fontSize: sf(12),

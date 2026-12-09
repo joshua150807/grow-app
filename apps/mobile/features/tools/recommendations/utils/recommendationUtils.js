@@ -72,6 +72,20 @@ export function formatGrowScore(score) {
   return score.toFixed(1).replace('.', ',');
 }
 
+const GROW_SCORE_INTRO = 'Der Grow Score ist die redaktionelle Bewertung des Grow-Teams von 0 bis 10.';
+
+/**
+ * Text behind the small "i" at the Grow Score. An item can carry its own `scoreReason` (why the
+ * team gave exactly this score); until one is written, the team's existing "Warum Grow?" text
+ * explains the rating.
+ */
+export function getGrowScoreExplanation(item) {
+  const reason = typeof item?.scoreReason === 'string' && item.scoreReason.trim()
+    ? item.scoreReason.trim()
+    : (typeof item?.why === 'string' ? item.why.trim() : '');
+  return reason ? `${GROW_SCORE_INTRO} ${reason}` : GROW_SCORE_INTRO;
+}
+
 export function toggleIdInList(list, id) {
   if (list.includes(id)) {
     return list.filter((item) => item !== id);

@@ -7,6 +7,7 @@ import {
 import { useTrainingV2PendingSessions } from '../hooks/useTrainingV2PendingSessions';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2History, useTrainingV2HistoryStats } from '../hooks/useTrainingV2History';
+import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 
 export default function TrainingV2HistoryScreen() {
@@ -18,9 +19,13 @@ export default function TrainingV2HistoryScreen() {
   });
 
   return (
+    <View style={styles.screen}>
+    <TrainingV2FixedHeader>
+      <TrainingHistoryHeader title="Trainingshistorie" />
+    </TrainingV2FixedHeader>
     <FlatList
       style={styles.screen}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, styles.contentBelowHeader]}
       data={history.data?.sessions ?? []}
       keyExtractor={(session) => session.id}
       renderItem={({ item }) => <TrainingHistoryCard session={item} />}
@@ -33,7 +38,6 @@ export default function TrainingV2HistoryScreen() {
       )}
       ListHeaderComponent={(
         <>
-          <TrainingHistoryHeader title="Trainingshistorie" />
           {history.data && history.error ? <TrainingV2StateView error={history.error} onRetry={history.retry} /> : null}
           {pending.sessions.length > 0 ? (
             <View style={styles.section}>
@@ -80,5 +84,6 @@ export default function TrainingV2HistoryScreen() {
         </>
       )}
     />
+    </View>
   );
 }

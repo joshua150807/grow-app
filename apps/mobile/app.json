@@ -86,6 +86,14 @@
           "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
           "recordAudioAndroid": true
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "grow-21",
+          "project": "react-native",
+          "url": "https://de.sentry.io/"
+        }
       ]
     ],
     "extra": {

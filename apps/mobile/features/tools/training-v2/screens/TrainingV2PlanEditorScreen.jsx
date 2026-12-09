@@ -7,9 +7,12 @@ import { useNavigation, usePreventRemove } from '@react-navigation/native';
 
 import { COLORS } from '../../../../constants/colors';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
+import { TrainingV2CategoryTabs } from '../components/TrainingV2CategoryTabs';
 import { TrainingV2UnitEditorCard } from '../components/TrainingV2UnitEditorCard';
 import { useTrainingV2PlanDraft } from '../hooks/useTrainingV2PlanDraft';
 import { useTrainingV2PlanEditor } from '../hooks/useTrainingV2PlanEditor';
+import { TRAINING_V2_PLAN_CATEGORIES } from '../models/trainingV2ViewModel';
+import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 
 function saveErrorMessage(saveError) {
@@ -23,6 +26,8 @@ function saveErrorMessage(saveError) {
 export default function TrainingV2PlanEditorScreen() {
   const params = useLocalSearchParams();
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
+  const rawCategory = Array.isArray(params.category) ? params.category[0] : params.category;
+  const initialCategory = TRAINING_V2_PLAN_CATEGORIES.some((item) => item.key === rawCategory) ? rawCategory : 'gym';
   const navigation = useNavigation();
   const [finishing, setFinishing] = useState(false);
   const finishingRef = useRef(false);
@@ -49,7 +54,7 @@ export default function TrainingV2PlanEditorScreen() {
     save,
     reloadAfterConflict,
     sourceTemplateId,
-  } = useTrainingV2PlanEditor(planId);
+  } = useTrainingV2PlanEditor(planId, initialCategory);
   const draft = useTrainingV2PlanDraft({
     mode, planId, loading, state, dispatch, initialState, expectedVersion, dirty,
   });
@@ -154,102 +159,118 @@ export default function TrainingV2PlanEditorScreen() {
   const errorMessage = saveErrorMessage(saveError);
 
   return (
-    <ScrollView contentContainerStyle={styles.content} style={styles.screen} pointerEvents={saving || finishing ? 'none' : 'auto'}>
-      <View style={styles.topRow}>
-        <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
-        <Text style={styles.title}>{mode === 'create' ? 'Neuer Plan' : 'Plan bearbeiten'}</Text>
-      </View>
-      {draft.persistenceError ? <Text style={styles.formErrorText}>{draft.persistenceError.message}</Text> : null}
-      {sourceTemplateId ? <Text style={styles.formHint}>Du bearbeitest deine eigene Version. Der Grow-Plan bleibt für alle anderen unverändert.</Text> : null}
-      {createPending ? <Text style={styles.formHint}>Die Planerstellung ist noch nicht abgeschlossen. Erneutes Speichern prüft denselben Vorgang; deine Eingaben bleiben dafür unverändert.</Text> : null}
-
-      {draft.draftRestored && !draft.draftConflict ? (
-        <View style={styles.conflictBanner}>
-          <Text style={styles.conflictBannerText}>Entwurf wiederhergestellt.</Text>
-          {!createPending ? <Pressable accessibilityRole="button" onPress={draft.dismissDraftNotice} style={styles.retryButton}>
-            <Text style={styles.retryText}>Verwerfen</Text>
-          </Pressable> : null}
+    <View style={styles.screen}>
+      <TrainingV2FixedHeader>
+        <View style={styles.topRow}>
+          <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
+          <Text style={styles.title}>{mode === 'create' ? 'Neuer Plan' : 'Plan bearbeiten'}</Text>
         </View>
-      ) : null}
+      </TrainingV2FixedHeader>
+      <ScrollView contentContainerStyle={[styles.content, styles.contentBelowHeader]} style={styles.screen} keyboardShouldPersistTaps="handled" pointerEvents={saving || finishing ? 'none' : 'auto'}>
+        {draft.persistenceError ? <Text style={styles.formErrorText}>{draft.persistenceError.message}</Text> : null}
+        {sourceTemplateId ? <Text style={styles.formHint}>Du bearbeitest deine eigene Version. Der Grow-Plan bleibt für alle anderen unverändert.</Text> : null}
+        {createPending ? <Text style={styles.formHint}>Die Planerstellung ist noch nicht abgeschlossen. Erneutes Speichern prüft denselben Vorgang; deine Eingaben bleiben dafür unverändert.</Text> : null}
 
-      {conflict ? (
-        <View style={styles.conflictBanner}>
-          <Text style={styles.conflictBannerText}>
-            Der Plan wurde in der Zwischenzeit auf dem Server geändert. Deine lokalen Änderungen wurden nicht überschrieben.
-          </Text>
-          <Pressable accessibilityRole="button" onPress={reloadAfterConflict} style={styles.retryButton}>
-            <Text style={styles.retryText}>Aktuellen Serverstand laden</Text>
+        {draft.draftRestored && !draft.draftConflict ? (
+          <View style={styles.conflictBanner}>
+            <Text style={styles.conflictBannerText}>Entwurf wiederhergestellt.</Text>
+            {!createPending ? <Pressable accessibilityRole="button" onPress={draft.dismissDraftNotice} style={styles.retryButton}>
+              <Text style={styles.retryText}>Verwerfen</Text>
+            </Pressable> : null}
+          </View>
+        ) : null}
+
+        {conflict ? (
+          <View style={styles.conflictBanner}>
+            <Text style={styles.conflictBannerText}>
+              Der Plan wurde in der Zwischenzeit auf dem Server geändert. Deine lokalen Änderungen wurden nicht überschrieben.
+            </Text>
+            <Pressable accessibilityRole="button" onPress={reloadAfterConflict} style={styles.retryButton}>
+              <Text style={styles.retryText}>Aktuellen Serverstand laden</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {errorMessage && !conflict ? (
+          <View style={styles.conflictBanner}>
+            <Text style={styles.conflictBannerText}>{errorMessage}</Text>
+          </View>
+        ) : null}
+
+        <View pointerEvents={createPending ? 'none' : 'auto'}>
+        <View style={styles.formGroup}>
+          <Text style={styles.formLabel}>Planname</Text>
+          <TextInput
+            editable={!createPending}
+            onChangeText={(text) => dispatch({ type: 'SET_NAME', name: text })}
+            placeholder="z. B. Push Pull Legs"
+            placeholderTextColor="#6F6A77"
+            style={styles.formInput}
+            value={state.name}
+          />
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.formLabel}>Kategorie</Text>
+          <TrainingV2CategoryTabs
+            value={state.category ?? 'gym'}
+            disabled={mode !== 'create' || createPending}
+            onChange={(category) => dispatch({ type: 'SET_CATEGORY', category })}
+          />
+          {mode === 'edit' ? (
+            <Text style={styles.formHint}>Die Kategorie wird beim Erstellen festgelegt.</Text>
+          ) : null}
+        </View>
+
+        <View style={styles.formGroup}>
+          <Text style={styles.formLabel}>Wochenziel</Text>
+          <TextInput
+            editable={mode === 'create' && !createPending}
+            keyboardType="numeric"
+            onChangeText={(text) => dispatch({ type: 'SET_WEEKLY_GOAL', weeklyGoal: text })}
+            placeholder="z. B. 4"
+            placeholderTextColor="#6F6A77"
+            style={[styles.formInput, mode !== 'create' && styles.formInputDisabled]}
+            value={state.weeklyGoal}
+          />
+          {mode === 'edit' ? (
+            <Text style={styles.formHint}>Das Wochenziel kann in dieser Version nur beim Erstellen festgelegt werden.</Text>
+          ) : null}
+        </View>
+
+        {state.units.map((unit, unitIndex) => (
+          <TrainingV2UnitEditorCard
+            key={unit.logicalUnitKey}
+            canMoveDown={unitIndex < state.units.length - 1}
+            canMoveUp={unitIndex > 0}
+            dispatch={dispatch}
+            index={unitIndex}
+            unit={unit}
+          />
+        ))}
+
+        <Pressable accessibilityRole="button" onPress={() => dispatch({ type: 'ADD_UNIT' })} style={styles.addButton}>
+          <Text style={styles.addButtonText}>+ Einheit hinzufügen</Text>
+        </Pressable>
+        </View>
+
+        <View style={styles.saveBar}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={saving || finishing}
+            onPress={handleSave}
+            style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+          >
+            {saving ? (
+              <ActivityIndicator color={COLORS.nearBlack} />
+            ) : (
+              <Text style={styles.saveButtonText}>
+                {createPending ? 'Erstellung erneut prüfen' : mode === 'create' ? 'Plan erstellen' : 'Änderungen speichern'}
+              </Text>
+            )}
           </Pressable>
         </View>
-      ) : null}
-
-      {errorMessage && !conflict ? (
-        <View style={styles.conflictBanner}>
-          <Text style={styles.conflictBannerText}>{errorMessage}</Text>
-        </View>
-      ) : null}
-
-      <View pointerEvents={createPending ? 'none' : 'auto'}>
-      <View style={styles.formGroup}>
-        <Text style={styles.formLabel}>Planname</Text>
-        <TextInput
-          editable={!createPending}
-          onChangeText={(text) => dispatch({ type: 'SET_NAME', name: text })}
-          placeholder="z. B. Push Pull Legs"
-          placeholderTextColor="#6F6A77"
-          style={styles.formInput}
-          value={state.name}
-        />
-      </View>
-
-      <View style={styles.formGroup}>
-        <Text style={styles.formLabel}>Wochenziel</Text>
-        <TextInput
-          editable={mode === 'create' && !createPending}
-          keyboardType="numeric"
-          onChangeText={(text) => dispatch({ type: 'SET_WEEKLY_GOAL', weeklyGoal: text })}
-          placeholder="z. B. 4"
-          placeholderTextColor="#6F6A77"
-          style={[styles.formInput, mode !== 'create' && styles.formInputDisabled]}
-          value={state.weeklyGoal}
-        />
-        {mode === 'edit' ? (
-          <Text style={styles.formHint}>Das Wochenziel kann in dieser Version nur beim Erstellen festgelegt werden.</Text>
-        ) : null}
-      </View>
-
-      {state.units.map((unit, unitIndex) => (
-        <TrainingV2UnitEditorCard
-          key={unit.logicalUnitKey}
-          canMoveDown={unitIndex < state.units.length - 1}
-          canMoveUp={unitIndex > 0}
-          dispatch={dispatch}
-          index={unitIndex}
-          unit={unit}
-        />
-      ))}
-
-      <Pressable accessibilityRole="button" onPress={() => dispatch({ type: 'ADD_UNIT' })} style={styles.addButton}>
-        <Text style={styles.addButtonText}>+ Einheit hinzufügen</Text>
-      </Pressable>
-      </View>
-
-      <View style={styles.saveBar}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={saving || finishing}
-          onPress={handleSave}
-          style={[styles.saveButton, saving && styles.saveButtonDisabled]}
-        >
-          {saving ? (
-            <ActivityIndicator color={COLORS.nearBlack} />
-          ) : (
-            <Text style={styles.saveButtonText}>
-              {createPending ? 'Erstellung erneut prüfen' : mode === 'create' ? 'Plan erstellen' : 'Änderungen speichern'}
-            </Text>
-          )}
-        </Pressable>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }

@@ -471,7 +471,7 @@ export default function StoryViewerScreen() {
                 onEnd={() => go(1)}
               />
             ) : story.media.url ? (
-              <Image source={{ uri: story.media.url }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
+              <Image source={{ uri: story.media.url }} style={[styles.fullImage, { width: boxWidth, height: boxHeight }]} resizeMode="contain" />
             ) : null}
             <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={capturing ? null : stickerInteraction} />
             </View>
@@ -623,6 +623,8 @@ export default function StoryViewerScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Pictures are never cropped: the whole image is shown, the rest is filled black.
+  fullImage: { backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: COLORS.black },
   flex: { flex: 1 },
   centerFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },

@@ -10,6 +10,7 @@ import {
   clearTrainingV2SessionDraft, loadTrainingV2SessionDraft, saveTrainingV2SessionDraft, requireTrainingV2SessionOwner,
 } from '../services/trainingV2SessionDraftStorage';
 import { saveTrainingV2Session } from '../services/trainingV2SessionSave';
+import { requestGrowPointsCheck } from '../../../gamification/services/growPointsEvents';
 import { enqueueTrainingV2Session } from '../services/trainingV2Offline';
 
 // Kein Netz (oder Verbindung beim Senden abgebrochen): Training in die Outbox,
@@ -96,7 +97,7 @@ export function useTrainingV2Session(planId, unitId) {
   const updateNote = useCallback((exerciseIndex, note) => {
     mutate((current) => updateExerciseNote(current, exerciseIndex, note));
   }, [mutate]);
-  const completeSet = useCallback((exerciseIndex, setIndex, { now = () => new Date() } = {}) => {
+  const completeSet = useCallback((exerciseIndex, setIndex, { now = () => new Date(), lastSet = null } = {}) => {
     let plannedRest = null;
     mutate((current) => {
       const set = current.exercises[exerciseIndex].sets[setIndex];
@@ -105,7 +106,7 @@ export function useTrainingV2Session(planId, unitId) {
         setSaveError(new Error(`${sessionSetInputIssueMessage(issue)} Danach kannst du den Satz bestätigen.`));
         return current;
       }
-      const { state, plannedRestSeconds } = completeSessionSet(current, exerciseIndex, setIndex, { completedAt: now().toISOString() });
+      const { state, plannedRestSeconds } = completeSessionSet(current, exerciseIndex, setIndex, { completedAt: now().toISOString(), lastSet });
       plannedRest = plannedRestSeconds;
       return setRestTimer(state, { endsAt: now().getTime() + plannedRestSeconds * 1000, plannedSeconds: plannedRestSeconds, exerciseIndex, setIndex });
     });
@@ -205,6 +206,9 @@ export function useTrainingV2Session(planId, unitId) {
         return outcome;
       }
       await clearTrainingV2SessionDraft(ownerRef.current, planId, unitId);
+      if (outcome.created && outcome.session?.id) {
+        requestGrowPointsCheck({ refType: 'training_session', refId: outcome.session.id, label: 'Training' });
+      }
       if (sequence !== requestSequenceRef.current) return { ok: false };
       applyDraft(null);
       return outcome;

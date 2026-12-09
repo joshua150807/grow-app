@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 
 import AppButton from '../../../components/ui/AppButton';
 import ToolStateCard from '../../../components/ui/ToolStateCard';
@@ -10,6 +11,7 @@ import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import CommunityTopBar from '../components/CommunityTopBar';
 import ErrorBanner from '../components/ErrorBanner';
+import GroupAvatar from '../components/GroupAvatar';
 import FriendPicker from '../components/FriendPicker';
 import PillButton from '../components/PillButton';
 import ReportSheet from '../components/ReportSheet';
@@ -19,28 +21,35 @@ import { useMountedRef } from '../hooks/useMountedRef';
 import { getFriends } from '../services/communityApi';
 import {
   addGroupMembers,
+  deleteGroupAvatar,
   getConversation,
   leaveConversation,
   removeGroupMember,
   renameGroup,
   setConversationMute,
+  updateGroup,
 } from '../services/conversationApi';
+import { pickGroupImage, uploadGroupAvatar } from '../services/groupAvatarUpload';
 import { emitInboxChanged } from '../services/inboxStore';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
+import { closeLeftGroupScreens } from '../utils/groupNavigation';
 import { communityStyles } from '../styles/communityStyles';
 
 const GROUP_MAX_MEMBERS = 20;
+export const GROUP_DESCRIPTION_MAX_LENGTH = 300;
 
 export default function GroupSettingsScreen() {
   const { conversationId: rawId } = useLocalSearchParams();
   const conversationId = Array.isArray(rawId) ? rawId[0] : rawId;
   const currentUserId = useCurrentUserId();
   const mountedRef = useMountedRef();
+  const navigation = useNavigation();
   const [group, setGroup] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [friends, setFriends] = useState(null);
   const [adding, setAdding] = useState(false);
   const [selected, setSelected] = useState(() => new Set());
@@ -58,6 +67,7 @@ export default function GroupSettingsScreen() {
       if (!mountedRef.current) return;
       setGroup(next);
       setTitle(next.title ?? '');
+      setDescription(next.description ?? '');
     } catch (err) {
       if (mountedRef.current) setLoadError(getCommunityErrorMessage(err, 'Gruppe konnte nicht geladen werden.'));
     }
@@ -90,6 +100,48 @@ export default function GroupSettingsScreen() {
       emitInboxChanged();
     }
   }, [conversationId, group?.title, mountedRef, run, title]);
+
+  const handleDescription = useCallback(async () => {
+    const clean = description.trim();
+    if (clean === (group?.description ?? '')) return;
+    const next = await run('description', () => updateGroup(conversationId, { description: clean }), 'Beschreibung konnte nicht gespeichert werden.');
+    if (next && mountedRef.current) {
+      setGroup(next);
+      setDescription(next.description ?? '');
+    }
+  }, [conversationId, description, group?.description, mountedRef, run]);
+
+  const changeAvatar = useCallback(async () => {
+    let image = null;
+    try {
+      image = await pickGroupImage();
+    } catch {
+      setError('Bild konnte nicht geöffnet werden.');
+    }
+    if (!image) return;
+    const next = await run('avatar', () => uploadGroupAvatar(conversationId, image), 'Gruppenbild konnte nicht gespeichert werden.');
+    if (next && mountedRef.current) {
+      setGroup(next);
+      emitInboxChanged();
+    }
+  }, [conversationId, mountedRef, run]);
+
+  const removeAvatar = useCallback(async () => {
+    const next = await run('avatar', () => deleteGroupAvatar(conversationId), 'Gruppenbild konnte nicht entfernt werden.');
+    if (next && mountedRef.current) {
+      setGroup(next);
+      emitInboxChanged();
+    }
+  }, [conversationId, mountedRef, run]);
+
+  // Admin: tap the picture to change it. Everyone: long press shows it large.
+  const handleAvatarPress = useCallback(() => {
+    if (!isOwner || busy) return;
+    const options = [{ text: 'Bild auswählen', onPress: () => { void changeAvatar(); } }];
+    if (group?.groupAvatarUrl) options.push({ text: 'Bild entfernen', style: 'destructive', onPress: () => { void removeAvatar(); } });
+    options.push({ text: 'Abbrechen', style: 'cancel' });
+    Alert.alert('Gruppenbild', undefined, options);
+  }, [busy, changeAvatar, group?.groupAvatarUrl, isOwner, removeAvatar]);
 
   const handleMute = useCallback(async (value) => {
     const result = await run('mute', () => setConversationMute(conversationId, value ? 'forever' : null), 'Einstellung konnte nicht gespeichert werden.');
@@ -166,13 +218,13 @@ export default function GroupSettingsScreen() {
           if (ok) {
             emitInboxChanged();
             // Pop settings and the left group's chat (both root-stack screens) back to the
-            // community tab. A replace pushed a second tab navigator on top of the stale chat.
-            router.dismissTo('/community');
+            // community tab; see groupNavigation.js for why this is not dismissTo/replace.
+            closeLeftGroupScreens(navigation, () => router.replace('/community'));
           }
         },
       },
     ]);
-  }, [conversationId, currentUserId, group?.members, isOwner, run]);
+  }, [conversationId, currentUserId, group?.members, isOwner, navigation, run]);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top']}>
@@ -186,9 +238,29 @@ export default function GroupSettingsScreen() {
 
         {group ? (
           <View>
-            <View style={communityStyles.header}>
-              <Text style={communityStyles.title} numberOfLines={2}>{group.title || 'Gruppe'}</Text>
+            <View style={[communityStyles.header, styles.groupHeader]}>
+              <Pressable
+                onPress={isOwner ? handleAvatarPress : undefined}
+                disabled={!isOwner && !group.groupAvatarUrl}
+                accessibilityRole={isOwner ? 'button' : 'image'}
+                accessibilityLabel={isOwner ? 'Gruppenbild ändern' : 'Gruppenbild'}
+              >
+                <GroupAvatar
+                  uri={group.groupAvatarUrl}
+                  title={group.title || 'Gruppe'}
+                  size={s(84)}
+                  preview
+                  onPress={isOwner ? handleAvatarPress : undefined}
+                />
+                {isOwner ? (
+                  <View style={styles.avatarBadge}>
+                    <Ionicons name={busy === 'avatar' ? 'hourglass-outline' : 'camera'} size={s(13)} color={COLORS.background} />
+                  </View>
+                ) : null}
+              </Pressable>
+              <Text style={[communityStyles.title, styles.groupTitle]} numberOfLines={2}>{group.title || 'Gruppe'}</Text>
               <Text style={communityStyles.subtitle}>{group.memberCount} von {GROUP_MAX_MEMBERS} Mitgliedern</Text>
+              {!isOwner && group.description ? <Text style={styles.description}>{group.description}</Text> : null}
             </View>
 
             <ErrorBanner message={error} onDismiss={() => setError(null)} />
@@ -207,6 +279,23 @@ export default function GroupSettingsScreen() {
                   />
                   {title.trim() && title.trim() !== group.title ? (
                     <PillButton label="Speichern" busy={busy === 'rename'} onPress={handleRename} />
+                  ) : null}
+                </View>
+
+                <Text style={communityStyles.sectionTitle}>BESCHREIBUNG</Text>
+                <View style={communityStyles.inputWrap}>
+                  <TextInput
+                    value={description}
+                    onChangeText={setDescription}
+                    maxLength={GROUP_DESCRIPTION_MAX_LENGTH}
+                    multiline
+                    placeholder="Worum geht es in der Gruppe?"
+                    style={[communityStyles.input, styles.descriptionInput]}
+                    placeholderTextColor={COLORS.textFaint}
+                    accessibilityLabel="Gruppenbeschreibung"
+                  />
+                  {description.trim() !== (group.description ?? '') ? (
+                    <PillButton label="Speichern" busy={busy === 'description'} onPress={handleDescription} />
                   ) : null}
                 </View>
               </View>
@@ -303,6 +392,37 @@ export default function GroupSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  groupHeader: {
+    alignItems: 'center',
+  },
+  groupTitle: {
+    marginTop: sv(12),
+    textAlign: 'center',
+  },
+  avatarBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: s(26),
+    height: s(26),
+    borderRadius: s(13),
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.gold,
+    borderWidth: 2,
+    borderColor: COLORS.background,
+  },
+  description: {
+    color: COLORS.textSecondary,
+    fontSize: sf(14),
+    lineHeight: sf(20),
+    marginTop: sv(10),
+    textAlign: 'center',
+  },
+  descriptionInput: {
+    minHeight: sv(60),
+    textAlignVertical: 'top',
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

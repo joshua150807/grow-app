@@ -72,7 +72,7 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
             {item.kind === 'video' ? (
               <PostVideo media={item} width={width} height={height} playing={active && itemIndex === index} />
             ) : (
-              <Image source={{ uri: item.url ?? item.thumbUrl }} style={{ width, height }} resizeMode="cover" />
+              <Image source={{ uri: item.url ?? item.thumbUrl }} style={[styles.fullImage, { width, height }]} resizeMode="contain" />
             )}
             {showTags ? tags.filter((tag) => tag.position === itemIndex).map((tag) => (
               <TagLabel
@@ -117,6 +117,8 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
 }
 
 const styles = StyleSheet.create({
+  // Pictures are never cropped: the whole image is shown, the rest is filled black.
+  fullImage: { backgroundColor: '#000' },
   empty: { backgroundColor: COLORS.darkCard },
   burst: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   tagBadge: {

@@ -111,3 +111,27 @@ test('normalizes message requests (S18b)', () => {
   assert.equal(normalizers.normalizeMessageRequests({ conversations: [] }).count, 0);
   assert.throws(() => normalizers.normalizeMessageRequests({}));
 });
+
+test('reads the group picture and description only for groups', () => {
+  const group = normalizers.normalizeConversation({
+    id: 'g1', type: 'group', title: 'Run', group_avatar_url: 'https://signed/a.jpg', description: 'Sonntags laufen',
+  });
+  assert.equal(group.groupAvatarUrl, 'https://signed/a.jpg');
+  assert.equal(group.description, 'Sonntags laufen');
+  const direct = normalizers.normalizeConversation({ id: 'd1', type: 'direct', group_avatar_url: 'https://x', description: 'x' });
+  assert.equal(direct.groupAvatarUrl, null);
+  assert.equal(direct.description, null);
+  // Older backends send neither field.
+  assert.equal(normalizers.normalizeConversation({ id: 'g2', type: 'group' }).groupAvatarUrl, null);
+});
+
+test('reads scheduled messages and the group avatar upload', () => {
+  const list = normalizers.normalizeScheduledMessageList({
+    scheduled_messages: [{ id: 's1', send_at: '2026-12-07T12:00:00.000Z', body: 'Hi', client_message_id: 'c-12345678' }, { id: 5 }],
+  });
+  assert.deepEqual(list.map((item) => item.id), ['s1']);
+  assert.equal(list[0].clientMessageId, 'c-12345678');
+  assert.throws(() => normalizers.normalizeScheduledMessageList({}));
+  assert.deepEqual(normalizers.normalizeGroupAvatarUpload({ upload: { path: 'groups/a/b.jpg', token: 't' } }), { path: 'groups/a/b.jpg', token: 't' });
+  assert.throws(() => normalizers.normalizeGroupAvatarUpload({ upload: { path: 'x' } }));
+});

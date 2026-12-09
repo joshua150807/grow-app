@@ -153,6 +153,28 @@ function responseError(status, code, details) {
 // werden offline blockiert (Banner: „Änderungen gerade nicht möglich“).
 const OUTBOX_PATHS = new Set(['/v1/training/sessions']);
 
+// A stalled connection (gym Wi-Fi, weak cellular) can keep fetch or a token refresh pending for
+// many minutes on iOS. Give every call a hard limit: a timeout becomes a TrainingV2NetworkError,
+// so reads fall back to the cache and a finished training goes into the offline outbox (same
+// idempotency key, so a request that did reach the server is not saved twice).
+export const TRAINING_V2_REQUEST_TIMEOUT_MS = 20000;
+export const TRAINING_V2_AUTH_TIMEOUT_MS = 12000;
+
+export function withTrainingV2Timeout(promise, ms, onTimeout) {
+  let timer;
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      try { onTimeout?.(); } catch (_error) { /* ignore */ }
+      reject(new TrainingV2NetworkError());
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function getAuthSessionWithTimeout() {
+  return withTrainingV2Timeout(supabase.auth.getSession(), TRAINING_V2_AUTH_TIMEOUT_MS);
+}
+
 async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId, onRawPayload } = {}, schema) {
   const baseUrl = apiBaseUrl();
   // Offline nicht auf den (bis zu ~30 s langen) Token-Refresh warten.
@@ -164,7 +186,7 @@ async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId, onR
   const {
     data: { session } = {},
     error,
-  } = await supabase.auth.getSession();
+  } = await getAuthSessionWithTimeout();
 
   // Ein gescheiterter Token-Refresh ohne Netz ist kein Login-Problem.
   if (error && isTrainingV2TransportError(error)) throw new TrainingV2NetworkError();
@@ -174,24 +196,32 @@ async function callTrainingV2(path, { method = 'GET', body, expectedOwnerId, onR
   if (expectedOwnerId && session.user?.id !== expectedOwnerId) throw new TrainingV2AuthError('TRAINING_V2_OWNER_CHANGED');
 
   let response;
+  let payload;
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
   try {
-    response = await trainingV2Fetch(`${baseUrl}${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-  } catch {
+    ({ response, payload } = await withTrainingV2Timeout((async () => {
+      const fetched = await trainingV2Fetch(`${baseUrl}${path}`, {
+        ...(controller ? { signal: controller.signal } : {}),
+        method,
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          // Opt-in: the API only adds plan/template `category` for clients that send this.
+          'X-Grow-Plan-Categories': '1',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+      return { response: fetched, payload: await responseJson(fetched) };
+    })(), TRAINING_V2_REQUEST_TIMEOUT_MS, () => controller?.abort()));
+  } catch (error) {
+    if (error instanceof TrainingV2ContractError) throw error;
     throw new TrainingV2NetworkError();
   }
 
-  const payload = await responseJson(response);
   // Never publish an old owner's response into the next account's screen/cache.
   // Token refresh for the same owner remains valid.
   if (session.user?.id) {
-    const { data: current, error: currentError } = await supabase.auth.getSession();
+    const { data: current, error: currentError } = await getAuthSessionWithTimeout();
     if (currentError || current?.session?.user?.id !== session.user.id) throw new TrainingV2AuthError('TRAINING_V2_OWNER_CHANGED');
   }
   if (!response.ok) {

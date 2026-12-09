@@ -35,6 +35,13 @@ const envSchema = z.object({
   R2_SOCIAL_BUCKET: z.string().trim().optional(),
   // "eu" for EU buckets (endpoint <account>.eu.r2.cloudflarestorage.com).
   R2_JURISDICTION: z.string().trim().toLowerCase().optional(),
+  // Grow Points V2 kill switch: 'false' stops all new awards and coin conversions (reads keep working).
+  GROW_POINTS_V2_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Optional AI check for borderline free-text answers. Off until both the flag and the key are set.
+  GROW_POINTS_AI_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  ANTHROPIC_API_KEY: z.string().min(1).optional().or(z.literal('')),
+  GROW_POINTS_AI_MODEL: z.string().min(1).default('claude-haiku-5-5'),
+  GROW_POINTS_AI_DAILY_LIMIT: z.coerce.number().int().min(0).max(1_000_000).default(500),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

@@ -187,7 +187,7 @@ export default function CreatePostScreen() {
                       {asset.duration ? <Text style={styles.addText}>{Math.round(asset.duration / 1000)} s</Text> : null}
                     </View>
                   ) : (
-                    <Image source={{ uri: asset.uri }} style={styles.thumb} />
+                    <Image source={{ uri: asset.uri }} style={[styles.thumb, styles.thumbImage]} resizeMode="contain" />
                   )}
                   <View style={styles.thumbIndex}><Text style={styles.thumbIndexText}>{index + 1}</Text></View>
                   {!busy ? (
@@ -308,6 +308,8 @@ const styles = StyleSheet.create({
   thumbWrap: { marginRight: s(8) },
   videoTile: { alignItems: 'center', justifyContent: 'center' },
   thumb: { width: THUMB, height: THUMB * 1.25, borderRadius: s(12), backgroundColor: COLORS.darkCard },
+  // Whole photo visible, letterboxed in black (like the published post).
+  thumbImage: { backgroundColor: '#000' },
   thumbIndex: {
     position: 'absolute', top: s(6), left: s(6), minWidth: s(20), height: s(20), borderRadius: s(10),
     backgroundColor: COLORS.gold, alignItems: 'center', justifyContent: 'center',
