@@ -1,0 +1,88 @@
+# B2 – Antworten, Reaktionen, Bearbeiten, Weiterleiten, Anpinnen, Für mich löschen
+
+Stand: 09.12.2026 · Teil des [Community-Redesigns](./redesign-plan.md) · Branch `claude/peaceful-ritchie-yfm0zc`
+
+## Ziel
+Das Halten-Menü einer Nachricht bekommt alle Aktionen aus dem Referenzbild „Nachricht halten“:
+- Reaktionsleiste oben im Menü, Reaktionen klein unter der Blase
+- **Antworten** mit Zitat der Originalnachricht
+- **Bearbeiten** eigener Textnachrichten, danach „Bearbeitet“ an der Nachricht
+- **Weiterleiten** an andere Chats, danach „Weitergeleitet“ an der Nachricht
+- **Anpinnen** als Leiste oben im Chat
+- **Für mich löschen** (das bestehende „Zurückrufen“ für alle bleibt)
+
+Dazu kommt die dritte Benachrichtigungsstufe **„Erwähnungen“** in Gruppen (Alle · Erwähnungen · Aus), die in R4 zurückgestellt wurde.
+
+## Was es schon gibt
+- `messages` mit `deleted_at` (Zurückrufen für alle über `community_delete_message`), `client_message_id` für Idempotenz, Arten `text`, `video_share`, `post_share`, `story_reply`, `system`.
+- Clients dürfen Nachrichten nur lesen (Realtime-Hinweis). Schreiben läuft über Funktionen und das Backend.
+- Halten-Menü (`MessageActionSheet`) mit Kopieren, Zurückrufen und Melden. Push über `communityNotifier`, Stummschalten über `conversation_members.muted_until`.
+- Aus B1: privater Broadcast-Kanal pro Chat und 20-s-Abgleich.
+
+## Entscheidungen (Vorschlag)
+
+| Thema | Vorschlag |
+|---|---|
+| Reaktionen | Feste Leiste ❤️ 😂 😮 😢 🔥 👍. **Eine Reaktion pro Person und Nachricht.** Nochmal tippen nimmt sie zurück, ein anderes Emoji ersetzt sie. Unter der Blase steht eine kleine Pille mit Emojis und Anzahl, Tippen öffnet die Liste „Wer hat reagiert“. Doppeltippen auf eine Nachricht = ❤️. Keine Reaktionen auf System- und gelöschte Nachrichten |
+| Antworten | Zitat über der Antwort: Name und Textanfang bzw. „Seed“ / „Beitrag“ / „Moment“. Tippen springt zur Originalnachricht, wenn sie geladen ist. Ist das Original gelöscht: „Nachricht gelöscht“. Nur Nachrichten aus demselben Chat. Auch zum Antworten wischen (nach rechts) |
+| Bearbeiten | Nur eigene **Textnachrichten**, nur **15 Minuten** nach dem Senden (wie WhatsApp). Danach steht „Bearbeitet“ an der Nachricht. Die frühere Fassung wird **für die Moderation** aufbewahrt (nicht für andere Nutzer sichtbar), damit niemand Beleidigungen schreibt und vor einer Meldung wegbearbeitet |
+| Weiterleiten | Text, Seed und Beitrag, **höchstens 5 Chats auf einmal**, nur Chats, in die man schreiben darf. „Weitergeleitet“ steht an der Nachricht, der ursprüngliche Absender wird **nicht** gezeigt (Datenschutz). Story-Antworten und System-Nachrichten lassen sich nicht weiterleiten |
+| Anpinnen | **Eine** angepinnte Nachricht pro Chat (eine neue ersetzt die alte). In 1:1-Chats dürfen beide, in Gruppen **nur der Admin**. Leiste oben im Chat mit Textanfang, Tippen springt hin, ✕ löst sie. Systemhinweis „… hat eine Nachricht angepinnt“ |
+| Für mich löschen | Gilt für jede Nachricht, auch fremde. Sie verschwindet nur für mich, auf allen meinen Geräten. Zurückrufen für alle bleibt nur für eigene Nachrichten |
+| Erwähnungen | In Gruppen erkennt das Backend `@nutzername` von Mitgliedern beim Senden. Stufe „Erwähnungen“ bekommt Push nur bei Erwähnung oder Antwort auf eine eigene Nachricht. „Aus“ bekommt nichts. Erwähnungen sind in der Blase gold hervorgehoben, beim Tippen von `@` erscheint eine Mitgliederliste |
+| Push bei Reaktionen | „… hat mit ❤️ auf deine Nachricht reagiert“, nur auf **eigene** Nachrichten, gemäß Benachrichtigungsstufe (bei „Aus“ nichts) und nicht, wenn man den Chat gerade offen hat |
+
+## Backend
+**Migration** `20261219120000_community_message_actions.sql` (rein additiv, Rückbau-Skript `docs/community/rollback_community_message_actions.sql`):
+- `messages`: neue, leere Spalten `reply_to_id uuid` (→ messages, on delete set null), `edited_at timestamptz`, `forwarded boolean default false`, `updated_at timestamptz`. `updated_at` steigt bei Bearbeiten, Zurückrufen und jeder Reaktionsänderung. Weil `messages` schon in der Realtime-Publikation ist, bekommt die Gegenseite dadurch automatisch einen `UPDATE`-Hinweis, ohne neuen Kanal.
+- Neue Backend-only-Tabellen (RLS an, keine Client-Policy):
+  - `community_message_reactions (message_id, user_id, emoji, created_at)`, Schlüssel `(message_id, user_id)`, Emoji nur aus der festen Liste (Check)
+  - `community_message_edits (message_id, previous_body, edited_at)`, nur für Meldungen und Moderation
+  - `community_hidden_messages (user_id, message_id, hidden_at)`
+  - `community_pinned_messages (conversation_id pk, message_id, pinned_by, pinned_at)`
+  - `community_member_preferences (conversation_id, user_id, notify_level 'all'|'mentions'|'off')`. `muted_until` bleibt für alte Builds, „Aus“ setzt beides.
+- `community_send_message` bekommt eine neue Fassung mit `reply_to_id` und `forwarded` (die alte Signatur bleibt für alte Builds). Mitgliedschaft, Blockierung, Sperre und Nachrichtenanfragen prüft weiterhin die Datenbank.
+
+**Endpunkte** (`/v1`, Zod, Rate-Limits, Mitgliedschaft und Rechte prüft das Backend):
+- `POST /v1/conversations/:id/messages` nimmt optional `reply_to_id` an (additiv)
+- `PUT` / `DELETE /v1/conversations/:id/messages/:messageId/reaction` mit `{ emoji }`
+- `GET /v1/conversations/:id/messages/:messageId/reactions` für die Liste „Wer hat reagiert“
+- `PATCH /v1/conversations/:id/messages/:messageId` mit `{ body }` (bearbeiten)
+- `POST /v1/messages/:messageId/forward` mit `{ conversation_ids: [...], client_message_id }` (höchstens 5)
+- `PUT` / `DELETE /v1/conversations/:id/pin` mit `{ message_id }`
+- `POST /v1/conversations/:id/messages/:messageId/hide` (für mich löschen)
+- `PATCH /v1/conversations/:id/membership` nimmt zusätzlich `notify_level` an (additiv)
+- `GET /v1/conversations/:id/messages/changes?since=` liefert Nachrichten, die sich seit dem Zeitpunkt geändert haben (bearbeitet, zurückgerufen, Reaktionen). So kommen auch Änderungen an älteren Nachrichten an, die der bisherige Abgleich (nur neuere Nachrichten) nicht sieht.
+- Nachrichten in allen Antworten bekommen additiv `reply_to { id, sender, preview, deleted }`, `reactions [{ emoji, count, mine }]`, `edited`, `forwarded`. Der Chat bekommt `pinned_message`. Für mich gelöschte Nachrichten liefert das Backend gar nicht mehr aus.
+- Meldungen einer bearbeiteten Nachricht speichern auch die früheren Fassungen.
+
+## App
+- **Halten-Menü:** Reaktionsleiste oben, dann Antworten, Kopieren, Bearbeiten (eigene, ≤ 15 Min.), Weiterleiten, Anpinnen / Lösen, Für mich löschen, Zurückrufen (eigene). Melden bleibt unten.
+- **Blase:** Zitatblock, Reaktions-Pille, „Bearbeitet“, „Weitergeleitet“, gold hervorgehobene Erwähnungen.
+- **Eingabefeld:** Antwortleiste („Antwort an kevin“, ✕), Bearbeiten-Leiste („Nachricht bearbeiten“), Mitgliederliste bei `@` (nur in Gruppen).
+- **Chat:** angepinnte Leiste unter dem Kopf. Springen zur Nachricht lädt bei Bedarf ältere Seiten nach (höchstens 5).
+- **Weiterleiten:** Auswahl mit Suche über die vorhandenen Chats (`shareTargets`), höchstens 5.
+- **Gruppeninfo:** Benachrichtigungen Alle · Erwähnungen · Aus.
+
+## Alte Builds (EAS Updates)
+- Alle neuen Felder sind additiv. Alte Builds zeigen Antworten und Weiterleitungen als normale Nachricht, bearbeitete Nachrichten mit neuem Text, aber ohne „Bearbeitet“. Reaktionen und angepinnte Nachrichten sehen sie nicht.
+- Für mich gelöschte Nachrichten filtert das Backend, also auch für alte Builds.
+- Stufe „Erwähnungen“: Für alte Builds sieht der Chat „nicht stumm“ aus, Push richtet sich trotzdem nach der neuen Stufe.
+
+## Umsetzung in zwei Schritten
+- **B2a:** Migration, Antworten, Reaktionen (inkl. Push), Für mich löschen, Änderungs-Abgleich.
+- **B2b:** Bearbeiten (mit Moderations-Verlauf), Weiterleiten, Anpinnen, Erwähnungen und Benachrichtigungsstufe.
+
+Nach jedem Schritt gibt es Screenshots und deine Abnahme.
+
+## Tests
+- API: Zod, Rechte (nur Mitglieder; nur eigene Nachricht bearbeiten; 15-Min.-Grenze; Anpinnen in Gruppen nur Admin; Weiterleiten nur in erlaubte Chats, höchstens 5; Antwort nur im selben Chat), Blockierung, Idempotenz, Integrationstests gegen Postgres 16 inklusive Rückbau.
+- App: Zitat-Vorschau, Reaktions-Zusammenfassung, 15-Min.-Prüfung, Erwähnungs-Erkennung.
+- Manuell mit zwei Accounts: jede Aktion, Push bei Reaktion und Erwähnung, alter Build gegen neues Backend.
+
+## Offene Fragen
+1. In zwei Schritten (B2a, dann B2b)? Empfehlung: ja.
+2. Anpinnen in Gruppen nur der Admin? Empfehlung: ja.
+3. Push bei Reaktionen auf eigene Nachrichten (gemäß Benachrichtigungsstufe)? Empfehlung: ja.
+4. Feste Leiste mit 6 Emojis statt freier Emoji-Auswahl? Empfehlung: ja, die freie Auswahl kann später über „+“ kommen.
+5. Bearbeiten 15 Minuten lang, frühere Fassung nur für die Moderation? Empfehlung: ja.
