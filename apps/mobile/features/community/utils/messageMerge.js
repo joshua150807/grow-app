@@ -82,7 +82,7 @@ export function oldestConfirmedMessage(messages) {
   return null;
 }
 
-export function createOptimisticMessage({ clientMessageId, body, sender, localOrder, now = new Date() }) {
+export function createOptimisticMessage({ clientMessageId, body, sender, localOrder, replyTo = null, now = new Date() }) {
   return {
     id: `local:${clientMessageId}`,
     conversationId: null,
@@ -97,6 +97,8 @@ export function createOptimisticMessage({ clientMessageId, body, sender, localOr
     deleted: false,
     status: 'pending',
     localOrder,
+    replyTo,
+    reactions: [],
   };
 }
 

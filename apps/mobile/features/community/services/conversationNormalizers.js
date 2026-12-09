@@ -6,6 +6,28 @@ function nullableText(value) {
   return typeof value === 'string' && value.length ? value : null;
 }
 
+// B2a: quoted message and reaction summary (additive; older backends send neither).
+function normalizeReplyTo(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  return {
+    id: raw.id,
+    sender: raw.sender && typeof raw.sender.id === 'string'
+      ? { id: raw.sender.id, username: nullableText(raw.sender.username) }
+      : null,
+    kind: KINDS.has(raw.kind) ? raw.kind : 'text',
+    body: nullableText(raw.body),
+    deleted: raw.deleted === true,
+    available: raw.available !== false,
+  };
+}
+
+function normalizeReactions(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item.emoji === 'string' && Number.isFinite(item.count) && item.count > 0)
+    .map((item) => ({ emoji: item.emoji, count: item.count, mine: item.mine === true }));
+}
+
 export function normalizeMessage(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || typeof raw.created_at !== 'string') {
     return null;
@@ -74,6 +96,8 @@ export function normalizeMessage(raw) {
     cursor: nullableText(raw.cursor),
     deleted: raw.deleted === true,
     status: 'sent',
+    replyTo: normalizeReplyTo(raw.reply_to),
+    reactions: raw.deleted ? [] : normalizeReactions(raw.reactions),
   };
 }
 
@@ -82,7 +106,30 @@ export function normalizeMessagePage(payload) {
   return {
     messages: payload.messages.map(normalizeMessage).filter(Boolean),
     nextCursor: nullableText(payload.next_cursor),
+    // B2a: start of the changes sync (only on the newest page).
+    changesCursor: nullableText(payload.changes_cursor),
   };
+}
+
+/** B2a: GET …/messages/changes. */
+export function normalizeMessageChanges(payload) {
+  if (!Array.isArray(payload?.messages)) throw new CommunityResponseError();
+  return {
+    messages: payload.messages.map(normalizeMessage).filter(Boolean),
+    changesCursor: nullableText(payload.changes_cursor),
+    hasMore: payload.has_more === true,
+  };
+}
+
+/** B2a: who reacted (own reaction first). */
+export function normalizeReactionList(payload) {
+  if (!Array.isArray(payload?.reactions)) throw new CommunityResponseError();
+  return payload.reactions
+    .map((item) => {
+      const user = normalizeUserSummary(item?.user);
+      return user && typeof item.emoji === 'string' ? { emoji: item.emoji, user, mine: item.mine === true } : null;
+    })
+    .filter(Boolean);
 }
 
 export function normalizeSentMessage(payload) {

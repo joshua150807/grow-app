@@ -30,6 +30,8 @@ export const sendMessageSchema = z.discriminatedUnion('kind', [
     client_message_id: clientMessageIdSchema,
     kind: z.literal('text'),
     body: messageBodySchema,
+    /** B2a: quoted message of the same conversation (optional, additive). */
+    reply_to_id: uuidSchema.optional(),
   }).strict(),
   z.object({
     client_message_id: clientMessageIdSchema,
@@ -67,3 +69,24 @@ export const muteSchema = z.object({
 }).strict();
 
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
+
+// B2a: a single emoji (any, incl. skin tones, ZWJ sequences, flags and keycaps).
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const EMOJI_PATTERN = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\uFE0F?\u20E3)/u;
+
+export function isSingleEmoji(value: string): boolean {
+  if (!value || value.length > 32 || /\s/u.test(value)) return false;
+  const parts = [...graphemes.segment(value)];
+  return parts.length === 1 && EMOJI_PATTERN.test(value);
+}
+
+export const reactionSchema = z.object({
+  emoji: z.string().refine(isSingleEmoji, { message: 'Exactly one emoji is required.' }),
+}).strict();
+
+// Postgres timestamptz text as returned in changes_cursor (microseconds, offset).
+export const changesQuerySchema = z.object({
+  since: z.string().max(64)
+    .regex(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/)
+    .optional(),
+}).strict();

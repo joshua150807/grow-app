@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -9,8 +9,18 @@ import ScheduleMessageSheet from './ScheduleMessageSheet';
 export const MESSAGE_MAX_LENGTH = 2000;
 const COUNTER_THRESHOLD = 1800;
 
-export default function ChatComposer({ onSend, onSchedule = null, onTyping = null, disabledReason = null, placeholder = 'Nachricht …' }) {
+/**
+ * `replyTo` (B2a): { id, name, preview } of the quoted message; shows the bar above the input.
+ */
+export default function ChatComposer({ onSend, onSchedule = null, onTyping = null, disabledReason = null, placeholder = 'Nachricht …', replyTo = null, onCancelReply = null }) {
   const [text, setText] = useState('');
+  const inputRef = useRef(null);
+  const replyId = replyTo?.id ?? null;
+
+  // Choosing "Antworten" opens the keyboard right away.
+  useEffect(() => {
+    if (replyId) inputRef.current?.focus?.();
+  }, [replyId]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const canSend = !disabledReason && text.trim().length > 0;
 
@@ -44,9 +54,31 @@ export default function ChatComposer({ onSend, onSchedule = null, onTyping = nul
   };
 
   return (
+    <View style={styles.container}>
+      {replyTo ? (
+        <View style={styles.replyBar}>
+          <View style={styles.replyAccent} />
+          <View style={styles.replyContent}>
+            <Text style={styles.replyTitle} numberOfLines={1}>
+              <Ionicons name="arrow-undo" size={s(13)} color={COLORS.gold} /> Antwort an {replyTo.name}
+            </Text>
+            <Text style={styles.replyPreview} numberOfLines={1}>{replyTo.preview}</Text>
+          </View>
+          <Pressable
+            onPress={onCancelReply}
+            hitSlop={s(10)}
+            style={({ pressed }) => [styles.replyClose, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Antwort abbrechen"
+          >
+            <Ionicons name="close" size={s(20)} color="#B8B0BE" />
+          </Pressable>
+        </View>
+      ) : null}
     <View style={styles.bar}>
       <View style={styles.inputWrap}>
         <TextInput
+          ref={inputRef}
           value={text}
           onChangeText={(value) => {
             setText(value);
@@ -88,10 +120,37 @@ export default function ChatComposer({ onSend, onSchedule = null, onTyping = nul
         />
       ) : null}
     </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    backgroundColor: COLORS.background,
+  },
+  replyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: s(14),
+    marginTop: sv(8),
+    paddingVertical: sv(8),
+    paddingRight: s(10),
+    borderRadius: s(14),
+    backgroundColor: '#1A1220',
+    borderWidth: 1,
+    borderColor: 'rgba(231,201,138,0.28)',
+    overflow: 'hidden',
+  },
+  replyAccent: {
+    alignSelf: 'stretch',
+    width: 3,
+    backgroundColor: COLORS.gold,
+    marginRight: s(12),
+  },
+  replyContent: { flex: 1 },
+  replyTitle: { color: COLORS.gold, fontSize: sf(13.5), fontWeight: '700' },
+  replyPreview: { color: '#CFC7D4', fontSize: sf(14), marginTop: sv(2) },
+  replyClose: { padding: s(4), marginLeft: s(8) },
   bar: {
     flexDirection: 'row',
     alignItems: 'flex-end',

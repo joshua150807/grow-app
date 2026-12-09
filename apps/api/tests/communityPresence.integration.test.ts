@@ -17,7 +17,6 @@ const userC = '33333333-3333-4333-8333-333333333333';
 const userD = '44444444-4444-4444-8444-444444444444';
 const asUser = (id: string) => ({ id, email: null, role: 'authenticated' });
 
-const MIGRATION = new URL('../../../supabase/migrations/20261218120000_community_presence.sql', import.meta.url);
 const ROLLBACK = new URL('../../../docs/community/rollback_community_presence.sql', import.meta.url);
 
 describe('community presence and read state (PostgreSQL)', () => {
@@ -28,7 +27,6 @@ describe('community presence and read state (PostgreSQL)', () => {
   beforeAll(async () => {
     pool = createPool();
     await setupSocialDatabase(pool);
-    await pool.query(await readFile(MIGRATION, 'utf8'));
     repository = createPresenceRepository(() => pool);
     service = createPresenceService(repository);
   });

@@ -64,7 +64,30 @@ export type MessageRow = {
   client_message_id: string | null;
   created_at: string;
   deleted: boolean;
+  /** B2a: quoted message (null when none); optional so older fixtures stay valid. */
+  reply_to?: ReplyToPayload | null;
+  /** B2a: reaction summary, most used first. */
+  reactions?: ReactionSummary[] | null;
+  /** B2a: last change (recall, reaction); changes cursor. */
+  updated_at?: string | null;
 };
+
+export type ReplyToPayload = {
+  id: string;
+  sender_id: string | null;
+  sender_username: string | null;
+  kind: MessageKind;
+  body: string | null;
+  deleted: boolean;
+  /** false when the viewer blocked the quoted sender. */
+  available: boolean;
+};
+
+export type ReactionSummary = { emoji: string; count: number; mine: boolean };
+
+export type ReactionRow = { user_id: string; username: string; avatar_path: string | null; emoji: string; created_at: string };
+
+export type SetReactionResult = { changed: boolean; sender_id: string | null };
 
 export type MessagePage = { direction: 'before' | 'after' | 'latest'; cursor: KeysetCursor | null };
 
@@ -97,9 +120,24 @@ export type ConversationRepository = {
   addGroupMembers(userId: string, conversationId: string, memberIds: string[]): Promise<number>;
   removeGroupMember(userId: string, conversationId: string, memberId: string): Promise<void>;
   leaveConversation(userId: string, conversationId: string): Promise<void>;
+  /** B2a: database time used as the starting point for listChanges. */
+  changesCursor(): Promise<string>;
+  /** B2a: messages changed (recalled, reactions) after `since`, oldest change first. */
+  listChanges(userId: string, conversationId: string, since: string, limit: number): Promise<MessageRow[]>;
+  setReaction(userId: string, conversationId: string, messageId: string, emoji: string): Promise<SetReactionResult>;
+  removeReaction(userId: string, conversationId: string, messageId: string): Promise<boolean>;
+  listReactions(userId: string, conversationId: string, messageId: string, limit: number): Promise<ReactionRow[]>;
+  /** "Für mich löschen"; false when the message is not in a conversation the user is in. */
+  hideMessage(userId: string, conversationId: string, messageId: string): Promise<boolean>;
 };
 
 type Queryable = Pick<pg.Pool, 'query'>;
+
+const NOT_HIDDEN_FOR_ME = (column: string) => `
+  not exists (
+    select 1 from public.community_hidden_messages as hidden_for_me
+    where hidden_for_me.user_id = $1 and hidden_for_me.message_id = ${column}
+  )`;
 
 const NOT_BLOCKED_BY_ME = (column: string) => `
   (${column} is null or not exists (
@@ -170,6 +208,7 @@ const CONVERSATION_SELECT = `
     from public.messages as message
     where message.conversation_id = conversation.id
       and ${NOT_BLOCKED_BY_ME('message.sender_id')}
+      and ${NOT_HIDDEN_FOR_ME('message.id')}
     order by message.created_at desc, message.id desc
     limit 1
   ) as last_message on true
@@ -197,10 +236,39 @@ const MESSAGE_SELECT = `
     message.system_event,
     case when message.sender_id = $1 then message.client_message_id end as client_message_id,
     message.created_at::text as created_at,
-    message.deleted_at is not null as deleted
+    message.deleted_at is not null as deleted,
+    case when quoted.id is null then null else jsonb_build_object(
+      'id', quoted.id,
+      'sender_id', quoted.sender_id,
+      'sender_username', quoted_sender.username,
+      'kind', quoted.kind,
+      'body', case when quoted.deleted_at is null and quoted_blocked.blocked is null then left(quoted.body, 140) end,
+      'deleted', quoted.deleted_at is not null,
+      'available', quoted_blocked.blocked is null
+    ) end as reply_to,
+    coalesce(reaction_summary.items, '[]'::jsonb) as reactions,
+    message.updated_at::text as updated_at
   from public.messages as message
   left join public.profiles as sender on sender.id = message.sender_id
-  left join public.videos as video on video.id = message.video_id`;
+  left join public.videos as video on video.id = message.video_id
+  left join public.messages as quoted on quoted.id = message.reply_to_id
+  left join public.profiles as quoted_sender on quoted_sender.id = quoted.sender_id
+  left join lateral (
+    select true as blocked from public.user_blocks as quote_block
+    where quote_block.blocker_id = $1 and quote_block.blocked_id = quoted.sender_id
+    limit 1
+  ) as quoted_blocked on true
+  left join lateral (
+    select jsonb_agg(jsonb_build_object('emoji', grouped.emoji, 'count', grouped.count, 'mine', grouped.mine)
+      order by grouped.count desc, grouped.first_at asc) as items
+    from (
+      select reaction.emoji, count(*)::int as count, bool_or(reaction.user_id = $1) as mine, min(reaction.created_at) as first_at
+      from public.community_message_reactions as reaction
+      where reaction.message_id = message.id
+        and ${NOT_BLOCKED_BY_ME('reaction.user_id')}
+      group by reaction.emoji
+    ) as grouped
+  ) as reaction_summary on true`;
 
 export function createConversationRepository(db: Queryable | null = null): ConversationRepository {
   const pool = () => db ?? getPgPool();
@@ -346,6 +414,7 @@ export function createConversationRepository(db: Queryable | null = null): Conve
         ${MESSAGE_SELECT}
         where message.conversation_id = $2
           and ${NOT_BLOCKED_BY_ME('message.sender_id')}
+          and ${NOT_HIDDEN_FOR_ME('message.id')}
           ${filter}
         order by ${order}
         limit $${params.length}
@@ -366,6 +435,15 @@ export function createConversationRepository(db: Queryable | null = null): Conve
     },
 
     async sendMessage(userId, conversationId, input) {
+      if (input.kind === 'text' && input.reply_to_id) {
+        return rpc<SendMessageResult>('community_send_text_reply', {
+          input_user_id: userId,
+          input_conversation_id: conversationId,
+          input_client_message_id: input.client_message_id,
+          input_body: input.body,
+          input_reply_to_id: input.reply_to_id,
+        });
+      }
       return rpc<SendMessageResult>('community_send_message', {
         input_user_id: userId,
         input_conversation_id: conversationId,
@@ -442,6 +520,76 @@ export function createConversationRepository(db: Queryable | null = null): Conve
 
     async leaveConversation(userId, conversationId) {
       await rpc('community_leave_conversation', { input_user_id: userId, input_conversation_id: conversationId });
+    },
+
+    async changesCursor() {
+      const result = await pool().query<{ cursor: string }>('select clock_timestamp()::text as cursor');
+      return result.rows[0]!.cursor;
+    },
+
+    async listChanges(userId, conversationId, since, limit) {
+      const result = await pool().query<MessageRow>(`
+        ${MESSAGE_SELECT}
+        where message.conversation_id = $2
+          and message.updated_at > $3::timestamptz
+          and ${NOT_BLOCKED_BY_ME('message.sender_id')}
+          and ${NOT_HIDDEN_FOR_ME('message.id')}
+        order by message.updated_at asc, message.id asc
+        limit $4
+      `, [userId, conversationId, since, limit]);
+      return result.rows;
+    },
+
+    async setReaction(userId, conversationId, messageId, emoji) {
+      return rpc<SetReactionResult>('community_set_reaction', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_message_id: messageId,
+        input_emoji: emoji,
+      });
+    },
+
+    async removeReaction(userId, conversationId, messageId) {
+      const result = await pool().query(`
+        delete from public.community_message_reactions as reaction
+        using public.messages as message
+        where reaction.message_id = $3 and reaction.user_id = $1
+          and message.id = reaction.message_id and message.conversation_id = $2
+      `, [userId, conversationId, messageId]);
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async listReactions(userId, conversationId, messageId, limit) {
+      const result = await pool().query<ReactionRow>(`
+        select reaction.user_id, profile.username, profile.avatar_path, reaction.emoji,
+          to_char(reaction.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as created_at
+        from public.community_message_reactions as reaction
+        join public.messages as message on message.id = reaction.message_id and message.conversation_id = $2
+        join public.profiles as profile on profile.id = reaction.user_id
+        where reaction.message_id = $3
+          and ${NOT_BLOCKED_BY_ME('reaction.user_id')}
+        order by (reaction.user_id = $1) desc, reaction.created_at desc
+        limit $4
+      `, [userId, conversationId, messageId, limit]);
+      return result.rows;
+    },
+
+    async hideMessage(userId, conversationId, messageId) {
+      const result = await pool().query(`
+        insert into public.community_hidden_messages (user_id, message_id)
+        select $1, message.id
+        from public.messages as message
+        join public.conversation_members as member
+          on member.conversation_id = message.conversation_id and member.user_id = $1 and member.left_at is null
+        where message.id = $3 and message.conversation_id = $2
+        on conflict (user_id, message_id) do nothing
+      `, [userId, conversationId, messageId]);
+      if ((result.rowCount ?? 0) > 0) return true;
+      // Already hidden counts as success (idempotent).
+      const existing = await pool().query(`
+        select 1 from public.community_hidden_messages where user_id = $1 and message_id = $2
+      `, [userId, messageId]);
+      return (existing.rowCount ?? 0) > 0;
     },
   };
 }

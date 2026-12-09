@@ -4,6 +4,8 @@ import { isStoryReaction } from '../social/storySchemas.js';
 
 export type CommunityNotifier = {
   notifyNewMessage(messageId: string): Promise<void>;
+  /** B2a: "… hat mit ❤️ auf deine Nachricht reagiert" to the author of the message. */
+  notifyReaction(messageId: string, actorId: string, emoji: string): Promise<void>;
   notifyFriendRequestReceived(senderId: string, recipientId: string): Promise<void>;
   notifyFriendRequestAccepted(accepterId: string, requesterId: string): Promise<void>;
   notifyNewReport(reportId: string): Promise<void>;
@@ -135,6 +137,24 @@ export function createCommunityNotifier(
       }));
     }),
 
+    notifyReaction: (messageId, actorId, emoji) => safely('community_push_reaction_failed', async () => {
+      const context = await repository.getReactionContext(messageId, actorId);
+      if (!context) return;
+      const recipients = await repository.getReactionRecipients(context.conversation_id, context.recipient_id, actorId);
+      if (!recipients.length) return;
+      const quoted = context.kind === 'video_share' ? 'dein Video'
+        : context.kind === 'post_share' ? 'deinen geteilten Beitrag'
+        : context.body ? `„${truncatePushText(context.body, 40)}“` : 'deine Nachricht';
+      const text = `${at(context.actor_username)} hat mit ${emoji} auf ${quoted} reagiert`;
+      const isGroup = context.conversation_type === 'group';
+      await deliver(recipients, () => ({
+        title: isGroup ? context.conversation_title ?? 'Gruppe' : at(context.actor_username),
+        body: text,
+        data: { type: 'chat_message', conversation_id: context.conversation_id },
+        channelId: 'messages',
+      }));
+    }),
+
     notifyFriendRequestReceived: (senderId, recipientId) => safely('community_push_friend_request_failed', async () => {
       const recipients = await repository.getUserTokensUnlessBlocked(recipientId, senderId);
       if (!recipients.length) return;
@@ -213,6 +233,7 @@ export function createCommunityNotifier(
 /** No-op notifier for tests and environments without push. */
 export const silentNotifier: CommunityNotifier = {
   notifyNewMessage: async () => undefined,
+  notifyReaction: async () => undefined,
   notifyFriendRequestReceived: async () => undefined,
   notifyFriendRequestAccepted: async () => undefined,
   notifyNewReport: async () => undefined,

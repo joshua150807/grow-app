@@ -81,6 +81,12 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     addGroupMembers: vi.fn(async () => 1),
     removeGroupMember: vi.fn(async () => undefined),
     leaveConversation: vi.fn(async () => undefined),
+    changesCursor: vi.fn(async () => '2026-12-01 10:06:00.000001+00'),
+    listChanges: vi.fn(async () => []),
+    setReaction: vi.fn(async () => ({ changed: true, sender_id: peerId })),
+    removeReaction: vi.fn(async () => true),
+    listReactions: vi.fn(async () => []),
+    hideMessage: vi.fn(async () => true),
     ...overrides,
   };
 }

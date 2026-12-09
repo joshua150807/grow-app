@@ -7,9 +7,13 @@ import { createClientMessageId } from '../services/clientMessageId';
 import {
   deleteMessage as deleteMessageRequest,
   getConversation,
+  getMessageChanges,
   getMessages,
+  hideMessageForMe,
   markConversationRead,
+  removeMessageReaction,
   sendTextMessage,
+  setMessageReaction,
 } from '../services/conversationApi';
 import { emitInboxChanged } from '../services/inboxStore';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
@@ -21,6 +25,7 @@ import {
   newestConfirmedMessage,
   oldestConfirmedMessage,
 } from '../utils/messageMerge';
+import { applyMessageChanges, applyReaction, buildReplyTo } from '../utils/messageActions';
 import { useMountedRef } from './useMountedRef';
 
 const PAGE_SIZE = 30;
@@ -28,6 +33,8 @@ const CATCH_UP_MAX_PAGES = 5;
 const REALTIME_DEBOUNCE_MS = 150;
 const FALLBACK_POLL_MS = 20_000;
 const MARK_READ_DEBOUNCE_MS = 1_000;
+const CHANGES_MAX_PAGES = 3;
+const FIND_MAX_PAGES = 5;
 const CONVERSATION_REFRESH_CODES = new Set(['NOT_FRIENDS', 'USER_BLOCKED', 'CONVERSATION_NOT_FOUND']);
 
 /**
@@ -44,6 +51,9 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
   const markReadTimeoutRef = useRef(null);
   const lastReadIdRef = useRef(null);
   const activeRef = useRef(active);
+  const changesCursorRef = useRef(null);
+  const changesRunningRef = useRef(false);
+  const changesTimeoutRef = useRef(null);
   const onMarkedReadRef = useRef(onMarkedRead);
   onMarkedReadRef.current = onMarkedRead;
 
@@ -88,6 +98,7 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
       setConversation(nextConversation);
       setMessages((current) => mergeMessages(current, page.messages));
       setHasOlder(Boolean(page.nextCursor));
+      changesCursorRef.current = page.changesCursor ?? null;
     } catch (error) {
       if (!mountedRef.current) return;
       logger.debug('[Chat] Initial load failed:', error?.code ?? 'UNKNOWN');
@@ -132,6 +143,33 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     }
   }, [conversationId, mountedRef, refreshConversation, setMessages]);
 
+  // B2a: recalls and reactions on loaded messages (older backends send no cursor: skipped).
+  const syncChanges = useCallback(async () => {
+    if (!changesCursorRef.current || changesRunningRef.current) return;
+    changesRunningRef.current = true;
+    try {
+      for (let pageIndex = 0; pageIndex < CHANGES_MAX_PAGES; pageIndex += 1) {
+        const result = await getMessageChanges(conversationId, changesCursorRef.current);
+        if (!mountedRef.current) return;
+        if (result.changesCursor) changesCursorRef.current = result.changesCursor;
+        if (result.messages.length) setMessages((current) => applyMessageChanges(current, result.messages));
+        if (!result.hasMore) break;
+      }
+    } catch (error) {
+      logger.debug('[Chat] Changes failed:', error?.code ?? 'UNKNOWN');
+    } finally {
+      changesRunningRef.current = false;
+    }
+  }, [conversationId, mountedRef, setMessages]);
+
+  const scheduleChanges = useCallback(() => {
+    if (changesTimeoutRef.current) clearTimeout(changesTimeoutRef.current);
+    changesTimeoutRef.current = setTimeout(() => {
+      changesTimeoutRef.current = null;
+      void syncChanges();
+    }, REALTIME_DEBOUNCE_MS);
+  }, [syncChanges]);
+
   const loadOlder = useCallback(async () => {
     if (!hasOlder || loadingOlder) return;
     const oldest = oldestConfirmedMessage(messagesRef.current);
@@ -149,9 +187,9 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     }
   }, [conversationId, hasOlder, loadingOlder, mountedRef, setMessages]);
 
-  const deliver = useCallback(async (clientMessageId, body) => {
+  const deliver = useCallback(async (clientMessageId, body, replyToId = null) => {
     try {
-      const message = await sendTextMessage(conversationId, { clientMessageId, body });
+      const message = await sendTextMessage(conversationId, { clientMessageId, body, replyToId });
       if (!mountedRef.current) return;
       setMessages((current) => mergeMessages(current, [message]));
       emitInboxChanged();
@@ -163,7 +201,7 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     }
   }, [conversationId, mountedRef, refreshConversation, setMessages]);
 
-  const send = useCallback((text) => {
+  const send = useCallback((text, { replyTo = null } = {}) => {
     const body = typeof text === 'string' ? text.trim() : '';
     if (!body) return false;
     const clientMessageId = createClientMessageId();
@@ -173,10 +211,11 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
       body,
       sender: currentUserId ? { id: currentUserId, username: null } : null,
       localOrder: localOrderRef.current,
+      replyTo: replyTo ? buildReplyTo(replyTo) : null,
     });
     setActionError(null);
     setMessages((current) => mergeMessages(current, [optimistic]));
-    void deliver(clientMessageId, body);
+    void deliver(clientMessageId, body, replyTo?.id ?? null);
     return true;
   }, [currentUserId, deliver, setMessages]);
 
@@ -185,7 +224,7 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     setActionError(null);
     setMessages((current) => markMessageStatus(current, message.clientMessageId, 'pending'));
     // Same client id: the backend stores the message at most once.
-    void deliver(message.clientMessageId, message.body);
+    void deliver(message.clientMessageId, message.body, message.replyTo?.id ?? null);
   }, [deliver, setMessages]);
 
   const discard = useCallback((message) => {
@@ -203,11 +242,66 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     }
   }, [conversationId, mountedRef, setMessages]);
 
+  // B2a: one reaction per person; the same emoji again removes it. Optimistic.
+  const react = useCallback(async (message, emoji) => {
+    if (!message?.id || !emoji) return;
+    // The sheet may hold an older copy; work on the loaded one.
+    const loaded = messagesRef.current.find((item) => item.id === message.id) ?? message;
+    if (loaded.status !== 'sent' || loaded.deleted) return;
+    const previous = loaded.reactions ?? [];
+    const next = applyReaction(previous, emoji);
+    const patch = (reactions) => setMessages((current) => current.map((item) => (item.id === message.id ? { ...item, reactions } : item)));
+    patch(next.reactions);
+    try {
+      if (next.emoji) await setMessageReaction(conversationId, message.id, next.emoji);
+      else await removeMessageReaction(conversationId, message.id);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      patch(previous);
+      setActionError(getCommunityErrorMessage(error, 'Reaktion konnte nicht gespeichert werden.'));
+    }
+  }, [conversationId, mountedRef, setMessages]);
+
+  // B2a: "Für mich löschen". Gone at once; put back when the backend refuses.
+  const hide = useCallback(async (message) => {
+    if (!message?.id || message.status !== 'sent') return;
+    setMessages((current) => current.filter((item) => item.id !== message.id));
+    try {
+      await hideMessageForMe(conversationId, message.id);
+      emitInboxChanged();
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setMessages((current) => mergeMessages(current, [message]));
+      setActionError(getCommunityErrorMessage(error, 'Nachricht konnte nicht gelöscht werden.'));
+    }
+  }, [conversationId, mountedRef, setMessages]);
+
+  /** Loads older pages until the message is there (for jumping to a quote). */
+  const findMessage = useCallback(async (messageId) => {
+    if (messagesRef.current.some((item) => item.id === messageId)) return true;
+    for (let pageIndex = 0; pageIndex < FIND_MAX_PAGES; pageIndex += 1) {
+      const oldest = oldestConfirmedMessage(messagesRef.current);
+      if (!oldest) return false;
+      try {
+        const page = await getMessages(conversationId, { before: oldest.cursor, limit: PAGE_SIZE });
+        if (!mountedRef.current) return false;
+        setMessages((current) => mergeMessages(current, page.messages));
+        setHasOlder(Boolean(page.nextCursor));
+        if (page.messages.some((item) => item.id === messageId)) return true;
+        if (!page.nextCursor) return false;
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  }, [conversationId, mountedRef, setMessages]);
+
   useEffect(() => {
     messagesRef.current = [];
     setMessagesState([]);
     setConversation(null);
     lastReadIdRef.current = null;
+    changesCursorRef.current = null;
     void loadInitial();
   }, [loadInitial]);
 
@@ -234,30 +328,40 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter }, (payload) => {
         const row = payload?.new;
         if (row?.id && row.deleted_at) setMessages((current) => applyMessageDeletion(current, row.id));
+        // B2a: reactions and recalls move updated_at; the backend has the details.
+        scheduleChanges();
       })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED' && hadError) {
           hadError = false;
           void catchUp();
+          void syncChanges();
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           hadError = true;
         }
       });
 
     const appStateSubscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') void catchUp();
+      if (nextState === 'active') {
+        void catchUp();
+        void syncChanges();
+      }
     });
     const interval = setInterval(() => {
-      if (activeRef.current && AppState.currentState === 'active') void catchUp();
+      if (activeRef.current && AppState.currentState === 'active') {
+        void catchUp();
+        void syncChanges();
+      }
     }, FALLBACK_POLL_MS);
 
     return () => {
       if (realtimeTimeoutRef.current) clearTimeout(realtimeTimeoutRef.current);
+      if (changesTimeoutRef.current) clearTimeout(changesTimeoutRef.current);
       clearInterval(interval);
       appStateSubscription?.remove?.();
       supabase.removeChannel(channel);
     };
-  }, [catchUp, conversationId, refreshConversation, setMessages]);
+  }, [catchUp, conversationId, refreshConversation, scheduleChanges, setMessages, syncChanges]);
 
   // Read receipts for the newest confirmed message while the chat is visible.
   useEffect(() => {
@@ -298,5 +402,10 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     retry,
     discard,
     remove,
+    react,
+    hide,
+    findMessage,
+    syncChanges,
+    messagesRef,
   };
 }

@@ -23,11 +23,11 @@ Dazu kommt die dritte Benachrichtigungsstufe **„Erwähnungen“** in Gruppen (
 
 | Thema | Vorschlag |
 |---|---|
-| Reaktionen | Feste Leiste ❤️ 😂 😮 😢 🔥 👍. **Eine Reaktion pro Person und Nachricht.** Nochmal tippen nimmt sie zurück, ein anderes Emoji ersetzt sie. Unter der Blase steht eine kleine Pille mit Emojis und Anzahl, Tippen öffnet die Liste „Wer hat reagiert“. Doppeltippen auf eine Nachricht = ❤️. Keine Reaktionen auf System- und gelöschte Nachrichten |
+| Reaktionen | Leiste ❤️ 😂 😮 😢 🔥 👍 + „+“ für alle Emojis. **Eine Reaktion pro Person und Nachricht.** Nochmal tippen nimmt sie zurück, ein anderes Emoji ersetzt sie. Unter der Blase steht eine kleine Pille mit Emojis und Anzahl, Tippen öffnet die Liste „Wer hat reagiert“. Doppeltippen auf eine Nachricht = ❤️. Keine Reaktionen auf System- und gelöschte Nachrichten |
 | Antworten | Zitat über der Antwort: Name und Textanfang bzw. „Seed“ / „Beitrag“ / „Moment“. Tippen springt zur Originalnachricht, wenn sie geladen ist. Ist das Original gelöscht: „Nachricht gelöscht“. Nur Nachrichten aus demselben Chat. Auch zum Antworten wischen (nach rechts) |
 | Bearbeiten | Nur eigene **Textnachrichten**, nur **15 Minuten** nach dem Senden (wie WhatsApp). Danach steht „Bearbeitet“ an der Nachricht. Die frühere Fassung wird **für die Moderation** aufbewahrt (nicht für andere Nutzer sichtbar), damit niemand Beleidigungen schreibt und vor einer Meldung wegbearbeitet |
 | Weiterleiten | Text, Seed und Beitrag, **höchstens 5 Chats auf einmal**, nur Chats, in die man schreiben darf. „Weitergeleitet“ steht an der Nachricht, der ursprüngliche Absender wird **nicht** gezeigt (Datenschutz). Story-Antworten und System-Nachrichten lassen sich nicht weiterleiten |
-| Anpinnen | **Eine** angepinnte Nachricht pro Chat (eine neue ersetzt die alte). In 1:1-Chats dürfen beide, in Gruppen **nur der Admin**. Leiste oben im Chat mit Textanfang, Tippen springt hin, ✕ löst sie. Systemhinweis „… hat eine Nachricht angepinnt“ |
+| Anpinnen | Bis zu **3** angepinnte Nachrichten pro Chat. In 1:1-Chats dürfen beide, in Gruppen **Admins** (der Ersteller kann Mitglieder zu Admins machen). Leiste oben im Chat mit Textanfang, Tippen springt hin, ✕ löst sie. Systemhinweis „… hat eine Nachricht angepinnt“ |
 | Für mich löschen | Gilt für jede Nachricht, auch fremde. Sie verschwindet nur für mich, auf allen meinen Geräten. Zurückrufen für alle bleibt nur für eigene Nachrichten |
 | Erwähnungen | In Gruppen erkennt das Backend `@nutzername` von Mitgliedern beim Senden. Stufe „Erwähnungen“ bekommt Push nur bei Erwähnung oder Antwort auf eine eigene Nachricht. „Aus“ bekommt nichts. Erwähnungen sind in der Blase gold hervorgehoben, beim Tippen von `@` erscheint eine Mitgliederliste |
 | Push bei Reaktionen | „… hat mit ❤️ auf deine Nachricht reagiert“, nur auf **eigene** Nachrichten, gemäß Benachrichtigungsstufe (bei „Aus“ nichts) und nicht, wenn man den Chat gerade offen hat |
@@ -80,9 +80,26 @@ Nach jedem Schritt gibt es Screenshots und deine Abnahme.
 - App: Zitat-Vorschau, Reaktions-Zusammenfassung, 15-Min.-Prüfung, Erwähnungs-Erkennung.
 - Manuell mit zwei Accounts: jede Aktion, Push bei Reaktion und Erwähnung, alter Build gegen neues Backend.
 
-## Offene Fragen
-1. In zwei Schritten (B2a, dann B2b)? Empfehlung: ja.
-2. Anpinnen in Gruppen nur der Admin? Empfehlung: ja.
-3. Push bei Reaktionen auf eigene Nachrichten (gemäß Benachrichtigungsstufe)? Empfehlung: ja.
-4. Feste Leiste mit 6 Emojis statt freier Emoji-Auswahl? Empfehlung: ja, die freie Auswahl kann später über „+“ kommen.
-5. Bearbeiten 15 Minuten lang, frühere Fassung nur für die Moderation? Empfehlung: ja.
+## Entschieden (09.12.)
+1. Zwei Schritte (B2a, dann B2b): **ja**.
+2. Anpinnen: **mehrere** angepinnte Nachrichten pro Chat (Vorschlag: höchstens 3, die älteste fällt raus). In Gruppen dürfen **Admins** anpinnen. Der Gruppenersteller kann Mitglieder **zu Admins machen** (und wieder zurückstufen). Das kommt mit B2b, inklusive Rollen in der Gruppeninfo.
+3. Push bei Reaktionen auf eigene Nachrichten: **ja**.
+4. Reaktionen: **freie Emoji-Wahl schon jetzt**. Im Halten-Menü stehen die 6 Basis-Emojis plus „+“, das „+“ öffnet eine Auswahl mit allen Emojis (Kategorien, zuletzt benutzt). Das Backend prüft, dass es genau ein Emoji ist.
+5. Bearbeiten 15 Minuten, frühere Fassung nur für die Moderation: **ja**.
+
+Die Tabelle oben gilt mit diesen Änderungen. B2a bekommt eine eigene Migration (Antworten, Reaktionen, für mich löschen), B2b eine zweite (Bearbeiten, Weiterleiten, Anpinnen, Admins, Erwähnungen).
+
+## Stand B2a (09.12.)
+
+Umgesetzt:
+- Migration `20261219120000_community_message_reactions.sql` (Rollback: `rollback_community_message_reactions.sql`):
+  `messages.reply_to_id`, `messages.updated_at`, `community_message_reactions`, `community_hidden_messages`,
+  Funktionen `community_set_reaction` und `community_send_text_reply`.
+- API: `reply_to_id` beim Senden, `PUT/DELETE …/messages/:id/reaction`, `GET …/reactions`, `POST …/hide`,
+  `GET …/messages/changes?since=` (Rückrufe und Reaktionen geladener Nachrichten), Push bei Reaktionen.
+- App: Antworten (Halten → Antworten oder nach rechts wischen), Zitat in der Blase (Tippen springt zum Original),
+  Reaktionsleiste mit 6 Emojis und „+“ für die volle Auswahl (zuletzt benutzte auf dem Gerät), Doppeltipp = ❤️,
+  Reaktions-Pille mit „Wer hat reagiert“ (eigene Reaktion dort entfernbar), Für mich löschen.
+- Alte Builds: alle neuen Felder sind zusätzlich; ohne `changes_cursor` (altes Backend) überspringt die App den Abgleich.
+
+Reihenfolge beim Ausrollen: erst Migration, dann Backend, dann OTA-Update.

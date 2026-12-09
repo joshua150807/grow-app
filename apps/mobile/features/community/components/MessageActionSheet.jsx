@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
+import { QUICK_REACTIONS } from '../data/emojiCatalog';
 
 function previewText(message) {
   if (message.kind === 'video_share') return 'Seed';
@@ -24,18 +25,47 @@ function ActionRow({ action, last }) {
   );
 }
 
+/** B2a: six quick reactions and "+" for the full picker. The current one is ringed. */
+function ReactionBar({ mine, selected, onReact, onMore }) {
+  const custom = selected && !QUICK_REACTIONS.includes(selected) ? selected : null;
+  return (
+    <View style={[styles.reactionBar, mine ? styles.reactionBarMine : styles.reactionBarTheirs]}>
+      {QUICK_REACTIONS.map((emoji) => (
+        <Pressable
+          key={emoji}
+          onPress={() => onReact(emoji)}
+          style={({ pressed }) => [styles.reactionButton, selected === emoji && styles.reactionSelected, pressed && styles.reactionPressed]}
+          accessibilityRole="button"
+          accessibilityLabel={selected === emoji ? `Reaktion ${emoji} entfernen` : `Mit ${emoji} reagieren`}
+        >
+          <Text style={styles.reactionEmoji}>{emoji}</Text>
+        </Pressable>
+      ))}
+      <Pressable
+        onPress={onMore}
+        style={({ pressed }) => [styles.reactionButton, styles.moreButton, custom && styles.reactionSelected, pressed && styles.reactionPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Alle Emojis"
+      >
+        {custom ? <Text style={styles.reactionEmoji}>{custom}</Text> : <Ionicons name="add" size={s(24)} color="#EDE7F0" />}
+      </Pressable>
+    </View>
+  );
+}
+
 /**
  * "Nachricht halten" (community redesign): the held message on top, the actions below and,
  * separated, the action that concerns the other person or only me (Melden / Für mich löschen).
  * `actions` and `footerAction` come from the chat screen, so new actions (B2) plug in there.
  */
-export default function MessageActionSheet({ message, mine, actions = [], footerAction = null, onClose }) {
+export default function MessageActionSheet({ message, mine, actions = [], footerAction = null, onClose, reaction = null }) {
   if (!message) return null;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Schließen">
         <ScrollView contentContainerStyle={styles.center} bounces={false}>
           <Pressable style={styles.stack} onPress={() => {}}>
+            {reaction ? <ReactionBar mine={mine} selected={reaction.selected} onReact={reaction.onReact} onMore={reaction.onMore} /> : null}
             <View style={[styles.preview, mine ? styles.previewMine : styles.previewTheirs]}>
               <Text style={styles.previewText} numberOfLines={6}>{previewText(message)}</Text>
               <Text style={styles.previewTime}>{formatMessageTime(message.createdAt)}</Text>
@@ -73,6 +103,30 @@ const styles = StyleSheet.create({
   stack: {
     width: '100%',
   },
+  reactionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: s(30),
+    borderWidth: 1,
+    borderColor: 'rgba(231,201,138,0.45)',
+    backgroundColor: '#1C1321',
+    paddingHorizontal: s(6),
+    paddingVertical: sv(5),
+    marginBottom: sv(12),
+  },
+  reactionBarMine: { alignSelf: 'flex-end' },
+  reactionBarTheirs: { alignSelf: 'flex-start' },
+  reactionButton: {
+    width: s(42),
+    height: s(42),
+    borderRadius: s(21),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reactionSelected: { backgroundColor: 'rgba(231,201,138,0.24)' },
+  reactionPressed: { transform: [{ scale: 1.18 }] },
+  reactionEmoji: { fontSize: sf(26) },
+  moreButton: { backgroundColor: 'rgba(255,255,255,0.08)', marginLeft: s(2) },
   preview: {
     maxWidth: '85%',
     borderRadius: s(18),

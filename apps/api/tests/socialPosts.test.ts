@@ -128,6 +128,7 @@ function moderation(outcome = approved): ModerationService {
 function notifier(): CommunityNotifier {
   return {
     notifyNewMessage: vi.fn(async () => undefined),
+    notifyReaction: vi.fn(async () => undefined),
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),

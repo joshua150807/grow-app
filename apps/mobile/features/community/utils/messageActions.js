@@ -1,0 +1,106 @@
+// B2a (docs/community/b2-plan.md): replies, reactions, changes of loaded messages.
+
+const PREVIEW_MAX = 90;
+
+/** The emoji the current user reacted with, or null. */
+export function myReaction(reactions) {
+  return (Array.isArray(reactions) ? reactions : []).find((item) => item.mine)?.emoji ?? null;
+}
+
+/**
+ * Optimistic reaction change. Same emoji again removes it, another emoji replaces it
+ * (one reaction per person). Most used first, like the backend.
+ */
+export function applyReaction(reactions, emoji) {
+  const list = (Array.isArray(reactions) ? reactions : []).map((item) => ({ ...item }));
+  const previous = myReaction(list);
+  const next = previous === emoji ? null : emoji;
+
+  const result = [];
+  for (const item of list) {
+    if (item.mine) {
+      const count = item.count - 1;
+      if (count > 0) result.push({ ...item, count, mine: false });
+    } else {
+      result.push(item);
+    }
+  }
+  if (next) {
+    const existing = result.find((item) => item.emoji === next);
+    if (existing) {
+      existing.count += 1;
+      existing.mine = true;
+    } else {
+      result.push({ emoji: next, count: 1, mine: true });
+    }
+  }
+  // Stable: ties keep their current order.
+  return { reactions: result.map((item, index) => ({ item, index })).sort((a, b) => (b.item.count - a.item.count) || (a.index - b.index)).map(({ item }) => item), emoji: next };
+}
+
+/** Pill under a bubble: up to three emojis and the total. */
+export function reactionPill(reactions) {
+  const list = Array.isArray(reactions) ? reactions.filter((item) => item.count > 0) : [];
+  const total = list.reduce((sum, item) => sum + item.count, 0);
+  return { emojis: list.slice(0, 3).map((item) => item.emoji), total, mine: list.some((item) => item.mine) };
+}
+
+function shorten(text) {
+  const clean = String(text ?? '').replace(/\s+/g, ' ').trim();
+  return clean.length > PREVIEW_MAX ? `${clean.slice(0, PREVIEW_MAX - 1)}…` : clean;
+}
+
+/** One-line text of a quoted message. */
+export function replyPreviewText(replyTo) {
+  if (!replyTo) return '';
+  if (replyTo.deleted) return 'Nachricht gelöscht';
+  if (replyTo.available === false) return 'Nachricht nicht verfügbar';
+  if (replyTo.kind === 'video_share') return replyTo.body ? `Seed · ${shorten(replyTo.body)}` : 'Seed';
+  if (replyTo.kind === 'post_share') return replyTo.body ? `Beitrag · ${shorten(replyTo.body)}` : 'Beitrag';
+  if (replyTo.kind === 'story_reply') return replyTo.body ? shorten(replyTo.body) : 'Antwort auf einen Moment';
+  return shorten(replyTo.body);
+}
+
+/** Quote for an optimistic reply, built from the loaded message. */
+export function buildReplyTo(message) {
+  if (!message) return null;
+  return {
+    id: message.id,
+    sender: message.sender ? { id: message.sender.id, username: message.sender.username ?? null } : null,
+    kind: message.kind,
+    body: message.deleted ? null : (message.body ?? message.video?.title ?? message.post?.preview?.caption ?? null),
+    deleted: Boolean(message.deleted),
+    available: true,
+  };
+}
+
+/** Can this message be quoted / get reactions? */
+export function canInteract(message) {
+  return Boolean(message) && message.status === 'sent' && !message.deleted && message.kind !== 'system';
+}
+
+/**
+ * Applies changed messages (recalls, reactions) to the loaded list. Unknown ids are
+ * ignored: they belong to pages that are not loaded and arrive with them later.
+ */
+export function applyMessageChanges(current, changed) {
+  if (!Array.isArray(changed) || changed.length === 0) return current;
+  const byId = new Map(changed.filter((message) => message?.id).map((message) => [message.id, message]));
+  let touched = false;
+  const next = current.map((message) => {
+    const update = byId.get(message.id);
+    if (!update) return message;
+    touched = true;
+    return { ...message, ...update, status: message.status };
+  });
+  return touched ? next : current;
+}
+
+const RECENT_MAX = 16;
+
+/** Recently used emojis: newest first, no duplicates, at most 16. */
+export function pushRecentEmoji(list, emoji) {
+  if (!emoji) return Array.isArray(list) ? list : [];
+  const rest = (Array.isArray(list) ? list : []).filter((item) => item !== emoji);
+  return [emoji, ...rest].slice(0, RECENT_MAX);
+}

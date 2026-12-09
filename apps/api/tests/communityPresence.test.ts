@@ -33,7 +33,7 @@ function repository(overrides: Partial<PresenceRepository> = {}): PresenceReposi
     getSettings: vi.fn(async () => ({ show_activity: true, read_receipts: true })),
     updateSettings: vi.fn(async (_userId, input) => ({ show_activity: true, read_receipts: true, ...input })),
     getReadState: vi.fn(async () => readState()),
-    visibleActivity: vi.fn(async (_viewer, ids) => new Map(ids.map((id) => [id, ACTIVE_AT]))),
+    visibleActivity: vi.fn(async (_viewer: string, ids: string[]) => new Map(ids.map((id): [string, string] => [id, ACTIVE_AT]))),
     ...overrides,
   };
 }

@@ -17,6 +17,10 @@ import {
   type ScheduledMessageService,
 } from '../../modules/community/scheduledMessageService.js';
 import { createPresenceService, type PresenceService } from '../../modules/community/presenceService.js';
+import {
+  createMessageActionService,
+  type MessageActionService,
+} from '../../modules/community/messageActionService.js';
 
 export type CommunityConversationRoutesOptions = {
   conversationService?: ConversationService;
@@ -25,6 +29,7 @@ export type CommunityConversationRoutesOptions = {
   scheduledMessageService?: ScheduledMessageService;
   groupProfileService?: GroupProfileService;
   presenceService?: PresenceService;
+  messageActionService?: MessageActionService;
 };
 
 const MINUTE = 60_000;
@@ -170,6 +175,36 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     // Idempotent replays must not push twice.
     if (result.inserted) void app.communityNotifier.notifyNewMessage(result.message.id);
     return reply.code(result.inserted ? 201 : 200).send({ message: result.message });
+  });
+
+  // B2a: changes to loaded messages (recalls, reactions) since a changes cursor.
+  app.get('/conversations/:id/messages/changes', { preHandler: limited('community.messages.changes', 120, MINUTE) }, async (request) => (
+    getService().listChanges(request.auth.user!, request.params, request.query)
+  ));
+
+  // B2a: reactions and "Für mich löschen".
+  let actions: MessageActionService | null = null;
+  const getActions = () => options.messageActionService ?? (actions ??= createMessageActionService(createConversationRepository(), createAvatarUrlSigner()));
+
+  app.put('/conversations/:id/messages/:messageId/reaction', { preHandler: limited('community.messages.react', 60, MINUTE) }, async (request, reply) => {
+    const user = request.auth.user!;
+    const result = await getActions().react(user, request.params, request.body);
+    if (result.changed) void app.communityNotifier.notifyReaction(result.messageId, user.id, result.emoji);
+    return reply.code(204).send();
+  });
+
+  app.delete('/conversations/:id/messages/:messageId/reaction', { preHandler: limited('community.messages.react', 60, MINUTE) }, async (request, reply) => {
+    await getActions().unreact(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  app.get('/conversations/:id/messages/:messageId/reactions', { preHandler: limited('community.messages.reactions', 60, MINUTE) }, async (request) => (
+    getActions().listReactions(request.auth.user!, request.params)
+  ));
+
+  app.post('/conversations/:id/messages/:messageId/hide', { preHandler: limited('community.messages.hide', 120, HOUR) }, async (request, reply) => {
+    await getActions().hide(request.auth.user!, request.params);
+    return reply.code(204).send();
   });
 
   // "Nachricht planen": text messages sent later by the backend dispatcher.

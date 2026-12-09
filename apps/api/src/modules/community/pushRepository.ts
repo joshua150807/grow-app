@@ -17,6 +17,17 @@ export type MessagePushContext = {
   request_status?: 'pending' | 'accepted' | 'declined' | null;
 };
 
+/** B2a: reaction push; the recipient is the author of the message. */
+export type ReactionPushContext = {
+  conversation_id: string;
+  conversation_type: 'direct' | 'group';
+  conversation_title: string | null;
+  recipient_id: string;
+  actor_username: string | null;
+  kind: string;
+  body: string | null;
+};
+
 export type ReportPushContext = {
   id: string;
   target_type: 'user' | 'message' | 'conversation';
@@ -33,6 +44,9 @@ export type PushRepository = {
   getUsername(userId: string): Promise<string | null>;
   getReportContext(reportId: string): Promise<ReportPushContext | null>;
   getAdminTokens(): Promise<PushRecipient[]>;
+  getReactionContext(messageId: string, actorId: string): Promise<ReactionPushContext | null>;
+  /** Tokens of the author while still an active, unmuted member who has not blocked the actor (or vice versa). */
+  getReactionRecipients(conversationId: string, recipientId: string, actorId: string): Promise<PushRecipient[]>;
 };
 
 type Queryable = Pick<pg.Pool, 'query'>;
@@ -132,6 +146,41 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
         join public.profiles as profile on profile.id = token.user_id
         where profile.role in ('admin', 'ceo')
       `);
+      return result.rows;
+    },
+
+    async getReactionContext(messageId, actorId) {
+      const result = await pool().query<ReactionPushContext>(`
+        select
+          message.conversation_id,
+          conversation.type as conversation_type,
+          conversation.title as conversation_title,
+          message.sender_id as recipient_id,
+          actor.username as actor_username,
+          message.kind,
+          left(message.body, 200) as body
+        from public.messages as message
+        join public.conversations as conversation on conversation.id = message.conversation_id
+        left join public.profiles as actor on actor.id = $2
+        where message.id = $1
+          and message.deleted_at is null
+          and message.sender_id is not null
+          and message.sender_id <> $2
+      `, [messageId, actorId]);
+      return result.rows[0] ?? null;
+    },
+
+    async getReactionRecipients(conversationId, recipientId, actorId) {
+      const result = await pool().query<PushRecipient>(`
+        select token.user_id, token.token
+        from public.conversation_members as member
+        join public.push_tokens as token on token.user_id = member.user_id
+        where member.conversation_id = $1
+          and member.user_id = $2
+          and member.left_at is null
+          and (member.muted_until is null or member.muted_until <= now())
+          and ${NOT_BLOCKED('$2', '$3')}
+      `, [conversationId, recipientId, actorId]);
       return result.rows;
     },
   };

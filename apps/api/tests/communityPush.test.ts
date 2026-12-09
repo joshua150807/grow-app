@@ -39,6 +39,8 @@ function pushRepository(overrides: Partial<PushRepository> = {}): PushRepository
     getUsername: vi.fn(async () => 'alpha'),
     getReportContext: vi.fn(async () => ({ id: messageId, target_type: 'message' as const, reason: 'harassment' })),
     getAdminTokens: vi.fn(async () => [{ user_id: otherId, token: TOKEN }]),
+    getReactionContext: vi.fn(async () => null),
+    getReactionRecipients: vi.fn(async () => []),
     ...overrides,
   };
 }
@@ -208,6 +210,7 @@ describe('expo push client', () => {
 function spyNotifier(): CommunityNotifier & Record<string, ReturnType<typeof vi.fn>> {
   return {
     notifyNewMessage: vi.fn(async () => undefined),
+    notifyReaction: vi.fn(async () => undefined),
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),

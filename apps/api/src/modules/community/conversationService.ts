@@ -18,6 +18,7 @@ import {
   renameGroupSchema,
   createDirectConversationSchema,
   listConversationsQuerySchema,
+  changesQuerySchema,
   listMessagesQuerySchema,
   markReadSchema,
   messageParamsSchema,
@@ -79,6 +80,16 @@ export type MessageView = {
   created_at: string;
   cursor: string;
   deleted: boolean;
+  /** B2a (additive): quoted message, reaction summary. */
+  reply_to: {
+    id: string;
+    sender: { id: string; username: string | null } | null;
+    kind: MessageKind;
+    body: string | null;
+    deleted: boolean;
+    available: boolean;
+  } | null;
+  reactions: Array<{ emoji: string; count: number; mine: boolean }>;
 };
 
 export type SharedPostPreview = {
@@ -110,7 +121,9 @@ export type ConversationService = {
   respondRequest(user: AuthUser, params: unknown, accept: boolean): Promise<ConversationDetails | null>;
   getOrCreateDirect(user: AuthUser, body: unknown): Promise<ConversationDetails>;
   getConversation(user: AuthUser, params: unknown): Promise<ConversationDetails>;
-  listMessages(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; next_cursor: string | null }>;
+  listMessages(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; next_cursor: string | null; changes_cursor?: string }>;
+  /** B2a: messages changed since a changes cursor (recalled, reactions). */
+  listChanges(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; changes_cursor: string; has_more: boolean }>;
   sendMessage(user: AuthUser, params: unknown, body: unknown): Promise<{ message: MessageView; inserted: boolean }>;
   markRead(user: AuthUser, params: unknown, body: unknown): Promise<void>;
   setMute(user: AuthUser, params: unknown, body: unknown): Promise<{ muted_until: string | null }>;
@@ -123,6 +136,7 @@ export type ConversationService = {
 };
 
 export const UNREAD_CONVERSATION_CAP = 99;
+export const CHANGES_PAGE_SIZE = 100;
 export const UNREAD_TOTAL_CAP = 999;
 
 const CONVERSATION_NOT_FOUND: CommunityErrorContext = {
@@ -175,6 +189,17 @@ export function toMessageView(row: MessageRow): MessageView {
     created_at: row.created_at,
     cursor: encodeCursor({ t: row.created_at, id: row.id }),
     deleted: row.deleted,
+    reply_to: row.reply_to
+      ? {
+        id: row.reply_to.id,
+        sender: row.reply_to.sender_id ? { id: row.reply_to.sender_id, username: row.reply_to.sender_username } : null,
+        kind: row.reply_to.kind,
+        body: row.reply_to.available && !row.reply_to.deleted ? row.reply_to.body : null,
+        deleted: row.reply_to.deleted,
+        available: row.reply_to.available,
+      }
+      : null,
+    reactions: row.deleted ? [] : (row.reactions ?? []),
   };
 }
 
@@ -353,12 +378,30 @@ export function createConversationService(
       await requireMember(user.id, id);
 
       const direction = after ? 'after' : before ? 'before' : 'latest';
+      // B2a: taken before the page, so no change between the two can be missed.
+      const changesCursor = direction === 'latest' ? await repository.changesCursor() : null;
       const rows = await repository.listMessages(user.id, id, { direction, cursor: after ?? before }, input.limit + 1);
       const page = await withStoryPreviews(user.id, await withPostPreviews(user.id, rows.slice(0, input.limit).map(toMessageView)));
       const edge = page[page.length - 1];
       return {
         messages: page,
         next_cursor: rows.length > input.limit && edge ? edge.cursor : null,
+        ...(changesCursor ? { changes_cursor: changesCursor } : {}),
+      };
+    },
+
+    async listChanges(user, params, query) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = changesQuerySchema.parse(query ?? {});
+      await requireMember(user.id, id);
+      if (!input.since) return { messages: [], changes_cursor: await repository.changesCursor(), has_more: false };
+      const rows = await repository.listChanges(user.id, id, input.since, CHANGES_PAGE_SIZE + 1);
+      const page = rows.slice(0, CHANGES_PAGE_SIZE);
+      const messages = await withStoryPreviews(user.id, await withPostPreviews(user.id, page.map(toMessageView)));
+      return {
+        messages,
+        changes_cursor: page[page.length - 1]?.updated_at ?? input.since,
+        has_more: rows.length > CHANGES_PAGE_SIZE,
       };
     },
 

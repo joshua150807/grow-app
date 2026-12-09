@@ -8,7 +8,9 @@ import {
   normalizeScheduledMessageList,
   normalizeConversationPage,
   normalizeMessageRequests,
+  normalizeMessageChanges,
   normalizeMessagePage,
+  normalizeReactionList,
   normalizeSentMessage,
   normalizeUnreadCount,
 } from './conversationNormalizers';
@@ -49,11 +51,34 @@ export function getMessages(conversationId, { before, after, limit } = {}) {
   return requestApiV1(`${conversationPath(conversationId)}/messages`, { query: { before, after, limit } }, normalizeMessagePage);
 }
 
-export function sendTextMessage(conversationId, { clientMessageId, body }) {
+export function sendTextMessage(conversationId, { clientMessageId, body, replyToId = null }) {
   return requestApiV1(`${conversationPath(conversationId)}/messages`, {
     method: 'POST',
-    body: { client_message_id: clientMessageId, kind: 'text', body },
+    body: { client_message_id: clientMessageId, kind: 'text', body, ...(replyToId ? { reply_to_id: replyToId } : {}) },
   }, normalizeSentMessage);
+}
+
+// B2a: changes of loaded messages (recalls, reactions) since a changes cursor.
+export function getMessageChanges(conversationId, since) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages/changes`, { query: { since } }, normalizeMessageChanges);
+}
+
+const messagePath = (conversationId, messageId) => `${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`;
+
+export function setMessageReaction(conversationId, messageId, emoji) {
+  return requestApiV1(`${messagePath(conversationId, messageId)}/reaction`, { method: 'PUT', body: { emoji } }, ignore);
+}
+
+export function removeMessageReaction(conversationId, messageId) {
+  return requestApiV1(`${messagePath(conversationId, messageId)}/reaction`, { method: 'DELETE' }, ignore);
+}
+
+export function getMessageReactions(conversationId, messageId) {
+  return requestApiV1(`${messagePath(conversationId, messageId)}/reactions`, {}, normalizeReactionList);
+}
+
+export function hideMessageForMe(conversationId, messageId) {
+  return requestApiV1(`${messagePath(conversationId, messageId)}/hide`, { method: 'POST' }, ignore);
 }
 
 export function getScheduledMessages(conversationId) {

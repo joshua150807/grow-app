@@ -18,6 +18,14 @@ export const SOCIAL_MIGRATIONS = [
   '20261216120000_social_story_stickers.sql',
 ] as const;
 
+/** Later community migrations (after Social-Profil), applied by setupSocialDatabase. */
+export const LATER_COMMUNITY_MIGRATIONS = [
+  '20261217130000_community_scheduled_messages.sql',
+  '20261217140000_community_group_profiles.sql',
+  '20261218120000_community_presence.sql',
+  '20261219120000_community_message_reactions.sql',
+] as const;
+
 /** Community migrations in deploy order. Tests apply the real files. */
 export const COMMUNITY_MIGRATIONS = [
   '20261201120000_community_foundation.sql',
@@ -83,6 +91,9 @@ const TEARDOWN_SQL = `
   drop table if exists public.follows, public.social_profile_settings cascade;
   drop table if exists public.post_comments, public.post_likes, public.post_media, public.posts cascade;
   drop table if exists public.moderation_checks, public.social_media_uploads cascade;
+  drop table if exists public.community_hidden_messages, public.community_message_reactions cascade;
+  drop table if exists public.community_presence, public.community_user_settings cascade;
+  drop table if exists public.community_group_profiles, public.community_scheduled_messages cascade;
   drop table if exists public.push_tokens, public.content_reports cascade;
   drop table if exists public.messages, public.conversation_members, public.conversations cascade;
   drop function if exists public.set_community_conversation_updated_at() cascade;
@@ -146,7 +157,7 @@ export async function setupCommunityDatabase(pool: Pool): Promise<void> {
 /** Community surface plus the real Social-Profil migrations. */
 export async function setupSocialDatabase(pool: Pool): Promise<void> {
   await setupCommunityDatabase(pool);
-  for (const migration of SOCIAL_MIGRATIONS) {
+  for (const migration of [...SOCIAL_MIGRATIONS, ...LATER_COMMUNITY_MIGRATIONS]) {
     const sql = await readFile(new URL(`../../../../supabase/migrations/${migration}`, import.meta.url), 'utf8');
     await pool.query(sql);
   }

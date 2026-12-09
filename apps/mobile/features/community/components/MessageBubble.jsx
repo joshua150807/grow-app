@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -8,11 +8,13 @@ import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
 import { getVideoDisplayTitle } from '../utils/videoTitle';
 import { isStoryReaction } from '../../social/utils/storyReactions';
+import { reactionPill, replyPreviewText } from '../utils/messageActions';
 import UserAvatar from './UserAvatar';
 
 const AVATAR = s(38);
 const CARD_WIDTH = s(272);
 const CARD_MEDIA_HEIGHT = s(190);
+const DOUBLE_TAP_MS = 280;
 
 // Dark fade at the bottom of a card image, so the title stays readable.
 function BottomFade() {
@@ -83,6 +85,48 @@ function MediaCard({ chip, imageUrl, overline, title, linkLabel, onPress, unavai
   );
 }
 
+/** B2a: quoted message above the text; tap jumps to it. */
+function ReplyQuote({ replyTo, mine, currentUserId, onPress }) {
+  const ownQuote = replyTo.sender?.id && replyTo.sender.id === currentUserId;
+  const name = ownQuote ? 'Du' : (replyTo.sender?.username ? `@${replyTo.sender.username}` : 'Nachricht');
+  const jumpable = Boolean(onPress) && !replyTo.deleted && replyTo.available !== false;
+  return (
+    <Pressable
+      onPress={jumpable ? () => onPress(replyTo) : undefined}
+      disabled={!jumpable}
+      style={[styles.quote, mine ? styles.quoteMine : styles.quoteTheirs]}
+      accessibilityRole={jumpable ? 'button' : undefined}
+      accessibilityLabel={`Antwort auf ${name}: ${replyPreviewText(replyTo)}`}
+    >
+      <View style={styles.quoteAccent} />
+      <View style={styles.flexShrink}>
+        <Text style={styles.quoteName} numberOfLines={1}>{name}</Text>
+        <Text style={[styles.quoteText, (replyTo.deleted || replyTo.available === false) && styles.deleted]} numberOfLines={2}>
+          {replyPreviewText(replyTo)}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+/** B2a: emojis and count under the bubble; tap shows who reacted. */
+function ReactionPill({ reactions, mine, onPress }) {
+  const pill = reactionPill(reactions);
+  if (!pill.total) return null;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => [styles.pill, mine ? styles.pillMine : styles.pillTheirs, pill.mine && styles.pillActive, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={`${pill.total} ${pill.total === 1 ? 'Reaktion' : 'Reaktionen'}: ${pill.emojis.join(' ')}`}
+    >
+      <Text style={styles.pillEmojis}>{pill.emojis.join('')}</Text>
+      {pill.total > 1 ? <Text style={styles.pillCount}>{pill.total}</Text> : null}
+    </Pressable>
+  );
+}
+
 function MessageBubble({
   message,
   mine,
@@ -99,7 +143,13 @@ function MessageBubble({
   avatarUrl = null,
   receipt = null,
   readLabel = false,
+  currentUserId = null,
+  highlighted = false,
+  onPressQuote,
+  onPressReactions,
+  onDoubleTap,
 }) {
+  const lastTapRef = useRef(0);
   const failed = message.status === 'failed';
   const pending = message.status === 'pending';
 
@@ -117,6 +167,25 @@ function MessageBubble({
   const videoTitle = getVideoDisplayTitle(message.video?.title);
   const isCard = !message.deleted && (message.kind === 'video_share' || message.kind === 'post_share');
   const time = pending ? 'Wird gesendet …' : formatMessageTime(message.createdAt);
+  const quote = message.replyTo && !message.deleted
+    ? <ReplyQuote replyTo={message.replyTo} mine={mine} currentUserId={currentUserId} onPress={onPressQuote} />
+    : null;
+
+  // Failed: tap retries. Otherwise a double tap reacts with ❤️ (B2a).
+  const handlePress = () => {
+    if (failed) {
+      onPressFailed?.(message);
+      return;
+    }
+    if (!onDoubleTap) return;
+    const now = Date.now();
+    if (now - lastTapRef.current < DOUBLE_TAP_MS) {
+      lastTapRef.current = 0;
+      onDoubleTap(message);
+    } else {
+      lastTapRef.current = now;
+    }
+  };
 
   const meta = (
     <View style={styles.meta}>
@@ -227,14 +296,17 @@ function MessageBubble({
         {sender}
         <Pressable
           onLongPress={onLongPress ? () => onLongPress(message) : undefined}
-          onPress={failed ? () => onPressFailed?.(message) : undefined}
+          onPress={failed || onDoubleTap ? handlePress : undefined}
           delayLongPress={350}
-          style={isCard ? styles.cardWrap : [styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, failed && styles.bubbleFailed]}
+          style={isCard
+            ? [styles.cardWrap, highlighted && styles.cardHighlighted]
+            : [styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, failed && styles.bubbleFailed, highlighted && styles.bubbleHighlighted]}
         >
+          {isCard ? null : quote}
           {body}
           {isCard ? (
             <>
-              {text ? <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.cardText]}>{text}</View> : null}
+              {text || quote ? <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.cardText]}>{quote}{text}</View> : null}
               <View style={styles.cardMeta}>{meta}</View>
             </>
           ) : (
@@ -245,6 +317,9 @@ function MessageBubble({
             </View>
           )}
         </Pressable>
+        {!message.deleted && message.reactions?.length ? (
+          <ReactionPill reactions={message.reactions} mine={mine} onPress={onPressReactions ? () => onPressReactions(message) : undefined} />
+        ) : null}
         {mine && readLabel ? <Text style={styles.readLabel}>Gelesen</Text> : null}
       </View>
     </View>
@@ -312,6 +387,44 @@ const styles = StyleSheet.create({
   bubbleFailed: {
     borderColor: 'rgba(255,122,122,0.55)',
   },
+  bubbleHighlighted: {
+    borderColor: COLORS.gold,
+    backgroundColor: '#4A2D44',
+  },
+  cardHighlighted: {
+    opacity: 0.75,
+  },
+  // B2a: quote inside the bubble
+  quote: {
+    flexDirection: 'row',
+    borderRadius: s(10),
+    paddingVertical: sv(6),
+    paddingRight: s(10),
+    marginBottom: sv(6),
+    overflow: 'hidden',
+  },
+  quoteMine: { backgroundColor: 'rgba(0,0,0,0.22)' },
+  quoteTheirs: { backgroundColor: 'rgba(255,255,255,0.06)' },
+  quoteAccent: { width: 3, alignSelf: 'stretch', backgroundColor: COLORS.gold, marginRight: s(8), borderRadius: 2 },
+  quoteName: { color: COLORS.gold, fontSize: sf(13), fontWeight: '700' },
+  quoteText: { color: '#D8D0DD', fontSize: sf(14), lineHeight: sf(19), marginTop: sv(1) },
+  // B2a: reaction pill
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: -sv(8),
+    paddingHorizontal: s(7),
+    paddingVertical: sv(2),
+    borderRadius: s(12),
+    borderWidth: 1,
+    borderColor: 'rgba(196,170,214,0.22)',
+    backgroundColor: '#24182B',
+  },
+  pillMine: { marginRight: s(10) },
+  pillTheirs: { marginLeft: s(10) },
+  pillActive: { borderColor: 'rgba(231,201,138,0.6)' },
+  pillEmojis: { fontSize: sf(14), lineHeight: sf(19) },
+  pillCount: { color: '#E6E0EA', fontSize: sf(12.5), fontWeight: '600', marginLeft: s(4) },
   body: {
     flexShrink: 1,
     color: '#F4EFF6',

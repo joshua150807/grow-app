@@ -27,6 +27,7 @@ import type { CommunitySocialService } from './modules/community/socialService.j
 import type { GroupProfileService } from './modules/community/groupProfileService.js';
 import type { ScheduledMessageService } from './modules/community/scheduledMessageService.js';
 import type { PresenceService } from './modules/community/presenceService.js';
+import type { MessageActionService } from './modules/community/messageActionService.js';
 import type { ConversationService } from './modules/community/conversationService.js';
 import type { VideoShareService } from './modules/community/videoShareService.js';
 import type { ReportService } from './modules/community/reportService.js';
@@ -70,6 +71,7 @@ export type BuildAppOptions = {
   scheduledMessageService?: ScheduledMessageService;
   groupProfileService?: GroupProfileService;
   presenceService?: PresenceService;
+  messageActionService?: MessageActionService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
@@ -144,6 +146,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     scheduledMessageService: options.scheduledMessageService,
     groupProfileService: options.groupProfileService,
     presenceService: options.presenceService,
+    messageActionService: options.messageActionService,
     videoShareService: options.videoShareService,
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,

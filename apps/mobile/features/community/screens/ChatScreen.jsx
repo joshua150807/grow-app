@@ -19,13 +19,16 @@ import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatComposer from '../components/ChatComposer';
+import EmojiPicker from '../components/EmojiPicker';
 import ErrorBanner from '../components/ErrorBanner';
 import GroupAvatar from '../components/GroupAvatar';
 import MessageActionSheet from '../components/MessageActionSheet';
 import MessageBubble from '../components/MessageBubble';
 import MessageRequestBar from '../components/MessageRequestBar';
+import ReactionsSheet from '../components/ReactionsSheet';
 import ReportSheet from '../components/ReportSheet';
 import ScheduledMessagesBar from '../components/ScheduledMessagesBar';
+import SwipeToReply from '../components/SwipeToReply';
 import TypingIndicator from '../components/TypingIndicator';
 import { RingedAvatar } from '../components/ConversationRow';
 import { useChat } from '../hooks/useChat';
@@ -35,10 +38,12 @@ import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useScheduledMessages } from '../hooks/useScheduledMessages';
 import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
 import { isIncomingRequest } from '../services/conversationNormalizers';
+import { rememberEmoji } from '../services/recentEmojis';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
 import { formatActivity, messageReceipt, newestOwnMessageId } from '../utils/chatStatus';
 import { canCopy, copyText } from '../utils/clipboard';
+import { canInteract, myReaction, replyPreviewText, buildReplyTo } from '../utils/messageActions';
 import { formatDayLabel, runPosition, startsNewDay } from '../utils/messageDays';
 import { formatSystemEvent } from '../utils/systemEvents';
 
@@ -49,6 +54,13 @@ export default function ChatScreen() {
   const [focused, setFocused] = useState(true);
   const [reportTarget, setReportTarget] = useState(null);
   const [heldMessage, setHeldMessage] = useState(null);
+  // B2a: reply target, emoji picker, "who reacted" sheet and the jump highlight.
+  const [replyTarget, setReplyTarget] = useState(null);
+  const [pickerMessage, setPickerMessage] = useState(null);
+  const [reactionsMessageId, setReactionsMessageId] = useState(null);
+  const [highlightId, setHighlightId] = useState(null);
+  const listRef = useRef(null);
+  const highlightTimerRef = useRef(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -99,11 +111,70 @@ export default function ChatScreen() {
     if (!isFirstLoad && newestMessage.sender?.id) clearTypingFor(newestMessage.sender.id);
   }, [clearTypingFor, newestMessage]);
 
+  // B2a: replies and reactions only where sending is allowed (not in requests or removed chats).
+  const interactive = accepted && !disabledReason;
+  const canAct = useCallback((message) => interactive && canInteract(message), [interactive]);
+
   const handleSend = useCallback((text) => {
-    const sent = chat.send(text);
-    if (sent) typing.resetTyping();
+    const sent = chat.send(text, { replyTo: replyTarget });
+    if (sent) {
+      typing.resetTyping();
+      setReplyTarget(null);
+    }
     return sent;
-  }, [chat, typing]);
+  }, [chat, replyTarget, typing]);
+
+  const startReply = useCallback((message) => {
+    if (canAct(message)) setReplyTarget(message);
+  }, [canAct]);
+
+  const replyBar = useMemo(() => {
+    if (!replyTarget) return null;
+    const quote = buildReplyTo(replyTarget);
+    const own = replyTarget.sender?.id && replyTarget.sender.id === currentUserId;
+    return {
+      id: replyTarget.id,
+      name: own ? 'dich' : (replyTarget.sender?.username ? `@${replyTarget.sender.username}` : 'Nachricht'),
+      preview: replyPreviewText(quote),
+    };
+  }, [currentUserId, replyTarget]);
+
+  const react = useCallback((message, emoji) => {
+    void chat.react(message, emoji);
+  }, [chat]);
+
+  const handleDoubleTap = useCallback((message) => {
+    // Double tap sets ❤️; it never takes a reaction back (that is the menu's job).
+    if (canAct(message) && myReaction(message.reactions) !== '❤️') react(message, '❤️');
+  }, [canAct, react]);
+
+  const handleReactionsPress = useCallback((message) => setReactionsMessageId(message.id), []);
+  const reactionsMessage = reactionsMessageId ? chat.messages.find((item) => item.id === reactionsMessageId) ?? null : null;
+
+  // Tap on a quote: scroll to the original (loads older pages if needed) and light it up.
+  const jumpToMessage = useCallback(async (replyTo) => {
+    const found = await chat.findMessage(replyTo.id);
+    if (!found) {
+      chat.setActionError('Die Nachricht ist nicht mehr verfügbar.');
+      return;
+    }
+    // Let the list render the loaded page first.
+    setTimeout(() => {
+      const index = chat.messagesRef.current.findIndex((item) => item.id === replyTo.id);
+      if (index < 0) return;
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+      setHighlightId(replyTo.id);
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = setTimeout(() => setHighlightId(null), 1600);
+    }, 60);
+  }, [chat]);
+  useEffect(() => () => {
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+  }, []);
+  const handleScrollToIndexFailed = useCallback(({ index, averageItemLength }) => {
+    listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+    setTimeout(() => listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true }), 120);
+  }, []);
 
   // Scheduled messages: refreshed on focus; one that already arrived in the chat is hidden at once.
   const scheduled = useScheduledMessages(conversationId, Boolean(conversation) && !conversation?.removed);
@@ -130,20 +201,22 @@ export default function ChatScreen() {
     setHeldMessage(message);
   }, []);
 
-  // Actions of the "Nachricht halten" sheet. Antworten, Bearbeiten, Weiterleiten, Anpinnen and
-  // reactions follow in B2 (they need the backend).
+  // Actions of the "Nachricht halten" sheet. Bearbeiten, Weiterleiten and Anpinnen follow in B2b.
   const heldMine = Boolean(heldMessage && heldMessage.sender?.id === currentUserId);
   const heldActions = useMemo(() => {
     if (!heldMessage) return [];
     const close = () => setHeldMessage(null);
     const list = [];
+    if (canAct(heldMessage)) {
+      list.push({ key: 'reply', icon: 'arrow-undo-outline', label: 'Antworten', onPress: () => { close(); setReplyTarget(heldMessage); } });
+    }
     if (heldMessage.body && canCopy()) {
       list.push({ key: 'copy', icon: 'copy-outline', label: 'Kopieren', onPress: () => { close(); void copyText(heldMessage.body); } });
     }
     if (heldMine) {
       list.push({
         key: 'recall',
-        icon: 'arrow-undo-outline',
+        icon: 'return-down-back-outline',
         label: 'Zurückrufen',
         onPress: () => {
           close();
@@ -154,8 +227,42 @@ export default function ChatScreen() {
         },
       });
     }
+    if (live && !conversation?.removed) {
+      list.push({
+        key: 'hide',
+        icon: 'eye-off-outline',
+        label: 'Für mich löschen',
+        onPress: () => {
+          close();
+          Alert.alert('Für dich löschen?', 'Die Nachricht verschwindet nur bei dir. Die anderen sehen sie weiter.', [
+            { text: 'Abbrechen', style: 'cancel' },
+            {
+              text: 'Löschen',
+              style: 'destructive',
+              onPress: () => {
+                if (replyTarget?.id === heldMessage.id) setReplyTarget(null);
+                void chat.hide(heldMessage);
+              },
+            },
+          ]);
+        },
+      });
+    }
     return list;
-  }, [chat, heldMessage, heldMine]);
+  }, [canAct, chat, conversation?.removed, heldMessage, heldMine, live, replyTarget?.id]);
+  const heldReaction = heldMessage && canAct(heldMessage) ? {
+    selected: myReaction(heldMessage.reactions),
+    onReact: (emoji) => {
+      const message = heldMessage;
+      setHeldMessage(null);
+      react(message, emoji);
+      void rememberEmoji(emoji);
+    },
+    onMore: () => {
+      setPickerMessage(heldMessage);
+      setHeldMessage(null);
+    },
+  } : null;
   const heldFooter = heldMessage && !heldMine ? {
     key: 'report',
     icon: 'flag-outline',
@@ -233,6 +340,7 @@ export default function ChatScreen() {
             <View style={styles.dayLine} />
           </View>
         ) : null}
+        <SwipeToReply enabled={canAct(item)} onReply={() => startReply(item)}>
         <MessageBubble
           message={item}
           mine={Boolean(mine)}
@@ -249,10 +357,16 @@ export default function ChatScreen() {
           avatarUrl={item.sender?.id ? avatarsById.get(item.sender.id) ?? null : null}
           receipt={receipt}
           readLabel={item.id === readLabelId && receipt === 'read'}
+          currentUserId={currentUserId}
+          highlighted={item.id === highlightId}
+          onPressQuote={jumpToMessage}
+          onPressReactions={handleReactionsPress}
+          onDoubleTap={canAct(item) ? handleDoubleTap : undefined}
         />
+        </SwipeToReply>
       </View>
     );
-  }, [avatarsById, chat.messages, currentUserId, handleAvatarPress, handleFailedPress, handleLongPress, handlePostPress, handleStoryPress, handleVideoPress, isGroup, lastReadByOthersAt, readLabelId]);
+  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, readLabelId, startReply]);
 
   // Newest at the bottom of the inverted list: shown as its header.
   const typingUserId = typingUserIds[0] ?? null;
@@ -330,7 +444,9 @@ export default function ChatScreen() {
           </View>
         ) : (
           <FlatList
+            ref={listRef}
             inverted
+            onScrollToIndexFailed={handleScrollToIndexFailed}
             data={chat.messages}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
@@ -376,6 +492,8 @@ export default function ChatScreen() {
               onSchedule={scheduled.schedule}
               disabledReason={disabledReason}
               placeholder={isGroup ? 'Nachricht an die Gruppe …' : 'Nachricht …'}
+              replyTo={replyBar}
+              onCancelReply={() => setReplyTarget(null)}
             />
           </>
         ) : null}
@@ -385,8 +503,31 @@ export default function ChatScreen() {
         mine={heldMine}
         actions={heldActions}
         footerAction={heldFooter}
+        reaction={heldReaction}
         onClose={() => setHeldMessage(null)}
       />
+      <EmojiPicker
+        visible={Boolean(pickerMessage)}
+        selected={pickerMessage ? myReaction(pickerMessage.reactions) : null}
+        onSelect={(emoji) => {
+          const message = pickerMessage;
+          setPickerMessage(null);
+          if (message) react(message, emoji);
+          void rememberEmoji(emoji);
+        }}
+        onClose={() => setPickerMessage(null)}
+      />
+      {reactionsMessage ? (
+        <ReactionsSheet
+          conversationId={conversationId}
+          message={reactionsMessage}
+          onRemoveMine={() => {
+            const mineEmoji = myReaction(reactionsMessage.reactions);
+            if (mineEmoji) react(reactionsMessage, mineEmoji);
+          }}
+          onClose={() => setReactionsMessageId(null)}
+        />
+      ) : null}
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => chat.reload()} />
     </SafeAreaView>
   );
