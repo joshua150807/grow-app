@@ -1,14 +1,16 @@
 import type { AuthUser } from '../../auth/types.js';
 import { AppError } from '../../errors/appError.js';
 import { createAvatarUrlSigner, type AvatarUrlSigner } from './avatarUrls.js';
-import { throwCommunityDbError, type CommunityErrorContext } from './communityErrors.js';
+import { mapCommunityDbError, throwCommunityDbError, type CommunityErrorContext } from './communityErrors.js';
 import {
   createConversationRepository,
   type ConversationRepository,
   type ConversationRow,
+  type MemberRole,
   type MemberRow,
   type MessageKind,
   type MessageRow,
+  type PinnedRow,
 } from './conversationRepository.js';
 import {
   addGroupMembersSchema,
@@ -22,8 +24,13 @@ import {
   listMessagesQuerySchema,
   markReadSchema,
   messageParamsSchema,
-  muteSchema,
+  membershipSchema,
   sendMessageSchema,
+  editMessageSchema,
+  forwardSchema,
+  pinSchema,
+  memberRoleSchema,
+  type NotifyLevel,
 } from './conversationSchemas.js';
 import { decodeOptionalCursor, encodeCursor } from './cursor.js';
 
@@ -45,7 +52,9 @@ export type ConversationSummary = {
   unread_count: number;
   muted: boolean;
   muted_until: string | null;
-  my_role: 'owner' | 'member';
+  /** B2b (additive): all · mentions · off. "off" is also muted for old builds. */
+  notify_level: NotifyLevel;
+  my_role: MemberRole;
   can_send: boolean;
   created_at: string;
   /**
@@ -60,8 +69,27 @@ export type ConversationSummary = {
 
 export const MESSAGE_REQUESTS_LIMIT = 100;
 
+export type PinnedMessageView = {
+  message_id: string;
+  pinned_at: string;
+  sender: { id: string; username: string | null } | null;
+  kind: MessageKind;
+  body: string | null;
+};
+
 export type ConversationDetails = ConversationSummary & {
-  members: Array<{ id: string; username: string; avatar_url: string | null; role: 'owner' | 'member'; joined_at: string }>;
+  members: Array<{ id: string; username: string; avatar_url: string | null; role: MemberRole; joined_at: string }>;
+  /** B2b (additive): up to 3 pinned messages, newest pin first. */
+  pinned_messages: PinnedMessageView[];
+};
+
+export type ForwardResult = {
+  conversation_id: string;
+  status: 'sent' | 'failed';
+  message_id?: string;
+  /** Set when inserted (push) and not an idempotent replay. */
+  inserted?: boolean;
+  error_code?: string;
 };
 
 export type MessageView = {
@@ -90,6 +118,9 @@ export type MessageView = {
     available: boolean;
   } | null;
   reactions: Array<{ emoji: string; count: number; mine: boolean }>;
+  /** B2b (additive) */
+  edited: boolean;
+  forwarded: boolean;
 };
 
 export type SharedPostPreview = {
@@ -123,10 +154,15 @@ export type ConversationService = {
   getConversation(user: AuthUser, params: unknown): Promise<ConversationDetails>;
   listMessages(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; next_cursor: string | null; changes_cursor?: string }>;
   /** B2a: messages changed since a changes cursor (recalled, reactions). */
-  listChanges(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; changes_cursor: string; has_more: boolean }>;
+  listChanges(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; changes_cursor: string; has_more: boolean; pinned_messages: PinnedMessageView[] }>;
   sendMessage(user: AuthUser, params: unknown, body: unknown): Promise<{ message: MessageView; inserted: boolean }>;
   markRead(user: AuthUser, params: unknown, body: unknown): Promise<void>;
-  setMute(user: AuthUser, params: unknown, body: unknown): Promise<{ muted_until: string | null }>;
+  setMute(user: AuthUser, params: unknown, body: unknown): Promise<{ muted_until: string | null; notify_level: NotifyLevel }>;
+  /** B2b */
+  editMessage(user: AuthUser, params: unknown, body: unknown): Promise<MessageView>;
+  forwardMessage(user: AuthUser, params: unknown, body: unknown): Promise<{ results: ForwardResult[] }>;
+  setPin(user: AuthUser, params: unknown, body: unknown, pinned: boolean): Promise<{ pinned_messages: PinnedMessageView[] }>;
+  setMemberRole(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
   deleteMessage(user: AuthUser, params: unknown): Promise<void>;
   createGroup(user: AuthUser, body: unknown): Promise<ConversationDetails>;
   renameGroup(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
@@ -136,6 +172,7 @@ export type ConversationService = {
 };
 
 export const UNREAD_CONVERSATION_CAP = 99;
+const FORWARDABLE_KINDS = new Set<MessageKind>(['text', 'video_share', 'post_share']);
 export const CHANGES_PAGE_SIZE = 100;
 export const UNREAD_TOTAL_CAP = 999;
 
@@ -165,6 +202,22 @@ function isMuted(mutedUntil: string | null): boolean {
   if (mutedUntil === 'infinity') return true;
   const time = Date.parse(mutedUntil);
   return Number.isFinite(time) && time > Date.now();
+}
+
+/** Muted (also by an old build) wins; otherwise the stored level, default "all". */
+export function effectiveNotifyLevel(mutedUntil: string | null, stored: NotifyLevel | null | undefined): NotifyLevel {
+  if (isMuted(mutedUntil)) return 'off';
+  return stored === 'mentions' ? 'mentions' : 'all';
+}
+
+export function toPinnedView(row: PinnedRow): PinnedMessageView {
+  return {
+    message_id: row.message_id,
+    pinned_at: row.pinned_at,
+    sender: row.sender_id ? { id: row.sender_id, username: row.sender_username } : null,
+    kind: row.kind,
+    body: row.body,
+  };
 }
 
 export function toMessageView(row: MessageRow): MessageView {
@@ -200,6 +253,8 @@ export function toMessageView(row: MessageRow): MessageView {
       }
       : null,
     reactions: row.deleted ? [] : (row.reactions ?? []),
+    edited: !row.deleted && Boolean(row.edited),
+    forwarded: Boolean(row.forwarded),
   };
 }
 
@@ -288,6 +343,7 @@ export function createConversationService(
       unread_count: Math.min(row.unread_count, UNREAD_CONVERSATION_CAP),
       muted: isMuted(row.muted_until),
       muted_until: row.muted_until,
+      notify_level: effectiveNotifyLevel(row.muted_until, row.notify_level),
       my_role: row.my_role,
       can_send: row.can_send,
       created_at: row.created_at,
@@ -304,7 +360,10 @@ export function createConversationService(
   async function details(userId: string, conversationId: string): Promise<ConversationDetails> {
     const row = await repository.getConversation(userId, conversationId);
     if (!row) throw conversationNotFound();
-    const members: MemberRow[] = await repository.listMembers(conversationId);
+    const [members, pins]: [MemberRow[], PinnedRow[]] = await Promise.all([
+      repository.listMembers(conversationId),
+      repository.listPins(userId, conversationId),
+    ]);
     const avatars = await signAvatars([row.peer_avatar_path, row.group_avatar_path, ...members.map((member) => member.avatar_path)]);
     return {
       ...toSummary(row, avatars, userId),
@@ -315,6 +374,7 @@ export function createConversationService(
         role: member.role,
         joined_at: member.joined_at,
       })),
+      pinned_messages: pins.map(toPinnedView),
     };
   }
 
@@ -394,14 +454,20 @@ export function createConversationService(
       const { id } = conversationParamsSchema.parse(params);
       const input = changesQuerySchema.parse(query ?? {});
       await requireMember(user.id, id);
-      if (!input.since) return { messages: [], changes_cursor: await repository.changesCursor(), has_more: false };
+      if (!input.since) {
+        const [cursor, pins] = await Promise.all([repository.changesCursor(), repository.listPins(user.id, id)]);
+        return { messages: [], changes_cursor: cursor, has_more: false, pinned_messages: pins.map(toPinnedView) };
+      }
       const rows = await repository.listChanges(user.id, id, input.since, CHANGES_PAGE_SIZE + 1);
       const page = rows.slice(0, CHANGES_PAGE_SIZE);
       const messages = await withStoryPreviews(user.id, await withPostPreviews(user.id, page.map(toMessageView)));
+      // B2b: pins change together with updated_at; the app replaces its pin bar with this.
+      const pins = await repository.listPins(user.id, id);
       return {
         messages,
         changes_cursor: page[page.length - 1]?.updated_at ?? input.since,
         has_more: rows.length > CHANGES_PAGE_SIZE,
+        pinned_messages: pins.map(toPinnedView),
       };
     },
 
@@ -423,10 +489,68 @@ export function createConversationService(
 
     async setMute(user, params, body) {
       const { id } = conversationParamsSchema.parse(params);
-      const input = muteSchema.parse(body);
+      const input = membershipSchema.parse(body);
+      if ('notify_level' in input) {
+        // B2b: Alle · Erwähnungen · Aus.
+        if (!(await repository.setNotifyLevel(user.id, id, input.notify_level))) throw conversationNotFound();
+        return { muted_until: input.notify_level === 'off' ? 'infinity' : null, notify_level: input.notify_level };
+      }
       const mutedUntil = input.muted_until === 'forever' ? 'infinity' : input.muted_until;
       await guard(() => repository.setMute(user.id, id, mutedUntil), CONVERSATION_NOT_FOUND);
-      return { muted_until: mutedUntil };
+      return { muted_until: mutedUntil, notify_level: effectiveNotifyLevel(mutedUntil, null) };
+    },
+
+    async editMessage(user, params, body) {
+      const { id, messageId } = messageParamsSchema.parse(params);
+      const input = editMessageSchema.parse(body);
+      await guard(() => repository.editMessage(user.id, id, messageId, input.body), MESSAGE_NOT_FOUND);
+      const row = await repository.getMessage(user.id, messageId);
+      if (!row || row.conversation_id !== id) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
+      return toMessageView(row);
+    },
+
+    async forwardMessage(user, params, body) {
+      const { id, messageId } = messageParamsSchema.parse(params);
+      const input = forwardSchema.parse(body);
+      await requireMember(user.id, id);
+      const source = await repository.getMessage(user.id, messageId);
+      if (!source || source.conversation_id !== id) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
+      if (source.deleted || !FORWARDABLE_KINDS.has(source.kind)) {
+        throw new AppError(400, 'BAD_REQUEST', 'This message cannot be forwarded.');
+      }
+
+      // One by one: a chat that refuses (blocked, left, request) does not stop the others.
+      const results: ForwardResult[] = [];
+      for (const target of input.targets) {
+        try {
+          const result = await repository.forwardMessage(user.id, messageId, target.conversation_id, target.client_message_id);
+          results.push({ conversation_id: target.conversation_id, status: 'sent', message_id: result.message_id, inserted: result.inserted });
+        } catch (error) {
+          const mapped = mapCommunityDbError(error, SEND_CONTEXT);
+          if (!(mapped instanceof AppError)) throw error;
+          // The source itself is not forwardable: same answer for every chat, so fail the request.
+          if (mapped.code === 'MESSAGE_NOT_FOUND') throw mapped;
+          results.push({ conversation_id: target.conversation_id, status: 'failed', error_code: mapped.code });
+        }
+      }
+      return { results };
+    },
+
+    async setPin(user, params, body, pinned) {
+      // Pin: PUT /conversations/:id/pins { message_id }. Unpin: DELETE /conversations/:id/pins/:messageId.
+      const { id, messageId } = pinned
+        ? { ...conversationParamsSchema.parse(params), messageId: pinSchema.parse(body).message_id }
+        : messageParamsSchema.parse(params);
+      await guard(() => repository.setPin(user.id, id, messageId, pinned), { ...MESSAGE_NOT_FOUND, forbiddenMessage: 'Only group admins can pin messages.' });
+      const pins = await repository.listPins(user.id, id);
+      return { pinned_messages: pins.map(toPinnedView) };
+    },
+
+    async setMemberRole(user, params, body) {
+      const { id, userId } = memberParamsSchema.parse(params);
+      const input = memberRoleSchema.parse(body);
+      await guard(() => repository.setMemberRole(user.id, id, userId, input.role), GROUP_CHANGE_CONTEXT);
+      return details(user.id, id);
     },
 
     async createGroup(user, body) {

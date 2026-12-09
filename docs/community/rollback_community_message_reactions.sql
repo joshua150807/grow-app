@@ -1,6 +1,8 @@
 -- Rollback for supabase/migrations/20261219120000_community_message_reactions.sql (B2a).
 -- Removes reactions, "delete for me" and reply quotes. Messages themselves stay; replies
 -- become ordinary text messages. Older app builds are not affected.
+-- If B2b (20261220120000_community_message_edits_pins.sql) is applied, roll that back first
+-- (docs/community/rollback_community_message_edits_pins.sql): its functions use these columns.
 
 BEGIN;
 

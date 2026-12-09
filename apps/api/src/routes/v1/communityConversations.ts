@@ -148,6 +148,11 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     return reply.code(204).send();
   });
 
+  // B2b: the owner makes members admins (they may pin) and takes it back.
+  app.patch('/conversations/:id/members/:userId', { preHandler: limited('community.groups.roles', 30, HOUR) }, async (request) => ({
+    conversation: await getService().setMemberRole(request.auth.user!, request.params, request.body),
+  }));
+
   app.post('/conversations/:id/leave', { preHandler: limited('community.groups.leave', 30, HOUR) }, async (request, reply) => {
     await getService().leaveConversation(request.auth.user!, request.params);
     return reply.code(204).send();
@@ -206,6 +211,27 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     await getActions().hide(request.auth.user!, request.params);
     return reply.code(204).send();
   });
+
+  // B2b: edit (own text, 15 minutes), forward (up to 5 chats), pin (up to 3 per chat).
+  app.patch('/conversations/:id/messages/:messageId', { preHandler: limited('community.messages.edit', 30, MINUTE) }, async (request) => ({
+    message: await getService().editMessage(request.auth.user!, request.params, request.body),
+  }));
+
+  app.post('/conversations/:id/messages/:messageId/forward', { preHandler: limited('community.messages.forward', 20, MINUTE) }, async (request) => {
+    const result = await getService().forwardMessage(request.auth.user!, request.params, request.body);
+    for (const item of result.results) {
+      if (item.inserted && item.message_id) void app.communityNotifier.notifyNewMessage(item.message_id);
+    }
+    return { results: result.results.map(({ inserted: _inserted, ...item }) => item) };
+  });
+
+  app.put('/conversations/:id/pins', { preHandler: limited('community.messages.pin', 30, HOUR) }, async (request) => (
+    getService().setPin(request.auth.user!, request.params, request.body, true)
+  ));
+
+  app.delete('/conversations/:id/pins/:messageId', { preHandler: limited('community.messages.pin', 30, HOUR) }, async (request) => (
+    getService().setPin(request.auth.user!, request.params, undefined, false)
+  ));
 
   // "Nachricht planen": text messages sent later by the backend dispatcher.
   let scheduledService: ScheduledMessageService | null = null;

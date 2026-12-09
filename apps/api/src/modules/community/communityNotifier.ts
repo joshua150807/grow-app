@@ -1,6 +1,8 @@
 import { createExpoPushClient, type ExpoPushClient, type ExpoPushMessage } from './expoPushClient.js';
 import { createPushRepository, type PushRecipient, type PushRepository } from './pushRepository.js';
 import { isStoryReaction } from '../social/storySchemas.js';
+import { extractMentions } from '../social/mentions.js';
+import type { MessagePushContext, MessagePushRecipient } from './pushRepository.js';
 
 export type CommunityNotifier = {
   notifyNewMessage(messageId: string): Promise<void>;
@@ -76,6 +78,17 @@ export function truncatePushText(value: string, max = PUSH_BODY_MAX_LENGTH): str
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
 }
 
+/**
+ * B2b: members on "Erwähnungen" only get messages that mention them (@name) or answer one
+ * of their messages. Everyone else on "all" gets every message.
+ */
+export function filterByNotifyLevel(context: Pick<MessagePushContext, 'body' | 'reply_to_sender_id'>, recipients: MessagePushRecipient[]): MessagePushRecipient[] {
+  const mentioned = new Set(extractMentions(context.body ?? ''));
+  return recipients.filter((recipient) => recipient.notify_level !== 'mentions'
+    || (recipient.username && mentioned.has(recipient.username.toLowerCase()))
+    || (context.reply_to_sender_id && context.reply_to_sender_id === recipient.user_id));
+}
+
 function at(username: string | null) {
   return username ? `@${username}` : 'Jemand';
 }
@@ -110,7 +123,7 @@ export function createCommunityNotifier(
     notifyNewMessage: (messageId) => safely('community_push_message_failed', async () => {
       const context = await repository.getMessageContext(messageId);
       if (!context) return;
-      const recipients = await repository.getMessageRecipients(context.conversation_id, context.sender_id);
+      const recipients = filterByNotifyLevel(context, await repository.getMessageRecipients(context.conversation_id, context.sender_id));
       if (context.request_status === 'pending') {
         // Only the requester can write into an open request, so every recipient is the one asked.
         await deliver(recipients, () => ({

@@ -68,6 +68,34 @@ export const muteSchema = z.object({
   muted_until: z.union([z.literal('forever'), z.null(), z.string().datetime({ offset: true })]),
 }).strict();
 
+// B2b: notification level (Alle · Erwähnungen · Aus). Old builds keep sending muted_until.
+export const NOTIFY_LEVELS = ['all', 'mentions', 'off'] as const;
+export type NotifyLevel = (typeof NOTIFY_LEVELS)[number];
+export const notifyLevelSchema = z.object({ notify_level: z.enum(NOTIFY_LEVELS) }).strict();
+export const membershipSchema = z.union([muteSchema, notifyLevelSchema]);
+
+// B2b: edit, forward, pin, roles.
+export const MESSAGE_EDIT_WINDOW_MS = 15 * 60_000;
+export const FORWARD_MAX_TARGETS = 5;
+
+export const editMessageSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
+}).strict();
+
+export const forwardSchema = z.object({
+  targets: z.array(z.object({
+    conversation_id: uuidSchema,
+    client_message_id: clientMessageIdSchema,
+  }).strict()).min(1).max(FORWARD_MAX_TARGETS)
+    .refine((targets) => new Set(targets.map((target) => target.conversation_id)).size === targets.length, {
+      message: 'Each chat only once.',
+    }),
+}).strict();
+
+export const pinSchema = z.object({ message_id: uuidSchema }).strict();
+
+export const memberRoleSchema = z.object({ role: z.enum(['admin', 'member']) }).strict();
+
 export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 
 // B2a: a single emoji (any, incl. skin tones, ZWJ sequences, flags and keycaps).

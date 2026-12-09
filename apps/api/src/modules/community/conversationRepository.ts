@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 import { callCommunityFunction } from './dbFunctions.js';
 import type { KeysetCursor } from './cursor.js';
-import type { SendMessageInput } from './conversationSchemas.js';
+import type { NotifyLevel, SendMessageInput } from './conversationSchemas.js';
 
 export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply';
 
@@ -22,8 +22,10 @@ export type ConversationRow = {
   title: string | null;
   created_at: string;
   sort_at: string;
-  my_role: 'owner' | 'member';
+  my_role: MemberRole;
   muted_until: string | null;
+  /** B2b: stored notification level (null = derived from muted_until). */
+  notify_level?: NotifyLevel | null;
   member_count: number;
   unread_count: number;
   can_send: boolean;
@@ -39,11 +41,13 @@ export type ConversationRow = {
   group_description?: string | null;
 };
 
+export type MemberRole = 'owner' | 'admin' | 'member';
+
 export type MemberRow = {
   id: string;
   username: string;
   avatar_path: string | null;
-  role: 'owner' | 'member';
+  role: MemberRole;
   joined_at: string;
 };
 
@@ -70,7 +74,22 @@ export type MessageRow = {
   reactions?: ReactionSummary[] | null;
   /** B2a: last change (recall, reaction); changes cursor. */
   updated_at?: string | null;
+  /** B2b: edited within the 15-minute window / forwarded from another chat. */
+  edited?: boolean;
+  forwarded?: boolean;
 };
+
+/** B2b: a pinned message as the pin bar shows it. */
+export type PinnedRow = {
+  message_id: string;
+  pinned_at: string;
+  sender_id: string | null;
+  sender_username: string | null;
+  kind: MessageKind;
+  body: string | null;
+};
+
+export type PinResult = { changed: boolean; dropped_message_id?: string | null };
 
 export type ReplyToPayload = {
   id: string;
@@ -129,6 +148,14 @@ export type ConversationRepository = {
   listReactions(userId: string, conversationId: string, messageId: string, limit: number): Promise<ReactionRow[]>;
   /** "Für mich löschen"; false when the message is not in a conversation the user is in. */
   hideMessage(userId: string, conversationId: string, messageId: string): Promise<boolean>;
+  /** B2b */
+  editMessage(userId: string, conversationId: string, messageId: string, body: string): Promise<{ changed: boolean }>;
+  forwardMessage(userId: string, messageId: string, targetConversationId: string, clientMessageId: string): Promise<SendMessageResult>;
+  setPin(userId: string, conversationId: string, messageId: string, pinned: boolean): Promise<PinResult>;
+  listPins(userId: string, conversationId: string): Promise<PinnedRow[]>;
+  setMemberRole(userId: string, conversationId: string, memberId: string, role: 'admin' | 'member'): Promise<{ changed: boolean }>;
+  /** Stores the level and keeps muted_until in step for old builds. False when not an active member. */
+  setNotifyLevel(userId: string, conversationId: string, level: NotifyLevel): Promise<boolean>;
 };
 
 type Queryable = Pick<pg.Pool, 'query'>;
@@ -154,6 +181,10 @@ const CONVERSATION_SELECT = `
     coalesce(conversation.last_message_at, conversation.created_at)::text as sort_at,
     me.role as my_role,
     me.muted_until::text as muted_until,
+    (
+      select preference.notify_level from public.community_member_preferences as preference
+      where preference.conversation_id = conversation.id and preference.user_id = $1
+    ) as notify_level,
     (
       select count(*)::int from public.conversation_members as active
       where active.conversation_id = conversation.id and active.left_at is null
@@ -247,7 +278,9 @@ const MESSAGE_SELECT = `
       'available', quoted_blocked.blocked is null
     ) end as reply_to,
     coalesce(reaction_summary.items, '[]'::jsonb) as reactions,
-    message.updated_at::text as updated_at
+    message.updated_at::text as updated_at,
+    message.edited_at is not null as edited,
+    message.forwarded
   from public.messages as message
   left join public.profiles as sender on sender.id = message.sender_id
   left join public.videos as video on video.id = message.video_id
@@ -316,7 +349,7 @@ export function createConversationRepository(db: Queryable | null = null): Conve
         from public.conversation_members as member
         join public.profiles as profile on profile.id = member.user_id
         where member.conversation_id = $1 and member.left_at is null
-        order by (member.role = 'owner') desc, member.joined_at asc, profile.id asc
+        order by (member.role = 'owner') desc, (member.role = 'admin') desc, member.joined_at asc, profile.id asc
       `, [conversationId]);
       return result.rows;
     },
@@ -488,6 +521,11 @@ export function createConversationRepository(db: Queryable | null = null): Conve
         input_conversation_id: conversationId,
         input_muted_until: mutedUntil,
       });
+      // Old builds only know on/off: their choice replaces a stored level.
+      await pool().query(
+        'delete from public.community_member_preferences where conversation_id = $2 and user_id = $1',
+        [userId, conversationId],
+      );
     },
 
     async deleteMessage(userId, messageId) {
@@ -590,6 +628,80 @@ export function createConversationRepository(db: Queryable | null = null): Conve
         select 1 from public.community_hidden_messages where user_id = $1 and message_id = $2
       `, [userId, messageId]);
       return (existing.rowCount ?? 0) > 0;
+    },
+
+    async editMessage(userId, conversationId, messageId, body) {
+      return rpc<{ changed: boolean }>('community_edit_message', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_message_id: messageId,
+        input_body: body,
+      });
+    },
+
+    async forwardMessage(userId, messageId, targetConversationId, clientMessageId) {
+      return rpc<SendMessageResult>('community_forward_message', {
+        input_user_id: userId,
+        input_message_id: messageId,
+        input_target_conversation_id: targetConversationId,
+        input_client_message_id: clientMessageId,
+      });
+    },
+
+    async setPin(userId, conversationId, messageId, pinned) {
+      return rpc<PinResult>('community_set_pin', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_message_id: messageId,
+        input_pinned: pinned,
+      });
+    },
+
+    async listPins(userId, conversationId) {
+      const result = await pool().query<PinnedRow>(`
+        select pin.message_id,
+          pin.pinned_at::text as pinned_at,
+          message.sender_id,
+          sender.username as sender_username,
+          message.kind,
+          left(message.body, 140) as body
+        from public.community_pinned_messages as pin
+        join public.messages as message on message.id = pin.message_id
+        left join public.profiles as sender on sender.id = message.sender_id
+        where pin.conversation_id = $2
+          and message.deleted_at is null
+          and ${NOT_BLOCKED_BY_ME('message.sender_id')}
+          and ${NOT_HIDDEN_FOR_ME('message.id')}
+        order by pin.pinned_at desc, pin.message_id desc
+        limit 3
+      `, [userId, conversationId]);
+      return result.rows;
+    },
+
+    async setMemberRole(userId, conversationId, memberId, role) {
+      return rpc<{ changed: boolean }>('community_set_member_role', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_member_id: memberId,
+        input_role: role,
+      });
+    },
+
+    async setNotifyLevel(userId, conversationId, level) {
+      // One statement: membership check, muted_until for old builds ("Aus" = muted) and the level.
+      const result = await pool().query(`
+        with member as (
+          update public.conversation_members
+          set muted_until = case when $3 = 'off' then 'infinity'::timestamptz end
+          where conversation_id = $2 and user_id = $1 and left_at is null
+          returning conversation_id
+        )
+        insert into public.community_member_preferences (conversation_id, user_id, notify_level)
+        select conversation_id, $1, $3 from member
+        on conflict (conversation_id, user_id) do update
+          set notify_level = excluded.notify_level, updated_at = now()
+      `, [userId, conversationId, level]);
+      return (result.rowCount ?? 0) > 0;
     },
   };
 }

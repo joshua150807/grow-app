@@ -4,6 +4,9 @@ import { callCommunityFunction } from './dbFunctions.js';
 
 export type PushRecipient = { user_id: string; token: string };
 
+/** B2b: message recipients carry their level; "mentions" only gets mentions and replies to them. */
+export type MessagePushRecipient = PushRecipient & { username?: string | null; notify_level?: 'all' | 'mentions' };
+
 export type MessagePushContext = {
   id: string;
   kind: 'text' | 'video_share' | 'post_share' | 'story_reply';
@@ -15,6 +18,8 @@ export type MessagePushContext = {
   conversation_title: string | null;
   /** S18b: an open request gets a neutral push without the text. */
   request_status?: 'pending' | 'accepted' | 'declined' | null;
+  /** B2b: author of the quoted message (replies reach "Erwähnungen" members). */
+  reply_to_sender_id?: string | null;
 };
 
 /** B2a: reaction push; the recipient is the author of the message. */
@@ -39,7 +44,7 @@ export type PushRepository = {
   deleteToken(userId: string, token: string): Promise<void>;
   deleteTokens(tokens: string[]): Promise<void>;
   getMessageContext(messageId: string): Promise<MessagePushContext | null>;
-  getMessageRecipients(conversationId: string, senderId: string): Promise<PushRecipient[]>;
+  getMessageRecipients(conversationId: string, senderId: string): Promise<MessagePushRecipient[]>;
   getUserTokensUnlessBlocked(userId: string, otherUserId: string): Promise<PushRecipient[]>;
   getUsername(userId: string): Promise<string | null>;
   getReportContext(reportId: string): Promise<ReportPushContext | null>;
@@ -90,10 +95,12 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           sender.username as sender_username,
           conversation.type as conversation_type,
           conversation.title as conversation_title,
-          conversation.request_status
+          conversation.request_status,
+          quoted.sender_id as reply_to_sender_id
         from public.messages as message
         join public.conversations as conversation on conversation.id = message.conversation_id
         left join public.profiles as sender on sender.id = message.sender_id
+        left join public.messages as quoted on quoted.id = message.reply_to_id
         where message.id = $1
           and message.deleted_at is null
           and message.kind in ('text', 'video_share', 'post_share', 'story_reply')
@@ -103,14 +110,19 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
     },
 
     async getMessageRecipients(conversationId, senderId) {
-      const result = await pool().query<PushRecipient>(`
-        select token.user_id, token.token
+      const result = await pool().query<MessagePushRecipient>(`
+        select token.user_id, token.token, profile.username,
+          coalesce(preference.notify_level, 'all') as notify_level
         from public.conversation_members as member
         join public.push_tokens as token on token.user_id = member.user_id
+        left join public.profiles as profile on profile.id = member.user_id
+        left join public.community_member_preferences as preference
+          on preference.conversation_id = member.conversation_id and preference.user_id = member.user_id
         where member.conversation_id = $1
           and member.left_at is null
           and member.user_id <> $2
           and (member.muted_until is null or member.muted_until <= now())
+          and coalesce(preference.notify_level, 'all') <> 'off'
           and ${NOT_BLOCKED('member.user_id', '$2')}
       `, [conversationId, senderId]);
       return result.rows;

@@ -87,6 +87,12 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     removeReaction: vi.fn(async () => true),
     listReactions: vi.fn(async () => []),
     hideMessage: vi.fn(async () => true),
+    editMessage: vi.fn(async () => ({ changed: true })),
+    forwardMessage: vi.fn(async () => ({ message_id: messageId, inserted: true })),
+    setPin: vi.fn(async () => ({ changed: true })),
+    listPins: vi.fn(async () => []),
+    setMemberRole: vi.fn(async () => ({ changed: true })),
+    setNotifyLevel: vi.fn(async () => true),
     ...overrides,
   };
 }
@@ -318,7 +324,7 @@ describe('community conversations API', () => {
     expect(repo.markRead).toHaveBeenCalledWith(me.id, conversationId, messageId);
 
     const forever = await server.inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { muted_until: 'forever' } });
-    expect(forever.json()).toEqual({ membership: { muted_until: 'infinity' } });
+    expect(forever.json()).toEqual({ membership: { muted_until: 'infinity', notify_level: 'off' } });
     expect(repo.setMute).toHaveBeenCalledWith(me.id, conversationId, 'infinity');
     const unmute = await server.inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { muted_until: null } });
     expect(unmute.statusCode).toBe(200);
@@ -464,5 +470,123 @@ describe('message requests (S18b)', () => {
   it('stays behind the community switch', async () => {
     const response = await app(repository(), { communityEnabled: false }).inject({ method: 'GET', url: '/v1/conversations/requests', headers });
     expect(response.statusCode).toBe(404);
+  });
+});
+
+describe('B2b: edit, forward, pin, roles, notify level', () => {
+  const other = '66666666-6666-4666-8666-666666666666';
+  const messageUrl = `/v1/conversations/${conversationId}/messages/${messageId}`;
+
+  function appWithPush(repo: ConversationRepository) {
+    const notifyNewMessage = vi.fn(async () => undefined);
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      conversationService: createConversationService(repo, signAvatars),
+      communityNotifier: { notifyNewMessage } as never,
+    } as Parameters<typeof buildApp>[0]);
+    return { server, notifyNewMessage };
+  }
+
+  it.each([
+    ['PATCH', messageUrl],
+    ['POST', `${messageUrl}/forward`],
+    ['PUT', `/v1/conversations/${conversationId}/pins`],
+    ['DELETE', `/v1/conversations/${conversationId}/pins/${messageId}`],
+    ['PATCH', `/v1/conversations/${conversationId}/members/${peerId}`],
+  ] as const)('requires auth for %s %s', async (method, url) => {
+    expect((await app(repository()).inject({ method, url })).statusCode).toBe(401);
+  });
+
+  it('edits and returns the message with "edited"', async () => {
+    const repo = repository({ getMessage: vi.fn(async () => messageRow({ body: 'Neu', edited: true, updated_at: '2026-12-01 10:06:00+00' })) });
+    const response = await app(repo).inject({ method: 'PATCH', url: messageUrl, headers, payload: { body: '  Neu ' } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().message).toMatchObject({ body: 'Neu', edited: true, forwarded: false });
+    expect(repo.editMessage).toHaveBeenCalledWith(me.id, conversationId, messageId, 'Neu');
+  });
+
+  it('maps the closed edit window and validates the body', async () => {
+    const late = repository({ editMessage: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'GREDT' }); }) });
+    const response = await app(late).inject({ method: 'PATCH', url: messageUrl, headers, payload: { body: 'Zu spät' } });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error.code).toBe('EDIT_WINDOW_OVER');
+    for (const payload of [{ body: '' }, { body: 'x'.repeat(2001) }, { body: 'ok', extra: true }]) {
+      expect((await app(repository()).inject({ method: 'PATCH', url: messageUrl, headers, payload })).statusCode).toBe(400);
+    }
+  });
+
+  it('forwards per chat, pushes only new messages and reports refusals', async () => {
+    const forwardMessage = vi.fn(async (_user: string, _message: string, target: string) => {
+      if (target === other) throw Object.assign(new Error('x'), { code: 'GRBLK' });
+      return { message_id: '77777777-7777-4777-8777-777777777777', inserted: true };
+    });
+    const repo = repository({ getMessage: vi.fn(async () => messageRow()), forwardMessage });
+    const { server, notifyNewMessage } = appWithPush(repo);
+    const response = await server.inject({
+      method: 'POST', url: `${messageUrl}/forward`, headers, payload: { targets: [
+        { conversation_id: peerId, client_message_id: 'client-fw-0001' },
+        { conversation_id: other, client_message_id: 'client-fw-0002' },
+      ] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().results).toEqual([
+      { conversation_id: peerId, status: 'sent', message_id: '77777777-7777-4777-8777-777777777777' },
+      { conversation_id: other, status: 'failed', error_code: 'USER_BLOCKED' },
+    ]);
+    expect(notifyNewMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('limits forwarding to 5 distinct chats and forwardable messages', async () => {
+    const target = (index: number, id = `0000000${index}-0000-4000-8000-000000000000`) => ({ conversation_id: id, client_message_id: `client-fw-000${index}` });
+    const tooMany = { targets: [1, 2, 3, 4, 5, 6].map((index) => target(index)) };
+    const twice = { targets: [target(1, peerId), target(2, peerId)] };
+    for (const payload of [tooMany, twice, { targets: [] }]) {
+      expect((await app(repository()).inject({ method: 'POST', url: `${messageUrl}/forward`, headers, payload })).statusCode).toBe(400);
+    }
+    const story = repository({ getMessage: vi.fn(async () => messageRow({ kind: 'story_reply' })) });
+    const refused = await app(story).inject({ method: 'POST', url: `${messageUrl}/forward`, headers, payload: { targets: [target(1, peerId)] } });
+    expect(refused.statusCode).toBe(400);
+    expect(story.forwardMessage).not.toHaveBeenCalled();
+  });
+
+  it('pins and unpins and returns the pin bar', async () => {
+    const pins = [{ message_id: messageId, pinned_at: '2026-12-01 10:07:00+00', sender_id: peerId, sender_username: 'bravo', kind: 'text' as const, body: 'Merken' }];
+    const repo = repository({ listPins: vi.fn(async () => pins) });
+    const pinned = await app(repo).inject({ method: 'PUT', url: `/v1/conversations/${conversationId}/pins`, headers, payload: { message_id: messageId } });
+    expect(pinned.statusCode).toBe(200);
+    expect(pinned.json().pinned_messages).toEqual([{ message_id: messageId, pinned_at: '2026-12-01 10:07:00+00', sender: { id: peerId, username: 'bravo' }, kind: 'text', body: 'Merken' }]);
+    expect(repo.setPin).toHaveBeenCalledWith(me.id, conversationId, messageId, true);
+
+    await app(repo).inject({ method: 'DELETE', url: `/v1/conversations/${conversationId}/pins/${messageId}`, headers });
+    expect(repo.setPin).toHaveBeenLastCalledWith(me.id, conversationId, messageId, false);
+
+    const forbidden = repository({ setPin: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'GRFOR' }); }) });
+    const response = await app(forbidden).inject({ method: 'PUT', url: `/v1/conversations/${conversationId}/pins`, headers, payload: { message_id: messageId } });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error.message).toBe('Only group admins can pin messages.');
+  });
+
+  it('changes member roles (owner only, admin or member)', async () => {
+    const repo = repository();
+    const response = await app(repo).inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/members/${peerId}`, headers, payload: { role: 'admin' } });
+    expect(response.statusCode).toBe(200);
+    expect(repo.setMemberRole).toHaveBeenCalledWith(me.id, conversationId, peerId, 'admin');
+    const owner = await app(repo).inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/members/${peerId}`, headers, payload: { role: 'owner' } });
+    expect(owner.statusCode).toBe(400);
+  });
+
+  it('sets the notification level and shows it on the chat', async () => {
+    const repo = repository({ getConversation: vi.fn(async () => ({ ...conversationRow, notify_level: 'mentions' as const })) });
+    const response = await app(repo).inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { notify_level: 'mentions' } });
+    expect(response.json()).toEqual({ membership: { muted_until: null, notify_level: 'mentions' } });
+    expect(repo.setNotifyLevel).toHaveBeenCalledWith(me.id, conversationId, 'mentions');
+    const chat = await app(repo).inject({ method: 'GET', url: `/v1/conversations/${conversationId}`, headers });
+    expect(chat.json().conversation).toMatchObject({ notify_level: 'mentions', pinned_messages: [] });
+
+    const outsider = repository({ setNotifyLevel: vi.fn(async () => false) });
+    expect((await app(outsider).inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { notify_level: 'off' } })).statusCode).toBe(404);
+    expect((await app(repo).inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { notify_level: 'loud' } })).statusCode).toBe(400);
   });
 });
