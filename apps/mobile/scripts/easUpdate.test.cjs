@@ -52,3 +52,23 @@ test('quotes every eas argument for cmd.exe on Windows so messages stay one argu
   assert.deepEqual(shellArgs(args, 'darwin'), args);
   assert.deepEqual(shellArgs(args, 'linux'), args);
 });
+
+test('uploads Sentry source maps after an update only when a token is available', () => {
+  const { uploadSentrySourcemaps } = require('./eas-update.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eas-sentry-'));
+  const calls = [];
+  const spawn = (cmd, args, options) => { calls.push([cmd, args, options.cwd]); return { status: 0 }; };
+  const log = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(uploadSentrySourcemaps(dir, { env: {}, spawn, platform: 'linux' }), false);
+    assert.equal(calls.length, 0);
+    fs.writeFileSync(path.join(dir, '.env.local'), 'SENTRY_AUTH_TOKEN=sntrys_test\n');
+    assert.equal(uploadSentrySourcemaps(dir, { env: {}, spawn, platform: 'linux' }), true);
+    assert.deepEqual(calls, [['npx', ['sentry-expo-upload-sourcemaps', 'dist'], dir]]);
+    assert.equal(uploadSentrySourcemaps(dir, { env: {}, spawn: () => ({ status: 1 }), platform: 'linux' }), false);
+  } finally {
+    console.log = log;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
