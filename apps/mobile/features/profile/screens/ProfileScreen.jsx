@@ -31,6 +31,7 @@ import {
 } from '../profileEdit';
 import { isProfileApiV1Enabled, updateMyProfileV1 } from '../services/profiles';
 import MyProfileSocialView from '../../social/screens/MyProfileSocialView';
+import { refreshGrowPointsOnFocus } from '../../gamification/services/growPointsRefresh';
 import { useSocialAvailability } from '../../social/socialAvailability';
 
 const MOCK_GROW_COINS = 0;
@@ -246,9 +247,10 @@ export default function ProfileScreen() {
     if (!hasFocusedProfileRef.current) {
       hasFocusedProfileRef.current = true;
     } else if (profileApiV1Enabled) {
-      reloadProfile?.().catch(() => {});
+      // Throttled (see growPointsRefresh.js): awards already refresh the balance right away.
+      refreshGrowPointsOnFocus();
     }
-  }, [profileApiV1Enabled, reloadProfile]));
+  }, [profileApiV1Enabled]));
 
   const handleAvatarImageError = useCallback(() => {
     setAvatarImageFailed(true);
