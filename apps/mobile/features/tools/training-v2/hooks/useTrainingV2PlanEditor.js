@@ -18,9 +18,9 @@ import {
   trainingV2EditorReducer,
 } from '../models/trainingV2EditorModel';
 
-export function useTrainingV2PlanEditor(planId) {
+export function useTrainingV2PlanEditor(planId, initialCategory = 'gym') {
   const mode = planId ? 'edit' : 'create';
-  const [state, setState] = useState(createEmptyEditorState);
+  const [state, setState] = useState(() => createEmptyEditorState(initialCategory));
   const [initialState, setInitialState] = useState(() => (mode === 'create' ? state : null));
   const [expectedVersion, setExpectedVersion] = useState(null);
   const [loading, setLoading] = useState(mode === 'edit');

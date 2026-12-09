@@ -31,6 +31,14 @@ const LIST_CONTENT_STYLE = { paddingHorizontal: LIST_GUTTER };
 // sideways before an item is lifted, so the swipe-back can take over.
 const SWIPE_BACK_FAIL_OFFSET = s(15);
 
+export function unlockNativeScroll(scrollView) {
+  try {
+    scrollView?.setNativeProps?.({ scrollEnabled: true });
+  } catch (_error) {
+    // The view may already be unmounted; nothing to unlock then.
+  }
+}
+
 function ReorderableRow({ item, index, renderItem, isEditing, onStartEditing, onStopEditing }) {
   // Starts the library drag: the held item sticks to the finger and follows it in the same touch.
   const drag = useReorderableDrag();
@@ -72,6 +80,14 @@ export default function ReorderableToolScrollView({
   showsVerticalScrollIndicator = false,
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const scrollRef = useRef(null);
+  // The library locks scrolling with setNativeProps when a drag starts and only unlocks it when
+  // the pan gesture state changes afterwards. A hold that is interrupted (tab switch, navigation,
+  // a long press that never turns into a pan) can leave the screen unable to scroll, so unlock it
+  // ourselves whenever the screen gains focus or a drag/edit session ends.
+  const unlockScroll = useCallback(() => {
+    unlockNativeScroll(scrollRef.current);
+  }, []);
   const panGesture = useMemo(
     () => Gesture.Pan().failOffsetX([-SWIPE_BACK_FAIL_OFFSET, SWIPE_BACK_FAIL_OFFSET]),
     [],
@@ -89,15 +105,23 @@ export default function ReorderableToolScrollView({
   const stopEditing = useCallback(() => {
     void triggerHaptic('selection');
     setIsEditing(false);
-  }, []);
+    unlockScroll();
+  }, [unlockScroll]);
 
-  // Leaving the screen closes edit mode.
-  useFocusEffect(useCallback(() => () => setIsEditing(false), []));
+  // Coming back to the screen unlocks scrolling; leaving it closes edit mode.
+  useFocusEffect(useCallback(() => {
+    unlockScroll();
+    return () => {
+      setIsEditing(false);
+      unlockScroll();
+    };
+  }, [unlockScroll]));
 
   const handleReorder = useCallback(({ from, to }) => {
+    unlockScroll();
     if (from === to) return;
     onReorderRef.current?.(reorderItems(dataRef.current, from, to));
-  }, []);
+  }, [unlockScroll]);
 
   const renderRow = useCallback(({ item, index }) => (
     <ReorderableRow
@@ -112,6 +136,7 @@ export default function ReorderableToolScrollView({
 
   return (
     <ScrollViewContainer
+      ref={scrollRef}
       contentContainerStyle={contentContainerStyle}
       showsVerticalScrollIndicator={showsVerticalScrollIndicator}
       keyboardShouldPersistTaps="handled"

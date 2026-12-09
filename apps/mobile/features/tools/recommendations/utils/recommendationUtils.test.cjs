@@ -129,3 +129,9 @@ test('list helpers toggle and add ids', () => {
   assert.deepEqual(utils.toggleIdInList(['a'], 'b'), ['a', 'b']);
   assert.deepEqual(utils.addIdToList(['a'], 'a'), ['a']);
 });
+
+test('explains the Grow Score with the item reason, falling back to the "Warum Grow?" text', () => {
+  assert.match(utils.getGrowScoreExplanation({ scoreReason: 'Sehr praxisnah.', why: 'Anders.' }), /redaktionelle Bewertung.*Sehr praxisnah\./);
+  assert.match(utils.getGrowScoreExplanation({ why: 'Klassiker.' }), /Klassiker\.$/);
+  assert.match(utils.getGrowScoreExplanation({}), /von 0 bis 10\.$/);
+});

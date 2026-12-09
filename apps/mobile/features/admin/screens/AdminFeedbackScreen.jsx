@@ -24,6 +24,7 @@ import AdminFeedbackCard from "../components/AdminFeedbackCard";
 import AdminLoadingState from "../components/AdminLoadingState";
 import AdminEmptyState from "../components/AdminEmptyState";
 import ImageLightboxModal from "../../../components/ImageLightboxModal";
+import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
 export default function AdminFeedbackScreen() {
   const [feedbacks, setFeedbacks] = useState([]);
@@ -141,9 +142,7 @@ export default function AdminFeedbackScreen() {
         }
       >
         <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={s(24)} color={COLORS.softGold} />
-          </Pressable>
+          <View style={styles.backSpacer} />
 
           <View style={styles.headerTextBox}>
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
@@ -195,11 +194,14 @@ export default function AdminFeedbackScreen() {
         initialIndex={lightbox.index}
         onClose={() => setLightbox((value) => ({ ...value, visible: false }))}
       />
+      <AdminFloatingBackButton />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Keeps the header layout; the real back button floats above (AdminFloatingBackButton).
+  backSpacer: { width: s(42), height: s(42) },
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,

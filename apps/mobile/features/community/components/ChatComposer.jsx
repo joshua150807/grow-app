@@ -4,12 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
+import ScheduleMessageSheet from './ScheduleMessageSheet';
 
 export const MESSAGE_MAX_LENGTH = 2000;
 const COUNTER_THRESHOLD = 1800;
 
-export default function ChatComposer({ onSend, disabledReason = null }) {
+export default function ChatComposer({ onSend, onSchedule = null, disabledReason = null }) {
   const [text, setText] = useState('');
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const canSend = !disabledReason && text.trim().length > 0;
 
   if (disabledReason) {
@@ -24,6 +26,21 @@ export default function ChatComposer({ onSend, disabledReason = null }) {
   const handleSend = () => {
     if (!canSend) return;
     if (onSend(text)) setText('');
+  };
+
+  // Long press on send: choose when the message goes out ("Nachricht planen").
+  const handleLongPress = () => {
+    if (!canSend || !onSchedule) return;
+    setScheduleOpen(true);
+  };
+
+  const handleSchedule = async (date) => {
+    const error = await onSchedule(text, date);
+    if (!error) {
+      setText('');
+      setScheduleOpen(false);
+    }
+    return error;
   };
 
   return (
@@ -45,14 +62,27 @@ export default function ChatComposer({ onSend, disabledReason = null }) {
       </View>
       <Pressable
         onPress={handleSend}
+        onLongPress={onSchedule ? handleLongPress : undefined}
+        delayLongPress={350}
         disabled={!canSend}
         style={({ pressed }) => [styles.sendButton, !canSend && styles.sendButtonDisabled, pressed && styles.pressed]}
         accessibilityRole="button"
         accessibilityLabel="Senden"
+        accessibilityHint={onSchedule ? 'Lange drücken, um die Nachricht zu planen' : undefined}
         accessibilityState={{ disabled: !canSend }}
+        accessibilityActions={onSchedule && canSend ? [{ name: 'longpress', label: 'Nachricht planen' }] : undefined}
+        onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') handleLongPress(); }}
       >
         <Ionicons name="arrow-up" size={s(20)} color={COLORS.background} />
       </Pressable>
+      {onSchedule ? (
+        <ScheduleMessageSheet
+          visible={scheduleOpen}
+          messagePreview={text.trim()}
+          onSchedule={handleSchedule}
+          onClose={() => setScheduleOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }

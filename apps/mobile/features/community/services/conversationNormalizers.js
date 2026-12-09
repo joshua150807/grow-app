@@ -122,6 +122,9 @@ export function normalizeConversation(raw) {
     canSend: raw.can_send === true,
     createdAt: nullableText(raw.created_at),
     // S18b message request: null for ordinary chats.
+    // Groups: picture and description set by the group admin.
+    groupAvatarUrl: type === 'group' ? nullableText(raw.group_avatar_url) : null,
+    description: type === 'group' ? nullableText(raw.description) : null,
     request: raw.request && typeof raw.request === 'object'
       ? { status: raw.request.status === 'accepted' ? 'accepted' : 'pending', fromMe: raw.request.from_me === true }
       : null,
@@ -164,4 +167,34 @@ export function normalizeConversationDetails(payload) {
 export function normalizeUnreadCount(payload) {
   const value = payload?.unread_count;
   return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+// Scheduled messages ("Nachricht planen"): only the sender sees them until they are sent.
+export function normalizeScheduledMessage(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || typeof raw.send_at !== 'string') return null;
+  return {
+    id: raw.id,
+    conversationId: nullableText(raw.conversation_id),
+    clientMessageId: nullableText(raw.client_message_id),
+    body: typeof raw.body === 'string' ? raw.body : '',
+    sendAt: raw.send_at,
+    status: nullableText(raw.status) ?? 'pending',
+  };
+}
+
+export function normalizeScheduledMessageList(payload) {
+  if (!Array.isArray(payload?.scheduled_messages)) throw new CommunityResponseError();
+  return payload.scheduled_messages.map(normalizeScheduledMessage).filter(Boolean);
+}
+
+export function normalizeCreatedScheduledMessage(payload) {
+  const message = normalizeScheduledMessage(payload?.scheduled_message);
+  if (!message) throw new CommunityResponseError();
+  return message;
+}
+
+export function normalizeGroupAvatarUpload(payload) {
+  const upload = payload?.upload;
+  if (!upload || typeof upload.path !== 'string' || typeof upload.token !== 'string') throw new CommunityResponseError();
+  return { path: upload.path, token: upload.token };
 }

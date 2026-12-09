@@ -167,3 +167,21 @@ test('reports network errors, invalid JSON and missing sessions with stable code
     await assert.rejects(loadClient({ sessionError: new Error('x') }).requestApiV1('/v1/x'), (error) => error.code === 'API_SESSION_ERROR');
   });
 });
+
+// A request whose connection died (e.g. while the app was in the background) used to hang for
+// minutes; it now fails as a network error after API_V1_TIMEOUT_MS and aborts the fetch.
+test('requestApiV1 times out a stalled request and aborts it', async (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const client = loadClient();
+  let signal;
+  await withEnv('https://api.example.com', () => withFetch((_url, init) => {
+    signal = init.signal;
+    return new Promise(() => {});
+  }, async () => {
+    const pending = client.requestApiV1('/v1/posts', { method: 'POST', body: {} });
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    context.mock.timers.tick(client.API_V1_TIMEOUT_MS);
+    await assert.rejects(pending, (error) => error.code === 'API_NETWORK_ERROR');
+    assert.equal(signal.aborted, true);
+  }));
+});

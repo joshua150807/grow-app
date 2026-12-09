@@ -92,6 +92,7 @@ export function TrainingV2TargetSetEditorRow({
             type: 'MOVE_TARGET_SET', logicalUnitKey, logicalTargetExerciseKey,
             logicalTargetSetKey: targetSet.logicalTargetSetKey, direction: 'up',
           })}
+          hitSlop={8}
           style={styles.iconButton}
         >
           <Text style={styles.iconButtonText}>↑</Text>
@@ -103,6 +104,7 @@ export function TrainingV2TargetSetEditorRow({
             type: 'MOVE_TARGET_SET', logicalUnitKey, logicalTargetExerciseKey,
             logicalTargetSetKey: targetSet.logicalTargetSetKey, direction: 'down',
           })}
+          hitSlop={8}
           style={styles.iconButton}
         >
           <Text style={styles.iconButtonText}>↓</Text>

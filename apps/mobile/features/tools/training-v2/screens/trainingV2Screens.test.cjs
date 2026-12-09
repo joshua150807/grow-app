@@ -102,8 +102,10 @@ test('the Overview\'s Grow-Trainingspläne section shows every active template r
   const screen = read('./TrainingV2PlansScreen.jsx');
   assert.match(screen, /useTrainingV2Templates/);
   assert.match(screen, /selectTrainingV2SavedPlans\(plans\)/);
-  assert.match(screen, /templates=\{templates\}/);
-  assert.match(screen, /savedPlans=\{savedPlans\}/);
+  // Both lists are shown per plan category (Gym / Laufen / Regeneration).
+  assert.match(screen, /templates=\{categoryTemplates\}/);
+  assert.match(screen, /savedPlans=\{categoryPlans\}/);
+  assert.match(screen, /savedPlans\.filter\(\(plan\) => trainingV2PlanCategory\(plan\) === category\)/);
 });
 
 test('only the active plan gets the "Aktiv" badge — scheduled and draft plans render no status badge at all', () => {
@@ -265,7 +267,8 @@ test('own-plan detail has no Wochenziel, Vormerken or Archivieren left — only 
   // the screen itself still picks the correct server call per the API's own status gates.
   assert.match(detail, /plan\.status === 'archived' \? actions\.reactivate : actions\.activate/);
   // Warn only when a *different* plan is actually active — not unconditionally on every tap.
-  assert.match(detail, /candidate\.status === 'active' && candidate\.id !== planId/);
+  // Only an active plan of the same category is replaced (Gym + Laufen may be active together).
+  assert.match(detail, /findConflictingActiveTrainingV2Plan\(allPlans, planId, category\)/);
   assert.match(detail, /if \(!otherActivePlan\) \{/);
   assert.match(detail, /Alert\.alert\(/);
   // No optimistic local mutation of `plan` — only the hook's onSuccess (applyServerPlan, fed
@@ -343,7 +346,7 @@ test('Grow-plan detail has Speichern/Nicht mehr speichern and Jetzt aktivieren, 
   assert.match(detail, /template\.isSaved \? actions\.unsave\(\) : actions\.save\(\)/);
 
   // Warn only when a *different* plan is actually active — not unconditionally on every tap.
-  assert.match(detail, /candidate\.status === 'active' && candidate\.id !== template\.userPlanId/);
+  assert.match(detail, /findConflictingActiveTrainingV2Plan\(allPlans, template\.userPlanId, category\)/);
   assert.match(detail, /if \(!otherActivePlan\) \{/);
   assert.match(detail, /Alert\.alert\(/);
 });

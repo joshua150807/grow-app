@@ -14,7 +14,7 @@ function screen({draft=null,readDraft,plan={id:'plan',revision:{id:'r1'},weeklyG
       '../hooks/useTrainingV2History':{useTrainingV2RecentSessions:()=>({data:[]})},
       '../hooks/useTrainingV2Plans':{useTrainingV2Plans:()=>({plans:data?[data]:[],refresh(){},retry(){}})},
       '../hooks/useTrainingV2PlanDetail':{useTrainingV2PlanDetail:()=>({plan:data,refresh(){}})},
-      '../models/trainingV2ViewModel':{findActiveTrainingV2Plan:plans=>plans[0],estimateTrainingV2UnitDurationMinutes:()=>1},
+      '../models/trainingV2ViewModel':{findActiveTrainingV2Plan:plans=>plans[0],findActiveTrainingV2Plans:()=>[],trainingV2PlanCategory:()=>'gym',trainingV2PlanCategoryLabel:()=>'Gym',estimateTrainingV2UnitDurationMinutes:()=>1},
       '../services/trainingV2SessionDraftStorage':{requireTrainingV2SessionOwner:async()=>'owner',findTrainingV2SessionDraftForPlan:async()=>{reads++;return readDraft?readDraft(reads):draft;}},
     }).default;return ()=>component();
   });harness.render();

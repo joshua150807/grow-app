@@ -24,6 +24,8 @@ import type { ToolStatisticsService } from './modules/profileStatistics/toolStat
 import type { HabitCollectionService } from './modules/habitCollections/habitCollectionService.js';
 import type { ToolOrderService } from './modules/toolOrder/toolOrderService.js';
 import type { CommunitySocialService } from './modules/community/socialService.js';
+import type { GroupProfileService } from './modules/community/groupProfileService.js';
+import type { ScheduledMessageService } from './modules/community/scheduledMessageService.js';
 import type { ConversationService } from './modules/community/conversationService.js';
 import type { VideoShareService } from './modules/community/videoShareService.js';
 import type { ReportService } from './modules/community/reportService.js';
@@ -64,6 +66,8 @@ export type BuildAppOptions = {
   toolOrderService?: ToolOrderService;
   communitySocialService?: CommunitySocialService;
   conversationService?: ConversationService;
+  scheduledMessageService?: ScheduledMessageService;
+  groupProfileService?: GroupProfileService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
@@ -135,6 +139,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     toolOrderService: options.toolOrderService,
     communitySocialService: options.communitySocialService,
     conversationService: options.conversationService,
+    scheduledMessageService: options.scheduledMessageService,
+    groupProfileService: options.groupProfileService,
     videoShareService: options.videoShareService,
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,
