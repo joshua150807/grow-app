@@ -32,19 +32,29 @@ export function TrainingHistoryHeader({ title }) {
   );
 }
 
+// Laufeinheiten (Lauf-Tool) haben keine Übungen: Dauer statt „0 Übungen“.
+function runSessionMeta(session) {
+  const started = Date.parse(session.startedAt);
+  const ended = Date.parse(session.endedAt);
+  if (!Number.isFinite(started) || !Number.isFinite(ended)) return 'Lauf';
+  const minutes = Math.max(1, Math.round(((ended - started) / 1000 - (session.pausedDurationSeconds || 0)) / 60));
+  return `Lauf · ${minutes} Min.`;
+}
+
 export function TrainingHistoryCard({ session }) {
+  const isRun = session.unitType === 'run';
   return (
     <Pressable
       accessibilityRole="button"
       style={[styles.planCard, styles.cardRow]}
       onPress={() => router.push({ pathname: '/tools/training-v2-session-detail', params: { sessionId: session.id } })}
     >
-      <Ionicons name="barbell-outline" size={s(22)} color={COLORS.softGold} />
+      <Ionicons name={isRun ? 'walk-outline' : 'barbell-outline'} size={s(22)} color={COLORS.softGold} />
       <View style={styles.cardBody}>
         <Text style={styles.mtPlanCardName}>{session.unitName}</Text>
         <Text style={styles.mtPlanCardMeta}>{session.planName} · {formatTrainingDate(session)}</Text>
         <Text style={styles.mtPlanCardMeta}>
-          {session.exerciseCount} {session.exerciseCount === 1 ? 'Übung' : 'Übungen'}
+          {isRun ? runSessionMeta(session) : `${session.exerciseCount} ${session.exerciseCount === 1 ? 'Übung' : 'Übungen'}`}
           {session.status === 'incomplete' ? ' · Nicht abgeschlossen' : ''}
         </Text>
       </View>

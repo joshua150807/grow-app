@@ -3,7 +3,8 @@ import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier } from '../src/auth/types.js';
 import type { RunRecord, RunRepository } from '../src/modules/runs/runRepository.js';
 import { MAX_RUNS_PER_IMPORT, MAX_RUN_DURATION_SECONDS } from '../src/modules/runs/runSchemas.js';
-import { createRunService, mapRun, toSessionValues } from '../src/modules/runs/runService.js';
+import { AppError } from '../src/errors/appError.js';
+import { createRunService, mapRun, toSessionV2Timing, toSessionValues } from '../src/modules/runs/runService.js';
 
 const user = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const verify: AuthTokenVerifier = async (token) => (token === 'valid' ? user : null);
@@ -34,25 +35,38 @@ const record: RunRecord = {
   training_session_id: null,
   training_day_id: null,
   training_day_name: null,
+  training_session_v2_id: null,
+  training_plan_id: null,
+  training_unit_id: null,
+  training_unit_name: null,
   created_at: '2026-12-02T08:00:00.000Z',
   updated_at: '2026-12-02T08:00:00.000Z',
 };
 
-function setup(overrides: Partial<RunRepository> = {}) {
+type SessionCreate = (user: unknown, body: unknown) => Promise<{ session: { id: string }; created: boolean }>;
+
+function setup(overrides: Partial<RunRepository> = {}, sessionCreate?: SessionCreate) {
   const repository: RunRepository = {
     upsertMany: vi.fn(async (_userId, runs) => ({ created: runs.length, updated: 0, unchanged: 0 })),
     list: vi.fn(async () => [record]),
     find: vi.fn(async () => record),
     findTrainingDay: vi.fn(async () => null),
     assignToDay: vi.fn(async () => true),
+    findTrainingUnitV2: vi.fn(async () => null),
+    linkSessionV2: vi.fn(async () => true),
     ...overrides,
+  };
+  const sessions = {
+    create: vi.fn(sessionCreate ?? (async () => ({ session: { id: SESSION_V2_ID }, created: true }))),
   };
   const app = buildApp({
     authTokenVerifier: verify,
-    runService: createRunService(repository, () => NOW),
+    runService: createRunService(repository, () => NOW, () => sessions as never),
   });
-  return { app, repository };
+  return { app, repository, sessions };
 }
+
+const SESSION_V2_ID = '55555555-5555-4555-8555-555555555555';
 
 describe('POST /v1/runs/import', () => {
   it('requires authentication', async () => {
@@ -383,5 +397,131 @@ describe('toSessionValues', () => {
     expect(toSessionValues({ ...record, duration_seconds: 20, distance_meters: null })).toEqual({
       durationMinutes: 1, distanceKm: null, pace: null,
     });
+  });
+});
+
+describe('POST /v1/runs/:id/assign (Training V2)', () => {
+  const planId = '33333333-3333-4333-8333-333333333333';
+  const unitId = '44444444-4444-4444-8444-444444444444';
+  const url = `/v1/runs/${record.id}/assign`;
+  const payload = { plan_id: planId, unit_id: unitId };
+  const runUnit = { id: unitId, plan_id: planId, name: 'Lockerer Lauf', unit_type: 'run' };
+  const linked: RunRecord = {
+    ...record,
+    training_session_v2_id: SESSION_V2_ID,
+    training_plan_id: planId,
+    training_unit_id: unitId,
+    training_unit_name: 'Lockerer Lauf',
+  };
+
+  it('saves a completed V2 run session through the normal session path and links it', async () => {
+    const find = vi.fn().mockResolvedValueOnce(record).mockResolvedValueOnce(linked);
+    const { app, repository, sessions } = setup({ find, findTrainingUnitV2: vi.fn(async () => runUnit) });
+    const response = await app.inject({ method: 'POST', url, headers: auth, payload });
+    expect(response.statusCode).toBe(201);
+    expect(sessions.create).toHaveBeenCalledWith(expect.objectContaining({ id: user.id }), {
+      planId,
+      unitId,
+      status: 'completed',
+      idempotencyKey: record.id,
+      startedAt: record.started_at,
+      endedAt: record.ended_at,
+      pausedDurationSeconds: 60,
+      exercises: [],
+    });
+    expect(repository.findTrainingUnitV2).toHaveBeenCalledWith(user.id, planId, unitId);
+    expect(repository.linkSessionV2).toHaveBeenCalledWith(user.id, record.id, SESSION_V2_ID);
+    expect(response.json().run).toMatchObject({
+      training_session_v2_id: SESSION_V2_ID, training_unit_id: unitId, training_unit_name: 'Lockerer Lauf',
+    });
+    await app.close();
+  });
+
+  it('is idempotent for the same unit without creating another session', async () => {
+    const { app, sessions } = setup({ find: vi.fn(async () => linked) });
+    const response = await app.inject({ method: 'POST', url, headers: auth, payload });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().created).toBe(false);
+    expect(sessions.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('rejects a run that already belongs to another unit or to the old plan', async () => {
+    const other = { ...linked, training_unit_id: '66666666-6666-4666-8666-666666666666' };
+    const legacy = { ...record, training_session_id: '77', training_day_id: '7' };
+    for (const current of [other, legacy]) {
+      const { app, sessions } = setup({ find: vi.fn(async () => current) });
+      const response = await app.inject({ method: 'POST', url, headers: auth, payload });
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.code).toBe('RUN_ALREADY_ASSIGNED');
+      expect(sessions.create).not.toHaveBeenCalled();
+      await app.close();
+    }
+  });
+
+  it('blocks the old day assignment for runs linked to a V2 unit', async () => {
+    const { app, repository } = setup({ find: vi.fn(async () => linked) });
+    const response = await app.inject({ method: 'POST', url, headers: auth, payload: { day_id: '7' } });
+    expect(response.statusCode).toBe(409);
+    expect(repository.assignToDay).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('returns 404 for units outside the own plans and 400 for non-run units', async () => {
+    let ctx = setup();
+    let response = await ctx.app.inject({ method: 'POST', url, headers: auth, payload });
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.code).toBe('TRAINING_UNIT_NOT_FOUND');
+    expect(ctx.sessions.create).not.toHaveBeenCalled();
+    await ctx.app.close();
+
+    ctx = setup({ findTrainingUnitV2: vi.fn(async () => ({ ...runUnit, unit_type: 'strength' })) });
+    response = await ctx.app.inject({ method: 'POST', url, headers: auth, payload });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('TRAINING_UNIT_NOT_RUN');
+    expect(ctx.sessions.create).not.toHaveBeenCalled();
+    await ctx.app.close();
+  });
+
+  it('maps an idempotency conflict (parallel assignment) to RUN_ALREADY_ASSIGNED', async () => {
+    const { app, repository } = setup(
+      { findTrainingUnitV2: vi.fn(async () => runUnit) },
+      async () => { throw new AppError(409, 'TRAINING_SESSION_CONFLICT', 'conflict'); },
+    );
+    const response = await app.inject({ method: 'POST', url, headers: auth, payload });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('RUN_ALREADY_ASSIGNED');
+    expect(repository.linkSessionV2).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('reports a lost link race as conflict', async () => {
+    const elsewhere = { ...linked, training_session_v2_id: '88888888-8888-4888-8888-888888888888' };
+    const find = vi.fn().mockResolvedValueOnce(record).mockResolvedValueOnce(elsewhere);
+    const { app } = setup({
+      find, findTrainingUnitV2: vi.fn(async () => runUnit), linkSessionV2: vi.fn(async () => false),
+    });
+    const response = await app.inject({ method: 'POST', url, headers: auth, payload });
+    expect(response.statusCode).toBe(409);
+    await app.close();
+  });
+
+  it('rejects mixed or incomplete bodies', async () => {
+    for (const body of [{ plan_id: planId }, { ...payload, day_id: '7' }, { plan_id: 'x', unit_id: unitId }]) {
+      const { app, sessions } = setup({ findTrainingUnitV2: vi.fn(async () => runUnit) });
+      const response = await app.inject({ method: 'POST', url, headers: auth, payload: body });
+      expect(response.statusCode).toBe(400);
+      expect(sessions.create).not.toHaveBeenCalled();
+      await app.close();
+    }
+  });
+});
+
+describe('toSessionV2Timing', () => {
+  it('uses the run times and stores the difference to the active duration as pause', () => {
+    expect(toSessionV2Timing(record)).toEqual({
+      startedAt: record.started_at, endedAt: record.ended_at, pausedDurationSeconds: 60,
+    });
+    expect(toSessionV2Timing({ ...record, duration_seconds: 1900 }).pausedDurationSeconds).toBe(0);
   });
 });

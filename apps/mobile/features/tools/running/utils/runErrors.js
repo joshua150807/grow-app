@@ -41,7 +41,10 @@ export function assignErrorMessage(error) {
     case 'TRAINING_DAY_NOT_FOUND':
       return 'Dieser Trainingstag existiert nicht mehr. Bitte öffne deinen Trainingsplan neu.';
     case 'TRAINING_DAY_NOT_RUN':
+    case 'TRAINING_UNIT_NOT_RUN':
       return 'Läufe können nur für Lauf-Einheiten eingetragen werden.';
+    case 'TRAINING_UNIT_NOT_FOUND':
+      return 'Diese Einheit gibt es in deinem Plan nicht mehr. Bitte öffne „Mein Training“ neu.';
     case 'RUN_NOT_FOUND':
       return 'Dieser Lauf wurde nicht gefunden.';
     default:
@@ -53,5 +56,7 @@ export function assignErrorMessage(error) {
 export const ASSIGN_CANDIDATE_DAYS = 3;
 export function assignCandidates(runs, now = Date.now(), days = ASSIGN_CANDIDATE_DAYS) {
   const earliest = now - days * 24 * 60 * 60 * 1000;
-  return (runs || []).filter((run) => !run.trainingSessionId && Date.parse(run.startedAt) >= earliest);
+  return (runs || []).filter((run) => (
+    !run.trainingSessionId && !run.trainingSessionV2Id && Date.parse(run.startedAt) >= earliest
+  ));
 }

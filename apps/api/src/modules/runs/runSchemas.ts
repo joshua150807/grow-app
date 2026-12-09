@@ -93,9 +93,18 @@ export const trainingDayIdSchema = z.union([
   z.string().regex(/^[1-9][0-9]{0,18}$/),
 ]);
 
-export const runAssignRequestSchema = z.object({
+/** Alter Trainingsplan: Lauftag. */
+export const runAssignLegacyRequestSchema = z.object({
   day_id: trainingDayIdSchema,
 }).strict();
+
+/** Training V2: Lauf-Einheit eines eigenen Plans. */
+export const runAssignV2RequestSchema = z.object({
+  plan_id: z.string().uuid(),
+  unit_id: z.string().uuid(),
+}).strict();
+
+export const runAssignRequestSchema = z.union([runAssignLegacyRequestSchema, runAssignV2RequestSchema]);
 
 export const runResponseSchema = z.object({
   id: z.string().uuid(),
@@ -111,6 +120,10 @@ export const runResponseSchema = z.object({
   training_session_id: z.string().nullable(),
   training_day_id: z.string().nullable(),
   training_day_name: z.string().nullable(),
+  training_session_v2_id: z.string().nullable(),
+  training_plan_id: z.string().nullable(),
+  training_unit_id: z.string().nullable(),
+  training_unit_name: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -121,3 +134,4 @@ export type RunImportInput = z.infer<typeof runImportRequestSchema>;
 export type RunListQuery = z.infer<typeof runListQuerySchema>;
 export type RunResponse = z.infer<typeof runResponseSchema>;
 export type RunAssignInput = z.infer<typeof runAssignRequestSchema>;
+export type RunAssignV2Input = z.infer<typeof runAssignV2RequestSchema>;

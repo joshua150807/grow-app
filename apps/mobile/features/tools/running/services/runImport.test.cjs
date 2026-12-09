@@ -129,6 +129,7 @@ function loadApi(request) {
   return loadModule('./runsApi.js', {
     '../../../profile/services/profiles': { ProfileApiError: FakeApiError, requestProfileV1: request },
     './runImportMapper': mapper,
+    '../utils/plannedRun': loadModule('../utils/plannedRun.js'),
   });
 }
 
@@ -183,6 +184,7 @@ test('fetchRuns builds the query and normalizes rows', async () => {
     id: 'r1', source: 'health_connect', sourceAppName: 'Strava', startedAt: 's', endedAt: 'e',
     durationSeconds: 1800, distanceMeters: 6000, paceSecondsPerKm: 300,
     trainingSessionId: null, trainingDayId: null, trainingDayName: null,
+    trainingSessionV2Id: null, trainingPlanId: null, trainingUnitId: null, trainingUnitName: null,
   }]);
 });
 

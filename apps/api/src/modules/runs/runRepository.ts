@@ -15,6 +15,10 @@ export type RunRecord = {
   training_session_id: string | null;
   training_day_id: string | null;
   training_day_name: string | null;
+  training_session_v2_id: string | null;
+  training_plan_id: string | null;
+  training_unit_id: string | null;
+  training_unit_name: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -37,6 +41,13 @@ export type RunTrainingDay = {
   day_type: string;
 };
 
+export type RunTrainingUnitV2 = {
+  id: string;
+  plan_id: string;
+  name: string;
+  unit_type: string;
+};
+
 export type RunSessionValues = {
   durationMinutes: number;
   distanceKm: number | null;
@@ -50,12 +61,15 @@ export type RunRepository = {
   findTrainingDay(userId: string, dayId: string): Promise<RunTrainingDay | null>;
   /** Legt atomar eine Laufeinheit an und verknüpft sie. false = Lauf war schon zugeordnet. */
   assignToDay(userId: string, runId: string, day: RunTrainingDay, values: RunSessionValues): Promise<boolean>;
+  findTrainingUnitV2(userId: string, planId: string, unitId: string): Promise<RunTrainingUnitV2 | null>;
+  /** Verknüpft den Lauf mit einer V2-Einheit. false = Lauf ist schon anders zugeordnet. */
+  linkSessionV2(userId: string, runId: string, sessionId: string): Promise<boolean>;
 };
 
 type Queryable = Pick<pg.Pool, 'query'>;
 
-// Lauf + (falls zugeordnet) Einheit und Trainingstag. Die Joins sind zusätzlich an den
-// Nutzer gebunden, damit nie fremde Tagesnamen auftauchen.
+// Lauf + (falls zugeordnet) Einheit und Trainingstag (alter Plan) bzw. V2-Einheit. Die Joins
+// sind zusätzlich an den Nutzer gebunden, damit nie fremde Namen auftauchen.
 const runSelect = `
   select
     run.id, run.source, run.external_id, run.source_app_name, run.source_app_id,
@@ -63,6 +77,10 @@ const runSelect = `
     run.training_session_id::text as training_session_id,
     session.day_id::text as training_day_id,
     day.name as training_day_name,
+    run.training_session_v2_id::text as training_session_v2_id,
+    session_v2.plan_id::text as training_plan_id,
+    session_v2.source_unit_id::text as training_unit_id,
+    session_v2.unit_name as training_unit_name,
     run.created_at, run.updated_at
   from public.run_activities as run
   left join public.training_sessions as session
@@ -70,6 +88,9 @@ const runSelect = `
    and session.user_id = run.user_id
   left join public.training_days as day
     on day.id = session.day_id
+  left join public.training_sessions_v2 as session_v2
+    on session_v2.id = run.training_session_v2_id
+   and session_v2.user_id = run.user_id
 `;
 
 function toIso(value: unknown): string {
@@ -96,6 +117,10 @@ export function mapRunRow(row: Record<string, unknown>): RunRecord {
     training_session_id: nullableText(row.training_session_id),
     training_day_id: nullableText(row.training_day_id),
     training_day_name: typeof row.training_day_name === 'string' ? row.training_day_name : null,
+    training_session_v2_id: nullableText(row.training_session_v2_id),
+    training_plan_id: nullableText(row.training_plan_id),
+    training_unit_id: nullableText(row.training_unit_id),
+    training_unit_name: typeof row.training_unit_name === 'string' ? row.training_unit_name : null,
     created_at: toIso(row.created_at),
     updated_at: toIso(row.updated_at),
   };
@@ -208,7 +233,8 @@ export function createRunRepository(db: Queryable = getPgPool()): RunRepository 
         `with target as (
            select id, started_at
            from public.run_activities
-           where id = $1::uuid and user_id = $2::uuid and training_session_id is null
+           where id = $1::uuid and user_id = $2::uuid
+             and training_session_id is null and training_session_v2_id is null
            for update
          ),
          day as (
@@ -234,6 +260,40 @@ export function createRunRepository(db: Queryable = getPgPool()): RunRepository 
           where run.id = $1::uuid and run.user_id = $2::uuid
          returning run.id`,
         [runId, userId, day.id, values.durationMinutes, values.distanceKm, values.pace],
+      );
+      return result.rows.length === 1;
+    },
+
+    async findTrainingUnitV2(userId, planId, unitId) {
+      // Nur Ownership, wie beim normalen V2-Speichern: auch Einheiten älterer Revisionen zählen.
+      const result = await db.query(
+        `select unit.id::text as id, unit.plan_id::text as plan_id, unit.name, unit.unit_type
+         from public.training_plan_units_v2 as unit
+         where unit.id = $1::uuid and unit.plan_id = $2::uuid and unit.user_id = $3::uuid`,
+        [unitId, planId, userId],
+      );
+      const row = result.rows[0];
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        plan_id: String(row.plan_id),
+        name: String(row.name),
+        unit_type: String(row.unit_type),
+      };
+    },
+
+    async linkSessionV2(userId, runId, sessionId) {
+      // Die Einheit muss dem Nutzer gehören; der Lauf darf noch keiner anderen Einheit gehören.
+      const result = await db.query(
+        `update public.run_activities as run
+            set training_session_v2_id = session.id, updated_at = now()
+           from public.training_sessions_v2 as session
+          where run.id = $1::uuid and run.user_id = $2::uuid
+            and session.id = $3::uuid and session.user_id = $2::uuid
+            and run.training_session_id is null
+            and (run.training_session_v2_id is null or run.training_session_v2_id = session.id)
+          returning run.id`,
+        [runId, userId, sessionId],
       );
       return result.rows.length === 1;
     },

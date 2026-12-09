@@ -92,8 +92,8 @@ export function useRuns() {
   }, [sync]);
 
   /** Wirft bei Fehlern, damit der Aufrufer den passenden Text zeigen kann. */
-  const assignRun = useCallback(async (runId, dayId) => {
-    const { run } = await assignRunApi(runId, dayId);
+  const assignRun = useCallback(async (runId, target) => {
+    const { run } = await assignRunApi(runId, target);
     if (mountedRef.current) {
       setRuns((current) => current.map((item) => (item.id === run.id ? run : item)));
     }

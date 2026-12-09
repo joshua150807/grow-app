@@ -158,11 +158,90 @@ test('assignRun posts the day id and normalizes the linked run', async () => {
   const api = loadModule('./services/runsApi.js', {
     '../../../profile/services/profiles': { ProfileApiError: Error, requestProfileV1: request },
     './runImportMapper': mapper,
+    '../utils/plannedRun': loadModule('./utils/plannedRun.js'),
   });
-  const result = await api.assignRun('r1', 42, { request });
+  const result = await api.assignRun('r1', { kind: 'legacy', dayId: 42 }, { request });
   assert.deepEqual(call, ['/v1/runs/r1/assign', 'POST', { day_id: '42' }]);
   assert.equal(result.created, true);
   assert.equal(result.run.trainingSessionId, '9');
   assert.equal(result.run.trainingDayId, '42');
   assert.equal(result.run.trainingDayName, 'Zone 2');
+});
+
+test('assignRun posts plan and unit for Training V2 and normalizes the V2 link', async () => {
+  const mapper = loadModule('./services/runImportMapper.js');
+  let call = null;
+  const request = async (pathName, init) => {
+    call = [pathName, JSON.parse(init.body)];
+    return {
+      created: true,
+      run: {
+        id: 'r1', source: 'health_connect', started_at: 's', ended_at: 'e', duration_seconds: 1800,
+        training_session_v2_id: 'sv2', training_plan_id: 'p1', training_unit_id: 'u1', training_unit_name: 'Lockerer Lauf',
+      },
+    };
+  };
+  const api = loadModule('./services/runsApi.js', {
+    '../../../profile/services/profiles': { ProfileApiError: Error, requestProfileV1: request },
+    './runImportMapper': mapper,
+    '../utils/plannedRun': loadModule('./utils/plannedRun.js'),
+  });
+  const result = await api.assignRun('r1', { kind: 'v2', planId: 'p1', unitId: 'u1', name: 'x' }, { request });
+  assert.deepEqual(call, ['/v1/runs/r1/assign', { plan_id: 'p1', unit_id: 'u1' }]);
+  assert.equal(result.run.trainingSessionV2Id, 'sv2');
+  assert.equal(result.run.trainingUnitId, 'u1');
+  assert.equal(result.run.trainingUnitName, 'Lockerer Lauf');
+});
+
+test('parsePlannedTarget prefers Training V2 params and falls back to the old day', () => {
+  const { parsePlannedTarget } = loadModule('./utils/plannedRun.js');
+  assert.deepEqual(parsePlannedTarget({ planId: 'p', unitId: 'u', unitName: 'Lauf', dayId: '7' }),
+    { kind: 'v2', planId: 'p', unitId: 'u', name: 'Lauf' });
+  assert.deepEqual(parsePlannedTarget({ dayId: ['7'], dayName: 'Zone 2' }), { kind: 'legacy', dayId: '7', name: 'Zone 2' });
+  assert.equal(parsePlannedTarget({ planId: 'p' }), null);
+  assert.equal(parsePlannedTarget({ planId: ' ', unitId: 'u' }), null);
+  assert.equal(parsePlannedTarget(), null);
+});
+
+test('findDoneRun matches the planned unit within 24 hours only', () => {
+  const { findDoneRun } = loadModule('./utils/plannedRun.js');
+  const now = Date.parse('2026-12-09T12:00:00.000Z');
+  const v2 = { kind: 'v2', planId: 'p', unitId: 'u' };
+  const recent = { id: 'a', trainingUnitId: 'u', startedAt: '2026-12-09T07:00:00.000Z' };
+  const old = { id: 'b', trainingUnitId: 'u', startedAt: '2026-12-07T07:00:00.000Z' };
+  const other = { id: 'c', trainingUnitId: 'x', startedAt: '2026-12-09T08:00:00.000Z' };
+  assert.equal(findDoneRun([old, other, recent], v2, now), recent);
+  assert.equal(findDoneRun([old, other], v2, now), null);
+  assert.equal(findDoneRun([{ id: 'd', trainingDayId: 7, startedAt: recent.startedAt }], { kind: 'legacy', dayId: '7' }, now).id, 'd');
+  assert.equal(findDoneRun([recent], null, now), null);
+});
+
+test('assignCandidates skips runs already linked to the old plan or to Training V2', () => {
+  const { assignCandidates } = loadModule('./utils/runErrors.js');
+  const now = Date.parse('2026-12-09T12:00:00.000Z');
+  const startedAt = '2026-12-09T07:00:00.000Z';
+  const runs = [
+    { id: 'free', startedAt },
+    { id: 'legacy', startedAt, trainingSessionId: '1' },
+    { id: 'v2', startedAt, trainingSessionV2Id: 's' },
+  ];
+  assert.deepEqual(assignCandidates(runs, now).map((run) => run.id), ['free']);
+});
+
+test('completeRunUnitWithoutRun saves an untimed completed V2 run session with the given key', async () => {
+  const { completeRunUnitWithoutRun } = loadModule('./services/runUnitCompletion.js', {
+    '../../training-v2/services/trainingV2Api': {},
+    '../../training-v2/services/trainingV2SessionDraftStorage': {},
+    '../../training-v2/services/trainingV2LogicalId': {},
+  });
+  let call = null;
+  await completeRunUnitWithoutRun({ kind: 'v2', planId: 'p', unitId: 'u' }, 'key-1', {
+    requireOwner: async () => 'owner-1',
+    createSession: async (input, options) => { call = [input, options]; return { session: { id: 's' } }; },
+  });
+  assert.deepEqual(call, [{
+    planId: 'p', unitId: 'u', status: 'completed', idempotencyKey: 'key-1',
+    startedAt: null, endedAt: null, pausedDurationSeconds: 0, exercises: [],
+  }, { ownerId: 'owner-1' }]);
+  await assert.rejects(completeRunUnitWithoutRun({ kind: 'legacy', dayId: '7' }, 'k'));
 });

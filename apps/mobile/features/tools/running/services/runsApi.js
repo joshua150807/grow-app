@@ -1,4 +1,5 @@
 import { ProfileApiError, requestProfileV1 } from '../../../profile/services/profiles';
+import { assignBody } from '../utils/plannedRun';
 import { chunk, RUN_IMPORT_BATCH_SIZE } from './runImportMapper';
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -57,6 +58,10 @@ export function normalizeRun(row) {
     trainingSessionId: row.training_session_id ?? null,
     trainingDayId: row.training_day_id ?? null,
     trainingDayName: row.training_day_name ?? null,
+    trainingSessionV2Id: row.training_session_v2_id ?? null,
+    trainingPlanId: row.training_plan_id ?? null,
+    trainingUnitId: row.training_unit_id ?? null,
+    trainingUnitName: row.training_unit_name ?? null,
   };
 }
 
@@ -68,11 +73,12 @@ export async function fetchRuns({ limit = 50, before } = {}, options = {}) {
 }
 
 /** Ordnet einen Lauf einem Lauftag aus dem Trainingsplan zu (legt die Laufeinheit an). */
-export async function assignRun(runId, dayId, options = {}) {
+/** @param target Ergebnis von parsePlannedTarget (Training V2 oder alter Lauftag) */
+export async function assignRun(runId, target, options = {}) {
   const result = await withTimeout(`/v1/runs/${encodeURIComponent(runId)}/assign`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ day_id: String(dayId) }),
+    body: JSON.stringify(assignBody(target)),
   }, options);
   return { run: normalizeRun(result.run), created: result.created === true };
 }

@@ -33,10 +33,10 @@ function RunListItem({ run }) {
             <Text style={styles.runStatLabel}>Pace</Text>
           </View>
         </View>
-        {run.trainingDayName ? (
+        {run.trainingDayName || run.trainingUnitName ? (
           <View style={styles.runBadge}>
             <Ionicons name="checkmark-circle" size={s(13)} color={COLORS.mutedGold} />
-            <Text style={styles.runBadgeText} numberOfLines={1}>{run.trainingDayName}</Text>
+            <Text style={styles.runBadgeText} numberOfLines={1}>{run.trainingDayName || run.trainingUnitName}</Text>
           </View>
         ) : null}
       </View>

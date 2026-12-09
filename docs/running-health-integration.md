@@ -57,7 +57,18 @@ Seit Ticket 3 gibt es das Lauf-Tool: Tools → **Laufen** (`/tools/running`).
 8. Flugmodus → Aktualisieren → rote Fehlermeldung, schließbar. Flugmodus aus → „Erneut versuchen“ bei der Liste funktioniert.
 9. „Verbindung verwalten“ → Android: Health Connect öffnet sich. iOS: Dialog mit Hinweis und „Ausschalten“.
 
-### Trainingsplan-Verknüpfung (Ticket 4)
+### Training V2 (Ticket 4b)
+Vorher die Migration `20261218120000_link_run_activities_to_training_sessions_v2.sql` ausführen.
+
+1. Training → „Mein Training“ → Lauf-Einheit antippen → Knopf heißt „Lauf starten“ → das Lauf-Tool öffnet sich mit „GEPLANTE EINHEIT · <Name>“.
+2. Lauf mit Strava o. ä. aufzeichnen → zurück zu Grow → Lauf steht in der Karte → „Eintragen“.
+3. Karte zeigt „<Name> erledigt“, in der Liste steht beim Lauf ein Haken mit dem Einheitsnamen.
+4. Zurück zu „Mein Training“: Verlauf zeigt die Einheit als „Lauf · N Min.“. Die nächste Einheit im Zyklus ist die nach dem Lauf.
+5. Denselben Lauf nochmal eintragen geht nicht (nicht mehr in der Auswahl; Server antwortet 409).
+6. „Ohne Lauf-Daten abhaken“ → Rückfrage → Einheit ist abgehakt, im Verlauf „Lauf“ ohne Dauer.
+7. Hinweis: „Nächstes Training“ schlägt weiterhin nur Krafteinheiten vor. Die Lauf-Einheit muss man antippen.
+
+### Trainingsplan-Verknüpfung, alter Trainingsplan (Ticket 4)
 Vorher die Migration `20261204120000_link_run_activities_to_training_sessions.sql` ausführen. Sie liest den ID-Typ von `training_sessions` selbst aus (uuid oder bigint) und ändert keine Trainings-Tabelle.
 
 1. Trainingsplan → „Training starten“ → Lauf-Einheit antippen → das **Lauf-Tool** öffnet sich mit der Karte „GEPLANTE EINHEIT · <Name>“. Gym-Tage öffnen weiter das normale Training.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -27,6 +27,8 @@ import { getTrackerApp, HEALTH_CONNECT_STORE_URL, trackerLaunchUrls } from '../d
 import { useRuns } from '../hooks/useRuns';
 import { openHealthSettings } from '../services/healthRuns';
 import { loadTrackerAppId, saveTrackerAppId } from '../services/runPreferences';
+import { completeRunUnitWithoutRun, createCompletionKey } from '../services/runUnitCompletion';
+import { parsePlannedTarget } from '../utils/plannedRun';
 import { styles } from '../styles/runningStyles';
 import { formatDistanceKm, formatDuration, summarizeWeek } from '../utils/runFormat';
 
@@ -139,14 +141,17 @@ function HealthCard({ state, onConnect, onSync, onManage }) {
   );
 }
 
-function firstParam(value) {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export default function RunningScreen() {
   const params = useLocalSearchParams();
-  const plannedDayId = firstParam(params.dayId) || null;
-  const plannedDayName = firstParam(params.dayName) || null;
+  const {
+    planId: planIdParam, unitId: unitIdParam, unitName: unitNameParam, dayId: dayIdParam, dayName: dayNameParam,
+  } = params;
+  const plannedTarget = useMemo(() => parsePlannedTarget({
+    planId: planIdParam, unitId: unitIdParam, unitName: unitNameParam, dayId: dayIdParam, dayName: dayNameParam,
+  }), [planIdParam, unitIdParam, unitNameParam, dayIdParam, dayNameParam]);
+  const [completedWithoutRun, setCompletedWithoutRun] = useState(false);
+  // Ein Schlüssel pro geöffneter Einheit: Doppeltippen oder Wiederholen legt keine zweite Einheit an.
+  const completionKeyRef = useRef(null);
   const runsState = useRuns();
   const {
     runs, loading, loadError, syncError, clearSyncError, loadRuns, connect, sync, disconnect, providerLabel, assignRun,
@@ -188,9 +193,29 @@ export default function RunningScreen() {
   }, [trackerApp]);
 
   const openManualEntry = useCallback(() => {
-    if (!plannedDayId) return;
-    router.push({ pathname: '/tools/training-session-active', params: { dayId: plannedDayId } });
-  }, [plannedDayId]);
+    if (plannedTarget?.kind !== 'legacy') return;
+    router.push({ pathname: '/tools/training-session-active', params: { dayId: plannedTarget.dayId } });
+  }, [plannedTarget]);
+
+  const completeWithoutRun = useCallback(() => new Promise((resolve, reject) => {
+    Alert.alert(
+      'Ohne Lauf-Daten abhaken?',
+      'Die Einheit wird in deinem Trainingsplan als erledigt gespeichert, ohne Dauer und Distanz.',
+      [
+        { text: 'Abbrechen', style: 'cancel', onPress: () => resolve(false) },
+        {
+          text: 'Abhaken',
+          onPress: () => {
+            completionKeyRef.current ??= createCompletionKey();
+            completeRunUnitWithoutRun(plannedTarget, completionKeyRef.current)
+              .then(() => { setCompletedWithoutRun(true); resolve(true); })
+              .catch(reject);
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  }), [plannedTarget]);
 
   const manageConnection = useCallback(() => {
     if (openHealthSettings()) return;
@@ -216,7 +241,7 @@ export default function RunningScreen() {
       <View style={styles.topBar}>
         <PressableScale onPress={() => router.back()} style={styles.backButton} activeScale={0.97} activeOpacity={0.82}>
           <Ionicons name="chevron-back" size={s(24)} color={COLORS.softGold} />
-          <Text style={styles.backText}>{plannedDayId ? 'Zurück' : 'Tools'}</Text>
+          <Text style={styles.backText}>{plannedTarget ? 'Zurück' : 'Tools'}</Text>
         </PressableScale>
       </View>
 
@@ -226,13 +251,14 @@ export default function RunningScreen() {
           <Text style={styles.subtitle}>Lauf mit deiner App. Grow holt sich die Daten.</Text>
         </View>
 
-        {plannedDayId ? (
+        {plannedTarget ? (
           <PlannedRunCard
-            dayId={plannedDayId}
-            dayName={plannedDayName}
+            target={plannedTarget}
             runs={runs}
             onAssign={assignRun}
             onManualEntry={openManualEntry}
+            onCompleteWithoutRun={completeWithoutRun}
+            completedWithoutRun={completedWithoutRun}
             onDone={() => router.back()}
           />
         ) : null}

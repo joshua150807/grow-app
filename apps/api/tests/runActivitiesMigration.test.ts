@@ -59,3 +59,30 @@ describe('run activities training session link migration', () => {
     expect(sql).toContain('where training_session_id is not null');
   });
 });
+
+describe('run activities training V2 link migration', () => {
+  const linkV2Url = new URL(
+    '../../../supabase/migrations/20261218120000_link_run_activities_to_training_sessions_v2.sql',
+    import.meta.url,
+  );
+
+  it('only adds a nullable V2 link column and a partial unique index', async () => {
+    const sql = (await readFile(linkV2Url, 'utf8')).toLowerCase();
+    expect(sql).not.toMatch(/\bdrop\s+(table|column|constraint|policy)\b/);
+    expect(sql).not.toMatch(/\balter\s+table\s+public\.training_/);
+    expect(sql).not.toMatch(/\b(update|delete\s+from|insert\s+into)\s+public\./);
+    expect(sql).toMatch(/^begin;$/m);
+    expect(sql).toMatch(/^commit;$/m);
+    expect(sql).toContain('add column training_session_v2_id uuid');
+    expect(sql).toContain('references public.training_sessions_v2(id) on delete set null');
+    expect(sql).not.toMatch(/training_session_v2_id uuid\s+not null/);
+    expect(sql).toContain('create unique index run_activities_training_session_v2_id_key');
+    expect(sql).toContain('where training_session_v2_id is not null');
+  });
+
+  it('has a rollback that removes the V2 link first', async () => {
+    const rollback = (await readFile(new URL('../../../docs/running/rollback_run_activities.sql', import.meta.url), 'utf8')).toLowerCase();
+    expect(rollback.indexOf('training_session_v2_id')).toBeLessThan(rollback.indexOf('drop table if exists public.run_activities'));
+    expect(rollback).not.toMatch(/drop table[^;]*training_sessions/);
+  });
+});
