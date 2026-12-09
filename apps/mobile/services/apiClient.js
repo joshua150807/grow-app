@@ -96,8 +96,34 @@ async function getAccessToken() {
  * Generic authenticated request against the Grow backend (/v1).
  * Throws ApiError with the backend error code (e.g. RATE_LIMITED, NOT_FRIENDS).
  */
+// React Native's fetch has no timeout on iOS (timeoutInterval 0): a connection that dies while
+// the app is in the background kept requests (posting, saving) pending for many minutes. Callers
+// that pass their own signal keep full control. Above the server's worst case for a media
+// confirm (storage + moderation retries).
+export const API_V1_TIMEOUT_MS = 90_000;
+
 export async function requestApiV1(path, options = {}, normalizeResponse = (payload) => payload) {
-  const { method = 'GET', body, query, headers, signal } = options;
+  const { method = 'GET', body, query, headers, signal: callerSignal } = options;
+  if (callerSignal) return sendApiV1(path, { method, body, query, headers, signal: callerSignal }, normalizeResponse);
+  const timeoutController = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer;
+  const timeout = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      timeoutController?.abort();
+      reject(new ApiError('API request timed out.', { code: 'API_NETWORK_ERROR' }));
+    }, API_V1_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([
+      sendApiV1(path, { method, body, query, headers, signal: timeoutController?.signal }, normalizeResponse),
+      timeout,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendApiV1(path, { method, body, query, headers, signal }, normalizeResponse) {
   const baseUrl = getApiBaseUrl();
   const requestPath = buildApiPath(path, query);
   const accessToken = await getAccessToken();

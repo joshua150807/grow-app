@@ -18,6 +18,8 @@ const MESSAGES = {
   CONVERSATION_FORBIDDEN: 'Das darf nur der Admin der Gruppe.',
   CONVERSATION_NOT_FOUND: 'Diesen Chat gibt es nicht mehr oder du bist kein Mitglied mehr.',
   MESSAGE_NOT_FOUND: 'Diese Nachricht gibt es nicht mehr.',
+  SCHEDULED_MESSAGE_NOT_FOUND: 'Diese geplante Nachricht wurde schon gesendet oder gelöscht.',
+  SCHEDULED_MESSAGE_LIMIT: 'Du hast schon 50 geplante Nachrichten. Lösche eine, um eine neue zu planen.',
   VIDEO_NOT_FOUND: 'Dieses Video ist nicht mehr verfügbar.',
   COMMUNITY_TERMS_REQUIRED: 'Bitte akzeptiere zuerst die Community-Richtlinien.',
   COMMUNITY_SUSPENDED: 'Dein Community-Zugang ist vorübergehend gesperrt.',

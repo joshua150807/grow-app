@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { s } from '../../../../constants/layout';
 import { RECOMMENDATION_TYPES } from '../data/recommendationsData';
-import { getRecommendationTypeConfig } from '../utils/recommendationUtils';
+import { formatGrowScore, getGrowScoreExplanation, getRecommendationTypeConfig } from '../utils/recommendationUtils';
 import RecommendationCover from './RecommendationCover';
 import GrowScoreBadge from './GrowScoreBadge';
 import { MetaPill } from './RecommendationListCard';
@@ -29,6 +29,8 @@ export default function RecommendationDetailSheet({
   onRate,
 }) {
   const typeConfig = item ? getRecommendationTypeConfig(RECOMMENDATION_TYPES, item.type) : null;
+  const [scoreInfoFor, setScoreInfoFor] = useState(null);
+  const scoreInfoOpen = Boolean(item) && scoreInfoFor === item.id;
 
   return (
     <Modal visible={!!item} transparent animationType="slide" onRequestClose={onClose}>
@@ -61,10 +63,24 @@ export default function RecommendationDetailSheet({
                   ) : null}
                   <Text style={styles.creator}>{item.creator}</Text>
                   <View style={styles.scoreWrap}>
-                    <GrowScoreBadge score={item.growScore} />
+                    <GrowScoreBadge
+                      score={item.growScore}
+                      infoOpen={scoreInfoOpen}
+                      onInfo={() => setScoreInfoFor(scoreInfoOpen ? null : item.id)}
+                    />
                   </View>
                 </View>
               </View>
+
+              {scoreInfoOpen ? (
+                <View style={styles.whyCard}>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="information-circle" size={15} color={REC_THEME.gold} />
+                    <Text style={styles.sectionTitle}>Warum {formatGrowScore(item.growScore)}/10?</Text>
+                  </View>
+                  <Text style={styles.bodyText}>{getGrowScoreExplanation(item)}</Text>
+                </View>
+              ) : null}
 
               <View style={styles.metaRow}>
                 <MetaPill icon="trending-up-outline" label={item.level} />

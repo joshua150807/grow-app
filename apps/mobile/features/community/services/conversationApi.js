@@ -1,6 +1,9 @@
 import { requestApiV1 } from '../../../services/apiClient';
 import {
   normalizeConversationDetails,
+  normalizeCreatedScheduledMessage,
+  normalizeGroupAvatarUpload,
+  normalizeScheduledMessageList,
   normalizeConversationPage,
   normalizeMessageRequests,
   normalizeMessagePage,
@@ -51,6 +54,25 @@ export function sendTextMessage(conversationId, { clientMessageId, body }) {
   }, normalizeSentMessage);
 }
 
+export function getScheduledMessages(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/scheduled-messages`, {}, normalizeScheduledMessageList);
+}
+
+export function scheduleTextMessage(conversationId, { clientMessageId, body, sendAt }) {
+  return requestApiV1(`${conversationPath(conversationId)}/scheduled-messages`, {
+    method: 'POST',
+    body: { client_message_id: clientMessageId, body, send_at: sendAt },
+  }, normalizeCreatedScheduledMessage);
+}
+
+export function cancelScheduledMessage(conversationId, scheduledId) {
+  return requestApiV1(
+    `${conversationPath(conversationId)}/scheduled-messages/${encodeURIComponent(scheduledId)}`,
+    { method: 'DELETE' },
+    ignore,
+  );
+}
+
 export function markConversationRead(conversationId, messageId) {
   return requestApiV1(`${conversationPath(conversationId)}/read`, { method: 'POST', body: { message_id: messageId } }, ignore);
 }
@@ -75,6 +97,32 @@ export function createGroup({ title, memberIds }) {
 
 export function renameGroup(conversationId, title) {
   return requestApiV1(conversationPath(conversationId), { method: 'PATCH', body: { title } }, normalizeConversationDetails);
+}
+
+/** Owner only: description (empty text removes it) and/or title. */
+export function updateGroup(conversationId, { title, description } = {}) {
+  const body = {};
+  if (title !== undefined) body.title = title;
+  if (description !== undefined) body.description = description;
+  return requestApiV1(conversationPath(conversationId), { method: 'PATCH', body }, normalizeConversationDetails);
+}
+
+export function createGroupAvatarUpload(conversationId, mimeType) {
+  return requestApiV1(`${conversationPath(conversationId)}/avatar/upload`, {
+    method: 'POST',
+    body: { mime_type: mimeType },
+  }, normalizeGroupAvatarUpload);
+}
+
+export function confirmGroupAvatar(conversationId, path) {
+  return requestApiV1(`${conversationPath(conversationId)}/avatar/confirm`, {
+    method: 'POST',
+    body: { path },
+  }, normalizeConversationDetails);
+}
+
+export function deleteGroupAvatar(conversationId) {
+  return requestApiV1(`${conversationPath(conversationId)}/avatar`, { method: 'DELETE' }, normalizeConversationDetails);
 }
 
 export function addGroupMembers(conversationId, userIds) {

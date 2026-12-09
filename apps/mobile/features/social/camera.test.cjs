@@ -65,6 +65,7 @@ test('S17a: recorded videos pass the story video check', () => {
     'react-native': { Platform: { OS: 'android' } },
     expo: { requireOptionalNativeModule: () => null },
     '../../../lib/logger': { logger: { debug: () => {} } },
+    './nativeFileUpload': { createNativeFileUploader: () => null },
     './mediaUpload': { MediaUploadError: class extends Error {}, uploadImage: async () => null },
     './postApi': { createMediaUpload: async () => null, completeMediaUpload: async () => null },
   });

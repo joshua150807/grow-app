@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
@@ -17,8 +18,14 @@ import {
 const SEARCH_DEBOUNCE_MS = 250;
 
 function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
+  // The frame covers the whole screen (status bar included): keep its buttons below the
+  // status bar / Dynamic Island, or "Fertig" ends up under the battery icon.
+  const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={[styles.frame, { paddingTop: insets.top + sv(12) }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <View style={styles.top}>
         <Pressable onPress={onCancel} hitSlop={s(10)} style={styles.chip} accessibilityRole="button">
           <Text style={styles.chipText}>Abbrechen</Text>
@@ -174,7 +181,7 @@ export function MentionPicker({ onCancel, onPick }) {
 }
 
 const styles = StyleSheet.create({
-  frame: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.82)', paddingTop: sv(56) },
+  frame: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.82)' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(16), marginBottom: sv(18) },
   title: { color: COLORS.white, fontSize: sf(16), fontWeight: '900' },
   chip: { minWidth: s(80), height: s(36), borderRadius: s(18), backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(12) },

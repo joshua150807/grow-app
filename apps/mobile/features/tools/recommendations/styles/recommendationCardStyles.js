@@ -15,6 +15,13 @@ export const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: REC_THEME.borderGold,
   },
+  scoreLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  scoreInfoIcon: {
+    marginLeft: s(4),
+  },
   scoreLabel: {
     color: REC_THEME.textMuted,
     fontSize: sf(9),

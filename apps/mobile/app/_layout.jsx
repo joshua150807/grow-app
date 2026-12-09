@@ -47,11 +47,15 @@ import AvatarPreviewHost from '../features/social/components/AvatarPreviewHost';
 import RootErrorBoundary from '../components/system/RootErrorBoundary';
 import { preloadRatingIconAssets } from '../constants/ratingAssets';
 import { logger } from '../lib/logger';
+import { initSentry, setSentryUser } from '../lib/sentry';
 import { claimLegacyDeepWorkData } from '../features/tools/deep-work/services/deepWorkStore';
 import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deepWorkSyncConfig';
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
+
+// Crash reporting starts before anything else renders (no-op in dev and in builds without Sentry).
+initSentry();
 
 // Offline gespeicherte Trainings (altes Training + Training V2) hochladen.
 function syncOfflineTrainings(context) {
@@ -221,6 +225,7 @@ export default function RootLayout() {
       const sequence = ++applySequence;
       const nextUserId = nextSession?.user?.id ?? null;
       activeSessionUserIdRef.current = nextUserId;
+      setSentryUser(nextUserId);
       await activatePreloadedToolOwner(nextUserId);
       if (mounted && sequence === applySequence) {
         setSession(nextSession ?? null);

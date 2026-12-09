@@ -15,6 +15,7 @@ import {
   Image,
   Platform,
   Pressable,
+  Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -144,6 +145,7 @@ export default function FeedbackScreen({ showBackButton = false }) {
 
   return (
     <SafeAreaView style={styles.container}>
+      <View style={styles.scrollArea}>
       <ScrollView
         ref={scrollRef}
         style={
@@ -162,23 +164,9 @@ export default function FeedbackScreen({ showBackButton = false }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       >
+        {/* A tap anywhere outside the text field closes the keyboard. */}
+        <Pressable onPress={Keyboard.dismiss} accessible={false} style={styles.dismissArea}>
         <View style={styles.headerRow}>
-          {showBackButton ? (
-            <Pressable
-              onPress={() =>
-                router.canGoBack() ? router.back() : router.replace("/profile")
-              }
-              style={({ pressed }) => [
-                styles.backButton,
-                pressed && styles.backButtonPressed,
-              ]}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Zurück"
-            >
-              <Ionicons name="chevron-back" size={s(26)} color={COLORS.softGold} />
-            </Pressable>
-          ) : null}
           <Image
             source={GROW_LOGO_HEADER}
             style={styles.logoImage}
@@ -193,6 +181,7 @@ export default function FeedbackScreen({ showBackButton = false }) {
         <FeedbackTypeCards
           selectedType={selectedType}
           onSelect={(type) => {
+            Keyboard.dismiss();
             setSelectedType(type);
             clearStatus();
           }}
@@ -216,6 +205,7 @@ export default function FeedbackScreen({ showBackButton = false }) {
         <FeedbackImportanceSlider
           selectedImportance={selectedImportance}
           onSelect={(value) => {
+            Keyboard.dismiss();
             setSelectedImportance(value);
             clearStatus();
           }}
@@ -230,21 +220,40 @@ export default function FeedbackScreen({ showBackButton = false }) {
 
         <FeedbackImageUploadCard
           selectedImages={selectedImages}
-          onPickImage={handlePickImage}
+          onPickImage={() => { Keyboard.dismiss(); handlePickImage(); }}
           onRemoveImage={handleRemoveImage}
           onOpenImage={setLightboxIndex}
         />
 
         <FeedbackInfoCards />
 
-        <FeedbackSendButton sending={sending} onPress={handleSend} />
+        <FeedbackSendButton sending={sending} onPress={() => { Keyboard.dismiss(); handleSend(); }} />
 
         {sendError && <Text style={styles.errorText}>{sendError}</Text>}
 
         <Text style={[styles.footerText, footerSafeStyle]}>
           Danke, dass du Grow besser machst. 🙏
         </Text>
+        </Pressable>
       </ScrollView>
+      {/* Outside the scroll view so it stays in place while the form scrolls. */}
+      {showBackButton ? (
+        <Pressable
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/profile")
+          }
+          style={({ pressed }) => [
+            styles.backButton,
+            pressed && styles.backButtonPressed,
+          ]}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Zurück"
+        >
+          <Ionicons name="chevron-back" size={s(26)} color={COLORS.softGold} />
+        </Pressable>
+      ) : null}
+      </View>
       <ImageLightboxModal
         visible={lightboxIndex !== null}
         imageUrls={selectedImages.map((image) => image.uri)}
@@ -261,6 +270,9 @@ export default function FeedbackScreen({ showBackButton = false }) {
 }
 
 const styles = StyleSheet.create({
+  dismissArea: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: "#000000",
@@ -289,11 +301,14 @@ const styles = StyleSheet.create({
   headerRow: {
     justifyContent: "center",
   },
+  scrollArea: {
+    flex: 1,
+  },
   backButton: {
     position: "absolute",
-    left: -s(8),
+    left: s(12),
     top: 0,
-    bottom: 0,
+    height: sv(46),
     width: s(44),
     alignItems: "center",
     justifyContent: "center",

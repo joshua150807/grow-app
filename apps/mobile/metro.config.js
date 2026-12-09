@@ -1,7 +1,9 @@
 const path = require('node:path');
-const { getDefaultConfig } = require('expo/metro-config');
+// Sentry's Expo config wraps Expo's default and adds debug ids, so crash reports can be mapped
+// back to the original source lines.
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 
-const config = getDefaultConfig(__dirname);
+const config = getSentryExpoConfig(__dirname);
 
 // packages/shared is consumed via its "react-native" source entry (src/index.ts) so
 // Metro bundles the Zod schemas directly. That source uses transitive ESM-style

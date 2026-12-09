@@ -8,19 +8,18 @@ import {
   getConversationTitle,
   getLastMessagePreview,
 } from '../utils/chatFormat';
+import GroupAvatar from './GroupAvatar';
 import GlowCard from './ui/GlowCard';
 import UserAvatar from './UserAvatar';
 
 const AVATAR = s(54);
 
-export function RingedAvatar({ uri, username, size = AVATAR, group = false }) {
+export function RingedAvatar({ uri, username, size = AVATAR, group = false, groupTitle, onPress }) {
   const outer = size + s(6);
   return (
     <View style={[styles.ring, { width: outer, height: outer, borderRadius: outer / 2 }]}>
       {group ? (
-        <View style={[styles.groupAvatar, { width: size, height: size, borderRadius: size / 2 }]}>
-          <Ionicons name="people" size={size * 0.42} color={COLORS.softGold} />
-        </View>
+        <GroupAvatar uri={uri} title={groupTitle} size={size} preview onPress={onPress} />
       ) : (
         <UserAvatar uri={uri} username={username} size={size} />
       )}
@@ -44,7 +43,13 @@ export default function ConversationRow({ conversation, currentUserId, onPress }
       contentStyle={styles.content}
       accessibilityLabel={`Chat mit ${title}${unread ? `, ${conversation.unreadCount} ungelesen` : ''}`}
     >
-      <RingedAvatar uri={conversation.peer?.avatarUrl} username={conversation.peer?.username} group={isGroup} />
+      <RingedAvatar
+        uri={isGroup ? conversation.groupAvatarUrl : conversation.peer?.avatarUrl}
+        username={conversation.peer?.username}
+        group={isGroup}
+        groupTitle={title}
+        onPress={onPress}
+      />
       <View style={styles.text}>
         <View style={styles.line}>
           <Text style={styles.title} numberOfLines={1}>{displayTitle}</Text>
@@ -87,11 +92,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: 'rgba(231,201,138,0.7)',
-  },
-  groupAvatar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#1C1222',
   },
   text: {
     flex: 1,

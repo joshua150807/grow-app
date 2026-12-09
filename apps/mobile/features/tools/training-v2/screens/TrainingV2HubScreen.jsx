@@ -7,6 +7,7 @@ import { s } from '../../../../constants/layout';
 import { TRAINING_V2_HUB_ICONS } from '../../../../constants/toolAssets';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
+import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 
 export default function TrainingV2HubScreen() {
@@ -38,46 +39,50 @@ export default function TrainingV2HubScreen() {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      refreshControl={(
-        <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.softGold} />
-      )}
-      style={styles.screen}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Zurück zur Tool-Übersicht"
-        onPress={goBackToTools}
-        style={styles.mtBackRow}
+    <View style={styles.screen}>
+      <TrainingV2FixedHeader>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Zurück zur Tool-Übersicht"
+          onPress={goBackToTools}
+          style={styles.mtBackRow}
+        >
+          <Ionicons name="chevron-back" size={s(18)} color={COLORS.softGold} />
+          <Text style={styles.mtBackText}>Zurück</Text>
+        </Pressable>
+      </TrainingV2FixedHeader>
+      <ScrollView
+        contentContainerStyle={[styles.content, styles.contentBelowHeader]}
+        refreshControl={(
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.softGold} />
+        )}
+        style={styles.screen}
       >
-        <Ionicons name="chevron-back" size={s(18)} color={COLORS.softGold} />
-        <Text style={styles.mtBackText}>Zurück</Text>
-      </Pressable>
-      <Text style={styles.title}>Trainingsplan</Text>
-      <Text style={styles.subtitle}>Wähle deinen Bereich.</Text>
-      {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}
+        <Text style={styles.title}>Trainingsplan</Text>
+        <Text style={styles.subtitle}>Wähle deinen Bereich.</Text>
+        {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}
 
-      <HubCard
-        icon={TRAINING_V2_HUB_ICONS.myTraining}
-        title="Mein Training"
-        description="Starte dein Training, verfolge deinen Fortschritt und sieh dir deinen Plan an."
-        onPress={openMyTraining}
-      />
-      <HubCard
-        icon={TRAINING_V2_HUB_ICONS.plans}
-        title="Trainingspläne"
-        description="Entdecke fertige Pläne für dein Ziel oder erstelle deinen eigenen individuellen Plan."
-        onPress={openPlans}
-      />
-      <HubCard
-        icon={TRAINING_V2_HUB_ICONS.library}
-        title="Übungsbibliothek"
-        description="Finde Übungen, lerne die richtige Ausführung und verstehe deine Muskeln besser."
-        onPress={openLibrary}
-      />
-      <LegacyTrainingLink />
-    </ScrollView>
+        <HubCard
+          icon={TRAINING_V2_HUB_ICONS.myTraining}
+          title="Mein Training"
+          description="Starte dein Training, verfolge deinen Fortschritt und sieh dir deinen Plan an."
+          onPress={openMyTraining}
+        />
+        <HubCard
+          icon={TRAINING_V2_HUB_ICONS.plans}
+          title="Trainingspläne"
+          description="Entdecke fertige Pläne für dein Ziel oder erstelle deinen eigenen individuellen Plan."
+          onPress={openPlans}
+        />
+        <HubCard
+          icon={TRAINING_V2_HUB_ICONS.library}
+          title="Übungsbibliothek"
+          description="Finde Übungen, lerne die richtige Ausführung und verstehe deine Muskeln besser."
+          onPress={openLibrary}
+        />
+        <LegacyTrainingLink />
+      </ScrollView>
+    </View>
   );
 }
 

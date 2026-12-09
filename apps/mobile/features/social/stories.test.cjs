@@ -19,6 +19,7 @@ function loadVideoUpload({ poster = null } = {}) {
       MediaUploadError: class MediaUploadError extends Error { constructor(code, message) { super(message); this.code = code; } },
       uploadImage: async () => ({ id: 'img' }),
     },
+    './nativeFileUpload': { createNativeFileUploader: () => null },
     './postApi': { createMediaUpload: async () => null, completeMediaUpload: async () => null },
   });
   return { module, calls, poster };
@@ -197,7 +198,7 @@ test('activity list (S14): normalizes, words and the unseen dot', () => {
 // S19: profile picture preview
 const avatarPreview = loadModule(path.resolve(__dirname, './utils/avatarPreview.js'));
 
-test('avatar preview opens only for real pictures and closes on release', () => {
+test('avatar preview opens only for real pictures and stays open after release until closed', () => {
   const seen = [];
   const unsubscribe = avatarPreview.subscribeAvatarPreview((value) => seen.push(value));
   assert.equal(avatarPreview.showAvatarPreview({ uri: null, username: 'a' }), false);
@@ -208,9 +209,11 @@ test('avatar preview opens only for real pictures and closes on release', () => 
   assert.equal(props.delayLongPress, avatarPreview.AVATAR_PREVIEW_DELAY_MS);
   props.onLongPress();
   assert.deepEqual(avatarPreview.getAvatarPreview(), { uri: 'https://cdn/a.jpg', username: 'alpha' });
-  props.onPressOut();
+  // Lifting the finger keeps the zoomable viewer open; it closes via hideAvatarPreview.
+  assert.equal(props.onPressOut, undefined);
+  avatarPreview.hideAvatarPreview();
   assert.equal(avatarPreview.getAvatarPreview(), null);
-  props.onPressOut();
+  avatarPreview.hideAvatarPreview();
   assert.equal(seen.length, 2);
   unsubscribe();
 });
@@ -474,4 +477,47 @@ test('S17b: viewers tabs, sticker API calls, activity texts', async () => {
     { type: 'story_answer', created_at: 't', actor: { id: 'b' }, story_id: 's1', comment_id: 'q', comment: 'Beine' },
   ] });
   assert.deepEqual(page.items.map((item) => activity.activityText(item)), ['hat dich in einer Story erwähnt.', 'hat auf deine Frage geantwortet: „Beine“']);
+});
+
+// TestFlight 1.0.11 (52) crashed while posting: videos now stream from disk via a native uploader
+// instead of a JS Blob through React Native's legacy networking module.
+test('video upload uses the native file uploader when the build has one', async () => {
+  const { module } = loadVideoUpload();
+  const calls = [];
+  let read = false;
+  let fetched = false;
+  const upload = await module.uploadVideo({ uri: 'file:///v.mov', type: 'video', duration: 5000 }, {
+    purpose: 'story',
+    makePoster: async () => null,
+    read: async () => { read = true; return { size: 1 }; },
+    fetchImpl: async () => { fetched = true; return { ok: true }; },
+    fileUploader: {
+      size: async (uri) => { calls.push(['size', uri]); return 4321; },
+      put: async (url, uri, headers) => { calls.push(['put', url, uri, headers]); return { ok: true, status: 200 }; },
+    },
+    api: {
+      createMediaUpload: async (input) => { calls.push(['grant', input.byteSize]); return { upload: { id: 'v' }, uploadUrl: 'https://r2/put', uploadHeaders: { 'Content-Type': 'video/quicktime' } }; },
+      completeMediaUpload: async (id) => ({ id, moderationStatus: 'pending_review' }),
+    },
+  });
+  assert.equal(upload.id, 'v');
+  assert.equal(read, false);
+  assert.equal(fetched, false);
+  assert.deepEqual(calls, [
+    ['size', 'file:///v.mov'],
+    ['grant', 4321],
+    ['put', 'https://r2/put', 'file:///v.mov', { 'Content-Type': 'video/quicktime' }],
+  ]);
+
+  await assert.rejects(module.uploadVideo({ uri: 'file:///v.mov', type: 'video' }, {
+    makePoster: async () => null,
+    fileUploader: { size: async () => 10, put: async () => ({ ok: false, status: 403 }) },
+    api: { createMediaUpload: async () => ({ upload: { id: 'v' }, uploadUrl: 'https://x', uploadHeaders: {} }), completeMediaUpload: async () => null },
+  }), { code: 'MEDIA_UPLOAD_FAILED' });
+  await assert.rejects(module.uploadVideo({ uri: 'file:///v.mov', type: 'video' }, {
+    makePoster: async () => null,
+    fileUploader: { size: async () => NaN, put: async () => ({ ok: true }) },
+    api: { createMediaUpload: async () => null, completeMediaUpload: async () => null },
+  }), { code: 'MEDIA_INVALID' });
+  assert.equal(module.createNativeFileUploader(), null);
 });

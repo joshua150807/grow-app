@@ -4,6 +4,7 @@ import { decode } from 'base64-arraybuffer';
 
 import { logger } from '../../../lib/logger';
 import { completeMediaUpload, createMediaUpload } from './postApi';
+import { createNativeFileUploader } from './nativeFileUpload';
 
 /** Scope: the app shrinks images to a 1440 px long edge before upload; the API re-encodes them again. */
 export const POST_IMAGE_MAX_EDGE = 1440;
@@ -58,17 +59,22 @@ export function inferImageType(asset) {
   return null;
 }
 
-/** Returns { base64, contentType } ready for upload: resized JPEG when possible, else the picker file. */
-export async function prepareImage(asset, manipulator = getManipulator()) {
+/**
+ * Returns { base64, contentType, uri } ready for upload: resized JPEG when possible, else the
+ * picker file. With asFile the resized JPEG is only written to disk (uri, no base64), for the
+ * native file upload.
+ */
+export async function prepareImage(asset, manipulator = getManipulator(), { asFile = false } = {}) {
   if (!asset?.uri) throw new MediaUploadError('MEDIA_INVALID', 'Bild fehlt.');
   if (manipulator) {
     try {
       const result = await manipulator.manipulateAsync(asset.uri, resizeActionFor(asset.width, asset.height), {
         compress: POST_IMAGE_QUALITY,
         format: manipulator.SaveFormat.JPEG,
-        base64: true,
+        base64: !asFile,
       });
-      if (result?.base64) return { base64: result.base64, contentType: 'image/jpeg' };
+      if (asFile && result?.uri) return { base64: null, contentType: 'image/jpeg', uri: result.uri };
+      if (result?.base64) return { base64: result.base64, contentType: 'image/jpeg', uri: result.uri ?? null };
     } catch (error) {
       logger.debug('Beitragsbild konnte nicht verkleinert werden:', error);
     }
@@ -87,18 +93,38 @@ export async function prepareImage(asset, manipulator = getManipulator()) {
 export async function uploadImage(asset, {
   purpose = 'post',
   fetchImpl = (...args) => fetch(...args),
-  prepare = prepareImage,
+  fileUploader = createNativeFileUploader(),
+  prepare = (value) => prepareImage(value, undefined, { asFile: Boolean(fileUploader) }),
   api = { createMediaUpload, completeMediaUpload },
 } = {}) {
-  const { base64, contentType } = await prepare(asset);
-  const body = decode(base64);
-  if (body.byteLength <= 0) throw new MediaUploadError('MEDIA_INVALID', 'Das Bild ist leer.');
-  if (body.byteLength > MAX_UPLOAD_BYTES) throw new MediaUploadError('MEDIA_TOO_LARGE', 'Das Bild ist zu groß (max. 15 MB).');
+  const prepared = await prepare(asset);
+  const { contentType } = prepared;
+  // Native path (TestFlight 1.0.11 (52) crashed in React Native's legacy networking module while
+  // posting): the JPEG file goes up straight from disk instead of as a JS ArrayBuffer.
+  const useFile = Boolean(fileUploader && prepared?.uri && /^file:/.test(prepared.uri));
+  let body = null;
+  let byteSize;
+  if (useFile) {
+    try {
+      byteSize = await fileUploader.size(prepared.uri);
+    } catch {
+      byteSize = NaN;
+    }
+    if (!Number.isFinite(byteSize)) throw new MediaUploadError('MEDIA_INVALID', 'Das Bild konnte nicht gelesen werden.');
+  } else {
+    if (!prepared?.base64) throw new MediaUploadError('MEDIA_INVALID', 'Das Bild konnte nicht gelesen werden.');
+    body = decode(prepared.base64);
+    byteSize = body.byteLength;
+  }
+  if (byteSize <= 0) throw new MediaUploadError('MEDIA_INVALID', 'Das Bild ist leer.');
+  if (byteSize > MAX_UPLOAD_BYTES) throw new MediaUploadError('MEDIA_TOO_LARGE', 'Das Bild ist zu groß (max. 15 MB).');
 
-  const grant = await api.createMediaUpload({ purpose, contentType, byteSize: body.byteLength });
+  const grant = await api.createMediaUpload({ purpose, contentType, byteSize });
   let response;
   try {
-    response = await fetchImpl(grant.uploadUrl, { method: 'PUT', headers: grant.uploadHeaders, body });
+    response = useFile
+      ? await fileUploader.put(grant.uploadUrl, prepared.uri, grant.uploadHeaders)
+      : await fetchImpl(grant.uploadUrl, { method: 'PUT', headers: grant.uploadHeaders, body });
   } catch {
     throw new MediaUploadError('MEDIA_UPLOAD_FAILED', 'Das Bild konnte nicht hochgeladen werden. Bitte prüfe deine Verbindung.');
   }

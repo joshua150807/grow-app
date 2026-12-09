@@ -34,6 +34,12 @@ export function TrainingV2InlineExercisePicker({
   // resets it unconditionally so a cancelled/dragged-away touch (onPressIn without a
   // following onPress) can never leave future blurs permanently suppressed.
   const suggestionTapRef = useRef(false);
+  // Every edit session (and every suggestion pick) gets a new number. confirmTypedText awaits
+  // a fresh search; if a suggestion was picked meanwhile (e.g. the blur's confirm was still in
+  // flight when the user tapped "Bankdrücken"), its late result must not overwrite the pick
+  // with the typed partial text ("Bank").
+  const editRunRef = useRef(0);
+  const editingRef = useRef(false);
 
   const hasSelection = Boolean(exercise.exerciseId) || Boolean(exercise.exerciseDraft);
 
@@ -55,14 +61,23 @@ export function TrainingV2InlineExercisePicker({
   }, [editing, text]);
 
   function startEditing() {
+    editRunRef.current += 1;
+    editingRef.current = true;
     setText(exercise.exerciseName);
     setMuscleMenuOpen(false);
     setEditing(true);
   }
 
+  function stopEditing() {
+    editingRef.current = false;
+    setEditing(false);
+  }
+
   function selectSuggestion(item) {
-    if (confirmingRef.current) return;
-    confirmingRef.current = true;
+    // A suggestion always wins, even over a typed-text confirm that is still searching.
+    editRunRef.current += 1;
+    suggestionTapRef.current = false;
+    setText(item.name);
     dispatch({
       type: 'SET_EXERCISE_SELECTION',
       logicalUnitKey,
@@ -71,8 +86,8 @@ export function TrainingV2InlineExercisePicker({
       exerciseName: item.name,
       mainMuscle: item.mainMuscle,
     });
-    setEditing(false);
-    confirmingRef.current = false;
+    setConfirmError(null);
+    stopEditing();
   }
 
   async function confirmTypedText() {
@@ -80,8 +95,10 @@ export function TrainingV2InlineExercisePicker({
     // its own onPress handles the selection, so this must not also confirm the raw typed
     // text as a draft.
     if (suggestionTapRef.current) return;
+    if (!editingRef.current) return;
     if (confirmingRef.current) return;
     confirmingRef.current = true;
+    const run = editRunRef.current;
     let confirmed = false;
     try {
       const cleaned = cleanExerciseName(text);
@@ -95,6 +112,8 @@ export function TrainingV2InlineExercisePicker({
       // being confirmed right now (Fertig/blur can fire before the last keystroke's debounce
       // settles) — re-check directly so this decision never relies on timing.
       const fresh = await search({ search: cleaned });
+      // A suggestion was picked (or a new edit started) while searching: keep that choice.
+      if (run !== editRunRef.current) return;
       if (fresh.error) {
         setConfirmError(fresh.error);
         return;
@@ -116,7 +135,7 @@ export function TrainingV2InlineExercisePicker({
       confirmed = true;
       setConfirmError(null);
     } finally {
-      if (confirmed) setEditing(false);
+      if (confirmed) stopEditing();
       confirmingRef.current = false;
     }
   }

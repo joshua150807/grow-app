@@ -673,4 +673,23 @@ export const styles = StyleSheet.create({
   },
   mtLowerCardSubtitle: { color: COLORS.textMuted, fontSize: sf(10), marginTop: sv(2) },
   mtLowerCardEmptyText: { color: COLORS.textDim, fontSize: sf(11), lineHeight: sf(15), marginTop: sv(10) },
+  // Plan categories (Gym / Laufen / Regeneration): tab row on the plans screen and chips in the editor.
+  categoryTabs: { flexDirection: 'row', gap: s(8), marginBottom: sv(16) },
+  categoryTab: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: s(6),
+    minHeight: 40, borderRadius: s(12), borderWidth: 1, borderColor: COLORS.goldBorderLight,
+    paddingHorizontal: s(8), paddingVertical: sv(8), backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  categoryTabActive: { backgroundColor: COLORS.softGold, borderColor: COLORS.softGold },
+  categoryTabDisabled: { opacity: 0.5 },
+  categoryTabText: { color: COLORS.softGold, fontSize: sf(12.5), fontWeight: '800' },
+  categoryTabTextActive: { color: COLORS.nearBlack },
+  categoryBadge: {
+    alignSelf: 'flex-start', borderRadius: s(8), borderWidth: 1, borderColor: COLORS.goldBorderLight,
+    paddingHorizontal: s(8), paddingVertical: sv(2), marginTop: sv(4),
+  },
+  categoryBadgeText: { color: COLORS.softGold, fontSize: sf(10), fontWeight: '800' },
+  // Fixed (non-scrolling) header holding the back control; the scroll content below starts right under it.
+  fixedHeader: { backgroundColor: 'transparent' },
+  contentBelowHeader: { paddingTop: sv(4) },
 });
