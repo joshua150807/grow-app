@@ -123,7 +123,7 @@ Umgesetzt:
   „Zum Admin machen“ / „Admin-Rolle entfernen“.
 - Systemhinweis „… hat eine Nachricht angepinnt“ nur in Gruppen (alte Builds zeigen unbekannte Hinweise als
   „Gruppe aktualisiert“). Admin-Wechsel erscheinen als Systemhinweis.
-- Bewusst nicht geändert: Verlässt der Ersteller die Gruppe, wird wie bisher das älteste Mitglied Ersteller
+- Nachfolge (Nachtrag, Migration `20261220130000_community_admin_succession.sql`): Verlässt der Ersteller die Gruppe oder löscht sein Konto, wird zuerst der dienstälteste Admin Ersteller, ohne Admins wie bisher das älteste Mitglied. Rollback: `docs/community/rollback_community_admin_succession.sql` (vor dem B2b-Rollback ausführen).
   (nicht bevorzugt ein Admin).
 
 Reihenfolge beim Ausrollen: erst Migration, dann Backend, dann OTA-Update.

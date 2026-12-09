@@ -1,5 +1,5 @@
 -- Rollback for supabase/migrations/20261220120000_community_message_edits_pins.sql (Community B2b).
--- Run before rolling back B2a. Deploy the previous backend first: the B2b backend reads these
+-- Run before rolling back B2a, after rollback_community_admin_succession.sql. Deploy the previous backend first: the B2b backend reads these
 -- columns and tables. Admins become members again; pins, edit history and notification
 -- levels are lost (muted_until stays, so "Aus" stays muted).
 BEGIN;

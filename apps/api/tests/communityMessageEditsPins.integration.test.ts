@@ -21,6 +21,8 @@ const asUser = (id: string) => ({ id, email: null, role: 'authenticated' });
 const noAvatars = async () => new Map<string, string>();
 const MIGRATION = new URL('../../../supabase/migrations/20261220120000_community_message_edits_pins.sql', import.meta.url);
 const ROLLBACK = new URL('../../../docs/community/rollback_community_message_edits_pins.sql', import.meta.url);
+const SUCCESSION_MIGRATION = new URL('../../../supabase/migrations/20261220130000_community_admin_succession.sql', import.meta.url);
+const SUCCESSION_ROLLBACK = new URL('../../../docs/community/rollback_community_admin_succession.sql', import.meta.url);
 
 describe('community edit, forward, pin, admins and notify level (PostgreSQL)', () => {
   let pool: Pool;
@@ -237,6 +239,53 @@ describe('community edit, forward, pin, admins and notify level (PostgreSQL)', (
     expect((await conversations.getConversation(asUser(userB), { id: chat })).notify_level).toBe('all');
 
     await expect(conversations.setMute(asUser(userD), { id: chat }, { notify_level: 'all' })).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  async function rolesOf(conversationId: string) {
+    const result = await pool.query(
+      'select user_id, role from public.conversation_members where conversation_id = $1 and left_at is null order by user_id',
+      [conversationId],
+    );
+    return Object.fromEntries(result.rows.map((row) => [row.user_id, row.role]));
+  }
+
+  it('hands the group to an admin before older members when the owner leaves', async () => {
+    const chat = await group(userA, [userB, userC, userD]);
+    // C and D joined at the same time as B; make D clearly the latest member.
+    await pool.query(`update public.conversation_members set joined_at = joined_at + interval '1 hour' where conversation_id = $1 and user_id = $2`, [chat, userD]);
+    await conversations.setMemberRole(asUser(userA), { id: chat, userId: userD }, { role: 'admin' });
+    await conversations.leaveConversation(asUser(userA), { id: chat });
+    expect(await rolesOf(chat)).toEqual({ [userB]: 'member', [userC]: 'member', [userD]: 'owner' });
+    const event = await pool.query(`select system_event from public.messages where conversation_id = $1 and kind = 'system' and system_event->>'type' = 'member_left'`, [chat]);
+    expect(event.rows[0].system_event).toMatchObject({ new_owner_id: userD, new_owner_username: 'delta' });
+  });
+
+  it('keeps the longest-standing member as owner when there is no admin', async () => {
+    const chat = await group(userA, [userB, userC]);
+    await pool.query(`update public.conversation_members set joined_at = joined_at + interval '1 hour' where conversation_id = $1 and user_id = $2`, [chat, userB]);
+    await conversations.leaveConversation(asUser(userA), { id: chat });
+    expect(await rolesOf(chat)).toEqual({ [userB]: 'member', [userC]: 'owner' });
+  });
+
+  it('hands the group to an admin when the owner deletes their account', async () => {
+    const chat = await group(userA, [userB, userC]);
+    await pool.query(`update public.conversation_members set joined_at = joined_at + interval '1 hour' where conversation_id = $1 and user_id = $2`, [chat, userC]);
+    await conversations.setMemberRole(asUser(userA), { id: chat, userId: userC }, { role: 'admin' });
+    await pool.query('delete from auth.users where id = $1', [userA]);
+    expect(await rolesOf(chat)).toEqual({ [userB]: 'member', [userC]: 'owner' });
+  });
+
+  it('rolls back admin succession to the old order and can be applied again', async () => {
+    const chat = await group(userA, [userB, userC]);
+    await pool.query(`update public.conversation_members set joined_at = joined_at + interval '1 hour' where conversation_id = $1 and user_id = $2`, [chat, userC]);
+    await conversations.setMemberRole(asUser(userA), { id: chat, userId: userC }, { role: 'admin' });
+    await pool.query(await readFile(SUCCESSION_ROLLBACK, 'utf8'));
+    try {
+      await conversations.leaveConversation(asUser(userA), { id: chat });
+      expect(await rolesOf(chat)).toEqual({ [userB]: 'owner', [userC]: 'admin' });
+    } finally {
+      await pool.query(await readFile(SUCCESSION_MIGRATION, 'utf8'));
+    }
   });
 
   it('rolls back cleanly and can be applied again', async () => {

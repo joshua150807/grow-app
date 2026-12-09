@@ -25,6 +25,7 @@ export const LATER_COMMUNITY_MIGRATIONS = [
   '20261218120000_community_presence.sql',
   '20261219120000_community_message_reactions.sql',
   '20261220120000_community_message_edits_pins.sql',
+  '20261220130000_community_admin_succession.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */
