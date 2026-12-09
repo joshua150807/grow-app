@@ -73,6 +73,41 @@ export async function createPosterFrame(uri) {
   }
 }
 
+const hasNativeFileUpload = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExponentFileSystem'));
+
+/**
+ * Streams the video file straight from disk with a native upload task. The old path read the whole
+ * video (up to 50/100 MB) into a JS Blob and sent it through React Native's legacy networking/blob
+ * modules; an Objective-C exception there crashed the app while posting (TestFlight 1.0.11 (52),
+ * 08.12.). Returns null in builds without the module, which then keep the old path.
+ */
+export function createNativeFileUploader() {
+  if (!hasNativeFileUpload) return null;
+  try {
+    const legacy = require('expo-file-system/legacy');
+    if (typeof legacy?.uploadAsync !== 'function' || typeof legacy?.getInfoAsync !== 'function') return null;
+    return {
+      async size(uri) {
+        const info = await legacy.getInfoAsync(uri);
+        return info?.exists ? Number(info.size) : NaN;
+      },
+      async put(url, uri, headers) {
+        const result = await legacy.uploadAsync(url, uri, {
+          httpMethod: 'PUT',
+          headers: headers ?? {},
+          uploadType: legacy.FileSystemUploadType?.BINARY_CONTENT ?? 0,
+          sessionType: legacy.FileSystemSessionType?.FOREGROUND ?? 1,
+        });
+        const status = Number(result?.status);
+        return { ok: status >= 200 && status < 300, status };
+      },
+    };
+  } catch (error) {
+    logger.debug('Nativer Datei-Upload nicht verfügbar:', error);
+    return null;
+  }
+}
+
 async function readBody(uri) {
   const response = await fetch(uri);
   return response.blob();
@@ -90,6 +125,7 @@ export async function uploadVideo(asset, {
   uploadPoster = (prepared) => uploadImage({ uri: 'poster' }, { purpose, prepare: async () => prepared }),
   api = { createMediaUpload, completeMediaUpload },
   onStep = () => undefined,
+  fileUploader = createNativeFileUploader(),
 } = {}) {
   if (!asset?.uri) throw new MediaUploadError('MEDIA_INVALID', 'Video fehlt.');
   const problem = videoProblem(asset, purpose);
@@ -106,12 +142,17 @@ export async function uploadVideo(asset, {
 
   onStep('video');
   let body;
+  let size;
   try {
-    body = await read(asset.uri);
+    if (fileUploader) {
+      size = await fileUploader.size(asset.uri);
+    } else {
+      body = await read(asset.uri);
+      size = Number(body?.size ?? body?.byteLength);
+    }
   } catch {
     throw new MediaUploadError('MEDIA_INVALID', 'Das Video konnte nicht gelesen werden.');
   }
-  const size = Number(body?.size ?? body?.byteLength);
   if (!Number.isFinite(size) || size <= 0) throw new MediaUploadError('MEDIA_INVALID', 'Das Video ist leer.');
   if (size > MAX_VIDEO_BYTES[purpose]) {
     throw new MediaUploadError('MEDIA_TOO_LARGE', `Das Video ist zu groß (max. ${Math.round(MAX_VIDEO_BYTES[purpose] / 1024 / 1024)} MB).`);
@@ -120,7 +161,9 @@ export async function uploadVideo(asset, {
   const grant = await api.createMediaUpload({ purpose, contentType, byteSize: size });
   let response;
   try {
-    response = await fetchImpl(grant.uploadUrl, { method: 'PUT', headers: grant.uploadHeaders, body });
+    response = fileUploader
+      ? await fileUploader.put(grant.uploadUrl, asset.uri, grant.uploadHeaders)
+      : await fetchImpl(grant.uploadUrl, { method: 'PUT', headers: grant.uploadHeaders, body });
   } catch {
     throw new MediaUploadError('MEDIA_UPLOAD_FAILED', 'Das Video konnte nicht hochgeladen werden. Bitte prüfe deine Verbindung.');
   }
