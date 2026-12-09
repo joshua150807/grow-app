@@ -13,6 +13,17 @@ export function addTag(tags, tag) {
   return [...others, { key: tag.key, userId: tag.userId, username: tag.username, x: clampUnit(tag.x), y: clampUnit(tag.y) }];
 }
 
+/** Moves a person's tag to a new spot on the same photo (dragging a label, like Instagram). */
+export function moveTag(tags, userId, x, y) {
+  return (tags ?? []).map((item) => (item.userId === userId ? { ...item, x: clampUnit(x), y: clampUnit(y) } : item));
+}
+
+/** Search term for the tag search, or null while it cannot match a username yet. */
+export function tagSearchTerm(query) {
+  const term = String(query ?? '').trim().replace(/^@/, '');
+  return /^[A-Za-z0-9_.]{1,30}$/.test(term) ? term : null;
+}
+
 export function removeTag(tags, userId) {
   return (tags ?? []).filter((item) => item.userId !== userId);
 }

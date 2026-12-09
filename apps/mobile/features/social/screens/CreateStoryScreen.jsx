@@ -477,7 +477,10 @@ export default function CreateStoryScreen() {
       ) : null}
 
       {editing ? (
-        <KeyboardAvoidingView style={styles.textEditor} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardAvoidingView
+          style={[styles.textEditor, { paddingTop: insets.top + sv(12) }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           <View style={styles.textEditorTop}>
             <Pressable
               onPress={() => setEditing((value) => ({ ...value, font: TEXT_FONTS[(TEXT_FONTS.indexOf(value.font) + 1) % TEXT_FONTS.length] }))}
@@ -613,7 +616,8 @@ const styles = StyleSheet.create({
   stickerPressed: { opacity: 0.7 },
   stickerText: { color: COLORS.white, fontSize: sf(13), fontWeight: '800' },
   emoji: { fontSize: sf(32) },
-  textEditor: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.72)', paddingTop: sv(56) },
+  // paddingTop comes from the safe-area inset (the editor covers the status bar too).
+  textEditor: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.72)' },
   textEditorTop: { flexDirection: 'row', justifyContent: 'flex-end', gap: s(10), paddingHorizontal: s(16) },
   chip: { minWidth: s(44), height: s(36), borderRadius: s(18), backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(12) },
   chipText: { color: COLORS.white, fontSize: sf(13), fontWeight: '800' },
