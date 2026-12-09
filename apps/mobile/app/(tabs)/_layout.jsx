@@ -10,6 +10,7 @@ import { COLORS } from '../../constants/colors';
 import { s, sv } from '../../constants/layout';
 
 import { isCommunityEnabled } from '../../features/community/communityFlags';
+import CommunityTabIcon from '../../features/community/components/ui/CommunityTabIcon';
 import { useCommunityInbox } from '../../features/community/hooks/useCommunityInbox';
 import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserId';
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
@@ -26,7 +27,7 @@ const IS_SAMSUNG_ANDROID =
   Platform.OS === 'android' &&
   String(Platform.constants?.Manufacturer ?? '').toLowerCase() === 'samsung';
 
-function TabIcon({ name, color, size, focused, badge = false }) {
+function TabIcon({ name, color, size, focused, badge = false, custom = null }) {
   return (
     <View
       style={{
@@ -41,11 +42,13 @@ function TabIcon({ name, color, size, focused, badge = false }) {
         elevation: focused ? 12 : 0,
       }}
     >
-      <Ionicons
-        name={name}
-        size={size}
-        color={focused ? COLORS.softGold : color}
-      />
+      {custom ? custom({ size, color: focused ? COLORS.softGold : color }) : (
+        <Ionicons
+          name={name}
+          size={size}
+          color={focused ? COLORS.softGold : color}
+        />
+      )}
       {badge ? (
         <View
           style={{
@@ -186,7 +189,14 @@ export default function TabsLayout() {
         name="community"
         options={COMMUNITY_ENABLED ? {
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="people-outline" color={color} size={s(24)} focused={focused} badge={communityUnread > 0} />
+            <TabIcon
+              name="people-outline"
+              color={color}
+              size={s(27)}
+              focused={focused}
+              badge={communityUnread > 0}
+              custom={({ size, color: iconColor }) => <CommunityTabIcon size={size} color={iconColor} strokeWidth={1.7} />}
+            />
           ),
         } : { href: null }}
       />

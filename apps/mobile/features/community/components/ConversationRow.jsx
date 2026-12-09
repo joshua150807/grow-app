@@ -1,99 +1,148 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
-import { communityStyles } from '../styles/communityStyles';
 import {
   formatConversationTime,
   getConversationTitle,
   getLastMessagePreview,
 } from '../utils/chatFormat';
+import GlowCard from './ui/GlowCard';
 import UserAvatar from './UserAvatar';
+
+const AVATAR = s(54);
+
+export function RingedAvatar({ uri, username, size = AVATAR, group = false }) {
+  const outer = size + s(6);
+  return (
+    <View style={[styles.ring, { width: outer, height: outer, borderRadius: outer / 2 }]}>
+      {group ? (
+        <View style={[styles.groupAvatar, { width: size, height: size, borderRadius: size / 2 }]}>
+          <Ionicons name="people" size={size * 0.42} color={COLORS.softGold} />
+        </View>
+      ) : (
+        <UserAvatar uri={uri} username={username} size={size} />
+      )}
+    </View>
+  );
+}
 
 export default function ConversationRow({ conversation, currentUserId, onPress }) {
   const unread = conversation.unreadCount > 0;
   const isGroup = conversation.type === 'group';
   const title = getConversationTitle(conversation);
+  // The redesign shows names without the @ in the list; the chat header keeps it.
+  const displayTitle = isGroup ? title : title.replace(/^@/, '');
 
   return (
-    <Pressable
+    <GlowCard
       onPress={onPress}
-      style={({ pressed }) => [communityStyles.card, pressed && communityStyles.pressed]}
-      accessibilityRole="button"
+      seed={conversation.id}
+      variant="plain"
+      style={styles.card}
+      contentStyle={styles.content}
       accessibilityLabel={`Chat mit ${title}${unread ? `, ${conversation.unreadCount} ungelesen` : ''}`}
     >
-      <View style={communityStyles.row}>
-        {isGroup ? (
-          <View style={styles.groupAvatar}>
-            <Ionicons name="people" size={s(20)} color={COLORS.softGold} />
-          </View>
-        ) : (
-          <UserAvatar uri={conversation.peer?.avatarUrl} username={conversation.peer?.username} />
-        )}
-        <View style={communityStyles.rowText}>
-          <View style={styles.titleRow}>
-            <Text style={[communityStyles.rowTitle, styles.title]} numberOfLines={1}>{title}</Text>
-            <Text style={[styles.time, unread && styles.timeUnread]}>
-              {formatConversationTime(conversation.lastMessage?.createdAt ?? conversation.createdAt)}
-            </Text>
-          </View>
-          <View style={styles.titleRow}>
-            <Text style={[communityStyles.rowSubtitle, styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
-              {getLastMessagePreview(conversation, currentUserId)}
-            </Text>
-            {conversation.muted ? (
-              <Ionicons name="notifications-off-outline" size={s(14)} color={COLORS.textFaint} />
-            ) : null}
-            {unread ? (
-              <View style={[communityStyles.badge, styles.badge]}>
-                <Text style={communityStyles.badgeText}>
-                  {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
-                </Text>
-              </View>
-            ) : null}
-          </View>
+      <RingedAvatar uri={conversation.peer?.avatarUrl} username={conversation.peer?.username} group={isGroup} />
+      <View style={styles.text}>
+        <View style={styles.line}>
+          <Text style={styles.title} numberOfLines={1}>{displayTitle}</Text>
+          <Text style={[styles.time, unread && styles.timeUnread]}>
+            {formatConversationTime(conversation.lastMessage?.createdAt ?? conversation.createdAt)}
+          </Text>
+        </View>
+        <View style={[styles.line, styles.secondLine]}>
+          <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
+            {getLastMessagePreview(conversation, currentUserId)}
+          </Text>
+          {conversation.muted ? (
+            <Ionicons name="notifications-off-outline" size={s(18)} color="#C9C2CE" style={styles.statusIcon} />
+          ) : null}
+          {unread ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
-    </Pressable>
+    </GlowCard>
   );
 }
 
 const styles = StyleSheet.create({
-  groupAvatar: {
-    width: s(44),
-    height: s(44),
-    borderRadius: s(22),
+  card: {
+    marginBottom: sv(12),
+  },
+  content: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: s(14),
+    paddingVertical: sv(14),
+  },
+  ring: {
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(231,201,138,0.10)',
-    borderWidth: 1,
-    borderColor: COLORS.goldBorder,
+    borderWidth: 1.5,
+    borderColor: 'rgba(231,201,138,0.7)',
   },
-  titleRow: {
+  groupAvatar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#1C1222',
+  },
+  text: {
+    flex: 1,
+    marginLeft: s(14),
+  },
+  line: {
     flexDirection: 'row',
     alignItems: 'center',
   },
+  secondLine: {
+    marginTop: sv(5),
+  },
   title: {
     flex: 1,
+    color: COLORS.white,
+    fontSize: sf(18),
+    fontWeight: '700',
   },
   time: {
-    color: COLORS.textFaint,
-    fontSize: sf(11),
+    color: '#C9C2CE',
+    fontSize: sf(14),
     marginLeft: s(8),
   },
   timeUnread: {
-    color: COLORS.gold,
+    color: COLORS.softGold,
   },
   preview: {
     flex: 1,
-    marginTop: sv(3),
+    color: '#BDB6C2',
+    fontSize: sf(15),
   },
   previewUnread: {
-    color: COLORS.textSecondary,
+    color: '#EDE7F0',
     fontWeight: '600',
   },
-  badge: {
+  statusIcon: {
     marginLeft: s(8),
+  },
+  badge: {
+    minWidth: s(26),
+    height: s(26),
+    borderRadius: s(13),
+    paddingHorizontal: s(7),
+    marginLeft: s(8),
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.gold,
+  },
+  badgeText: {
+    color: COLORS.background,
+    fontSize: sf(14),
+    fontWeight: '800',
   },
 });

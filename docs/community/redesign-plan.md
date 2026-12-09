@@ -1,0 +1,53 @@
+# Community-Redesign – Plan
+
+Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Designer-Entwürfe (Community, Chats, Chat, Menschen, Feed, Chat-Aktionen, Challenges, Fortschritt, Icons)
+
+## Entscheidungen (09.12.2026)
+
+| Thema | Entscheidung |
+|---|---|
+| Tabs oben | Chats · Challenges · Feed. „Freunde“ zieht auf die neue Seite **Menschen** (Freunde · Entdecken · Anfragen) |
+| Tab-Icon | Variante 03 „Sprechgruppe“ (eigenes SVG) |
+| Stift oben rechts | Im Tab Chats: Neuer Chat / Neue Gruppe. Im Tab Feed: Beitrag / Story |
+| Feed-Umschalter | „Gefolgt“ (statt „Freunde“, weil es die Beiträge der Leute zeigt, denen man folgt) · „Entdecken“ |
+| Anrufe / Videoanrufe | Kommen nicht |
+| Datei-Anhänge | Kommen nicht |
+| Später senden | Wird parallel in einem anderen Branch gebaut. Das Redesign fasst das Chat-Eingabefeld dafür nicht an und lässt im „+“-Menü Platz |
+| Nachrichten von Fremden | Jede Person darf schreiben, die Nachricht landet als Nachrichtenanfrage (annehmen, löschen, melden). Neue Einstellung „Wer darf mir schreiben: Alle / Leute, denen ich folge / Nur Freunde“, Standard „Alle“ |
+| Online-Status | „Gerade aktiv“ mit grünem Punkt, abschaltbar in den Einstellungen (dann sieht man ihn auch bei anderen nicht) |
+| Entdecken | Feed-Entdecken zeigt nur Beiträge öffentlicher Profile. Vorschläge bei Menschen zeigen von privaten Profilen nur Name und Bild |
+| Challenges | Erst nach dem Redesign, mit eigenem Plan. Nur Challenges mit nachvollziehbarer Datenquelle (z. B. Schritte), kein reines Selbst-Abhaken |
+| Look | Ohne neue native Abhängigkeiten (Verläufe und Sternen-Textur über `react-native-svg`), damit alles per OTA-Update ausgeliefert werden kann |
+
+## Tickets
+
+### Phase R – Redesign mit bestehenden Funktionen (nur App)
+| Ticket | Inhalt | Status |
+|---|---|---|
+| R1 | Design-Bausteine (Glow-Karte, Tabs, Suchfeld, Abschnittstitel), Kopfzeile, Tab-Icon 03, Chats-Tab (Momente, Nachrichten, Anfragen-Link), Menschen-Seite (Freunde · Entdecken = Suche · Anfragen) | umgesetzt, Abnahme offen |
+| R2 | Chat-Screen im neuen Look: Kopfzeile, Bubbles, Seed-/Beitrags-Karten, Eingabefeld, „+“-Menü, Halten-Menü (Antworten folgt in B2, Kopieren sofort) | offen |
+| R3 | Feed im neuen Look: Gefolgt/Entdecken-Umschalter (Entdecken folgt mit B10), Beitragskarte | offen |
+| R4 | Gruppen-Info/-Einstellungen und Nachrichtenanfragen im neuen Look | offen |
+
+### Phase B – neue Funktionen (Backend + App)
+| Ticket | Inhalt | Status |
+|---|---|---|
+| B1 | Lesestatus (Haken, „Gelesen“), „tippt …“, Online-Status + Einstellung | offen |
+| B2 | Antworten mit Zitat, Reaktionen, Bearbeiten, Weiterleiten, Nachricht anpinnen, Für mich löschen | offen |
+| B3 | Chats anpinnen, stummschalten, archivieren (+ „Archivierte Chats“) | offen |
+| B4 | Fotos und Kamera im Chat (Upload, automatische Moderation, Melden) | offen |
+| B5 | Sprachnachrichten | offen |
+| B6 | GIFs (Anbieter mit Key nur im Backend, Jugendschutz-Filter) | offen |
+| B7 | Notiz-Blase über dem Avatar („Abendrunde?“) | offen |
+| B8 | Nachrichten von allen als Nachrichtenanfrage + Einstellung „Wer darf mir schreiben“ | offen |
+| B9 | Gemeinsame Freunde, Menschen entdecken (Vorschläge) | offen |
+| B10 | Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken | offen |
+
+### Phase C – Challenges (eigener Plan nach Phase R/B)
+Challenges ansehen/beitreten/erstellen, Challenge-Gruppenchat, Fortschritt (Heute/Verlauf), Gruppeninfo. Vorher klären: welche Challenge-Typen haben eine nachvollziehbare Datenquelle.
+
+## Regeln für die Umsetzung
+- Bestehende Endpunkte ändern ihr Antwortformat nicht (alte Builds, EAS Updates). Neue Felder nur additiv.
+- Neue Tabellen nur über additive Migrationen mit Rückbau-Skript, Zugriff im Backend über Postgres (siehe AGENTS.md).
+- Systemtexte geschlechtsneutral formulieren („… hat das Tagesziel erreicht“).
+- Leer-, Lade- und Fehlerzustände, Community-Regeln, Push-Hinweis, Sperr-Hinweis und „Ältere Chats laden“ bleiben erhalten.

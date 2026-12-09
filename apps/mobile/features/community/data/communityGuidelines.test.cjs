@@ -22,9 +22,10 @@ test('consent gate and read-only screen render the same shared rules', () => {
   assert.doesNotMatch(read('../components/CommunityTermsGate.jsx'), /const RULES/);
 });
 
-test('guidelines route exists and is linked from the community home', () => {
+test('guidelines route exists and is one tap from the community home (via Menschen)', () => {
   assert.match(read('../../../app/community-guidelines.jsx'), /CommunityGuidelinesScreen/);
-  assert.match(read('../screens/CommunityHomeScreen.jsx'), /router\.push\('\/community-guidelines'\)/);
+  assert.match(read('../screens/CommunityHomeScreen.jsx'), /router\.push\('\/community\/people'\)/);
+  assert.match(read('../screens/PeopleScreen.jsx'), /router\.push\('\/community-guidelines'\)/);
 });
 
 test('support address is shared and builds an encoded mailto link', () => {
