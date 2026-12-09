@@ -9,7 +9,8 @@ import CompletionCelebration from '../../../../components/ui/CompletionCelebrati
 import { COLORS } from '../../../../constants/colors';
 import { useTrainingV2Session } from '../hooks/useTrainingV2Session';
 import {
-  hasSessionProgress, parseSessionRepsInput, parseSessionWeightInput, sessionProgressSummary, sessionSetPlaceholders,
+  findLastSetForSessionSet, hasSessionProgress, parseSessionRepsInput, parseSessionWeightInput, sessionProgressSummary,
+  sessionSetPlaceholders,
 } from '../models/trainingV2SessionModel';
 import { getTrainingV2LastExerciseNote, getTrainingV2LastExerciseSets } from '../services/trainingV2Api';
 import {
@@ -89,12 +90,17 @@ function useLastExerciseSets(exerciseIds) {
     if (!key) return undefined;
     let cancelled = false;
     Promise.all([...new Set(key.split(','))].map(async (exerciseId) => {
-      try {
-        const result = await getTrainingV2LastExerciseSets(exerciseId);
-        return [exerciseId, result.sets.length ? result.sets : null];
-      } catch {
-        return [exerciseId, null];
+      // One retry: with many exercises a single flaky request used to leave that exercise
+      // without any last values.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const result = await getTrainingV2LastExerciseSets(exerciseId);
+          return [exerciseId, result.sets.length ? result.sets : null];
+        } catch {
+          // try once more, then show no hint
+        }
       }
+      return [exerciseId, null];
     })).then((entries) => {
       if (!cancelled) setLastSets(Object.fromEntries(entries.filter(([, value]) => value !== null)));
     });
@@ -215,7 +221,7 @@ function SessionSetRow({
           disabled={locked}
           onPress={() => (set.completed
             ? uncompleteSet(exerciseIndex, setIndex)
-            : completeSet(exerciseIndex, setIndex))}
+            : completeSet(exerciseIndex, setIndex, { lastSet }))}
           style={[styles.sessionCompleteButton, set.completed && styles.sessionCompleteButtonDone]}
         >
           <Text style={[styles.sessionCompleteButtonText, set.completed && styles.sessionCompleteButtonTextDone]}>
@@ -384,7 +390,7 @@ export default function TrainingV2SessionActiveScreen() {
                     locked={locked}
                     completeSet={completeSet}
                     exerciseIndex={exerciseIndex}
-                    lastSet={lastSets[exercise.exerciseId]?.[setIndex] ?? null}
+                    lastSet={findLastSetForSessionSet(lastSets[exercise.exerciseId], set, setIndex)}
                     set={set}
                     setIndex={setIndex}
                     uncompleteSet={uncompleteSet}
