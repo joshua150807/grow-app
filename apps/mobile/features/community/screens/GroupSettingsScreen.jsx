@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
-import AppButton from '../../../components/ui/AppButton';
 import ToolStateCard from '../../../components/ui/ToolStateCard';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
-import CommunityTopBar from '../components/CommunityTopBar';
+import { RingedAvatar } from '../components/ConversationRow';
 import ErrorBanner from '../components/ErrorBanner';
-import GroupAvatar from '../components/GroupAvatar';
 import FriendPicker from '../components/FriendPicker';
-import PillButton from '../components/PillButton';
 import ReportSheet from '../components/ReportSheet';
-import UserRow from '../components/UserRow';
+import SegmentedControl from '../components/SegmentedControl';
+import GlowCard from '../components/ui/GlowCard';
+import GoldButton from '../components/ui/GoldButton';
+import { ListGroup, ListRow } from '../components/ui/ListGroup';
+import SectionHeader from '../components/ui/SectionHeader';
+import TitleBar from '../components/ui/TitleBar';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { getFriends } from '../services/communityApi';
@@ -229,8 +231,8 @@ export default function GroupSettingsScreen() {
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top']}>
       <Stack.Screen options={{ animation: 'slide_from_right', gestureEnabled: true }} />
-      <CommunityTopBar backLabel="Chat" onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={communityStyles.contentNoTabBar} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <TitleBar title="Gruppeninfo" onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {!group && loadError ? (
           <ToolStateCard tone="error" icon="people-outline" title="Gruppe nicht verfügbar" subtitle={loadError} actionLabel="Erneut versuchen" onAction={load} />
         ) : null}
@@ -238,18 +240,18 @@ export default function GroupSettingsScreen() {
 
         {group ? (
           <View>
-            <View style={[communityStyles.header, styles.groupHeader]}>
+            <GlowCard seed={conversationId} style={styles.hero} contentStyle={styles.heroContent}>
               <Pressable
                 onPress={isOwner ? handleAvatarPress : undefined}
                 disabled={!isOwner && !group.groupAvatarUrl}
                 accessibilityRole={isOwner ? 'button' : 'image'}
                 accessibilityLabel={isOwner ? 'Gruppenbild ändern' : 'Gruppenbild'}
               >
-                <GroupAvatar
+                <RingedAvatar
                   uri={group.groupAvatarUrl}
-                  title={group.title || 'Gruppe'}
-                  size={s(84)}
-                  preview
+                  group
+                  groupTitle={group.title || 'Gruppe'}
+                  size={s(76)}
                   onPress={isOwner ? handleAvatarPress : undefined}
                 />
                 {isOwner ? (
@@ -258,91 +260,100 @@ export default function GroupSettingsScreen() {
                   </View>
                 ) : null}
               </Pressable>
-              <Text style={[communityStyles.title, styles.groupTitle]} numberOfLines={2}>{group.title || 'Gruppe'}</Text>
-              <Text style={communityStyles.subtitle}>{group.memberCount} von {GROUP_MAX_MEMBERS} Mitgliedern</Text>
-              {!isOwner && group.description ? <Text style={styles.description}>{group.description}</Text> : null}
-            </View>
+              <View style={styles.heroDivider} />
+              <View style={styles.heroText}>
+                <Text style={styles.groupTitle} numberOfLines={2}>{group.title || 'Gruppe'}</Text>
+                <Text style={styles.groupMeta}>{group.memberCount} von {GROUP_MAX_MEMBERS} Mitgliedern</Text>
+              </View>
+            </GlowCard>
+            {!isOwner && group.description ? <Text style={styles.description}>{group.description}</Text> : null}
 
             <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
             {isOwner ? (
               <View>
-                <Text style={communityStyles.sectionTitle}>NAME</Text>
-                <View style={communityStyles.inputWrap}>
-                  <TextInput
-                    value={title}
-                    onChangeText={setTitle}
-                    maxLength={50}
-                    style={communityStyles.input}
-                    placeholderTextColor={COLORS.textFaint}
-                    accessibilityLabel="Gruppenname"
-                  />
-                  {title.trim() && title.trim() !== group.title ? (
-                    <PillButton label="Speichern" busy={busy === 'rename'} onPress={handleRename} />
-                  ) : null}
-                </View>
-
-                <Text style={communityStyles.sectionTitle}>BESCHREIBUNG</Text>
-                <View style={communityStyles.inputWrap}>
-                  <TextInput
-                    value={description}
-                    onChangeText={setDescription}
-                    maxLength={GROUP_DESCRIPTION_MAX_LENGTH}
-                    multiline
-                    placeholder="Worum geht es in der Gruppe?"
-                    style={[communityStyles.input, styles.descriptionInput]}
-                    placeholderTextColor={COLORS.textFaint}
-                    accessibilityLabel="Gruppenbeschreibung"
-                  />
-                  {description.trim() !== (group.description ?? '') ? (
-                    <PillButton label="Speichern" busy={busy === 'description'} onPress={handleDescription} />
-                  ) : null}
-                </View>
+                <SectionHeader title="Gruppe bearbeiten" />
+                <ListGroup seed={`${conversationId}-edit`}>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Name</Text>
+                    <View style={styles.fieldRow}>
+                      <TextInput
+                        value={title}
+                        onChangeText={setTitle}
+                        maxLength={50}
+                        style={styles.fieldInput}
+                        placeholderTextColor={COLORS.textFaint}
+                        accessibilityLabel="Gruppenname"
+                      />
+                      {title.trim() && title.trim() !== group.title ? (
+                        <GoldButton label="Speichern" size="sm" busy={busy === 'rename'} onPress={handleRename} />
+                      ) : null}
+                    </View>
+                  </View>
+                  <View style={styles.field}>
+                    <Text style={styles.fieldLabel}>Beschreibung</Text>
+                    <View style={styles.fieldRow}>
+                      <TextInput
+                        value={description}
+                        onChangeText={setDescription}
+                        maxLength={GROUP_DESCRIPTION_MAX_LENGTH}
+                        multiline
+                        placeholder="Worum geht es in der Gruppe?"
+                        style={[styles.fieldInput, styles.descriptionInput]}
+                        placeholderTextColor={COLORS.textFaint}
+                        accessibilityLabel="Gruppenbeschreibung"
+                      />
+                      {description.trim() !== (group.description ?? '') ? (
+                        <GoldButton label="Speichern" size="sm" busy={busy === 'description'} onPress={handleDescription} />
+                      ) : null}
+                    </View>
+                  </View>
+                </ListGroup>
               </View>
             ) : null}
 
-            <View style={[communityStyles.card, styles.switchRow]}>
-              <Ionicons name="notifications-off-outline" size={s(18)} color={COLORS.textSecondary} />
-              <Text style={styles.switchLabel}>Stummschalten</Text>
-              <Switch
-                value={group.muted}
-                onValueChange={handleMute}
-                disabled={busy === 'mute'}
-                trackColor={{ false: COLORS.borderMid, true: COLORS.mutedGold }}
-                thumbColor={group.muted ? COLORS.gold : COLORS.textSecondary}
-              />
-            </View>
+            <SectionHeader title="Benachrichtigungen" />
+            <SegmentedControl
+              size="sm"
+              value={group.muted ? 'off' : 'all'}
+              onChange={(key) => { if ((key === 'off') !== group.muted && busy !== 'mute') void handleMute(key === 'off'); }}
+              segments={[
+                { key: 'all', label: 'Alle' },
+                { key: 'off', label: 'Aus', accessibilityLabel: 'Stummschalten' },
+              ]}
+            />
 
-            <Text style={communityStyles.sectionTitle}>MITGLIEDER</Text>
-            {group.members.map((member) => {
-              const isSelf = member.id === currentUserId;
-              return (
-                <UserRow
-                  key={member.id}
-                  user={member}
-                  subtitle={member.role === 'owner' ? 'Admin' : isSelf ? 'Du' : null}
-                  onPress={isSelf ? undefined : () => router.push(`/user/${member.id}`)}
-                  right={isOwner && !isSelf ? (
-                    <PillButton
-                      label="Entfernen"
-                      variant="secondary"
-                      busy={busy === `remove:${member.id}`}
-                      onPress={() => handleRemove(member)}
-                    />
-                  ) : null}
-                />
-              );
-            })}
-
-            {isOwner && freeSlots > 0 && !adding ? (
-              <Pressable onPress={openAdd} style={communityStyles.linkRow} accessibilityRole="button">
-                <Ionicons name="person-add-outline" size={s(16)} color={COLORS.gold} />
-                <Text style={[communityStyles.linkText, styles.addText]}>Mitglieder hinzufügen</Text>
-              </Pressable>
-            ) : null}
+            <SectionHeader title="Mitglieder" count={group.memberCount} />
+            <ListGroup seed={`${conversationId}-members`}>
+              {group.members.map((member) => {
+                const isSelf = member.id === currentUserId;
+                return (
+                  <ListRow
+                    key={member.id}
+                    left={<View style={styles.memberAvatar}><RingedAvatar uri={member.avatarUrl} username={member.username} size={s(38)} /></View>}
+                    label={member.username}
+                    subtitle={member.role === 'owner' ? (isSelf ? 'Du · Admin' : 'Admin') : isSelf ? 'Du' : `@${member.username}`}
+                    onPress={isSelf ? undefined : () => router.push(`/user/${member.id}`)}
+                    chevron={false}
+                    right={isOwner && !isSelf ? (
+                      <GoldButton
+                        label="Entfernen"
+                        size="sm"
+                        variant="outline"
+                        busy={busy === `remove:${member.id}`}
+                        onPress={() => handleRemove(member)}
+                      />
+                    ) : null}
+                  />
+                );
+              })}
+              {isOwner && freeSlots > 0 && !adding ? (
+                <ListRow key="add" icon="person-add-outline" label="Mitglieder hinzufügen" onPress={openAdd} />
+              ) : null}
+            </ListGroup>
 
             {adding ? (
-              <View style={communityStyles.card}>
+              <GlowCard seed={`${conversationId}-add`} variant="plain" style={styles.addCard} contentStyle={styles.addContent}>
                 {friends ? (
                   <FriendPicker
                     friends={friends}
@@ -355,34 +366,35 @@ export default function GroupSettingsScreen() {
                   <ToolStateCard loading title="Freunde werden geladen" />
                 )}
                 <View style={styles.addActions}>
-                  <PillButton label="Abbrechen" variant="secondary" onPress={() => setAdding(false)} />
-                  <PillButton
+                  <GoldButton label="Abbrechen" size="sm" variant="outline" onPress={() => setAdding(false)} />
+                  <GoldButton
                     label={selected.size ? `Hinzufügen (${selected.size})` : 'Hinzufügen'}
-                    icon="checkmark"
+                    size="sm"
                     disabled={!selected.size}
                     busy={busy === 'add'}
                     onPress={handleAdd}
                   />
                 </View>
-              </View>
+              </GlowCard>
             ) : null}
 
-            <Pressable
-              onPress={() => setReportTarget({ type: 'conversation', id: conversationId })}
-              style={communityStyles.linkRow}
-              accessibilityRole="button"
-            >
-              <Ionicons name="flag-outline" size={s(15)} color={COLORS.errorLight} />
-              <Text style={[communityStyles.linkText, styles.reportText]}>Gruppe melden</Text>
-            </Pressable>
-
-            <AppButton
-              title={busy === 'leave' ? 'Wird verlassen …' : 'Gruppe verlassen'}
-              onPress={handleLeave}
-              disabled={busy === 'leave'}
-              style={styles.leaveButton}
-              textStyle={styles.leaveText}
-            />
+            <ListGroup seed={`${conversationId}-danger`} style={styles.danger}>
+              <ListRow
+                key="leave"
+                icon="exit-outline"
+                label={busy === 'leave' ? 'Wird verlassen …' : 'Gruppe verlassen'}
+                destructive
+                busy={busy === 'leave'}
+                onPress={handleLeave}
+              />
+              <ListRow
+                key="report"
+                icon="flag-outline"
+                label="Gruppe melden"
+                destructive
+                onPress={() => setReportTarget({ type: 'conversation', id: conversationId })}
+              />
+            </ListGroup>
           </View>
         ) : null}
       </ScrollView>
@@ -392,12 +404,37 @@ export default function GroupSettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  groupHeader: {
+  content: {
+    paddingHorizontal: s(16),
+    paddingBottom: sv(48),
+  },
+  hero: {
+    marginBottom: sv(10),
+  },
+  heroContent: {
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: s(16),
+    paddingVertical: sv(16),
+  },
+  heroDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    marginHorizontal: s(16),
+    backgroundColor: 'rgba(231,201,138,0.3)',
+  },
+  heroText: {
+    flex: 1,
   },
   groupTitle: {
-    marginTop: sv(12),
-    textAlign: 'center',
+    color: COLORS.white,
+    fontSize: sf(22),
+    fontWeight: '700',
+  },
+  groupMeta: {
+    color: '#BDB6C2',
+    fontSize: sf(15),
+    marginTop: sv(4),
   },
   avatarBadge: {
     position: 'absolute',
@@ -413,43 +450,54 @@ const styles = StyleSheet.create({
     borderColor: COLORS.background,
   },
   description: {
-    color: COLORS.textSecondary,
-    fontSize: sf(14),
-    lineHeight: sf(20),
-    marginTop: sv(10),
-    textAlign: 'center',
+    color: '#D9D2DE',
+    fontSize: sf(15),
+    lineHeight: sf(21),
+    marginTop: sv(4),
+    marginBottom: sv(6),
+    marginHorizontal: s(4),
   },
-  descriptionInput: {
-    minHeight: sv(60),
-    textAlignVertical: 'top',
+  field: {
+    paddingHorizontal: s(16),
+    paddingVertical: sv(12),
   },
-  switchRow: {
+  fieldLabel: {
+    color: '#A39CA8',
+    fontSize: sf(13),
+    marginBottom: sv(4),
+  },
+  fieldRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: s(10),
   },
-  switchLabel: {
+  fieldInput: {
     flex: 1,
-    color: COLORS.textSecondary,
-    fontSize: sf(15),
-    fontWeight: '600',
-    marginLeft: s(10),
+    color: COLORS.white,
+    fontSize: sf(17),
+    paddingVertical: sv(4),
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
   },
-  addText: {
-    color: COLORS.gold,
+  descriptionInput: {
+    minHeight: sv(48),
+    textAlignVertical: 'top',
+  },
+  memberAvatar: {
+    marginRight: s(12),
+  },
+  addCard: {
+    marginBottom: sv(16),
+  },
+  addContent: {
+    padding: s(14),
   },
   addActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    marginTop: sv(8),
+    gap: s(10),
+    marginTop: sv(10),
   },
-  reportText: {
-    color: COLORS.errorLight,
-  },
-  leaveButton: {
-    marginTop: sv(24),
-    borderColor: 'rgba(255,122,122,0.35)',
-  },
-  leaveText: {
-    color: COLORS.errorLight,
+  danger: {
+    marginTop: sv(10),
   },
 });

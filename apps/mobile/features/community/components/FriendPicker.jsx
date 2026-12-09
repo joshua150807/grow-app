@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { communityStyles } from '../styles/communityStyles';
-import UserAvatar from './UserAvatar';
+import { RingedAvatar } from './ConversationRow';
+import SearchPill from './ui/SearchPill';
 
 /** Multi-select over the friend list (rendered inline, parent scrolls). */
 export default function FriendPicker({ friends, selectedIds, onToggle, max, excludeIds = [] }) {
@@ -20,18 +21,7 @@ export default function FriendPicker({ friends, selectedIds, onToggle, max, excl
 
   return (
     <View>
-      <View style={communityStyles.inputWrap}>
-        <Ionicons name="search" size={s(16)} color={COLORS.textDim} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Freunde suchen"
-          placeholderTextColor={COLORS.textFaint}
-          autoCapitalize="none"
-          autoCorrect={false}
-          style={communityStyles.input}
-        />
-      </View>
+      <SearchPill value={query} onChangeText={setQuery} placeholder="Freunde suchen" />
       <Text style={communityStyles.hint}>{selectedIds.size} von maximal {max} ausgewählt</Text>
 
       {visible.map((friend) => {
@@ -46,9 +36,9 @@ export default function FriendPicker({ friends, selectedIds, onToggle, max, excl
             accessibilityRole="checkbox"
             accessibilityState={{ checked: selected, disabled }}
           >
-            <UserAvatar uri={friend.avatarUrl} username={friend.username} size={s(38)} />
-            <Text style={styles.name} numberOfLines={1}>@{friend.username}</Text>
-            <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={s(22)} color={selected ? COLORS.gold : COLORS.textFaint} />
+            <RingedAvatar uri={friend.avatarUrl} username={friend.username} size={s(42)} />
+            <Text style={styles.name} numberOfLines={1}>{friend.username}</Text>
+            <Ionicons name={selected ? 'checkmark-circle' : 'ellipse-outline'} size={s(26)} color={selected ? COLORS.gold : '#8E8998'} />
           </Pressable>
         );
       })}
@@ -64,7 +54,9 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: sv(8),
+    paddingVertical: sv(9),
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.06)',
   },
   disabled: {
     opacity: 0.45,
@@ -72,9 +64,9 @@ const styles = StyleSheet.create({
   name: {
     flex: 1,
     color: COLORS.white,
-    fontSize: sf(15),
+    fontSize: sf(17),
     fontWeight: '600',
-    marginLeft: s(12),
+    marginLeft: s(14),
   },
   empty: {
     color: COLORS.textDim,

@@ -5,7 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 
 import ToolStateCard from '../../../components/ui/ToolStateCard';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import CommunityTopBar from '../components/CommunityTopBar';
+import TitleBar from '../components/ui/TitleBar';
 import ConversationRow from '../components/ConversationRow';
 import ErrorBanner from '../components/ErrorBanner';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
@@ -13,6 +13,14 @@ import { useMountedRef } from '../hooks/useMountedRef';
 import { getMessageRequests } from '../services/conversationApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { communityStyles as styles } from '../styles/communityStyles';
+import { COLORS } from '../../../constants/colors';
+import { sf, sv } from '../../../constants/layout';
+
+const localStyles = {
+  intro: { marginBottom: sv(16), marginHorizontal: 4 },
+  introText: { color: '#BDB6C2', fontSize: sf(15), lineHeight: sf(21) },
+  hint: { color: COLORS.gold, fontSize: sf(14), marginTop: sv(4), marginLeft: 4 },
+};
 
 /** Story replies from people who are not friends (S18b); opening one shows Accept / Delete / Block. */
 export default function MessageRequestsScreen() {
@@ -45,11 +53,10 @@ export default function MessageRequestsScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <CommunityTopBar backLabel="Zurück" onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <View style={styles.header}>
-          <Text style={styles.title}>ANFRAGEN</Text>
-          <Text style={styles.subtitle}>
+      <TitleBar title="Nachrichtenanfragen" onBack={() => router.back()} />
+      <ScrollView contentContainerStyle={styles.contentNoTabBar} showsVerticalScrollIndicator={false}>
+        <View style={localStyles.intro}>
+          <Text style={localStyles.introText}>
             Antworten auf deine Stories von Personen, die nicht deine Freunde sind. Erst wenn du annimmst, könnt ihr chatten. Wer dir antworten darf, stellst du in den Einstellungen unter „Story-Antworten“ ein.
           </Text>
         </View>
@@ -68,6 +75,7 @@ export default function MessageRequestsScreen() {
             />
           ))
         )}
+        {requests.length ? <Text style={localStyles.hint}>Erst annehmen, dann antworten.</Text> : null}
       </ScrollView>
     </SafeAreaView>
   );
