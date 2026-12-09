@@ -15,6 +15,7 @@ import {
   Image,
   Platform,
   Pressable,
+  Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -163,6 +164,8 @@ export default function FeedbackScreen({ showBackButton = false }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
       >
+        {/* A tap anywhere outside the text field closes the keyboard. */}
+        <Pressable onPress={Keyboard.dismiss} accessible={false} style={styles.dismissArea}>
         <View style={styles.headerRow}>
           <Image
             source={GROW_LOGO_HEADER}
@@ -178,6 +181,7 @@ export default function FeedbackScreen({ showBackButton = false }) {
         <FeedbackTypeCards
           selectedType={selectedType}
           onSelect={(type) => {
+            Keyboard.dismiss();
             setSelectedType(type);
             clearStatus();
           }}
@@ -201,6 +205,7 @@ export default function FeedbackScreen({ showBackButton = false }) {
         <FeedbackImportanceSlider
           selectedImportance={selectedImportance}
           onSelect={(value) => {
+            Keyboard.dismiss();
             setSelectedImportance(value);
             clearStatus();
           }}
@@ -215,20 +220,21 @@ export default function FeedbackScreen({ showBackButton = false }) {
 
         <FeedbackImageUploadCard
           selectedImages={selectedImages}
-          onPickImage={handlePickImage}
+          onPickImage={() => { Keyboard.dismiss(); handlePickImage(); }}
           onRemoveImage={handleRemoveImage}
           onOpenImage={setLightboxIndex}
         />
 
         <FeedbackInfoCards />
 
-        <FeedbackSendButton sending={sending} onPress={handleSend} />
+        <FeedbackSendButton sending={sending} onPress={() => { Keyboard.dismiss(); handleSend(); }} />
 
         {sendError && <Text style={styles.errorText}>{sendError}</Text>}
 
         <Text style={[styles.footerText, footerSafeStyle]}>
           Danke, dass du Grow besser machst. 🙏
         </Text>
+        </Pressable>
       </ScrollView>
       {/* Outside the scroll view so it stays in place while the form scrolls. */}
       {showBackButton ? (
@@ -264,6 +270,9 @@ export default function FeedbackScreen({ showBackButton = false }) {
 }
 
 const styles = StyleSheet.create({
+  dismissArea: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     backgroundColor: "#000000",

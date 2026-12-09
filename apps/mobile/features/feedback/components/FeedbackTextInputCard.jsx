@@ -20,6 +20,10 @@ export default function FeedbackTextInputCard({ value, onChangeText }) {
           style={styles.input}
           multiline
           maxLength={500}
+          // The return key becomes "Fertig": it closes the keyboard instead of adding a line.
+          returnKeyType="done"
+          submitBehavior="blurAndSubmit"
+          blurOnSubmit
           value={value}
           onChangeText={onChangeText}
           placeholder="Teile deine Idee, dein Feedback oder was dir fehlt. Je mehr Details, desto besser."
