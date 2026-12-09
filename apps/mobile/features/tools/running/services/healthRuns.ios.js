@@ -1,23 +1,26 @@
-import {
-  isHealthDataAvailable,
-  queryWorkoutSamples,
-  requestAuthorization,
-  WorkoutActivityType,
-  WorkoutTypeIdentifier,
-} from '@kingstinct/react-native-healthkit';
 import { logger } from '../../../../lib/logger';
+import { createNativeLibraryLoader } from './healthNativeLoader';
 import { dedupeRuns, importWindowStart, mapHealthKitWorkout } from './runImportMapper';
+
+// Erst beim ersten Aufruf laden: Ältere Builds ohne das native Modul bekommen dieses JS per OTA.
+const loadHealthKit = createNativeLibraryLoader(
+  'NitroModules',
+  () => require('@kingstinct/react-native-healthkit'),
+);
 
 // Nur Lesen. HealthKit verrät aus Datenschutzgründen nicht, ob Lesezugriff erteilt wurde:
 // Bei Ablehnung liefert die Abfrage einfach keine Workouts.
-const READ_TYPES = [WorkoutTypeIdentifier, 'HKQuantityTypeIdentifierDistanceWalkingRunning'];
+const DISTANCE_TYPE = 'HKQuantityTypeIdentifierDistanceWalkingRunning';
 
 export const HEALTH_PROVIDER = 'apple_health';
 export const HEALTH_PROVIDER_LABEL = 'Apple Health';
 
+/** 'available' | 'unavailable' | 'app_update_required' (Build ohne HealthKit-Modul) */
 export async function getHealthAvailability() {
+  const healthKit = loadHealthKit();
+  if (!healthKit) return 'app_update_required';
   try {
-    return isHealthDataAvailable() ? 'available' : 'unavailable';
+    return healthKit.isHealthDataAvailable() ? 'available' : 'unavailable';
   } catch (error) {
     logger.warn('[Running] HealthKit availability check failed', error);
     return 'unavailable';
@@ -26,7 +29,8 @@ export async function getHealthAvailability() {
 
 export async function requestHealthAccess() {
   if ((await getHealthAvailability()) !== 'available') return false;
-  await requestAuthorization({ toRead: READ_TYPES });
+  const healthKit = loadHealthKit();
+  await healthKit.requestAuthorization({ toRead: [healthKit.WorkoutTypeIdentifier, DISTANCE_TYPE] });
   return true;
 }
 
@@ -36,11 +40,13 @@ export async function hasHealthAccess() {
 }
 
 export async function readRecentRuns({ since = importWindowStart(), now = Date.now() } = {}) {
-  const workouts = await queryWorkoutSamples({
+  const healthKit = loadHealthKit();
+  if (!healthKit) return [];
+  const workouts = await healthKit.queryWorkoutSamples({
     limit: 0,
     ascending: false,
     filter: {
-      workoutActivityType: WorkoutActivityType.running,
+      workoutActivityType: healthKit.WorkoutActivityType.running,
       date: { startDate: since instanceof Date ? since : new Date(since) },
     },
   });

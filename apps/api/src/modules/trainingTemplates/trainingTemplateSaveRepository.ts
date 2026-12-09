@@ -115,11 +115,11 @@ async function getOrCreateInstance(
   const { template } = detail;
 
   const inserted = await client.query<{ id: string }>(`
-    insert into public.training_plans_v2(user_id,name,status,source_template_id)
-    values ($1,$2,'draft',$3)
+    insert into public.training_plans_v2(user_id,name,status,source_template_id,category)
+    values ($1,$2,'draft',$3,$4)
     on conflict (user_id,source_template_id) where source_template_id is not null do nothing
     returning id
-  `, [userId, template.name, templateId]);
+  `, [userId, template.name, templateId, template.category ?? 'gym']);
 
   if (!inserted.rows[0]) {
     // Lost the create race to a concurrent save/activate for the same user+template — reuse

@@ -24,11 +24,13 @@ function render(file, hook, data, extra = {}) {
 test('records list renders stable IDs and opens the selected exercise; empty/error states do not fabricate records', () => {
   const data = { exercises: [{ exerciseId: 'one', name: 'Press', loadType: 'total_weight', records: [], sessionCount: 2 }], pagination: { page: 0, total: 1, hasMore: false } };
   const screen = render('./TrainingV2RecordsScreen.jsx', 'useTrainingRecords', data);
-  assert.equal(screen.harness.result.props.keyExtractor(data.exercises[0]), 'one');
-  const item = screen.harness.result.props.renderItem({ item: data.exercises[0] }); assert.equal(item.props.exercise, data.exercises[0]); item.props.onPress();
+  // The back control lives in a fixed header above the list; the list is the wrapper's last child.
+  const list = (result) => [result.props.children].flat().at(-1);
+  assert.equal(list(screen.harness.result).props.keyExtractor(data.exercises[0]), 'one');
+  const item = list(screen.harness.result).props.renderItem({ item: data.exercises[0] }); assert.equal(item.props.exercise, data.exercises[0]); item.props.onPress();
   assert.deepEqual(screen.pushes[0], { pathname: '/tools/training-v2-exercise-progress', params: { exerciseId: 'one' } }); screen.harness.unmount();
   const empty = render('./TrainingV2RecordsScreen.jsx', 'useTrainingRecords', { exercises: [], pagination: { total: 0 } }, { error: Error('offline') });
-  assert.equal(empty.harness.result.props.ListEmptyComponent, null); empty.harness.unmount();
+  assert.equal(list(empty.harness.result).props.ListEmptyComponent, null); empty.harness.unmount();
 });
 test('progress screen exposes four periods and a stable exercise-selection route, including no timing data', () => {
   const data = { from: '2026-01-01', through: '2026-01-30', completedSessions: 0, activeDays: 0, durationSeconds: null, volumeKg: null, measuredSessions: 0, unmeasuredSessions: 0, timeZone: 'Europe/Berlin', weeks: [], months: [] };

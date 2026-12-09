@@ -41,8 +41,38 @@ export function groupTrainingV2Plans(plans) {
   }, { active: [], scheduled: [], draft: [], archived: [] });
 }
 
+// Plan categories (mirrors trainingPlanCategorySchema in @grow/shared). One active plan is
+// allowed per category, so a gym plan and a running plan can be active at the same time.
+export const TRAINING_V2_PLAN_CATEGORIES = [
+  { key: 'gym', label: 'Gym', icon: 'barbell-outline' },
+  { key: 'run', label: 'Laufen', icon: 'walk-outline' },
+  { key: 'recovery', label: 'Regeneration', icon: 'leaf-outline' },
+];
+
+export function trainingV2PlanCategory(planOrTemplate) {
+  const category = planOrTemplate?.category;
+  return TRAINING_V2_PLAN_CATEGORIES.some((item) => item.key === category) ? category : 'gym';
+}
+
+export function trainingV2PlanCategoryLabel(category) {
+  return TRAINING_V2_PLAN_CATEGORIES.find((item) => item.key === category)?.label ?? 'Gym';
+}
+
+// "Mein Training" starts strength sessions, so the gym plan is the primary active plan.
 export function findActiveTrainingV2Plan(plans) {
-  return plans.find((plan) => plan.status === 'active') ?? null;
+  const active = plans.filter((plan) => plan.status === 'active');
+  return active.find((plan) => trainingV2PlanCategory(plan) === 'gym') ?? active[0] ?? null;
+}
+
+export function findActiveTrainingV2Plans(plans) {
+  return plans.filter((plan) => plan.status === 'active');
+}
+
+// The active plan another plan would replace on activation: only one of the same category.
+export function findConflictingActiveTrainingV2Plan(plans, planId, category) {
+  return plans.find((candidate) => candidate.status === 'active'
+    && candidate.id !== planId
+    && trainingV2PlanCategory(candidate) === category) ?? null;
 }
 
 // Mirrors the API's own status gates in trainingPlanRepository.ts exactly (activate:

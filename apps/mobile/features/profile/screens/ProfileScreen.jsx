@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../../../constants/colors';
@@ -29,6 +30,9 @@ import {
   validateProfileUsername,
 } from '../profileEdit';
 import { isProfileApiV1Enabled, updateMyProfileV1 } from '../services/profiles';
+import MyProfileSocialView from '../../social/screens/MyProfileSocialView';
+import { refreshGrowPointsOnFocus } from '../../gamification/services/growPointsRefresh';
+import { useSocialAvailability } from '../../social/socialAvailability';
 
 const MOCK_GROW_COINS = 0;
 const DEFAULT_STATISTICS_PERIOD = 'day';
@@ -69,6 +73,8 @@ function ProfileEditModal({
   isSaving,
   saveError,
   isV1Enabled,
+  canChangeAvatar,
+  onChangeAvatar,
   onClose,
   onDraftChange,
   onSave,
@@ -112,7 +118,18 @@ function ProfileEditModal({
           >
             <View style={styles.editHandle} />
             <Text style={styles.editTitle}>Profil bearbeiten</Text>
-            <Text style={styles.editSubtitle}>Passe deinen Benutzernamen und deinen Leitsatz an.</Text>
+            <Text style={styles.editSubtitle}>Passe dein Profilbild, deinen Benutzernamen und deinen Leitsatz an.</Text>
+
+            {canChangeAvatar ? (
+              <Pressable
+                onPress={onChangeAvatar}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.avatarChangeButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="camera-outline" size={s(18)} color={COLORS.softGold} />
+                <Text style={styles.avatarChangeText}>Profilbild ändern</Text>
+              </Pressable>
+            ) : null}
 
             <Text style={styles.inputLabel}>Username</Text>
             <TextInput
@@ -176,7 +193,9 @@ function ProfileEditModal({
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { username, bio, avatarUrl, growPoints, reloadProfile, applyProfile } = useProfile();
+  const { id: profileId, username, bio, avatarUrl, growPoints, reloadProfile, applyProfile } = useProfile();
+  // Social-Profil (follows, later posts/stories) replaces the canvas while the API has it switched on.
+  const socialAvailable = useSocialAvailability() === true;
   const navigation = useNavigation();
   // The period applies to the three tool icons and the full statistics. It survives going back from the
   // statistics screens and starts at "Heute" again whenever the profile tab is opened.
@@ -228,9 +247,10 @@ export default function ProfileScreen() {
     if (!hasFocusedProfileRef.current) {
       hasFocusedProfileRef.current = true;
     } else if (profileApiV1Enabled) {
-      reloadProfile?.().catch(() => {});
+      // Throttled (see growPointsRefresh.js): awards already refresh the balance right away.
+      refreshGrowPointsOnFocus();
     }
-  }, [profileApiV1Enabled, reloadProfile]));
+  }, [profileApiV1Enabled]));
 
   const handleAvatarImageError = useCallback(() => {
     setAvatarImageFailed(true);
@@ -264,6 +284,14 @@ export default function ProfileScreen() {
     setEditVisible(false);
   }
 
+  // The camera/library picker must not open on top of the closing edit sheet (iOS cannot
+  // present it over a dismissing modal), so the sheet closes first.
+  function handleChangeAvatarFromEdit() {
+    if (isSavingProfile) return;
+    setEditVisible(false);
+    setTimeout(() => { if (isMountedRef.current) showAvatarActions(); }, 400);
+  }
+
   const tabBarBottom = IS_SAMSUNG_ANDROID && insets.bottom > SAMSUNG_LARGE_NAV_INSET_THRESHOLD
     ? insets.bottom
     : TAB_BAR_DEFAULT_BOTTOM;
@@ -271,6 +299,26 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.screen}>
+      {socialAvailable ? (
+        <MyProfileSocialView
+          userId={profileId}
+          username={username}
+          bio={getVisibleProfileBio(bio)}
+          avatarUrl={avatarUrl}
+          hasRemoteAvatar={hasRemoteAvatar}
+          isAvatarEditingEnabled={isAvatarEditingEnabled}
+          isUpdatingAvatar={isUpdatingAvatar}
+          onAvatarPress={showAvatarActions}
+          onAvatarError={handleAvatarImageError}
+          growPoints={formatNumber(growPoints)}
+          topPadding={Math.max(insets.top, sv(4))}
+          bottomPadding={bottomNavReserve + sv(8)}
+          onEditProfile={() => { setProfileSaveError(''); setEditVisible(true); }}
+          onSettingsPress={() => router.push('/profile-settings')}
+          onOpenStatistics={openStatistics}
+          onFeedbackPress={() => router.push('/profile/feedback')}
+        />
+      ) : (
       <ProfilePremiumCanvas
         availableWidth={width}
         topPadding={Math.max(insets.top, sv(4))}
@@ -293,6 +341,7 @@ export default function ProfileScreen() {
         onSettingsPress={() => router.push('/profile-settings')}
         onFeedbackPress={() => router.push('/profile/feedback')}
       />
+      )}
       <ProfileEditModal
         visible={editVisible}
         username={username}
@@ -300,6 +349,8 @@ export default function ProfileScreen() {
         isSaving={isSavingProfile}
         saveError={profileSaveError}
         isV1Enabled={profileApiV1Enabled}
+        canChangeAvatar={isAvatarEditingEnabled && !isUpdatingAvatar}
+        onChangeAvatar={handleChangeAvatarFromEdit}
         onClose={handleEditClose}
         onDraftChange={() => { if (profileSaveError) setProfileSaveError(''); }}
         onSave={handleProfileSave}
@@ -311,6 +362,19 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
+  avatarChangeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: s(8),
+    marginTop: sv(14),
+    paddingHorizontal: s(14),
+    paddingVertical: sv(10),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+  },
+  avatarChangeText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '800' },
   modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.62)' },
   editSheet: {
     maxHeight: '76%',

@@ -14,7 +14,8 @@ function editor({ saving = false, clear = async () => {} } = {}) {
       '@react-navigation/native': { useNavigation: () => ({ dispatch: () => events.push('navigate') }),
         usePreventRemove: (enabled, callback) => { guard = { enabled, callback }; } },
       '../../../../constants/colors': { COLORS: {} },
-      '../components/TrainingV2StateView': {}, '../components/TrainingV2UnitEditorCard': {},
+      '../components/TrainingV2StateView': {}, '../components/TrainingV2UnitEditorCard': {}, '../components/TrainingV2CategoryTabs': {},
+      '../models/trainingV2ViewModel': { TRAINING_V2_PLAN_CATEGORIES: [{ key: 'gym' }] },
       '../styles/trainingV2Styles': { styles: {} },
       '../hooks/useTrainingV2PlanEditor': { useTrainingV2PlanEditor: () => ({
         mode: 'edit', state: { name: 'Edited', weeklyGoal: '3', units: [] },
@@ -74,7 +75,7 @@ function dashboard({ plan = null, summary = null, resumable = null, error = null
       '../hooks/useTrainingV2Plans': { useTrainingV2Plans: () => ({ plans: summary ? [summary] : [], initialLoading: false, error,
         refresh: async () => { refreshed += 1; }, retry() {} }) },
       '../hooks/useTrainingV2PlanDetail': { useTrainingV2PlanDetail: () => ({ plan, loading: false, refresh: async () => {}, retry() {} }) },
-      '../models/trainingV2ViewModel': { findActiveTrainingV2Plan: (plans) => plans[0] ?? null, estimateTrainingV2UnitDurationMinutes: () => 1 },
+      '../models/trainingV2ViewModel': { findActiveTrainingV2Plan: (plans) => plans[0] ?? null, findActiveTrainingV2Plans: () => [], trainingV2PlanCategory: () => 'gym', trainingV2PlanCategoryLabel: () => 'Gym', estimateTrainingV2UnitDurationMinutes: () => 1 },
       '../services/trainingV2SessionDraftStorage': { requireTrainingV2SessionOwner: async () => 'owner', findTrainingV2SessionDraftForPlan: async () => resumable },
     }).default;
     return () => screen();
@@ -102,7 +103,8 @@ test('B08: saved session remains reachable even when no plan data can be loaded'
 
 test('B17: dashboard refresh also reloads the plan list that determines the active plan', async () => {
   const screen = dashboard();
-  screen.harness.result.props.refreshControl.props.onRefresh();
+  // The back control sits in a fixed header; the scroll view is the wrapper's last child.
+  [screen.harness.result.props.children].flat().at(-1).props.refreshControl.props.onRefresh();
   assert.equal(screen.refreshed, 1);
 });
 

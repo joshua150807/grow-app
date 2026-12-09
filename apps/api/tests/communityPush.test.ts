@@ -76,6 +76,47 @@ describe('community notifier', () => {
     expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: 'Gym Crew', body: '@alpha: hat ein Video geteilt' });
   });
 
+  it('pushes tags and mentions without content (S20)', async () => {
+    const client = pushClient();
+    const notifier = createCommunityNotifier(pushRepository(), client);
+    await notifier.notifySocialActivity({ type: 'tag', actorId: 'actor', recipientId: me.id, postId: 'post-1' });
+    await notifier.notifySocialActivity({ type: 'mention', actorId: 'actor', recipientId: me.id, postId: 'post-1' });
+    await notifier.notifySocialActivity({ type: 'mention', actorId: 'actor', recipientId: me.id, postId: 'post-1', commentId: 'c-1' });
+    const sent = client.send.mock.calls.map((call) => call[0][0]);
+    expect(sent[0]).toMatchObject({ title: 'Neue Markierung', body: '@alpha hat dich in einem Beitrag markiert.', data: { type: 'social_tag', post_id: 'post-1' } });
+    expect(sent[1]).toMatchObject({ title: 'Neue Erwähnung', body: '@alpha hat dich in einem Beitrag erwähnt.', data: { type: 'social_mention', post_id: 'post-1' } });
+    expect(sent[2]).toMatchObject({ body: '@alpha hat dich in einem Kommentar erwähnt.' });
+  });
+
+  it('pushes story mentions and new answers without content (S17b)', async () => {
+    const client = pushClient();
+    const notifier = createCommunityNotifier(pushRepository(), client);
+    await notifier.notifySocialActivity({ type: 'story_mention', actorId: 'actor', recipientId: me.id, storyId: 'story-1' });
+    await notifier.notifySocialActivity({ type: 'story_answer', actorId: 'actor', recipientId: me.id, storyId: 'story-1' });
+    const sent = client.send.mock.calls.map((call) => call[0][0]);
+    expect(sent[0]).toMatchObject({ title: 'Neue Erwähnung', body: '@alpha hat dich in einer Story erwähnt.', data: { type: 'social_story_mention', user_id: 'actor', story_id: 'story-1' } });
+    expect(sent[1]).toMatchObject({ title: 'Neue Antwort', body: '@alpha hat auf deine Frage in der Story geantwortet.', data: { type: 'social_story_answer', story_id: 'story-1' } });
+    expect(sent[1].data).not.toHaveProperty('post_id');
+  });
+
+  it('pushes story replies and a neutral text for open message requests (S18a/S18b)', async () => {
+    const context = {
+      id: messageId, kind: 'story_reply' as const, body: '🔥', conversation_id: conversationId,
+      sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+    };
+    const friends = pushClient();
+    await createCommunityNotifier(pushRepository({ getMessageContext: vi.fn(async () => context) }), friends).notifyNewMessage(messageId);
+    expect(friends.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: 'hat auf deine Story reagiert: 🔥', data: { type: 'chat_message' } });
+
+    const request = pushClient();
+    await createCommunityNotifier(pushRepository({
+      getMessageContext: vi.fn(async () => ({ ...context, body: 'geheimer Text', request_status: 'pending' as const })),
+    }), request).notifyNewMessage(messageId);
+    const sent = request.send.mock.calls[0]![0][0];
+    expect(sent).toMatchObject({ title: 'Neue Nachrichtenanfrage', data: { type: 'message_request', conversation_id: conversationId } });
+    expect(JSON.stringify(sent)).not.toContain('geheimer');
+  });
+
   it('skips deleted messages, empty recipient lists and deletes invalid tokens', async () => {
     const client = pushClient({ sent: 0, failed: 1, invalidTokens: [TOKEN] });
     await createCommunityNotifier(pushRepository({ getMessageContext: vi.fn(async () => null) }), client).notifyNewMessage(messageId);
@@ -170,6 +211,8 @@ function spyNotifier(): CommunityNotifier & Record<string, ReturnType<typeof vi.
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),
+    notifyModerationQueued: vi.fn(async () => undefined),
+    notifySocialActivity: vi.fn(async () => undefined),
   };
 }
 

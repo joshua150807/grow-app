@@ -20,6 +20,15 @@ import { openDirectConversation } from '../services/conversationApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { applyRelationshipResult, getRelationshipAction } from '../utils/relationshipActions';
 import { communityStyles } from '../styles/communityStyles';
+import ProfileHighlights from '../../social/components/ProfileHighlights';
+import ProfilePostGrid from '../../social/components/ProfilePostGrid';
+import StoryRing from '../../social/components/StoryRing';
+import { useProfileStories } from '../../social/hooks/useProfileStories';
+import SocialProfileHeader from '../../social/components/SocialProfileHeader';
+import { useFollowActions } from '../../social/hooks/useFollowActions';
+import { acceptFollowRequest, declineFollowRequest, getSocialProfile } from '../../social/services/socialApi';
+import { isSocialUnavailableError, refreshSocialAvailability, useSocialAvailability } from '../../social/socialAvailability';
+import { applyFollowResult, getFollowAction } from '../../social/utils/followState';
 
 function confirm(title, message, confirmLabel, onConfirm) {
   Alert.alert(title, message, [
@@ -40,6 +49,56 @@ export default function UserProfileScreen() {
   const [openingChat, setOpeningChat] = useState(false);
   const [reportTarget, setReportTarget] = useState(null);
   const showLoading = useDelayedLoading(loading && !user, 300);
+  // Social-Profil (follows, counts, private profiles) while the API has it switched on.
+  const socialAvailable = useSocialAvailability() === true;
+  const followActions = useFollowActions();
+  const [social, setSocial] = useState(null);
+  const [respondingRequest, setRespondingRequest] = useState(false);
+  const storyRing = useProfileStories(targetId, socialAvailable && Boolean(social?.canViewContent));
+
+  const loadSocial = useCallback(async () => {
+    if (!targetId || !socialAvailable) {
+      setSocial(null);
+      return;
+    }
+    try {
+      const next = await getSocialProfile(targetId);
+      if (mountedRef.current) setSocial(next);
+    } catch (err) {
+      if (isSocialUnavailableError(err)) void refreshSocialAvailability();
+      if (mountedRef.current) setSocial(null);
+    }
+  }, [mountedRef, socialAvailable, targetId]);
+
+  useEffect(() => {
+    void loadSocial();
+  }, [loadSocial]);
+
+  const handleFollow = useCallback(async () => {
+    if (!social) return;
+    const previous = social.followStatus;
+    const next = await followActions.toggle(social);
+    if (next && mountedRef.current) setSocial((current) => applyFollowResult(current, previous, next));
+  }, [followActions, mountedRef, social]);
+
+  const handleFollowRequest = useCallback(async (accept) => {
+    if (!social || respondingRequest) return;
+    setRespondingRequest(true);
+    followActions.setError(null);
+    try {
+      if (accept) await acceptFollowRequest(social.id); else await declineFollowRequest(social.id);
+      await loadSocial();
+    } catch (err) {
+      if (mountedRef.current) followActions.setError(getCommunityErrorMessage(err, 'Das hat nicht geklappt. Bitte versuch es erneut.'));
+    } finally {
+      if (mountedRef.current) setRespondingRequest(false);
+    }
+  }, [followActions, loadSocial, mountedRef, respondingRequest, social]);
+
+  const openFollows = useCallback((type) => {
+    if (!social?.canViewContent) return;
+    router.push({ pathname: '/social/follows/[userId]', params: { userId: social.id, type, username: social.username } });
+  }, [social]);
 
   const load = useCallback(async () => {
     if (!targetId) return;
@@ -99,6 +158,7 @@ export default function UserProfileScreen() {
       void (async () => {
         const result = await actions.run('unblock', { userId: user.id });
         if (result && mountedRef.current) setUser((current) => ({ ...current, blockedByMe: false }));
+        if (result) void loadSocial();
       })();
       return;
     }
@@ -112,9 +172,10 @@ export default function UserProfileScreen() {
         if (result && mountedRef.current) {
           setUser((current) => ({ ...applyRelationshipResult(current, 'remove'), blockedByMe: true }));
         }
+        if (result) void loadSocial();
       },
     );
-  }, [actions, mountedRef, user]);
+  }, [actions, loadSocial, mountedRef, user]);
 
   const action = user ? getRelationshipAction(user.relationship) : null;
   const busy = user ? actions.busyIds.has(user.id) || (user.friendshipId && actions.busyIds.has(user.friendshipId)) : false;
@@ -138,13 +199,56 @@ export default function UserProfileScreen() {
 
         {user ? (
           <View>
-            <View style={styles.hero}>
-              <UserAvatar uri={user.avatarUrl} username={user.username} size={s(96)} />
-              <Text style={styles.username}>@{user.username}</Text>
-              {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
-            </View>
+            {social ? (
+              <SocialProfileHeader
+                profile={{ ...social, avatarUrl: user.avatarUrl ?? social.avatarUrl }}
+                avatar={(
+                  <StoryRing
+                    uri={user.avatarUrl ?? social.avatarUrl}
+                    username={user.username}
+                    size={s(86)}
+                    state={storyRing.state}
+                    closeFriends={storyRing.closeFriends}
+                    preview
+                    onPress={storyRing.state !== 'none' ? () => router.push({ pathname: '/social/stories/[userId]', params: { userId: social.id } }) : undefined}
+                    accessibilityLabel={`Story von ${user.username}`}
+                  />
+                )}
+                onPressFollowers={social.canViewContent ? () => openFollows('followers') : undefined}
+                onPressFollowing={social.canViewContent ? () => openFollows('following') : undefined}
+              >
+                {!social.isSelf && !user.blockedByMe ? (() => {
+                  const follow = getFollowAction(social.followStatus, { followsYou: social.followsYou });
+                  return (
+                    <PillButton
+                      label={follow.label}
+                      icon={follow.icon}
+                      variant={follow.variant}
+                      busy={followActions.busyIds.has(social.id)}
+                      onPress={handleFollow}
+                    />
+                  );
+                })() : null}
+              </SocialProfileHeader>
+            ) : (
+              <View style={styles.hero}>
+                <UserAvatar uri={user.avatarUrl} username={user.username} size={s(96)} preview />
+                <Text style={styles.username}>@{user.username}</Text>
+                {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
+              </View>
+            )}
 
-            <ErrorBanner message={actions.error} onDismiss={() => actions.setError(null)} />
+            {social?.requestedYou && !user.blockedByMe ? (
+              <View style={[communityStyles.card, styles.requestCard]}>
+                <Text style={styles.requestText}>@{social.username} möchte dir folgen.</Text>
+                <View style={styles.actions}>
+                  <PillButton label="Bestätigen" busy={respondingRequest} onPress={() => handleFollowRequest(true)} />
+                  <PillButton label="Löschen" variant="secondary" disabled={respondingRequest} onPress={() => handleFollowRequest(false)} />
+                </View>
+              </View>
+            ) : null}
+
+            <ErrorBanner message={actions.error || followActions.error} onDismiss={() => { actions.setError(null); followActions.setError(null); }} />
 
             {!user.isSelf && !user.blockedByMe ? (
               <View style={styles.actions}>
@@ -201,13 +305,32 @@ export default function UserProfileScreen() {
                 </Pressable>
               </View>
             ) : null}
+
+            {social ? (
+              <ProfileHighlights
+                userId={social.id}
+                isSelf={social.isSelf}
+                canView={social.canViewContent && !user.blockedByMe}
+                horizontalInset={s(16)}
+              />
+            ) : null}
+
+            {social ? (
+              <ProfilePostGrid
+                profile={{ ...social, blockedByMe: user.blockedByMe, canViewContent: social.canViewContent && !user.blockedByMe }}
+                horizontalInset={s(16)}
+              />
+            ) : null}
           </View>
         ) : null}
       </ScrollView>
       <ReportSheet
         target={reportTarget}
         onClose={() => setReportTarget(null)}
-        onBlocked={() => setUser((current) => (current ? { ...applyRelationshipResult(current, 'remove'), blockedByMe: true } : current))}
+        onBlocked={() => {
+          setUser((current) => (current ? { ...applyRelationshipResult(current, 'remove'), blockedByMe: true } : current));
+          void loadSocial();
+        }}
       />
     </SafeAreaView>
   );
@@ -237,6 +360,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     marginBottom: sv(18),
+  },
+  requestCard: {
+    marginBottom: sv(14),
+  },
+  requestText: {
+    color: COLORS.textPrimary,
+    fontSize: sf(14),
+    fontWeight: '700',
+    marginBottom: sv(10),
   },
   blockedNote: {
     color: COLORS.textDim,

@@ -1,5 +1,6 @@
 import { messageTimeKey } from './messageMerge';
 import { formatSystemEvent } from './systemEvents';
+import { isStoryReaction } from '../../social/utils/storyReactions';
 
 function toDate(value) {
   const key = messageTimeKey(value);
@@ -39,12 +40,24 @@ export function getLastMessagePreview(conversation, currentUserId) {
   if (last.deleted) return 'Nachricht gelöscht';
   const prefix = last.senderId && last.senderId === currentUserId ? 'Du: ' : '';
   if (last.kind === 'video_share') return `${prefix}Video geteilt`;
+  if (last.kind === 'post_share') return `${prefix}Beitrag geteilt`;
+  if (last.kind === 'story_reply') {
+    const body = (last.bodyPreview || '').replace(/\s+/g, ' ').trim();
+    if (isStoryReaction(body)) return `${prefix}Auf Story reagiert ${body}`;
+    return `${prefix}${body || 'Auf Story geantwortet'}`;
+  }
   if (last.kind === 'system') return formatSystemEvent(last.systemEvent, currentUserId);
   return `${prefix}${(last.bodyPreview || '').replace(/\s+/g, ' ').trim()}`;
 }
 
 export function getSendDisabledReason(conversation) {
   if (!conversation || conversation.canSend) return null;
+  // S18b message requests.
+  if (conversation.request?.status === 'pending') {
+    return conversation.request.fromMe
+      ? `Deine Anfrage ist gesendet. Du kannst frei schreiben, sobald ${conversation.peer?.username ? `@${conversation.peer.username}` : 'die Person'} sie annimmt.`
+      : 'Nimm die Anfrage an, um zu antworten.';
+  }
   return conversation.type === 'direct'
     ? 'Ihr seid nicht mehr befreundet. Neue Nachrichten sind deaktiviert.'
     : 'Du kannst in dieser Gruppe gerade keine Nachrichten senden.';

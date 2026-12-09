@@ -12,5 +12,11 @@ export const COMMUNITY_RULES = [
   'Du kannst Personen jederzeit blockieren und Inhalte melden. Wir prüfen Meldungen und sperren Accounts, die gegen die Regeln verstoßen.',
 ];
 
+// Explains how the rules above apply to posts and stories; no new rule, so the terms version stays.
+export const COMMUNITY_CONTENT_NOTE =
+  'Die Regeln gelten für alles, was du teilst: Nachrichten, Beiträge, Stories, Kommentare und Videos. '
+  + 'Fotos und Texte werden vor der Veröffentlichung automatisch geprüft, Videos zusätzlich von unserem Team. '
+  + 'Teile nur Inhalte, an denen du die Rechte hast, und zeige andere Personen nur mit deren Einverständnis.';
+
 export const COMMUNITY_ZERO_TOLERANCE =
   'Null Toleranz: Inhalte oder Personen, die gegen diese Regeln verstoßen, werden entfernt.';

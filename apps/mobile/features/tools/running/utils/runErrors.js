@@ -5,6 +5,8 @@ export function runErrorMessage(error, providerLabel = 'Health') {
       return `${providerLabel} ist auf diesem Gerät nicht verfügbar.`;
     case 'HEALTH_UPDATE_REQUIRED':
       return 'Health Connect muss aktualisiert werden, bevor Grow deine Läufe lesen kann.';
+    case 'HEALTH_APP_UPDATE_REQUIRED':
+      return 'Für den automatischen Import brauchst du die neueste Version von Grow.';
     case 'RUNS_REQUEST_TIMEOUT':
       return 'Der Server antwortet gerade nicht. Bitte versuche es gleich nochmal.';
     case 'PROFILE_API_NETWORK_ERROR':

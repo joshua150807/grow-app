@@ -1,6 +1,7 @@
 import { supabase } from '../../../../services/supabaseClient';
 import { postDeepWorkSession } from './deepWorkSessionApi';
 import { isDeepWorkSyncEnabled } from './deepWorkSyncConfig';
+import { requestGrowPointsCheck } from '../../../gamification/services/growPointsEvents';
 import {
   getDeepWorkSyncQueue,
   markDeepWorkSyncEntryTerminal,
@@ -88,6 +89,7 @@ async function runDeepWorkSyncInternal(userId, {
       await postSession(entry);
       await requireCurrentUser(userId);
       await removeDeepWorkSyncEntry(userId, entry.clientSessionId);
+      requestGrowPointsCheck({ refType: 'deep_work_session', refId: entry.clientSessionId, label: 'Deep Work' });
     } catch (error) {
       const classification = classifyDeepWorkSyncError(error);
       if (

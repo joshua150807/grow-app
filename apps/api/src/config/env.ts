@@ -17,7 +17,31 @@ const envSchema = z.object({
   CLIENT_IP_HEADER: z.string().regex(/^[A-Za-z0-9-]{1,64}$/).optional().or(z.literal('')),
   SUPABASE_JWT_SECRET: z.string().min(1).optional().or(z.literal('')),
   COMMUNITY_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Kill switch for the Social-Profil routes (follows, posts, stories). Off unless set.
+  SOCIAL_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Emergency switches below SOCIAL_ENABLED (S9-S13): on unless set to "false".
+  STORIES_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  SOCIAL_VIDEO_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   EXPO_ACCESS_TOKEN: z.string().min(1).optional().or(z.literal('')),
+  // Content moderation (Social-Profil). Free OpenAI moderation endpoint; without a key every
+  // upload goes to the admin queue (fail-closed).
+  OPENAI_API_KEY: z.string().trim().optional(),
+  OPENAI_MODERATION_MODEL: z.string().trim().min(1).default('omni-moderation-latest'),
+  // Cloudflare R2 bucket for social media (private; access only via presigned URLs).
+  // Checked loosely on purpose: a typo here disables media uploads (503), never the whole API.
+  R2_ACCOUNT_ID: z.string().trim().optional(),
+  R2_ACCESS_KEY_ID: z.string().trim().optional(),
+  R2_SECRET_ACCESS_KEY: z.string().trim().optional(),
+  R2_SOCIAL_BUCKET: z.string().trim().optional(),
+  // "eu" for EU buckets (endpoint <account>.eu.r2.cloudflarestorage.com).
+  R2_JURISDICTION: z.string().trim().toLowerCase().optional(),
+  // Grow Points V2 kill switch: 'false' stops all new awards and coin conversions (reads keep working).
+  GROW_POINTS_V2_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Optional AI check for borderline free-text answers. Off until both the flag and the key are set.
+  GROW_POINTS_AI_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  ANTHROPIC_API_KEY: z.string().min(1).optional().or(z.literal('')),
+  GROW_POINTS_AI_MODEL: z.string().min(1).default('claude-haiku-5-5'),
+  GROW_POINTS_AI_DAILY_LIMIT: z.coerce.number().int().min(0).max(1_000_000).default(500),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

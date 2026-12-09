@@ -14,6 +14,7 @@ import { router } from 'expo-router';
 
 import { COLORS } from '../../../../constants/colors';
 import { s, sv, sf } from '../../../../constants/layout';
+import GrowWalletPanel from '../../../gamification/components/GrowWalletPanel';
 
 const GROW_COIN_INFO_IMAGE = require('../../../../assets/tool-icons/backgrounds/grow-coin-info-page.webp');
 const GROW_COIN_INFO_ASPECT_RATIO = 941 / 1672;
@@ -33,43 +34,45 @@ export default function GrowCoinInfoScreen() {
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        <Image
-          source={GROW_COIN_INFO_IMAGE}
-          style={[
-            styles.infoImage,
-            {
-              width: imageWidth,
-              height: imageHeight,
-            },
-          ]}
-          resizeMode="contain"
-          onLoadStart={() => {
-            setImageError(false);
-            setImageLoading(true);
-          }}
-          onLoadEnd={() => setImageLoading(false)}
-          onError={() => {
-            setImageError(true);
-            setImageLoading(false);
-          }}
-        />
-      </ScrollView>
-
-      {(imageLoading || imageError) && (
-        <View pointerEvents="none" style={styles.loadingOverlay}>
-          {imageError ? (
-            <>
-              <Feather name="alert-circle" size={s(30)} color={COLORS.softGold ?? COLORS.toolsText} />
-              <Text style={styles.loadingText}>Bild konnte nicht geladen werden.</Text>
-            </>
-          ) : (
-            <>
-              <ActivityIndicator size="large" color={COLORS.softGold ?? COLORS.toolsText} />
-              <Text style={styles.loadingText}>Grow Points & Coins werden geladen ...</Text>
-            </>
+        <GrowWalletPanel />
+        <View style={{ width: imageWidth, height: imageHeight }}>
+          <Image
+            source={GROW_COIN_INFO_IMAGE}
+            style={[
+              styles.infoImage,
+              {
+                width: imageWidth,
+                height: imageHeight,
+              },
+            ]}
+            resizeMode="contain"
+            onLoadStart={() => {
+              setImageError(false);
+              setImageLoading(true);
+            }}
+            onLoadEnd={() => setImageLoading(false)}
+            onError={() => {
+              setImageError(true);
+              setImageLoading(false);
+            }}
+          />
+          {(imageLoading || imageError) && (
+            <View pointerEvents="none" style={styles.loadingOverlay}>
+              {imageError ? (
+                <>
+                  <Feather name="alert-circle" size={s(30)} color={COLORS.softGold ?? COLORS.toolsText} />
+                  <Text style={styles.loadingText}>Bild konnte nicht geladen werden.</Text>
+                </>
+              ) : (
+                <>
+                  <ActivityIndicator size="large" color={COLORS.softGold ?? COLORS.toolsText} />
+                  <Text style={styles.loadingText}>Infos werden geladen ...</Text>
+                </>
+              )}
+            </View>
           )}
         </View>
-      )}
+      </ScrollView>
 
       <View pointerEvents="box-none" style={styles.backOverlay}>
         <Pressable
@@ -107,7 +110,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: s(28),
-    backgroundColor: COLORS.black,
+    backgroundColor: 'transparent',
     zIndex: 90,
     elevation: 90,
   },

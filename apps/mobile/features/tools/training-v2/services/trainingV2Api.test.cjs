@@ -978,3 +978,29 @@ test('template mutations classify 401/404/409/network/contract failures the same
   global.fetch = async () => response(200, { templates: 'not-an-array' });
   await assert.rejects(api.listTrainingV2Templates(), (error) => error instanceof api.TrainingV2ContractError);
 });
+
+// A finished training once hung 15 minutes on a stalled connection: every call now has a limit.
+test('a stalled request times out as a network error and aborts the fetch', async (context) => {
+  const api = loadApi();
+  let aborted = false;
+  const pending = new Promise(() => {});
+  await assert.rejects(
+    api.withTrainingV2Timeout(pending, 10, () => { aborted = true; }),
+    (error) => error instanceof api.TrainingV2NetworkError && error.code === 'TRAINING_V2_NETWORK_ERROR',
+  );
+  assert.equal(aborted, true);
+  assert.equal(await api.withTrainingV2Timeout(Promise.resolve('ok'), 10), 'ok');
+  assert.ok(api.TRAINING_V2_REQUEST_TIMEOUT_MS <= 30000);
+
+  const previousUrl = process.env.EXPO_PUBLIC_API_URL;
+  const previousFetch = global.fetch;
+  process.env.EXPO_PUBLIC_API_URL = 'https://api.example.test';
+  context.after(() => {
+    process.env.EXPO_PUBLIC_API_URL = previousUrl;
+    global.fetch = previousFetch;
+  });
+  let signal;
+  global.fetch = async (_url, init) => { signal = init.signal; return response(200, { plans: [] }); };
+  await api.listTrainingV2Plans();
+  assert.ok(signal && typeof signal.aborted === 'boolean');
+});

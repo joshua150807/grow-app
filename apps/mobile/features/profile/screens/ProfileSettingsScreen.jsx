@@ -21,6 +21,8 @@ import { s, sf, sv } from '../../../constants/layout';
 import { SUPPORT_EMAIL, buildSupportMailto } from '../../../constants/support';
 import { logoutCurrentUser } from '../../../services/authSession';
 import { useOnboarding } from '../../onboarding/context/OnboardingContext';
+import PrivacySettingsCard from '../../social/components/PrivacySettingsCard';
+import { useSocialAvailability } from '../../social/socialAvailability';
 import {
   changeCurrentUserPassword,
   validatePasswordChange,
@@ -70,6 +72,7 @@ function SettingsRow({ icon, label, onPress, disabled = false, destructive = fal
 export default function ProfileSettingsScreen() {
   const insets = useSafeAreaInsets();
   const { startTutorial } = useOnboarding();
+  const socialAvailable = useSocialAvailability() === true;
   const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
@@ -146,24 +149,24 @@ export default function ProfileSettingsScreen() {
       style={styles.screen}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      {/* Fixed header: the back button stays reachable while the settings scroll. */}
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, sv(12)) }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Zurück" onPress={() => router.back()} style={styles.backButton}>
+          <Ionicons name="chevron-back" size={s(23)} color={COLORS.softGold} />
+        </Pressable>
+        <View>
+          <Text style={styles.title}>Einstellungen</Text>
+          <Text style={styles.subtitle}>Profil, App und Sitzung</Text>
+        </View>
+      </View>
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingTop: Math.max(insets.top, sv(12)),
+          paddingTop: sv(4),
           paddingBottom: Math.max(insets.bottom, sv(20)) + sv(24),
         }}
       >
-        <View style={styles.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Zurück" onPress={() => router.back()} style={styles.backButton}>
-            <Ionicons name="chevron-back" size={s(23)} color={COLORS.softGold} />
-          </Pressable>
-          <View>
-            <Text style={styles.title}>Einstellungen</Text>
-            <Text style={styles.subtitle}>Profil, App und Sitzung</Text>
-          </View>
-        </View>
-
         <Text style={styles.sectionTitle}>KONTO</Text>
         <View style={styles.card}>
           <Text style={styles.passwordTitle}>Passwort ändern</Text>
@@ -206,6 +209,13 @@ export default function ProfileSettingsScreen() {
           </Pressable>
         </View>
 
+        {socialAvailable ? (
+          <>
+            <Text style={styles.sectionTitle}>PRIVATSPHÄRE</Text>
+            <PrivacySettingsCard cardStyle={styles.card} />
+          </>
+        ) : null}
+
         <Text style={styles.sectionTitle}>APP</Text>
         <View style={styles.card}>
           <SettingsRow icon="sparkles-outline" label="Tutorial erneut anzeigen" onPress={() => startTutorial()} />
@@ -236,7 +246,7 @@ export default function ProfileSettingsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(20), marginBottom: sv(28) },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(20), paddingBottom: sv(16) },
   backButton: { width: s(44), height: s(44), alignItems: 'center', justifyContent: 'center', marginRight: s(10), borderRadius: s(22), borderWidth: 1, borderColor: COLORS.goldBorder, backgroundColor: COLORS.darkCard },
   title: { color: COLORS.paleGold, fontSize: sf(25), fontWeight: '900' },
   subtitle: { marginTop: sv(2), color: COLORS.textDim, fontSize: sf(12) },

@@ -370,9 +370,12 @@ Status: Muss vor Release (iOS und Android).
 2. ✅ (Code) **Native Health-Anbindung:** Expo Config Plugins für HealthKit und Health Connect, Berechtigungstexte, neuer Dev-Build. Kein EAS-Update möglich, neuer Store-Build nötig.
 3. ✅ (Code) **Lauf-Tool Screen:** Läufe holen, ans Backend senden, Liste und Detail, Leer- und Fehlerzustände, Berechtigung abgelehnt.
 4. ✅ (Code) **Trainingsplan-Verknüpfung:** Lauf-Einheit starten → Lauf-Tool. Importierten Lauf der geplanten Einheit zuordnen (Ownership-Prüfung im Backend). Button für Tracker-App per Deep Link.
+4b. ⬜ **Trainingsplan-Verknüpfung für Training V2:** Ticket 4 hängt am alten Trainingsplan. In Training V2 sind Lauf-Einheiten noch nicht startbar („Für diesen Einheitstyp ist noch keine Trainingsprotokollierung verfügbar“). Offen: „Starten“ bei Lauf-Einheiten → Lauf-Tool, „Eintragen“ speichert eine Laufeinheit in `training_sessions_v2`, neue Spalte `run_activities.training_session_v2_id` (additiv, mit Rückbau-Skript).
 5. 🟡 **Store-Pflicht:** Texte und Datenschutz-Abschnitt in der App fertig (`docs/store-health-declarations.md`), Einreichen offen. Datenschutzerklärung (Gesundheitsdaten), App Privacy Labels (Health & Fitness), Health-Connect-Deklaration in der Play Console, Review-Notizen.
 
 Status-Hinweis: „(Code)“ heißt umgesetzt und getestet ohne Gerät. Abnahme auf echtem iPhone/Android steht aus (`docs/running-health-integration.md`).
+
+Test-Stand (09.12.2026): Das Lauf-Tool liegt auf `claude/social-profile-dev` und wird mit dem nativen Test-Build (`community-testflight`, API `community-test`) von Admin/CEO getestet. Merge nach `main` erst nach dieser Abnahme.
 
 ### Wichtig
 

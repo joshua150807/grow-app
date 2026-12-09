@@ -34,9 +34,13 @@ import UserAvatar from './UserAvatar';
 
 const SUCCESS_CLOSE_DELAY_MS = 900;
 
-export default function ShareVideoSheet({ video, onClose }) {
+/**
+ * Sends a video (default) or, with `item` and `send` (S7), any other content into chats.
+ * `noun` names the content in titles and results.
+ */
+export default function ShareVideoSheet({ video, item = video, send, noun = 'Video', onClose }) {
   const insets = useSafeAreaInsets();
-  const visible = Boolean(video);
+  const visible = Boolean(item);
   const [options, setOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
@@ -76,7 +80,7 @@ export default function ShareVideoSheet({ video, onClose }) {
     // One idempotency key per share attempt: retries after network errors are stored once.
     shareIdRef.current = createClientMessageId();
     void load();
-  }, [load, visible, video?.id]);
+  }, [load, visible, item?.id]);
 
   const filtered = useMemo(() => filterShareOptions(options, query), [options, query]);
 
@@ -87,18 +91,18 @@ export default function ShareVideoSheet({ video, onClose }) {
   }, [onClose, sending]);
 
   const handleSend = useCallback(async () => {
-    if (!video || sending || selection.size === 0) return;
+    if (!item || sending || selection.size === 0) return;
     setSending(true);
     setResult(null);
     try {
-      const response = await shareVideo({
-        videoId: video.id,
+      const payload = {
         targets: selectedTargets(options, selection),
         body: message.trim() || undefined,
         clientShareId: shareIdRef.current,
-      });
+      };
+      const response = send ? await send(item, payload) : await shareVideo({ videoId: item.id, ...payload });
       if (!mountedRef.current) return;
-      const summary = summarizeShareResult(response);
+      const summary = summarizeShareResult(response, noun);
       setResult(summary);
       if (response.sentCount > 0) emitInboxChanged();
       if (summary.tone === 'success') {
@@ -107,11 +111,11 @@ export default function ShareVideoSheet({ video, onClose }) {
         shareIdRef.current = createClientMessageId();
       }
     } catch (error) {
-      if (mountedRef.current) setResult({ tone: 'error', message: getCommunityErrorMessage(error, 'Video konnte nicht geteilt werden.') });
+      if (mountedRef.current) setResult({ tone: 'error', message: getCommunityErrorMessage(error, `${noun} konnte nicht geteilt werden.`) });
     } finally {
       if (mountedRef.current) setSending(false);
     }
-  }, [message, onClose, options, selection, sending, video]);
+  }, [item, message, noun, onClose, options, selection, send, sending]);
 
   const renderItem = useCallback(({ item }) => {
     const selected = selection.has(item.key);
@@ -148,7 +152,7 @@ export default function ShareVideoSheet({ video, onClose }) {
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, sv(12)) }]}>
           <View style={styles.handle} />
           <View style={styles.headerRow}>
-            <Text style={styles.title}>Video teilen</Text>
+            <Text style={styles.title}>{noun} teilen</Text>
             <Pressable onPress={handleClose} hitSlop={s(10)} accessibilityLabel="Schließen">
               <Ionicons name="close" size={s(22)} color={COLORS.textDim} />
             </Pressable>
@@ -177,7 +181,7 @@ export default function ShareVideoSheet({ video, onClose }) {
               </Pressable>
             ) : options.length === 0 ? (
               <View style={styles.stateBox}>
-                <Text style={styles.stateText}>Füge zuerst Freunde in der Community hinzu, um Videos zu teilen.</Text>
+                <Text style={styles.stateText}>Füge zuerst Freunde in der Community hinzu, um Inhalte zu teilen.</Text>
               </View>
             ) : (
               <FlatList

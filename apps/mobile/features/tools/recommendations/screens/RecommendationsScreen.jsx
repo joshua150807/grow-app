@@ -66,24 +66,6 @@ export default function RecommendationsScreen() {
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.topBar}>
-          <PressableScale onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
-            <Ionicons name="chevron-back" size={s(24)} color={REC_THEME.softGold} />
-            <Text style={styles.backText}>Tools</Text>
-          </PressableScale>
-
-          <PressableScale
-            onPress={openSaved}
-            style={styles.topIconButton}
-            hitSlop={8}
-            activeScale={0.94}
-            accessibilityRole="button"
-            accessibilityLabel="Gemerkte Empfehlungen"
-          >
-            <Ionicons name="bookmark" size={s(19)} color={REC_THEME.gold} />
-          </PressableScale>
-        </View>
-
         <RecommendationsHero
           savedCount={savedIds.length}
           viewedCount={viewedIds.length}
@@ -120,6 +102,25 @@ export default function RecommendationsScreen() {
           <Ionicons name="chevron-forward" size={16} color={REC_THEME.textMuted} />
         </PressableScale>
       </ScrollView>
+
+      {/* Rendered after the scroll view so it floats above it and stays put while scrolling. */}
+      <View style={styles.topBar} pointerEvents="box-none">
+        <PressableScale onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
+          <Ionicons name="chevron-back" size={s(24)} color={REC_THEME.softGold} />
+          <Text style={styles.backText}>Tools</Text>
+        </PressableScale>
+
+        <PressableScale
+          onPress={openSaved}
+          style={styles.topIconButton}
+          hitSlop={8}
+          activeScale={0.94}
+          accessibilityRole="button"
+          accessibilityLabel="Gemerkte Empfehlungen"
+        >
+          <Ionicons name="bookmark" size={s(19)} color={REC_THEME.gold} />
+        </PressableScale>
+      </View>
 
       <RecommendationDetailSheet
         item={selectedItem}

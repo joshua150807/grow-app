@@ -225,3 +225,70 @@ test('syncRunsFromHealth uploads found runs', async () => {
   });
   assert.deepEqual(result, { found: 1, received: 1, created: 1, updated: 0, unchanged: 0 });
 });
+
+function loadLoader() {
+  return loadModule('./healthNativeLoader.js', {
+    'react-native': { TurboModuleRegistry: { get: () => null } },
+    '../../../../lib/logger': { logger: { warn: () => {} } },
+  });
+}
+
+test('native loader returns null and never requires the library when the module is missing', () => {
+  const { createNativeLibraryLoader } = loadLoader();
+  let required = 0;
+  const load = createNativeLibraryLoader('HealthConnect', () => { required += 1; return {}; }, {
+    registry: { get: () => null },
+  });
+  assert.equal(load(), null);
+  assert.equal(load(), null);
+  assert.equal(required, 0);
+});
+
+test('native loader requires the library once when the module exists', () => {
+  const { createNativeLibraryLoader } = loadLoader();
+  let required = 0;
+  const library = { ok: true };
+  const load = createNativeLibraryLoader('NitroModules', () => { required += 1; return library; }, {
+    registry: { get: (name) => (name === 'NitroModules' ? {} : null) },
+  });
+  assert.equal(load(), library);
+  assert.equal(load(), library);
+  assert.equal(required, 1);
+});
+
+test('native loader swallows errors thrown while loading the library', () => {
+  const { createNativeLibraryLoader } = loadLoader();
+  const load = createNativeLibraryLoader('HealthConnect', () => { throw new Error('getEnforcing failed'); }, {
+    registry: { get: () => ({}) },
+  });
+  assert.equal(load(), null);
+});
+
+test('syncRunsFromHealth reports an outdated app build with its own code', async () => {
+  const { syncRunsFromHealth } = loadSync();
+  await assert.rejects(
+    syncRunsFromHealth({ healthModule: { getHealthAvailability: async () => 'app_update_required' } }),
+    (error) => error.code === 'HEALTH_APP_UPDATE_REQUIRED',
+  );
+});
+
+function loadPlatformModule(file, registryGet) {
+  return loadModule(file, {
+    '../../../../lib/logger': { logger: { warn: () => {} } },
+    './healthNativeLoader': loadModule('./healthNativeLoader.js', {
+      'react-native': { TurboModuleRegistry: { get: registryGet } },
+      '../../../../lib/logger': { logger: { warn: () => {} } },
+    }),
+    './runImportMapper': mapper,
+  });
+}
+
+test('platform modules load without native modules and report an outdated build', async () => {
+  for (const file of ['./healthRuns.ios.js', './healthRuns.android.js']) {
+    const health = loadPlatformModule(file, () => null);
+    assert.equal(await health.getHealthAvailability(), 'app_update_required', file);
+    assert.equal(await health.requestHealthAccess(), false, file);
+    assert.deepEqual(await health.readRecentRuns(), [], file);
+    assert.equal(health.openHealthSettings(), false, file);
+  }
+});

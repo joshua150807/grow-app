@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { createTrainingPlanInputSchema, type CreateTrainingPlanInput } from '@grow/shared';
+import { createTrainingPlanInputSchema } from '@grow/shared';
+import type { z } from 'zod';
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -13,8 +14,11 @@ function canonical(value: unknown): unknown {
   return value;
 }
 
-export function fingerprintTrainingPlanCreate(input: CreateTrainingPlanInput): string {
-  const { idempotencyKey: _key, ...body } = createTrainingPlanInputSchema.parse(input);
+export function fingerprintTrainingPlanCreate(input: z.input<typeof createTrainingPlanInputSchema>): string {
+  const { idempotencyKey: _key, category, ...rest } = createTrainingPlanInputSchema.parse(input);
+  // 'gym' is the default, so it stays out of the hash: a replay of a create sent before plan
+  // categories existed keeps matching the same request.
+  const body = category === 'gym' ? rest : { ...rest, category };
   return createHash('sha256').update('training-plan-create:v1\n').update(JSON.stringify(canonical(body))).digest('hex');
 }
 

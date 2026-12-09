@@ -16,6 +16,8 @@ import { lastExerciseSetsResponseSchema } from '@grow/shared';
 import { z, ZodError } from 'zod';
 import type { AuthUser } from '../../auth/types.js';
 import { AppError } from '../../errors/appError.js';
+import { config } from '../../config/index.js';
+import { createGrowPointsService, type GrowPointsService } from '../growPoints/growPointsService.js';
 import {
   createTrainingSessionRepository,
   type CreateSessionResult,
@@ -68,6 +70,8 @@ function requireResult(result: CreateSessionResult) {
 
 export function createTrainingSessionService(
   repository: TrainingSessionRepository = createTrainingSessionRepository(),
+  // Grow Points for a completed, plausible training. Off in unit tests unless injected.
+  growPoints: Pick<GrowPointsService, 'awardTrainingSession'> | null = config.NODE_ENV === 'test' ? null : createGrowPointsService(),
 ) {
   return {
     async create(user: AuthUser, body: unknown) {
@@ -76,6 +80,11 @@ export function createTrainingSessionService(
       // stored request fingerprint, not a partial field-by-field guess) -- the service no
       // longer re-derives conflict/replay semantics from the returned session itself.
       const result = requireResult(await repository.create(user.id, input));
+      // Only a genuinely new session can earn points (an idempotent replay never does). The response
+      // shape stays unchanged: old app builds parse it strictly. The app reads awards via /v1/grow-points/me.
+      if (result.created && growPoints) {
+        await growPoints.awardTrainingSession(user.id, result.session);
+      }
       return { session: result.session, created: result.created };
     },
 

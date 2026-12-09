@@ -10,7 +10,10 @@ export async function syncRunsFromHealth({ healthModule = health, importFn = imp
   const availability = await healthModule.getHealthAvailability();
   if (availability !== 'available') {
     const error = new Error('Health data is not available on this device.');
-    error.code = availability === 'update_required' ? 'HEALTH_UPDATE_REQUIRED' : 'HEALTH_UNAVAILABLE';
+    error.code = {
+      update_required: 'HEALTH_UPDATE_REQUIRED',
+      app_update_required: 'HEALTH_APP_UPDATE_REQUIRED',
+    }[availability] ?? 'HEALTH_UNAVAILABLE';
     throw error;
   }
 

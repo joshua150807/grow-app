@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -20,12 +20,17 @@ import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatComposer from '../components/ChatComposer';
 import ErrorBanner from '../components/ErrorBanner';
+import GroupAvatar from '../components/GroupAvatar';
 import MessageBubble from '../components/MessageBubble';
+import MessageRequestBar from '../components/MessageRequestBar';
 import ReportSheet from '../components/ReportSheet';
+import ScheduledMessagesBar from '../components/ScheduledMessagesBar';
 import UserAvatar from '../components/UserAvatar';
 import { useChat } from '../hooks/useChat';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
+import { useScheduledMessages } from '../hooks/useScheduledMessages';
 import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
+import { isIncomingRequest } from '../services/conversationNormalizers';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
 import { formatSystemEvent } from '../utils/systemEvents';
@@ -55,6 +60,17 @@ export default function ChatScreen() {
   const disabledReason = conversation?.removed
     ? 'Du bist nicht mehr Mitglied dieses Chats.'
     : getSendDisabledReason(conversation);
+
+  // Scheduled messages: refreshed on focus; one that already arrived in the chat is hidden at once.
+  const scheduled = useScheduledMessages(conversationId, Boolean(conversation) && !conversation?.removed);
+  const reloadScheduled = scheduled.reload;
+  useEffect(() => {
+    if (focused) void reloadScheduled();
+  }, [focused, reloadScheduled]);
+  const pendingScheduled = useMemo(() => {
+    const delivered = new Set(chat.messages.map((message) => message.clientMessageId).filter(Boolean));
+    return scheduled.items.filter((item) => !delivered.has(item.clientMessageId));
+  }, [chat.messages, scheduled.items]);
 
   const openHeader = useCallback(() => {
     if (!conversation) return;
@@ -103,6 +119,16 @@ export default function ChatScreen() {
     if (message.video?.id) router.push(`/video/${message.video.id}`);
   }, []);
 
+  const handlePostPress = useCallback((message) => {
+    if (message.post?.id) router.push({ pathname: '/social/post/[postId]', params: { postId: message.post.id } });
+  }, []);
+
+  // Story replies (S18a): open the author's stories while the story still runs.
+  const handleStoryPress = useCallback((message) => {
+    const authorId = message.story?.preview?.authorId;
+    if (authorId) router.push({ pathname: '/social/stories/[userId]', params: { userId: authorId } });
+  }, []);
+
   const renderItem = useCallback(({ item }) => {
     const mine = item.status !== 'sent' || (currentUserId && item.sender?.id === currentUserId);
     return (
@@ -114,9 +140,11 @@ export default function ChatScreen() {
         onLongPress={handleLongPress}
         onPressFailed={handleFailedPress}
         onPressVideo={handleVideoPress}
+        onPressPost={handlePostPress}
+        onPressStory={handleStoryPress}
       />
     );
-  }, [currentUserId, handleFailedPress, handleLongPress, handleVideoPress, isGroup]);
+  }, [currentUserId, handleFailedPress, handleLongPress, handlePostPress, handleStoryPress, handleVideoPress, isGroup]);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top', 'bottom']}>
@@ -128,9 +156,7 @@ export default function ChatScreen() {
         {conversation ? (
           <Pressable onPress={openHeader} style={styles.headerInfo} accessibilityRole="button">
             {isGroup ? (
-              <View style={styles.groupIcon}>
-                <Ionicons name="people" size={s(18)} color={COLORS.softGold} />
-              </View>
+              <GroupAvatar uri={conversation.groupAvatarUrl} title={getConversationTitle(conversation)} size={s(36)} preview onPress={openHeader} />
             ) : (
               <UserAvatar uri={conversation.peer?.avatarUrl} username={conversation.peer?.username} size={s(36)} />
             )}
@@ -187,7 +213,24 @@ export default function ChatScreen() {
           </View>
         ) : null}
 
-        {conversation ? <ChatComposer onSend={chat.send} disabledReason={disabledReason} /> : null}
+        {conversation && isIncomingRequest(conversation) && !conversation.removed ? (
+          <MessageRequestBar
+            conversation={conversation}
+            onAccepted={() => chat.reload()}
+            onGone={() => router.back()}
+            onReport={() => setReportTarget({
+              type: 'conversation',
+              id: conversation.id,
+              userId: conversation.peer?.id ?? null,
+              username: conversation.peer?.username ?? null,
+            })}
+          />
+        ) : conversation ? (
+          <>
+            {!disabledReason ? <ScheduledMessagesBar items={pendingScheduled} onCancel={scheduled.cancel} /> : null}
+            <ChatComposer onSend={chat.send} onSchedule={scheduled.schedule} disabledReason={disabledReason} />
+          </>
+        ) : null}
       </KeyboardAvoidingView>
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => chat.reload()} />
     </SafeAreaView>

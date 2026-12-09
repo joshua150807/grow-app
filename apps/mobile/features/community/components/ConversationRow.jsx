@@ -9,6 +9,7 @@ import {
   getConversationTitle,
   getLastMessagePreview,
 } from '../utils/chatFormat';
+import GroupAvatar from './GroupAvatar';
 import UserAvatar from './UserAvatar';
 
 export default function ConversationRow({ conversation, currentUserId, onPress }) {
@@ -25,9 +26,7 @@ export default function ConversationRow({ conversation, currentUserId, onPress }
     >
       <View style={communityStyles.row}>
         {isGroup ? (
-          <View style={styles.groupAvatar}>
-            <Ionicons name="people" size={s(20)} color={COLORS.softGold} />
-          </View>
+          <GroupAvatar uri={conversation.groupAvatarUrl} title={title} preview onPress={onPress} />
         ) : (
           <UserAvatar uri={conversation.peer?.avatarUrl} username={conversation.peer?.username} />
         )}

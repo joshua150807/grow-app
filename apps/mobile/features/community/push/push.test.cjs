@@ -10,6 +10,14 @@ test('maps push data to routes and ignores unknown or malformed data', () => {
   assert.equal(routes.getNotificationRoute({ type: 'chat_message', conversation_id: conversationId }), `/chat/${conversationId}`);
   assert.equal(routes.getNotificationRoute({ type: 'chat_message', conversation_id: '../../evil' }), '/community');
   assert.equal(routes.getNotificationRoute({ type: 'friend_request' }), '/community/requests');
+  assert.equal(routes.getNotificationRoute({ type: 'message_request', conversation_id: '11111111-1111-4111-8111-111111111111' }), '/chat/11111111-1111-4111-8111-111111111111');
+  assert.equal(routes.getNotificationRoute({ type: 'message_request', conversation_id: 'x' }), '/community/message-requests');
+  assert.equal(routes.getNotificationRoute({ type: 'social_tag', post_id: '11111111-1111-4111-8111-111111111111' }), '/social/post/11111111-1111-4111-8111-111111111111');
+  assert.equal(routes.getNotificationRoute({ type: 'social_mention', post_id: 'nope' }), '/social/activity');
+  assert.equal(routes.getNotificationRoute({ type: 'social_story_mention', user_id: conversationId }), `/social/stories/${conversationId}`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_story_mention', user_id: 'x/../y' }), '/social/activity');
+  assert.equal(routes.getNotificationRoute({ type: 'social_story_answer', story_id: conversationId }), `/social/stories/viewers/${conversationId}?question=1&tab=answers`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_story_answer' }), '/social/activity');
   assert.equal(routes.getNotificationRoute({ type: 'friend_accepted', user_id: conversationId }), `/user/${conversationId}`);
   assert.equal(routes.getNotificationRoute({ type: 'admin_report' }), '/admin-reports');
   assert.equal(routes.getNotificationRoute({ type: 'other' }), null);
@@ -121,4 +129,14 @@ test('foreground handler suppresses the open chat and android channels are creat
   const shown = await handler.handleNotification({ request: { content: { data: { type: 'friend_request' } } } });
   assert.equal(shown.shouldShowBanner, true);
   assert.equal(typeof active.setActiveConversationId, 'function');
+});
+
+test('routes social pushes (S14)', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  assert.equal(routes.getNotificationRoute({ type: 'social_comment', post_id: id }), `/social/post/comments/${id}`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_comment', post_id: '../x' }), '/social/activity');
+  assert.equal(routes.getNotificationRoute({ type: 'social_follow', user_id: id }), `/user/${id}`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_follow_accepted', user_id: id }), `/user/${id}`);
+  assert.equal(routes.getNotificationRoute({ type: 'social_follow_request', user_id: id }), '/social/requests');
+  assert.equal(routes.getNotificationRoute({ type: 'admin_moderation' }), '/admin-social-moderation');
 });

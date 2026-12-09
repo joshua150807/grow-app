@@ -54,3 +54,84 @@ test('normalizes conversations with peers, previews and members', () => {
   assert.equal(normalizers.normalizeUnreadCount({ unread_count: 4 }), 4);
   assert.equal(normalizers.normalizeUnreadCount({ unread_count: 'x' }), 0);
 });
+
+test('normalizes shared posts (S7) with and without a visible preview', () => {
+  const page = normalizers.normalizeMessagePage({
+    messages: [
+      {
+        id: 'm1', kind: 'post_share', created_at: 't1',
+        post: { id: 'p1', available: true, preview: { id: 'p1', author: { id: 'u1', username: 'alpha', avatar_url: null }, caption: 'Hi', thumb_url: 'https://t', media_count: 3 } },
+      },
+      { id: 'm2', kind: 'post_share', created_at: 't2', post: { id: 'p2', available: false, preview: null } },
+      { id: 'm3', kind: 'post_share', created_at: 't3', post: { id: 'p3', available: true } },
+    ],
+  });
+  assert.equal(page.messages[0].post.available, true);
+  assert.deepEqual(page.messages[0].post.preview, { id: 'p1', authorId: 'u1', username: 'alpha', avatarUrl: null, caption: 'Hi', thumbUrl: 'https://t', mediaCount: 3 });
+  assert.equal(page.messages[1].post.available, false);
+  assert.equal(page.messages[2].post.available, false);
+  assert.equal(page.messages[0].video, null);
+});
+
+test('normalizes story replies (S18a) with and without a visible story', () => {
+  const page = normalizers.normalizeMessagePage({
+    messages: [
+      {
+        id: 'm1', kind: 'story_reply', created_at: 't1', body: '🔥',
+        story: { id: 's1', available: true, preview: { id: 's1', author_id: 'u1', media_kind: 'video', thumb_url: 'https://t', is_active: true } },
+      },
+      { id: 'm2', kind: 'story_reply', created_at: 't2', body: 'Hi', story: { id: 's2', available: false, preview: null } },
+      { id: 'm3', kind: 'text', created_at: 't3', body: 'x', story: { id: 's3', available: true, preview: { id: 's3' } } },
+    ],
+  });
+  assert.deepEqual(page.messages[0].story, {
+    id: 's1', available: true, preview: { id: 's1', authorId: 'u1', mediaKind: 'video', thumbUrl: 'https://t', isActive: true },
+  });
+  assert.equal(page.messages[0].body, '🔥');
+  assert.equal(page.messages[1].story.available, false);
+  assert.equal(page.messages[2].story, null);
+});
+
+test('normalizes message requests (S18b)', () => {
+  const base = { type: 'direct', peer: { id: 'u2', username: 'bravo', avatar_url: null }, member_count: 2, unread_count: 1, muted: false, my_role: 'member', can_send: false };
+  const result = normalizers.normalizeMessageRequests({
+    conversations: [
+      { ...base, id: 'c1', request: { status: 'pending', from_me: false } },
+      { ...base, id: 'c2', request: null, can_send: true },
+    ],
+    count: 7,
+  });
+  assert.equal(result.count, 7);
+  assert.deepEqual(result.conversations[0].request, { status: 'pending', fromMe: false });
+  assert.equal(result.conversations[1].request, null);
+  assert.equal(normalizers.isIncomingRequest(result.conversations[0]), true);
+  assert.equal(normalizers.isIncomingRequest(result.conversations[1]), false);
+  assert.equal(normalizers.isIncomingRequest({ request: { status: 'pending', fromMe: true } }), false);
+  assert.equal(normalizers.isIncomingRequest({ request: { status: 'accepted', fromMe: false } }), false);
+  assert.equal(normalizers.normalizeMessageRequests({ conversations: [] }).count, 0);
+  assert.throws(() => normalizers.normalizeMessageRequests({}));
+});
+
+test('reads the group picture and description only for groups', () => {
+  const group = normalizers.normalizeConversation({
+    id: 'g1', type: 'group', title: 'Run', group_avatar_url: 'https://signed/a.jpg', description: 'Sonntags laufen',
+  });
+  assert.equal(group.groupAvatarUrl, 'https://signed/a.jpg');
+  assert.equal(group.description, 'Sonntags laufen');
+  const direct = normalizers.normalizeConversation({ id: 'd1', type: 'direct', group_avatar_url: 'https://x', description: 'x' });
+  assert.equal(direct.groupAvatarUrl, null);
+  assert.equal(direct.description, null);
+  // Older backends send neither field.
+  assert.equal(normalizers.normalizeConversation({ id: 'g2', type: 'group' }).groupAvatarUrl, null);
+});
+
+test('reads scheduled messages and the group avatar upload', () => {
+  const list = normalizers.normalizeScheduledMessageList({
+    scheduled_messages: [{ id: 's1', send_at: '2026-12-07T12:00:00.000Z', body: 'Hi', client_message_id: 'c-12345678' }, { id: 5 }],
+  });
+  assert.deepEqual(list.map((item) => item.id), ['s1']);
+  assert.equal(list[0].clientMessageId, 'c-12345678');
+  assert.throws(() => normalizers.normalizeScheduledMessageList({}));
+  assert.deepEqual(normalizers.normalizeGroupAvatarUpload({ upload: { path: 'groups/a/b.jpg', token: 't' } }), { path: 'groups/a/b.jpg', token: 't' });
+  assert.throws(() => normalizers.normalizeGroupAvatarUpload({ upload: { path: 'x' } }));
+});

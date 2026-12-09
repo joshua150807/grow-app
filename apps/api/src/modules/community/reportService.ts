@@ -13,7 +13,7 @@ export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence
 export const REPORT_STATUSES = ['open', 'reviewed', 'actioned', 'dismissed'] as const;
 
 export const createReportSchema = z.object({
-  target_type: z.enum(['user', 'message', 'conversation']),
+  target_type: z.enum(['user', 'message', 'conversation', 'post', 'comment', 'story']),
   target_id: uuidSchema,
   reason: z.enum(REPORT_REASONS),
   note: z.string().trim().max(1000).optional(),
@@ -28,18 +28,35 @@ export const listReportsQuerySchema = z.object({
 export const reviewReportSchema = z.object({
   status: z.enum(['reviewed', 'actioned', 'dismissed']),
   resolution_note: z.string().trim().max(1000).optional(),
-  action: z.enum(['delete_message', 'suspend_user', 'lift_suspension']).optional(),
+  action: z.enum(['delete_message', 'suspend_user', 'lift_suspension', 'remove_content']).optional(),
   suspend_days: z.number().int().min(1).max(3650).optional(),
 }).strict().refine((value) => value.action !== 'suspend_user' || value.suspend_days !== undefined, {
   message: 'suspend_days is required to suspend a user.',
   path: ['suspend_days'],
 });
 
+export type ReportTargetType = 'user' | 'message' | 'conversation' | 'post' | 'comment' | 'story';
+export type SocialReportTargetType = 'post' | 'comment' | 'story';
+const SOCIAL_TARGET_TYPES = new Set<string>(['post', 'comment', 'story']);
+export const isSocialReportTarget = (type: string): type is SocialReportTargetType => SOCIAL_TARGET_TYPES.has(type);
+
+/**
+ * Social content (S7) is checked and removed by the social services, not by the community
+ * RPCs. resolve returns null when the reporter may not see the content or it is their own.
+ */
+export type SocialReportTargets = {
+  resolve(reporterId: string, type: SocialReportTargetType, targetId: string): Promise<{ target_user_id: string; snapshot: Record<string, unknown> } | null>;
+  remove(adminId: string, type: SocialReportTargetType, targetId: string, note: string | null): Promise<boolean>;
+  previewUrls(type: SocialReportTargetType, targetId: string, snapshot: Record<string, unknown>): Promise<string[]>;
+};
+
+export const MAX_REPORTS_PER_DAY = 20;
+
 const reportParamsSchema = z.object({ id: uuidSchema }).strict();
 
 export type AdminReportRow = {
   id: string;
-  target_type: 'user' | 'message' | 'conversation';
+  target_type: ReportTargetType;
   target_id: string;
   reason: (typeof REPORT_REASONS)[number];
   note: string | null;
@@ -63,6 +80,9 @@ export type ReportRepository = {
   countOpenReports(): Promise<number>;
   getReport(reportId: string): Promise<AdminReportRow | null>;
   reviewReport(adminId: string, reportId: string, input: z.infer<typeof reviewReportSchema>): Promise<void>;
+  /** Report on social content, written directly (the community RPC only knows chat targets). */
+  createSocialReport(userId: string, input: z.infer<typeof createReportSchema>, target: { target_user_id: string; snapshot: Record<string, unknown> }): Promise<{ report_id: string; created: boolean }>;
+  setResolutionAction(reportId: string, action: string): Promise<void>;
 };
 
 type Queryable = Pick<pg.Pool, 'query'>;
@@ -130,13 +150,49 @@ export function createReportRepository(db: Queryable | null = null): ReportRepos
       return result.rows[0] ?? null;
     },
 
+    async createSocialReport(userId, input, target) {
+      const open = await pool().query<{ id: string }>(
+        `select id from public.content_reports
+         where reporter_id = $1 and target_type = $2 and target_id = $3 and status = 'open'`,
+        [userId, input.target_type, input.target_id],
+      );
+      if (open.rows[0]) return { report_id: open.rows[0].id, created: false };
+      const recent = await pool().query<{ count: number }>(
+        `select count(*)::int as count from public.content_reports
+         where reporter_id = $1 and created_at > now() - interval '1 day'`,
+        [userId],
+      );
+      if ((recent.rows[0]?.count ?? 0) >= MAX_REPORTS_PER_DAY) {
+        throw new AppError(429, 'RATE_LIMITED', 'Too many reports. Please try again later.');
+      }
+      const inserted = await pool().query<{ id: string }>(
+        `insert into public.content_reports (reporter_id, target_type, target_id, target_user_id, reason, note, snapshot)
+         values ($1, $2, $3, $4, $5, $6, $7::jsonb)
+         on conflict (reporter_id, target_type, target_id) where status = 'open' do nothing
+         returning id`,
+        [userId, input.target_type, input.target_id, target.target_user_id, input.reason, input.note || null, JSON.stringify(target.snapshot)],
+      );
+      if (inserted.rows[0]) return { report_id: inserted.rows[0].id, created: true };
+      const again = await pool().query<{ id: string }>(
+        `select id from public.content_reports
+         where reporter_id = $1 and target_type = $2 and target_id = $3 and status = 'open'`,
+        [userId, input.target_type, input.target_id],
+      );
+      return { report_id: again.rows[0]!.id, created: false };
+    },
+
+    async setResolutionAction(reportId, action) {
+      await pool().query('update public.content_reports set resolution_action = $2 where id = $1', [reportId, action]);
+    },
+
     async reviewReport(adminId, reportId, input) {
       await callCommunityFunction(pool(), 'community_review_report', {
         input_admin_id: adminId,
         input_report_id: reportId,
         input_status: input.status,
         input_resolution_note: input.resolution_note ?? null,
-        input_action: input.action ?? null,
+        // remove_content is carried out by the social services before; the RPC only stores the status.
+        input_action: input.action === 'remove_content' ? null : input.action ?? null,
         input_suspend_days: input.suspend_days ?? null,
       });
     },
@@ -146,12 +202,15 @@ export function createReportRepository(db: Queryable | null = null): ReportRepos
 export type ReportService = {
   createReport(user: AuthUser, body: unknown): Promise<{ report: { id: string; status: 'open' }; created: boolean }>;
   listReports(user: AuthUser, query: unknown): Promise<{
-    reports: AdminReportRow[];
+    reports: AdminReportView[];
     open_count: number;
     pagination: { limit: number; page: number; has_more: boolean };
   }>;
-  reviewReport(user: AuthUser, params: unknown, body: unknown): Promise<AdminReportRow>;
+  reviewReport(user: AuthUser, params: unknown, body: unknown): Promise<AdminReportView>;
 };
+
+/** Admin list entry; social reports carry current thumbnails of the content (S7). */
+export type AdminReportView = AdminReportRow & { preview_urls: string[] };
 
 const CREATE_CONTEXT: CommunityErrorContext = {
   notFound: { code: 'NOT_FOUND', message: 'The reported content was not found.' },
@@ -163,7 +222,17 @@ const REVIEW_CONTEXT: CommunityErrorContext = {
 export function createReportService(
   repository: ReportRepository = createReportRepository(),
   lookupRole: ProfileRoleLookup = createProfileRoleLookup(),
+  socialTargets: SocialReportTargets | null = null,
 ): ReportService {
+  async function toView(row: AdminReportRow): Promise<AdminReportView> {
+    if (!socialTargets || !isSocialReportTarget(row.target_type)) return { ...row, preview_urls: [] };
+    try {
+      return { ...row, preview_urls: await socialTargets.previewUrls(row.target_type, row.target_id, row.snapshot ?? {}) };
+    } catch {
+      return { ...row, preview_urls: [] };
+    }
+  }
+
   async function guard<T>(operation: () => Promise<T>, context: CommunityErrorContext): Promise<T> {
     try {
       return await operation();
@@ -175,6 +244,12 @@ export function createReportService(
   return {
     async createReport(user, body) {
       const input = createReportSchema.parse(body);
+      if (isSocialReportTarget(input.target_type)) {
+        const target = socialTargets ? await socialTargets.resolve(user.id, input.target_type, input.target_id) : null;
+        if (!target) throw new AppError(404, 'NOT_FOUND', 'The reported content was not found.');
+        const result = await repository.createSocialReport(user.id, input, target);
+        return { report: { id: result.report_id, status: 'open' }, created: result.created };
+      }
       const result = await guard(() => repository.createReport(user.id, input), CREATE_CONTEXT);
       return { report: { id: result.report_id, status: 'open' }, created: result.created };
     },
@@ -184,7 +259,7 @@ export function createReportService(
       const input = listReportsQuerySchema.parse(query ?? {});
       const rows = await repository.listReports(input.status === 'all' ? null : input.status, input.limit + 1, input.page * input.limit);
       return {
-        reports: rows.slice(0, input.limit),
+        reports: await Promise.all(rows.slice(0, input.limit).map(toView)),
         open_count: await repository.countOpenReports(),
         pagination: { limit: input.limit, page: input.page, has_more: rows.length > input.limit },
       };
@@ -194,6 +269,15 @@ export function createReportService(
       await requireAdminOrCeoFromProfile(user, lookupRole);
       const { id } = reportParamsSchema.parse(params);
       const input = reviewReportSchema.parse(body);
+      if (input.action === 'remove_content') {
+        const current = await repository.getReport(id);
+        if (!current) throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+        if (!isSocialReportTarget(current.target_type) || !socialTargets) {
+          throw new AppError(400, 'BAD_REQUEST', 'Only posts, comments and stories can be removed here.');
+        }
+        // Already gone counts as removed; the report is closed either way.
+        await socialTargets.remove(user.id, current.target_type, current.target_id, input.resolution_note ?? null);
+      }
       await guard(async () => {
         try {
           await repository.reviewReport(user.id, id, input);
@@ -205,9 +289,10 @@ export function createReportService(
           throw error;
         }
       }, REVIEW_CONTEXT);
+      if (input.action === 'remove_content') await repository.setResolutionAction(id, 'remove_content');
       const report = await repository.getReport(id);
       if (!report) throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
-      return report;
+      return toView(report);
     },
   };
 }

@@ -7,6 +7,7 @@ import {
   type ConversationRepository,
   type ConversationRow,
   type MemberRow,
+  type MessageKind,
   type MessageRow,
 } from './conversationRepository.js';
 import {
@@ -33,7 +34,7 @@ export type ConversationSummary = {
   member_count: number;
   last_message: {
     id: string;
-    kind: 'text' | 'video_share' | 'system';
+    kind: MessageKind;
     body_preview: string | null;
     sender_id: string | null;
     created_at: string;
@@ -46,7 +47,17 @@ export type ConversationSummary = {
   my_role: 'owner' | 'member';
   can_send: boolean;
   created_at: string;
+  /**
+   * S18b message request: null for ordinary chats. The sender never learns about a decline,
+   * so a declined request still reads "pending" for them.
+   */
+  request: { status: 'pending' | 'accepted'; from_me: boolean } | null;
+  /** Groups only: picture (signed URL) and description set by the group admin. */
+  group_avatar_url?: string | null;
+  description?: string | null;
 };
+
+export const MESSAGE_REQUESTS_LIMIT = 100;
 
 export type ConversationDetails = ConversationSummary & {
   members: Array<{ id: string; username: string; avatar_url: string | null; role: 'owner' | 'member'; joined_at: string }>;
@@ -56,9 +67,13 @@ export type MessageView = {
   id: string;
   conversation_id: string;
   sender: { id: string; username: string | null } | null;
-  kind: 'text' | 'video_share' | 'system';
+  kind: MessageKind;
   body: string | null;
   video: { id: string | null; title: string | null; thumbnail_url: string | null; available: boolean } | null;
+  /** Shared post (S7). preview is null when the post is gone or the viewer may not see it. */
+  post: { id: string | null; available: boolean; preview: SharedPostPreview | null } | null;
+  /** Story reply (S18a). preview is null when the story is gone or the viewer may not see it. */
+  story: { id: string | null; available: boolean; preview: SharedStoryPreviewView | null } | null;
   system_event: Record<string, unknown> | null;
   client_message_id: string | null;
   created_at: string;
@@ -66,9 +81,33 @@ export type MessageView = {
   deleted: boolean;
 };
 
+export type SharedPostPreview = {
+  id: string;
+  author: { id: string; username: string; avatar_url: string | null };
+  caption: string;
+  thumb_url: string | null;
+  media_count: number;
+};
+
+export type SharedStoryPreviewView = {
+  id: string;
+  author_id: string;
+  media_kind: 'image' | 'video';
+  thumb_url: string | null;
+  is_active: boolean;
+};
+
+/** Resolves previews of replied-to stories for one viewer; missing ids mean "not visible". */
+export type SharedStoryPreviewResolver = (viewerId: string, storyIds: string[]) => Promise<Map<string, SharedStoryPreviewView>>;
+
+/** Resolves previews of shared posts for one viewer; missing ids mean "not visible". */
+export type SharedPostPreviewResolver = (viewerId: string, postIds: string[]) => Promise<Map<string, SharedPostPreview>>;
+
 export type ConversationService = {
   listConversations(user: AuthUser, query: unknown): Promise<{ conversations: ConversationSummary[]; next_cursor: string | null }>;
   getUnreadCount(user: AuthUser): Promise<number>;
+  listRequests(user: AuthUser): Promise<{ conversations: ConversationSummary[]; count: number }>;
+  respondRequest(user: AuthUser, params: unknown, accept: boolean): Promise<ConversationDetails | null>;
   getOrCreateDirect(user: AuthUser, body: unknown): Promise<ConversationDetails>;
   getConversation(user: AuthUser, params: unknown): Promise<ConversationDetails>;
   listMessages(user: AuthUser, params: unknown, query: unknown): Promise<{ messages: MessageView[]; next_cursor: string | null }>;
@@ -129,6 +168,8 @@ export function toMessageView(row: MessageRow): MessageView {
         available: Boolean(row.video_available) && !row.deleted,
       }
       : null,
+    post: row.kind === 'post_share' ? { id: row.post_id, available: false, preview: null } : null,
+    story: row.kind === 'story_reply' ? { id: row.story_id ?? null, available: false, preview: null } : null,
     system_event: row.system_event,
     client_message_id: row.client_message_id,
     created_at: row.created_at,
@@ -148,8 +189,53 @@ async function guard<T>(operation: () => Promise<T>, context?: CommunityErrorCon
 export function createConversationService(
   repository: ConversationRepository = createConversationRepository(),
   signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
+  resolvePostPreviews: SharedPostPreviewResolver | null = null,
+  resolveStoryPreviews: SharedStoryPreviewResolver | null = null,
 ): ConversationService {
-  function toSummary(row: ConversationRow, avatars: Map<string, string>): ConversationSummary {
+  /** Fills in story previews for replies; failures leave them "not available". */
+  async function withStoryPreviews(viewerId: string, messages: MessageView[]): Promise<MessageView[]> {
+    const ids = [...new Set(messages
+      .filter((message) => message.story?.id && !message.deleted)
+      .map((message) => message.story!.id as string))];
+    if (ids.length === 0 || !resolveStoryPreviews) return messages;
+    let previews: Map<string, SharedStoryPreviewView>;
+    try {
+      previews = await resolveStoryPreviews(viewerId, ids);
+    } catch {
+      return messages;
+    }
+    return messages.map((message) => {
+      const preview = message.story?.id && !message.deleted ? previews.get(message.story.id) ?? null : null;
+      return preview ? { ...message, story: { id: message.story!.id, available: true, preview } } : message;
+    });
+  }
+
+  /** Fills in shared-post previews the viewer may see; failures leave them "not available". */
+  async function withPostPreviews(viewerId: string, messages: MessageView[]): Promise<MessageView[]> {
+    const ids = [...new Set(messages
+      .filter((message) => message.post?.id && !message.deleted)
+      .map((message) => message.post!.id as string))];
+    if (ids.length === 0 || !resolvePostPreviews) return messages;
+    let previews: Map<string, SharedPostPreview>;
+    try {
+      previews = await resolvePostPreviews(viewerId, ids);
+    } catch {
+      return messages;
+    }
+    return messages.map((message) => {
+      const preview = message.post?.id && !message.deleted ? previews.get(message.post.id) ?? null : null;
+      return preview ? { ...message, post: { id: message.post!.id, available: true, preview } } : message;
+    });
+  }
+
+  function toRequest(row: ConversationRow, viewerId: string): ConversationSummary['request'] {
+    if (!row.request_status || !row.request_from) return null;
+    const fromMe = row.request_from === viewerId;
+    if (row.request_status === 'accepted') return { status: 'accepted', from_me: fromMe };
+    return { status: 'pending', from_me: fromMe };
+  }
+
+  function toSummary(row: ConversationRow, avatars: Map<string, string>, viewerId: string): ConversationSummary {
     const last = row.last_message;
     return {
       id: row.id,
@@ -180,6 +266,13 @@ export function createConversationService(
       my_role: row.my_role,
       can_send: row.can_send,
       created_at: row.created_at,
+      request: toRequest(row, viewerId),
+      ...(row.type === 'group'
+        ? {
+          group_avatar_url: row.group_avatar_path ? avatars.get(row.group_avatar_path) ?? null : null,
+          description: row.group_description ?? null,
+        }
+        : {}),
     };
   }
 
@@ -187,9 +280,9 @@ export function createConversationService(
     const row = await repository.getConversation(userId, conversationId);
     if (!row) throw conversationNotFound();
     const members: MemberRow[] = await repository.listMembers(conversationId);
-    const avatars = await signAvatars([row.peer_avatar_path, ...members.map((member) => member.avatar_path)]);
+    const avatars = await signAvatars([row.peer_avatar_path, row.group_avatar_path, ...members.map((member) => member.avatar_path)]);
     return {
-      ...toSummary(row, avatars),
+      ...toSummary(row, avatars, userId),
       members: members.map((member) => ({
         id: member.id,
         username: member.username,
@@ -210,16 +303,33 @@ export function createConversationService(
       const cursor = decodeOptionalCursor(input.cursor);
       const rows = await repository.listConversations(user.id, cursor, input.limit + 1);
       const page = rows.slice(0, input.limit);
-      const avatars = await signAvatars(page.map((row) => row.peer_avatar_path));
+      const avatars = await signAvatars(page.flatMap((row) => [row.peer_avatar_path, row.group_avatar_path]));
       const last = page[page.length - 1];
       return {
-        conversations: page.map((row) => toSummary(row, avatars)),
+        conversations: page.map((row) => toSummary(row, avatars, user.id)),
         next_cursor: rows.length > input.limit && last ? encodeCursor({ t: last.sort_at, id: last.id }) : null,
       };
     },
 
     async getUnreadCount(user) {
       return Math.min(await repository.countUnread(user.id), UNREAD_TOTAL_CAP);
+    },
+
+    async listRequests(user) {
+      const [rows, count] = await Promise.all([
+        repository.listRequests(user.id, MESSAGE_REQUESTS_LIMIT),
+        repository.countRequests(user.id),
+      ]);
+      const avatars = await signAvatars(rows.flatMap((row) => [row.peer_avatar_path, row.group_avatar_path]));
+      return { conversations: rows.map((row) => toSummary(row, avatars, user.id)), count };
+    },
+
+    async respondRequest(user, params, accept) {
+      const { id } = conversationParamsSchema.parse(params);
+      await guard(() => repository.respondRequest(user.id, id, accept), {
+        notFound: { code: 'MESSAGE_REQUEST_NOT_FOUND', message: 'Message request not found.' },
+      });
+      return accept ? details(user.id, id) : null;
     },
 
     async getOrCreateDirect(user, body) {
@@ -244,7 +354,7 @@ export function createConversationService(
 
       const direction = after ? 'after' : before ? 'before' : 'latest';
       const rows = await repository.listMessages(user.id, id, { direction, cursor: after ?? before }, input.limit + 1);
-      const page = rows.slice(0, input.limit).map(toMessageView);
+      const page = await withStoryPreviews(user.id, await withPostPreviews(user.id, rows.slice(0, input.limit).map(toMessageView)));
       const edge = page[page.length - 1];
       return {
         messages: page,
@@ -258,7 +368,8 @@ export function createConversationService(
       const result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
       const row = await repository.getMessage(user.id, result.message_id);
       if (!row) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
-      return { message: toMessageView(row), inserted: result.inserted };
+      const [message] = await withStoryPreviews(user.id, await withPostPreviews(user.id, [toMessageView(row)]));
+      return { message: message!, inserted: result.inserted };
     },
 
     async markRead(user, params, body) {

@@ -3,7 +3,7 @@
     "scheme": "growapp",
     "name": "Grow",
     "slug": "Grow",
-    "version": "1.1.0",
+    "version": "1.0.11",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -19,10 +19,11 @@
       "bundleIdentifier": "app.joingrow.grow",
       "buildNumber": "37",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Grow benötigt Zugriff auf deine Fotos, damit du Profil- oder Feedback-Bilder auswählen kannst.",
-        "NSCameraUsageDescription": "Grow benötigt Zugriff auf deine Kamera, damit du ein Profilbild aufnehmen kannst.",
+        "NSPhotoLibraryUsageDescription": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
+        "NSCameraUsageDescription": "Grow benötigt Zugriff auf deine Kamera, damit du Profilbilder, Fotos und Videos für Beiträge und Stories aufnehmen kannst.",
         "NSMotionUsageDescription": "Grow nutzt Bewegungsdaten, um deine Schritte im Active Tracker anzuzeigen.",
         "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst.",
         "NSHealthShareUsageDescription": "Grow liest deine Läufe aus Apple Health (Datum, Dauer, Distanz und App), damit du sie im Lauf-Tool und in deinem Trainingsplan siehst. Die Daten werden nicht für Werbung genutzt.",
         "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen."
       }
@@ -37,7 +38,13 @@
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_DISTANCE"
       ],
-      "package": "app.joingrow.grow"
+      "package": "app.joingrow.grow",
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.ACCESS_MEDIA_LOCATION"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -55,16 +62,41 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Grow benötigt Zugriff auf deine Fotos, damit du Profil- oder Feedback-Bilder auswählen kannst.",
-          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du ein Profilbild aufnehmen kannst.",
-          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du deine Antworten in den Leitfragen einsprechen kannst."
+          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
+          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Profilbilder, Fotos und Videos für Beiträge und Stories aufnehmen kannst.",
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst."
         }
       ],
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du deine Antworten in den Leitfragen einsprechen kannst.",
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
           "speechRecognitionPermission": "Grow nutzt die Spracherkennung, um deine eingesprochenen Antworten in den Leitfragen in Text umzuwandeln."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
+          "savePhotosPermission": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Profilbilder, Fotos und Videos für Beiträge und Stories aufnehmen kannst.",
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "grow-21",
+          "project": "react-native",
+          "url": "https://de.sentry.io/"
         }
       ],
       [

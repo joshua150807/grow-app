@@ -1,8 +1,18 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { createReportService, type ReportService } from '../../modules/community/reportService.js';
+import { createProfileRoleLookup } from '../../auth/profileRoleRepository.js';
+import {
+  createReportRepository,
+  createReportService,
+  type ReportService,
+  type SocialReportTargets,
+} from '../../modules/community/reportService.js';
+import { createPostService, type PostService } from '../../modules/social/postService.js';
+import { createStoryService, type StoryService } from '../../modules/social/storyService.js';
 
 export type CommunityReportRoutesOptions = {
   reportService?: ReportService;
+  postService?: PostService;
+  storyService?: StoryService;
 };
 
 const MINUTE = 60_000;
@@ -10,7 +20,30 @@ const HOUR = 60 * MINUTE;
 
 export const communityReportRoutes: FastifyPluginAsync<CommunityReportRoutesOptions> = async (app, options) => {
   let runtimeService: ReportService | null = null;
-  const getService = () => options.reportService ?? (runtimeService ??= createReportService());
+  let posts: PostService | null = null;
+  const postService = () => options.postService ?? (posts ??= createPostService({ warn: (context, message) => app.log.warn(context, message) }));
+  let stories: StoryService | null = null;
+  const storyService = () => options.storyService ?? (stories ??= createStoryService({ warn: (context, message) => app.log.warn(context, message) }));
+  // Reports on posts, comments (S7) and stories (S9). New reports need Social switched on;
+  // removing reported content keeps working for admins either way.
+  const socialTargets: SocialReportTargets = {
+    async resolve(reporterId, type, targetId) {
+      if (!app.isSocialEnabled()) return null;
+      if (type === 'story') return storyService().reportTarget(reporterId, targetId);
+      return postService().reportTarget(reporterId, type, targetId);
+    },
+    async remove(adminId, type, targetId, note) {
+      if (type === 'post') return postService().removePostAsAdmin(adminId, targetId, note);
+      if (type === 'comment') return postService().removeCommentAsAdmin(targetId);
+      return storyService().removeAsAdmin(adminId, targetId, note);
+    },
+    async previewUrls(type, targetId, snapshot) {
+      if (type === 'story') return storyService().reportPreviewUrls(targetId);
+      return postService().reportPreviewUrls(type, targetId, snapshot);
+    },
+  };
+  const getService = () => options.reportService
+    ?? (runtimeService ??= createReportService(createReportRepository(), createProfileRoleLookup(), socialTargets));
 
   app.post('/reports', {
     preHandler: [app.requireCommunity, app.requireAuth, app.rateLimit({ name: 'community.reports.create', max: 10, windowMs: HOUR })],

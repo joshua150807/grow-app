@@ -47,6 +47,13 @@ export default function PrivacyScreen() {
         • Chats und Gruppen mit den darin gesendeten Nachrichten und geteilten Videos sowie dein Lesestatus{'\n'}
         • Meldungen, die du abgibst, zusammen mit einer Kopie des gemeldeten Inhalts{'\n'}
         • Zeitpunkt und Version deiner Zustimmung zu den Community-Regeln{'\n\n'}
+        <Text style={styles.subheading}>Bei Nutzung des Social-Profils:{'\n'}</Text>
+        • Beiträge mit Fotos, Videos und Bildunterschrift, Likes und Kommentare{'\n'}
+        • Stories (24 Stunden sichtbar, danach nur noch in deinem Archiv), Highlights und Story-Antworten{'\n'}
+        • wer deine Stories gesehen hat (nur für dich sichtbar){'\n'}
+        • Follower, Gefolgt und Follow-Anfragen sowie deine Privatsphäre-Einstellung (Profile sind standardmäßig privat){'\n'}
+        • Ergebnisse der automatischen Inhaltsprüfung und Entscheidungen unseres Moderationsteams{'\n'}
+        Fotos werden auf unserem Server neu gespeichert; Standortdaten und andere Metadaten werden aus Fotos und Videos entfernt.{'\n\n'}
         <Text style={styles.subheading}>Bei Push-Benachrichtigungen:{'\n'}</Text>
         • gerätebezogener Push-Token, Plattform und App-Version (nur wenn du Benachrichtigungen erlaubst){'\n\n'}
         <Text style={styles.subheading}>Technische Daten:{'\n'}</Text>
@@ -93,6 +100,7 @@ export default function PrivacyScreen() {
         • Personalisierung von Inhalten{'\n'}
         • Bereitstellung der Community (Freunde, Chats, Gruppen) und von Push-Benachrichtigungen{'\n'}
         • Moderation von Meldungen und Schutz vor Missbrauch{'\n'}
+        • automatische Prüfung von Fotos, Vorschaubildern und Texten in Beiträgen, Stories und Kommentaren auf verbotene Inhalte; Videos prüft zusätzlich ein Mensch vor der Veröffentlichung{'\n'}
         • Gewährleistung der Sicherheit der Plattform
       </Text>
  
@@ -112,7 +120,13 @@ export default function PrivacyScreen() {
         Account löschst; sie werden dann automatisch mitgelöscht.{'\n'}
         • Gelöschte Nachrichten werden sofort unkenntlich gemacht.{'\n'}
         • Meldungen bewahren wir zur Moderation bis zu 12 Monate nach ihrer Bearbeitung auf.{'\n'}
-        • Push-Tokens löschen wir beim Logout und wenn ein Gerät nicht mehr erreichbar ist.
+        • Push-Tokens löschen wir beim Logout und wenn ein Gerät nicht mehr erreichbar ist.{'\n'}
+        • Beiträge, Stories, Highlights, Likes, Kommentare und Follows speichern wir, bis du sie
+        löschst oder deinen Account löschst. Stories sind nach 24 Stunden nur noch in deinem Archiv
+        sichtbar. Beim Löschen deines Accounts entfernen wir auch alle deine Fotos und Videos aus
+        unserem Speicher.{'\n'}
+        • Protokolle der Inhaltsprüfung bewahren wir zur Nachvollziehbarkeit bis zur Löschung des
+        Inhalts bzw. deines Accounts auf.
       </Text>
  
       <Text style={styles.heading}>7. Weitergabe von Daten</Text>
@@ -125,7 +139,15 @@ export default function PrivacyScreen() {
         Für die technische Bereitstellung setzen wir folgende Dienstleister ein:{'\n'}
         • Supabase (Datenbank und Anmeldung){'\n'}
         • Railway (Betrieb unseres Servers){'\n'}
-        • Cloudflare R2 (Speicherung von Videos und Vorschaubildern){'\n'}
+        • Cloudflare R2 (Speicherung von Videos, Fotos und Vorschaubildern, Rechenzentrum in der EU){'\n'}
+        • OpenAI (OpenAI, L.L.C., USA) für die automatische Inhaltsprüfung (Moderation-Schnittstelle).
+        Übermittelt werden die zu prüfenden Fotos bzw. Vorschaubilder (über einen kurzlebigen Link)
+        und Texte von Beiträgen, Stories und Kommentaren, nicht aber dein Name oder deine
+        E-Mail-Adresse. OpenAI nutzt diese Daten nach eigenen Angaben nicht zum Training und
+        speichert sie höchstens 30 Tage zur Missbrauchserkennung. Die Übermittlung in die USA
+        erfolgt auf Grundlage der EU-Standardvertragsklauseln bzw. des EU-US Data Privacy
+        Framework. Rechtsgrundlage ist unser berechtigtes Interesse an einer sicheren Community
+        (Art. 6 Abs. 1 lit. f DSGVO).{'\n'}
         • Expo Push Service (650 Industries, Inc., USA) für Push-Benachrichtigungen. Expo gibt die
         Benachrichtigung an Apple (APNs) bzw. Google (Firebase Cloud Messaging) weiter. Übermittelt
         werden der Push-Token sowie Titel und Text der Benachrichtigung (z. B. Absendername und eine

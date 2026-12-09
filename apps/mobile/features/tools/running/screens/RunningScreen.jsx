@@ -47,6 +47,22 @@ function HealthCard({ state, onConnect, onSync, onManage }) {
 
   if (availability === 'checking') return null;
 
+  if (availability === 'app_update_required') {
+    // Älterer Build ohne die nativen Health-Module (bekommt dieses JS per OTA).
+    return (
+      <View style={styles.card}>
+        <View style={styles.cardHeaderRow}>
+          <Ionicons name="information-circle-outline" size={s(20)} color={COLORS.softGold} />
+          <Text style={styles.cardTitle}>Grow aktualisieren</Text>
+        </View>
+        <Text style={styles.cardText}>
+          Für den automatischen Import deiner Läufe aus {providerLabel || 'deiner Gesundheits-App'} brauchst du die
+          neueste Version von Grow. Den Lauf selbst kannst du trotzdem schon mit deiner Lauf-App starten.
+        </Text>
+      </View>
+    );
+  }
+
   if (availability === 'unavailable' || availability === 'update_required') {
     const isAndroid = Platform.OS === 'android';
     const needsUpdate = availability === 'update_required';

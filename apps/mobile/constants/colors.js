@@ -20,6 +20,8 @@ export const COLORS = {
 
   // Gold-Familie
   gold: '#E7C98A',
+  // S17d: ring and label of close-friends stories.
+  closeFriends: '#5CC98B',
   softGold: '#f2dfb4',
   paleGold: '#f4e7c5',
   lightGold: '#E7C98A',

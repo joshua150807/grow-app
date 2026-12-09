@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   exerciseCategorySchema,
   personalPlanStatusSchema,
+  trainingPlanCategorySchema,
   setTypeSchema,
   trainingTemplateStatusSchema,
   trainingUnitTypeSchema,
@@ -160,6 +161,8 @@ export const createTrainingPlanInputSchema = planTreeObjectSchema.extend({
   // stored before this limit -- and plans without a weekly goal -- keep loading unchanged.
   weeklyGoal: weeklyGoalInputSchema,
   activateImmediately: z.boolean().optional().default(false),
+  // Optional for older clients, which only ever created gym plans. Fixed after creation.
+  category: trainingPlanCategorySchema.optional().default('gym'),
 }).strict().superRefine(validatePlanTree);
 
 export const updateTrainingPlanInputSchema = planTreeObjectSchema.extend({
@@ -262,6 +265,9 @@ const trainingPlanSummaryShape = {
   // still existing or being unchanged later.
   sourceTemplateImageReference: z.string().nullable().default(null),
   nextUnit: planNextUnitSchema.nullable().default(null),
+  // Optional on the wire: the API only sends it to clients that ask for it (older app builds
+  // parse this object strictly and would reject an unknown key).
+  category: trainingPlanCategorySchema.optional(),
 };
 
 function validateScheduleStatus(
@@ -374,6 +380,8 @@ const trainingTemplateSummaryShape = {
   imageReference: z.string().nullable(),
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
+  // See trainingPlanSummaryShape.category.
+  category: trainingPlanCategorySchema.optional(),
 };
 
 export const trainingTemplateSummarySchema = z.object(trainingTemplateSummaryShape).strict();

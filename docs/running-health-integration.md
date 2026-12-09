@@ -22,18 +22,25 @@ Gelesen werden nur: Start, Ende, aktive Dauer, Distanz, Quell-App. Keine GPS-Rou
 
 ## Wichtig: neuer nativer Build
 
-- App-Version auf **1.1.0** erhöht. Wegen `runtimeVersion.policy = appVersion` bekommen alte Builds (1.0.x) dieses JS **nicht** per EAS Update. Das ist gewollt: ohne die nativen Module würden sie abstürzen.
-- Expo Go funktioniert hierfür nicht. Dev-Build nötig:
+- Die App-Version bleibt **1.0.11** (Entscheidung 09.12.2026 auf `claude/social-profile-dev`, siehe `docs/profile-social/gesamtcheck.md`). Ältere 1.0.11-Builds ohne die Health-Module bekommen dieses JS deshalb per EAS Update mit.
+- Dafür laden `healthRuns.ios.js` und `healthRuns.android.js` die Health-Bibliotheken erst beim ersten Aufruf und nur, wenn das native Modul im Build steckt (`services/healthNativeLoader.js`). Ein Import ganz oben würde in alten Builds die ganze App beim Start abstürzen lassen, weil beide Bibliotheken schon beim Laden `TurboModuleRegistry.getEnforcing` aufrufen. Im alten Build zeigt das Lauf-Tool stattdessen „Grow aktualisieren“.
+- Expo Go funktioniert hierfür nicht. Zum Testen den nativen Test-Build nutzen:
 
 ```bash
-eas build --profile development --platform ios
+eas build --profile community-testflight --platform ios
 ```
 
 ```bash
-eas build --profile development --platform android
+eas build --profile community-testflight --platform android
 ```
 
 - iOS: Das HealthKit-Entitlement (`com.apple.developer.healthkit`) setzt das Plugin. EAS gleicht die Capability beim Build mit dem Apple-Developer-Konto ab. Falls nicht: im Apple Developer Portal beim App Identifier `app.joingrow.grow` HealthKit aktivieren.
+- Android: `minSdkVersion` steigt auf 26 (Android 8). Geräte mit Android 7 bekommen den neuen Build nicht mehr.
+
+### Alter Build mit neuem OTA (Rückwärtskompatibilität)
+1. Gerät mit einem 1.0.11-Build von vor dem Lauf-Tool, OTA laden.
+2. App startet ohne Absturz. Tools → Laufen öffnet sich, die Karte zeigt „Grow aktualisieren“, kein Verbinden-Knopf.
+3. „Lauf starten“ mit Strava funktioniert trotzdem, die Liste ist leer, keine Fehlermeldung.
 
 ## Testanleitung
 
