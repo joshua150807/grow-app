@@ -79,6 +79,8 @@ function isNotFound(error: unknown): boolean {
     || candidate?.$metadata?.httpStatusCode === 404;
 }
 
+export const R2_REQUEST_TIMEOUTS = { connectionTimeout: 5_000, requestTimeout: 30_000 } as const;
+
 export function createR2Storage(settings: R2Settings): MediaStorage {
   const client = new S3Client({
     region: 'auto',
@@ -90,6 +92,8 @@ export function createR2Storage(settings: R2Settings): MediaStorage {
     requestChecksumCalculation: 'WHEN_REQUIRED',
     responseChecksumValidation: 'WHEN_REQUIRED',
     maxAttempts: 3,
+    // Without limits a stalled R2 connection kept a post/story confirm pending for minutes.
+    requestHandler: R2_REQUEST_TIMEOUTS,
   });
   const bucket = settings.bucket;
 
