@@ -19,6 +19,7 @@ function loadVideoUpload({ poster = null } = {}) {
       MediaUploadError: class MediaUploadError extends Error { constructor(code, message) { super(message); this.code = code; } },
       uploadImage: async () => ({ id: 'img' }),
     },
+    './nativeFileUpload': { createNativeFileUploader: () => null },
     './postApi': { createMediaUpload: async () => null, completeMediaUpload: async () => null },
   });
   return { module, calls, poster };

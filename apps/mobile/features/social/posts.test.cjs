@@ -14,6 +14,7 @@ function loadUpload(manipulatorAvailable = false) {
     expo: { requireOptionalNativeModule: () => (manipulatorAvailable ? {} : null) },
     'base64-arraybuffer': { decode: (value) => new TextEncoder().encode(Buffer.from(value, 'base64').toString('binary')).buffer },
     '../../../lib/logger': { logger: { debug: () => {} } },
+    './nativeFileUpload': { createNativeFileUploader: () => null },
     './postApi': { createMediaUpload: async () => null, completeMediaUpload: async () => null },
   });
 }
@@ -151,4 +152,48 @@ test('feed paging and the playing card', () => {
   assert.equal(feed.activeIndexFor(layouts, 400, 800), 1);
   assert.equal(feed.activeIndexFor(layouts, 2000, 800), -1);
   assert.equal(feed.activeIndexFor(layouts, 0, 0), -1);
+});
+
+// TestFlight 1.0.11 (52) crashed posting photo stories too: images now go up from the resized
+// JPEG file through the native uploader instead of a JS ArrayBuffer.
+test('uploadImage streams the resized file natively when the build has the uploader', async () => {
+  const media = loadUpload(true);
+  const calls = [];
+  let fetched = false;
+  const manipulator = {
+    SaveFormat: { JPEG: 'jpeg' },
+    manipulateAsync: async (_uri, _actions, options) => { calls.push(['manipulate', options.base64]); return { uri: 'file:///cache/img.jpg' }; },
+  };
+  const upload = await media.uploadImage({ uri: 'file:///pick.heic', width: 4000, height: 3000 }, {
+    purpose: 'story',
+    fileUploader: {
+      size: async (uri) => { calls.push(['size', uri]); return 2048; },
+      put: async (url, uri) => { calls.push(['put', url, uri]); return { ok: true, status: 200 }; },
+    },
+    prepare: (asset) => media.prepareImage(asset, manipulator, { asFile: true }),
+    fetchImpl: async () => { fetched = true; return { ok: true }; },
+    api: {
+      createMediaUpload: async (input) => { calls.push(['grant', input.byteSize, input.contentType]); return { upload: { id: 'i1' }, uploadUrl: 'https://r2/put', uploadHeaders: {} }; },
+      completeMediaUpload: async (id) => ({ id, moderationStatus: 'approved' }),
+    },
+  });
+  assert.equal(upload.id, 'i1');
+  assert.equal(fetched, false);
+  assert.deepEqual(calls, [
+    ['manipulate', false],
+    ['size', 'file:///cache/img.jpg'],
+    ['grant', 2048, 'image/jpeg'],
+    ['put', 'https://r2/put', 'file:///cache/img.jpg'],
+  ]);
+
+  // Prepared data without a file (old poster/base64 path) still uses fetch.
+  let put = false;
+  await media.uploadImage({ uri: 'poster' }, {
+    fileUploader: { size: async () => 1, put: async () => { put = true; return { ok: true }; } },
+    prepare: async () => ({ base64: 'AAAA', contentType: 'image/jpeg' }),
+    fetchImpl: async () => { fetched = true; return { ok: true }; },
+    api: { createMediaUpload: async () => ({ upload: { id: 'p' }, uploadUrl: 'https://x', uploadHeaders: {} }), completeMediaUpload: async (id) => ({ id, moderationStatus: 'approved' }) },
+  });
+  assert.equal(put, false);
+  assert.equal(fetched, true);
 });

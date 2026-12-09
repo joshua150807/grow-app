@@ -3,6 +3,9 @@ import { requireOptionalNativeModule } from 'expo';
 
 import { logger } from '../../../lib/logger';
 import { MediaUploadError, uploadImage } from './mediaUpload';
+import { createNativeFileUploader } from './nativeFileUpload';
+
+export { createNativeFileUploader };
 import { completeMediaUpload, createMediaUpload } from './postApi';
 
 /** Same limits as the API (S11): posts 100 MB / 60 s, stories 50 MB / 30 s. */
@@ -64,47 +67,12 @@ export async function createPosterFrame(uri) {
     if (!thumbnail) return null;
     const image = await ImageManipulator.manipulate(thumbnail).renderAsync();
     const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85, base64: true });
-    return saved?.base64 ? { base64: saved.base64, contentType: 'image/jpeg' } : null;
+    return saved?.base64 ? { base64: saved.base64, contentType: 'image/jpeg', uri: saved.uri ?? null } : null;
   } catch (error) {
     logger.debug('Video-Vorschaubild konnte nicht erstellt werden:', error);
     return null;
   } finally {
     try { player?.release(); } catch { /* already released */ }
-  }
-}
-
-const hasNativeFileUpload = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExponentFileSystem'));
-
-/**
- * Streams the video file straight from disk with a native upload task. The old path read the whole
- * video (up to 50/100 MB) into a JS Blob and sent it through React Native's legacy networking/blob
- * modules; an Objective-C exception there crashed the app while posting (TestFlight 1.0.11 (52),
- * 08.12.). Returns null in builds without the module, which then keep the old path.
- */
-export function createNativeFileUploader() {
-  if (!hasNativeFileUpload) return null;
-  try {
-    const legacy = require('expo-file-system/legacy');
-    if (typeof legacy?.uploadAsync !== 'function' || typeof legacy?.getInfoAsync !== 'function') return null;
-    return {
-      async size(uri) {
-        const info = await legacy.getInfoAsync(uri);
-        return info?.exists ? Number(info.size) : NaN;
-      },
-      async put(url, uri, headers) {
-        const result = await legacy.uploadAsync(url, uri, {
-          httpMethod: 'PUT',
-          headers: headers ?? {},
-          uploadType: legacy.FileSystemUploadType?.BINARY_CONTENT ?? 0,
-          sessionType: legacy.FileSystemSessionType?.FOREGROUND ?? 1,
-        });
-        const status = Number(result?.status);
-        return { ok: status >= 200 && status < 300, status };
-      },
-    };
-  } catch (error) {
-    logger.debug('Nativer Datei-Upload nicht verfügbar:', error);
-    return null;
   }
 }
 
