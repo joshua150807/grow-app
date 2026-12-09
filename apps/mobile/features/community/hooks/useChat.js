@@ -8,8 +8,11 @@ import {
   deleteMessage as deleteMessageRequest,
   getConversation,
   getMessageChanges,
+  editMessage,
   getMessages,
   hideMessageForMe,
+  pinMessage,
+  unpinMessage,
   markConversationRead,
   removeMessageReaction,
   sendTextMessage,
@@ -25,7 +28,7 @@ import {
   newestConfirmedMessage,
   oldestConfirmedMessage,
 } from '../utils/messageMerge';
-import { applyMessageChanges, applyReaction, buildReplyTo } from '../utils/messageActions';
+import { applyEdit, applyMessageChanges, applyReaction, buildReplyTo } from '../utils/messageActions';
 import { useMountedRef } from './useMountedRef';
 
 const PAGE_SIZE = 30;
@@ -153,6 +156,8 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
         if (!mountedRef.current) return;
         if (result.changesCursor) changesCursorRef.current = result.changesCursor;
         if (result.messages.length) setMessages((current) => applyMessageChanges(current, result.messages));
+        // B2b: the pin bar comes with every changes page.
+        if (result.pinnedMessages) setConversation((current) => (current ? { ...current, pinnedMessages: result.pinnedMessages } : current));
         if (!result.hasMore) break;
       }
     } catch (error) {
@@ -275,6 +280,37 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
       setActionError(getCommunityErrorMessage(error, 'Nachricht konnte nicht gelöscht werden.'));
     }
   }, [conversationId, mountedRef, setMessages]);
+
+  // B2b: edit an own text message (15 minutes). Optimistic; the old text comes back on failure.
+  const edit = useCallback(async (message, text) => {
+    const body = typeof text === 'string' ? text.trim() : '';
+    const loaded = messagesRef.current.find((item) => item.id === message?.id);
+    if (!loaded || !body || body === loaded.body) return true;
+    setMessages((current) => applyEdit(current, loaded.id, body));
+    try {
+      const saved = await editMessage(conversationId, loaded.id, body);
+      if (mountedRef.current) setMessages((current) => applyMessageChanges(current, [saved]));
+      emitInboxChanged();
+      return true;
+    } catch (error) {
+      if (!mountedRef.current) return false;
+      setMessages((current) => current.map((item) => (item.id === loaded.id ? { ...item, body: loaded.body, edited: loaded.edited } : item)));
+      setActionError(getCommunityErrorMessage(error, 'Nachricht konnte nicht bearbeitet werden.'));
+      return false;
+    }
+  }, [conversationId, mountedRef, setMessages]);
+
+  // B2b: pin / unpin; the backend answers with the new pin bar.
+  const setPinned = useCallback(async (messageId, pinned) => {
+    try {
+      const pins = pinned ? await pinMessage(conversationId, messageId) : await unpinMessage(conversationId, messageId);
+      if (mountedRef.current) setConversation((current) => (current ? { ...current, pinnedMessages: pins } : current));
+    } catch (error) {
+      if (mountedRef.current) {
+        setActionError(getCommunityErrorMessage(error, pinned ? 'Nachricht konnte nicht angepinnt werden.' : 'Nachricht konnte nicht gelöst werden.'));
+      }
+    }
+  }, [conversationId, mountedRef]);
 
   /** Loads older pages until the message is there (for jumping to a quote). */
   const findMessage = useCallback(async (messageId) => {
@@ -406,6 +442,8 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     hide,
     findMessage,
     syncChanges,
+    edit,
+    setPinned,
     messagesRef,
   };
 }

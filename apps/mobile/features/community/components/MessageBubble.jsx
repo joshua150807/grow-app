@@ -9,6 +9,7 @@ import { formatMessageTime } from '../utils/chatFormat';
 import { getVideoDisplayTitle } from '../utils/videoTitle';
 import { isStoryReaction } from '../../social/utils/storyReactions';
 import { reactionPill, replyPreviewText } from '../utils/messageActions';
+import { splitMentions } from '../../social/utils/mentions';
 import UserAvatar from './UserAvatar';
 
 const AVATAR = s(38);
@@ -85,6 +86,30 @@ function MediaCard({ chip, imageUrl, overline, title, linkLabel, onPress, unavai
   );
 }
 
+/** B2b: @names of group members in gold. `mentionNames` holds lower-case usernames. */
+function MessageText({ body, style, mentionNames }) {
+  if (!mentionNames || mentionNames.size === 0 || !body.includes('@')) return <Text style={style}>{body}</Text>;
+  return (
+    <Text style={style}>
+      {splitMentions(body).map((part, index) => (
+        part.username && mentionNames.has(part.username.toLowerCase())
+          ? <Text key={index} style={styles.mention}>{part.text}</Text>
+          : <Text key={index}>{part.text}</Text>
+      ))}
+    </Text>
+  );
+}
+
+/** B2b: "Weitergeleitet" above forwarded messages (the original sender is not shown). */
+function ForwardedLabel() {
+  return (
+    <View style={styles.forwarded}>
+      <Ionicons name="arrow-redo" size={s(12)} color="#B8B0BE" />
+      <Text style={styles.forwardedText}>Weitergeleitet</Text>
+    </View>
+  );
+}
+
 /** B2a: quoted message above the text; tap jumps to it. */
 function ReplyQuote({ replyTo, mine, currentUserId, onPress }) {
   const ownQuote = replyTo.sender?.id && replyTo.sender.id === currentUserId;
@@ -148,6 +173,7 @@ function MessageBubble({
   onPressQuote,
   onPressReactions,
   onDoubleTap,
+  mentionNames = null,
 }) {
   const lastTapRef = useRef(0);
   const failed = message.status === 'failed';
@@ -192,7 +218,7 @@ function MessageBubble({
       {failed ? (
         <Text style={styles.failedText}>Nicht gesendet · tippen zum Wiederholen</Text>
       ) : (
-        <Text style={styles.time}>{time}</Text>
+        <Text style={styles.time}>{message.edited ? `Bearbeitet · ${time}` : time}</Text>
       )}
       {pending ? <Ionicons name="time-outline" size={s(12)} color={COLORS.textFaint} /> : null}
       {/* B1: ✓ sent, ✓✓ gold read (own messages only). */}
@@ -272,8 +298,9 @@ function MessageBubble({
   }
 
   const text = !message.deleted && message.body
-    ? <Text style={[styles.body, isReaction && styles.reaction]}>{message.body}</Text>
+    ? <MessageText body={message.body} style={[styles.body, isReaction && styles.reaction]} mentionNames={mentionNames} />
     : null;
+  const forwarded = message.forwarded && !message.deleted ? <ForwardedLabel /> : null;
 
   const sender = showSender && !mine && showName && message.sender?.username
     ? <Text style={styles.sender}>{message.sender.username}</Text>
@@ -302,6 +329,7 @@ function MessageBubble({
             ? [styles.cardWrap, highlighted && styles.cardHighlighted]
             : [styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, failed && styles.bubbleFailed, highlighted && styles.bubbleHighlighted]}
         >
+          {forwarded}
           {isCard ? null : quote}
           {body}
           {isCard ? (
@@ -394,6 +422,10 @@ const styles = StyleSheet.create({
   cardHighlighted: {
     opacity: 0.75,
   },
+  // B2b
+  mention: { color: COLORS.gold, fontWeight: '700' },
+  forwarded: { flexDirection: 'row', alignItems: 'center', marginBottom: sv(4) },
+  forwardedText: { color: '#B8B0BE', fontSize: sf(12.5), fontStyle: 'italic', marginLeft: s(4) },
   // B2a: quote inside the bubble
   quote: {
     flexDirection: 'row',

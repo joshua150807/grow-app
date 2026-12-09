@@ -5,6 +5,14 @@ const { loadModule } = require('../testUtils/loadModule.cjs');
 const {
   applyMessageChanges,
   pushRecentEmoji,
+  canEdit,
+  canForward,
+  canPinIn,
+  isPinned,
+  pinPreviewText,
+  applyEdit,
+  summarizeForward,
+  mentionSuggestions,
   applyReaction,
   buildReplyTo,
   canInteract,
@@ -70,4 +78,44 @@ test('recent emojis: newest first, unique, capped', () => {
   const many = Array.from({ length: 20 }, (_, i) => String(i));
   assert.equal(pushRecentEmoji(many, '🎉').length, 16);
   assert.deepEqual(pushRecentEmoji(['a'], ''), ['a']);
+});
+
+test('edit only own text messages within 15 minutes', () => {
+  const now = Date.parse('2026-12-09T10:20:00Z');
+  const message = { id: 'm', status: 'sent', kind: 'text', body: 'Hi', sender: { id: 'me' }, createdAt: '2026-12-09 10:06:00.123456+00' };
+  assert.equal(canEdit(message, 'me', now), true);
+  assert.equal(canEdit({ ...message, createdAt: '2026-12-09T10:04:59Z' }, 'me', now), false);
+  assert.equal(canEdit(message, 'other', now), false);
+  assert.equal(canEdit({ ...message, kind: 'video_share' }, 'me', now), false);
+  assert.equal(canEdit({ ...message, deleted: true }, 'me', now), false);
+  assert.equal(canEdit({ ...message, status: 'pending' }, 'me', now), false);
+  assert.deepEqual(applyEdit([message], 'm', 'Neu')[0], { ...message, body: 'Neu', edited: true });
+});
+
+test('forward and pin rules', () => {
+  const base = { id: 'm', status: 'sent', kind: 'text' };
+  assert.equal(canForward(base), true);
+  assert.equal(canForward({ ...base, kind: 'post_share' }), true);
+  assert.equal(canForward({ ...base, kind: 'story_reply' }), false);
+  assert.equal(canForward({ ...base, deleted: true }), false);
+  assert.equal(canPinIn({ type: 'direct' }), true);
+  assert.equal(canPinIn({ type: 'group', myRole: 'member' }), false);
+  assert.equal(canPinIn({ type: 'group', myRole: 'admin' }), true);
+  assert.equal(canPinIn({ type: 'group', myRole: 'owner', removed: true }), false);
+  assert.equal(isPinned({ pinnedMessages: [{ messageId: 'm' }] }, 'm'), true);
+  assert.equal(pinPreviewText({ kind: 'video_share', body: null }), 'Seed');
+  assert.equal(pinPreviewText({ kind: 'text', body: 'Treffpunkt  am\nPark' }), 'Treffpunkt am Park');
+});
+
+test('forward summary', () => {
+  assert.deepEqual(summarizeForward([{ ok: true }, { ok: true }]), { tone: 'success', message: 'An 2 Chats weitergeleitet.' });
+  assert.equal(summarizeForward([{ ok: true }, { ok: false, errorCode: 'USER_BLOCKED' }]).tone, 'warning');
+  assert.deepEqual(summarizeForward([{ ok: false, errorCode: 'USER_BLOCKED' }]), { tone: 'error', code: 'USER_BLOCKED', message: 'Nachricht konnte nicht weitergeleitet werden.' });
+});
+
+test('mention suggestions by prefix, at most 5', () => {
+  const members = ['kevin', 'Kim', 'josh', 'karl', 'kai', 'kurt', 'kira'].map((username, index) => ({ id: String(index), username }));
+  assert.deepEqual(mentionSuggestions(members, 'ki').map((member) => member.username), ['Kim', 'kira']);
+  assert.equal(mentionSuggestions(members, '').length, 5);
+  assert.deepEqual(mentionSuggestions(members, 'zz'), []);
 });

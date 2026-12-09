@@ -28,6 +28,30 @@ function normalizeReactions(raw) {
     .map((item) => ({ emoji: item.emoji, count: item.count, mine: item.mine === true }));
 }
 
+const ROLES = new Set(['owner', 'admin', 'member']);
+const NOTIFY_LEVELS = new Set(['all', 'mentions', 'off']);
+
+function normalizeRole(value) {
+  return ROLES.has(value) ? value : 'member';
+}
+
+// B2b: pinned messages (newest pin first, at most 3).
+export function normalizePinnedMessages(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item.message_id === 'string')
+    .slice(0, 3)
+    .map((item) => ({
+      messageId: item.message_id,
+      pinnedAt: nullableText(item.pinned_at),
+      sender: item.sender && typeof item.sender.id === 'string'
+        ? { id: item.sender.id, username: nullableText(item.sender.username) }
+        : null,
+      kind: KINDS.has(item.kind) ? item.kind : 'text',
+      body: nullableText(item.body),
+    }));
+}
+
 export function normalizeMessage(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || typeof raw.created_at !== 'string') {
     return null;
@@ -98,6 +122,9 @@ export function normalizeMessage(raw) {
     status: 'sent',
     replyTo: normalizeReplyTo(raw.reply_to),
     reactions: raw.deleted ? [] : normalizeReactions(raw.reactions),
+    // B2b (additive)
+    edited: raw.deleted ? false : raw.edited === true,
+    forwarded: raw.forwarded === true,
   };
 }
 
@@ -118,6 +145,37 @@ export function normalizeMessageChanges(payload) {
     messages: payload.messages.map(normalizeMessage).filter(Boolean),
     changesCursor: nullableText(payload.changes_cursor),
     hasMore: payload.has_more === true,
+    // B2b: null when the backend sends no pin list (older backend): keep the current bar.
+    pinnedMessages: Array.isArray(payload.pinned_messages) ? normalizePinnedMessages(payload.pinned_messages) : null,
+  };
+}
+
+/** B2b: PUT/DELETE …/pins. */
+export function normalizePinResponse(payload) {
+  if (!Array.isArray(payload?.pinned_messages)) throw new CommunityResponseError();
+  return normalizePinnedMessages(payload.pinned_messages);
+}
+
+/** B2b: forward results per chat. */
+export function normalizeForwardResults(payload) {
+  if (!Array.isArray(payload?.results)) throw new CommunityResponseError();
+  return payload.results
+    .filter((item) => item && typeof item.conversation_id === 'string')
+    .map((item) => ({
+      conversationId: item.conversation_id,
+      ok: item.status === 'sent',
+      errorCode: nullableText(item.error_code),
+    }));
+}
+
+/** B2b: PATCH …/membership. */
+export function normalizeMembership(payload) {
+  const membership = payload?.membership;
+  if (!membership || typeof membership !== 'object') throw new CommunityResponseError();
+  const mutedUntil = nullableText(membership.muted_until);
+  return {
+    mutedUntil,
+    notifyLevel: NOTIFY_LEVELS.has(membership.notify_level) ? membership.notify_level : (mutedUntil ? 'off' : 'all'),
   };
 }
 
@@ -165,7 +223,10 @@ export function normalizeConversation(raw) {
     unreadCount: Number.isFinite(raw.unread_count) && raw.unread_count > 0 ? raw.unread_count : 0,
     muted: raw.muted === true,
     mutedUntil: nullableText(raw.muted_until),
-    myRole: raw.my_role === 'owner' ? 'owner' : 'member',
+    myRole: normalizeRole(raw.my_role),
+    // B2b: older backends send no level; derive it from mute.
+    notifyLevel: NOTIFY_LEVELS.has(raw.notify_level) ? raw.notify_level : (raw.muted === true ? 'off' : 'all'),
+    pinnedMessages: normalizePinnedMessages(raw.pinned_messages),
     canSend: raw.can_send === true,
     createdAt: nullableText(raw.created_at),
     // S18b message request: null for ordinary chats.
@@ -181,7 +242,7 @@ export function normalizeConversation(raw) {
       ? raw.members
         .map((member) => {
           const user = normalizeUserSummary(member);
-          return user ? { ...user, role: member.role === 'owner' ? 'owner' : 'member' } : null;
+          return user ? { ...user, role: normalizeRole(member.role) } : null;
         })
         .filter(Boolean)
       : [],

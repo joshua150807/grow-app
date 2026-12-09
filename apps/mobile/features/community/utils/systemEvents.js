@@ -33,6 +33,15 @@ export function formatSystemEvent(event, currentUserId) {
       if (event.new_owner_id === currentUserId) return `${left} Du bist jetzt Admin.`;
       return `${left} ${name(event.new_owner_username)} ist jetzt Admin.`;
     }
+    // B2b
+    case 'message_pinned':
+      return `${actor} ${has} eine Nachricht angepinnt.`;
+    case 'admin_added':
+      if (!isMe && targetIds.includes(currentUserId)) return `${actor} hat dich zum Admin gemacht.`;
+      return `${actor} ${has} ${joinNames(event.target_usernames)} zum Admin gemacht.`;
+    case 'admin_removed':
+      if (!isMe && targetIds.includes(currentUserId)) return `${actor} hat dir die Admin-Rolle genommen.`;
+      return `${actor} ${has} ${joinNames(event.target_usernames)} die Admin-Rolle genommen.`;
     default:
       return 'Gruppe aktualisiert';
   }

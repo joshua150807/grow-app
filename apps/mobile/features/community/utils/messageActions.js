@@ -104,3 +104,69 @@ export function pushRecentEmoji(list, emoji) {
   const rest = (Array.isArray(list) ? list : []).filter((item) => item !== emoji);
   return [emoji, ...rest].slice(0, RECENT_MAX);
 }
+
+// B2b: edit, forward, pin.
+export const EDIT_WINDOW_MS = 15 * 60 * 1000;
+export const MAX_FORWARD_TARGETS = 5;
+export const MAX_PINS = 3;
+
+function timeOf(value) {
+  const time = Date.parse(String(value ?? '').replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1').replace(/\+00$/, 'Z'));
+  return Number.isFinite(time) ? time : null;
+}
+
+/** Own text message, sent, not recalled, at most 15 minutes old (the backend checks again). */
+export function canEdit(message, currentUserId, now = Date.now()) {
+  if (!canInteract(message) || message.kind !== 'text' || !currentUserId || message.sender?.id !== currentUserId) return false;
+  const created = timeOf(message.createdAt);
+  return created !== null && now - created < EDIT_WINDOW_MS;
+}
+
+/** Text, Seed and post messages; story replies and system messages stay in their chat. */
+export function canForward(message) {
+  return canInteract(message) && ['text', 'video_share', 'post_share'].includes(message.kind);
+}
+
+/** Direct chats: both. Groups: owner and admins. */
+export function canPinIn(conversation) {
+  if (!conversation || conversation.removed) return false;
+  return conversation.type !== 'group' || conversation.myRole === 'owner' || conversation.myRole === 'admin';
+}
+
+export function isPinned(conversation, messageId) {
+  return (conversation?.pinnedMessages ?? []).some((pin) => pin.messageId === messageId);
+}
+
+/** One line for the pin bar. */
+export function pinPreviewText(pin) {
+  if (!pin) return '';
+  if (pin.kind === 'video_share') return pin.body ? `Seed · ${shorten(pin.body)}` : 'Seed';
+  if (pin.kind === 'post_share') return pin.body ? `Beitrag · ${shorten(pin.body)}` : 'Beitrag';
+  if (pin.kind === 'story_reply') return pin.body ? shorten(pin.body) : 'Antwort auf einen Moment';
+  return shorten(pin.body);
+}
+
+/** Optimistic edit of a loaded message. */
+export function applyEdit(current, messageId, body) {
+  return current.map((message) => (message.id === messageId ? { ...message, body, edited: true } : message));
+}
+
+/** "An 2 Chats weitergeleitet" or the error of the first failed chat. */
+export function summarizeForward(results) {
+  const list = Array.isArray(results) ? results : [];
+  const sent = list.filter((item) => item.ok).length;
+  const failed = list.length - sent;
+  if (sent && !failed) return { tone: 'success', message: sent === 1 ? 'Weitergeleitet.' : `An ${sent} Chats weitergeleitet.` };
+  if (sent) return { tone: 'warning', message: `An ${sent} weitergeleitet, ${failed} fehlgeschlagen.` };
+  return { tone: 'error', code: list[0]?.errorCode ?? null, message: 'Nachricht konnte nicht weitergeleitet werden.' };
+}
+
+const MENTION_SUGGESTIONS = 5;
+
+/** B2b: group members whose name starts with what follows the "@" (all after a bare "@"). */
+export function mentionSuggestions(candidates, query) {
+  const needle = String(query ?? '').toLowerCase();
+  return (Array.isArray(candidates) ? candidates : [])
+    .filter((candidate) => candidate?.username && candidate.username.toLowerCase().startsWith(needle))
+    .slice(0, MENTION_SUGGESTIONS);
+}

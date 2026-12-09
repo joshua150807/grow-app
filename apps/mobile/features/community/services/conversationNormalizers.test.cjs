@@ -135,3 +135,36 @@ test('reads scheduled messages and the group avatar upload', () => {
   assert.deepEqual(normalizers.normalizeGroupAvatarUpload({ upload: { path: 'groups/a/b.jpg', token: 't' } }), { path: 'groups/a/b.jpg', token: 't' });
   assert.throws(() => normalizers.normalizeGroupAvatarUpload({ upload: { path: 'x' } }));
 });
+
+test('B2b: edited, forwarded, roles, notify level, pins, forward results', () => {
+  const page = normalizers.normalizeMessagePage({ messages: [
+    { id: 'm1', kind: 'text', body: 'Neu', edited: true, forwarded: true, created_at: 't1' },
+    { id: 'm2', kind: 'text', body: 'x', edited: true, deleted: true, created_at: 't2' },
+    { id: 'm3', kind: 'text', body: 'alt', created_at: 't3' },
+  ] });
+  assert.deepEqual(page.messages.map((message) => [message.edited, message.forwarded]), [[true, true], [false, false], [false, false]]);
+
+  const group = normalizers.normalizeConversation({
+    id: 'c', type: 'group', my_role: 'admin', notify_level: 'mentions',
+    members: [{ id: 'u1', username: 'alpha', role: 'admin' }, { id: 'u2', username: 'bravo', role: 'boss' }],
+    pinned_messages: [{ message_id: 'm1', pinned_at: 'p', sender: { id: 'u1', username: 'alpha' }, kind: 'text', body: 'Treffpunkt' }, { broken: true }],
+  });
+  assert.equal(group.myRole, 'admin');
+  assert.equal(group.notifyLevel, 'mentions');
+  assert.deepEqual(group.members.map((member) => member.role), ['admin', 'member']);
+  assert.deepEqual(group.pinnedMessages, [{ messageId: 'm1', pinnedAt: 'p', sender: { id: 'u1', username: 'alpha' }, kind: 'text', body: 'Treffpunkt' }]);
+
+  // Older backend: level from mute, no pins.
+  const old = normalizers.normalizeConversation({ id: 'c', type: 'group', muted: true });
+  assert.equal(old.notifyLevel, 'off');
+  assert.deepEqual(old.pinnedMessages, []);
+  assert.equal(normalizers.normalizeMessageChanges({ messages: [] }).pinnedMessages, null);
+  assert.deepEqual(normalizers.normalizeMessageChanges({ messages: [], pinned_messages: [] }).pinnedMessages, []);
+
+  assert.deepEqual(normalizers.normalizeForwardResults({ results: [
+    { conversation_id: 'a', status: 'sent', message_id: 'x' },
+    { conversation_id: 'b', status: 'failed', error_code: 'USER_BLOCKED' },
+  ] }), [{ conversationId: 'a', ok: true, errorCode: null }, { conversationId: 'b', ok: false, errorCode: 'USER_BLOCKED' }]);
+  assert.deepEqual(normalizers.normalizeMembership({ membership: { muted_until: 'infinity', notify_level: 'off' } }), { mutedUntil: 'infinity', notifyLevel: 'off' });
+  assert.throws(() => normalizers.normalizePinResponse({}));
+});

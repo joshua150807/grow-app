@@ -103,3 +103,27 @@ Umgesetzt:
 - Alte Builds: alle neuen Felder sind zusätzlich; ohne `changes_cursor` (altes Backend) überspringt die App den Abgleich.
 
 Reihenfolge beim Ausrollen: erst Migration, dann Backend, dann OTA-Update.
+
+## Stand B2b (09.12.)
+
+Umgesetzt:
+- Migration `20261220120000_community_message_edits_pins.sql` (Rollback: `rollback_community_message_edits_pins.sql`,
+  vor dem B2a-Rollback ausführen): `messages.edited_at`, `messages.forwarded`, Rolle `admin` in `conversation_members`,
+  `community_message_edits` (frühere Fassungen, nur für Meldungen), `community_pinned_messages` (max. 3),
+  `community_member_preferences` (Alle · Erwähnungen · Aus). Meldungen einer bearbeiteten Nachricht speichern die
+  früheren Fassungen im Snapshot (`previous_versions`).
+- API: `PATCH …/messages/:id` (eigene Textnachricht, 15 Min.), `POST …/messages/:id/forward` (bis zu 5 Chats,
+  Ergebnis pro Chat), `PUT …/pins` und `DELETE …/pins/:messageId`, `PATCH …/members/:userId` mit `{ role }`
+  (nur Ersteller), `PATCH …/membership` mit `{ notify_level }`. Chat und Änderungs-Abgleich liefern `pinned_messages`,
+  Nachrichten `edited` und `forwarded`, der Chat `notify_level`.
+- Push: Stufe „Erwähnungen“ bekommt nur Nachrichten mit `@name` oder Antworten auf eigene Nachrichten.
+- App: Bearbeiten (Leiste im Eingabefeld, „Bearbeitet“ an der Zeit), Weiterleiten (Auswahl bis zu 5 Chats,
+  „Weitergeleitet“ ohne Absender), Pin-Leiste unter dem Kopf (Tippen springt hin und zur nächsten, ✕ löst),
+  `@`-Vorschläge in Gruppen und gold hervorgehobene Erwähnungen, Gruppeninfo mit drei Stufen und
+  „Zum Admin machen“ / „Admin-Rolle entfernen“.
+- Systemhinweis „… hat eine Nachricht angepinnt“ nur in Gruppen (alte Builds zeigen unbekannte Hinweise als
+  „Gruppe aktualisiert“). Admin-Wechsel erscheinen als Systemhinweis.
+- Bewusst nicht geändert: Verlässt der Ersteller die Gruppe, wird wie bisher das älteste Mitglied Ersteller
+  (nicht bevorzugt ein Admin).
+
+Reihenfolge beim Ausrollen: erst Migration, dann Backend, dann OTA-Update.

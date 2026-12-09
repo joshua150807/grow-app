@@ -7,7 +7,10 @@ import {
   normalizeGroupAvatarUpload,
   normalizeScheduledMessageList,
   normalizeConversationPage,
+  normalizeForwardResults,
+  normalizeMembership,
   normalizeMessageRequests,
+  normalizePinResponse,
   normalizeMessageChanges,
   normalizeMessagePage,
   normalizeReactionList,
@@ -161,6 +164,46 @@ export function addGroupMembers(conversationId, userIds) {
 
 export function removeGroupMember(conversationId, userId) {
   return requestApiV1(`${conversationPath(conversationId)}/members/${encodeURIComponent(userId)}`, { method: 'DELETE' }, ignore);
+}
+
+// B2b: notification level (Alle · Erwähnungen · Aus).
+export function setNotifyLevel(conversationId, level) {
+  return requestApiV1(`${conversationPath(conversationId)}/membership`, {
+    method: 'PATCH',
+    body: { notify_level: level },
+  }, normalizeMembership);
+}
+
+/** B2b: owner only. role: 'admin' | 'member'. */
+export function setMemberRole(conversationId, userId, role) {
+  return requestApiV1(`${conversationPath(conversationId)}/members/${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    body: { role },
+  }, normalizeConversationDetails);
+}
+
+/** B2b: own text messages, up to 15 minutes after sending. */
+export function editMessage(conversationId, messageId, body) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`, {
+    method: 'PATCH',
+    body: { body },
+  }, normalizeSentMessage);
+}
+
+/** B2b: targets [{ conversationId, clientMessageId }], at most 5. */
+export function forwardMessage(conversationId, messageId, targets) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}/forward`, {
+    method: 'POST',
+    body: { targets: targets.map((target) => ({ conversation_id: target.conversationId, client_message_id: target.clientMessageId })) },
+  }, normalizeForwardResults);
+}
+
+export function pinMessage(conversationId, messageId) {
+  return requestApiV1(`${conversationPath(conversationId)}/pins`, { method: 'PUT', body: { message_id: messageId } }, normalizePinResponse);
+}
+
+export function unpinMessage(conversationId, messageId) {
+  return requestApiV1(`${conversationPath(conversationId)}/pins/${encodeURIComponent(messageId)}`, { method: 'DELETE' }, normalizePinResponse);
 }
 
 export function leaveConversation(conversationId) {

@@ -28,7 +28,8 @@ import {
   leaveConversation,
   removeGroupMember,
   renameGroup,
-  setConversationMute,
+  setMemberRole,
+  setNotifyLevel,
   updateGroup,
 } from '../services/conversationApi';
 import { pickGroupImage, uploadGroupAvatar } from '../services/groupAvatarUpload';
@@ -39,6 +40,13 @@ import { communityStyles } from '../styles/communityStyles';
 
 const GROUP_MAX_MEMBERS = 20;
 export const GROUP_DESCRIPTION_MAX_LENGTH = 300;
+
+/** Owner = Ersteller (always admin); admins may pin messages. */
+export function memberRoleLabel(role, isSelf, username) {
+  const label = role === 'owner' ? 'Ersteller · Admin' : role === 'admin' ? 'Admin' : null;
+  if (isSelf) return label ? `Du · ${label}` : 'Du';
+  return label ?? `@${username}`;
+}
 
 export default function GroupSettingsScreen() {
   const { conversationId: rawId } = useLocalSearchParams();
@@ -145,9 +153,19 @@ export default function GroupSettingsScreen() {
     Alert.alert('Gruppenbild', undefined, options);
   }, [busy, changeAvatar, group?.groupAvatarUrl, isOwner, removeAvatar]);
 
-  const handleMute = useCallback(async (value) => {
-    const result = await run('mute', () => setConversationMute(conversationId, value ? 'forever' : null), 'Einstellung konnte nicht gespeichert werden.');
-    if (result && mountedRef.current) setGroup((current) => ({ ...current, muted: value }));
+  // B2b: Alle · Erwähnungen · Aus. "Aus" also mutes the chat for old builds.
+  const handleNotifyLevel = useCallback(async (level) => {
+    const result = await run('mute', () => setNotifyLevel(conversationId, level), 'Einstellung konnte nicht gespeichert werden.');
+    if (result && mountedRef.current) {
+      setGroup((current) => ({ ...current, notifyLevel: result.notifyLevel, muted: result.notifyLevel === 'off', mutedUntil: result.mutedUntil }));
+      emitInboxChanged();
+    }
+  }, [conversationId, mountedRef, run]);
+
+  // B2b: the owner makes members admins (they may pin messages) or takes it back.
+  const handleRole = useCallback(async (member, role) => {
+    const next = await run(`role:${member.id}`, () => setMemberRole(conversationId, member.id, role), 'Rolle konnte nicht geändert werden.');
+    if (next && mountedRef.current) setGroup(next);
   }, [conversationId, mountedRef, run]);
 
   const openAdd = useCallback(async () => {
@@ -315,13 +333,17 @@ export default function GroupSettingsScreen() {
             <SectionHeader title="Benachrichtigungen" />
             <SegmentedControl
               size="sm"
-              value={group.muted ? 'off' : 'all'}
-              onChange={(key) => { if ((key === 'off') !== group.muted && busy !== 'mute') void handleMute(key === 'off'); }}
+              value={group.notifyLevel}
+              onChange={(key) => { if (key !== group.notifyLevel && busy !== 'mute') void handleNotifyLevel(key); }}
               segments={[
                 { key: 'all', label: 'Alle' },
+                { key: 'mentions', label: 'Erwähnungen', accessibilityLabel: 'Nur Erwähnungen und Antworten' },
                 { key: 'off', label: 'Aus', accessibilityLabel: 'Stummschalten' },
               ]}
             />
+            {group.notifyLevel === 'mentions' ? (
+              <Text style={styles.notifyHint}>Du bekommst nur Mitteilungen, wenn dich jemand mit @Name erwähnt oder auf deine Nachricht antwortet.</Text>
+            ) : null}
 
             <SectionHeader title="Mitglieder" count={group.memberCount} />
             <ListGroup seed={`${conversationId}-members`}>
@@ -332,17 +354,26 @@ export default function GroupSettingsScreen() {
                     key={member.id}
                     left={<View style={styles.memberAvatar}><RingedAvatar uri={member.avatarUrl} username={member.username} size={s(38)} /></View>}
                     label={member.username}
-                    subtitle={member.role === 'owner' ? (isSelf ? 'Du · Admin' : 'Admin') : isSelf ? 'Du' : `@${member.username}`}
+                    subtitle={memberRoleLabel(member.role, isSelf, member.username)}
                     onPress={isSelf ? undefined : () => router.push(`/user/${member.id}`)}
                     chevron={false}
                     right={isOwner && !isSelf ? (
-                      <GoldButton
-                        label="Entfernen"
-                        size="sm"
-                        variant="outline"
-                        busy={busy === `remove:${member.id}`}
-                        onPress={() => handleRemove(member)}
-                      />
+                      <Pressable
+                        onPress={() => Alert.alert(`@${member.username}`, undefined, [
+                          member.role === 'admin'
+                            ? { text: 'Admin-Rolle entfernen', onPress: () => { void handleRole(member, 'member'); } }
+                            : { text: 'Zum Admin machen', onPress: () => { void handleRole(member, 'admin'); } },
+                          { text: 'Aus der Gruppe entfernen', style: 'destructive', onPress: () => handleRemove(member) },
+                          { text: 'Abbrechen', style: 'cancel' },
+                        ])}
+                        disabled={Boolean(busy)}
+                        hitSlop={s(8)}
+                        style={({ pressed }) => [styles.memberMenu, pressed && styles.memberMenuPressed]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Optionen für @${member.username}`}
+                      >
+                        <Ionicons name="ellipsis-horizontal" size={s(20)} color={COLORS.gold} />
+                      </Pressable>
                     ) : null}
                   />
                 );
@@ -448,6 +479,25 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.gold,
     borderWidth: 2,
     borderColor: COLORS.background,
+  },
+  notifyHint: {
+    color: COLORS.textDim,
+    fontSize: sf(13),
+    lineHeight: sf(18),
+    marginTop: sv(8),
+    paddingHorizontal: s(4),
+  },
+  memberMenu: {
+    width: s(36),
+    height: s(36),
+    borderRadius: s(18),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(231,201,138,0.4)',
+  },
+  memberMenuPressed: {
+    backgroundColor: 'rgba(231,201,138,0.12)',
   },
   description: {
     color: '#D9D2DE',

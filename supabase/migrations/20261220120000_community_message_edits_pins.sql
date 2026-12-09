@@ -220,7 +220,7 @@ END;
 $$;
 
 -- Pins or unpins a message. Direct chats: both members. Groups: owner and admins.
--- A fourth pin removes the oldest. Pinning writes a system message.
+-- A fourth pin removes the oldest. Pinning in a group writes a system message.
 CREATE FUNCTION public.community_set_pin(
   input_user_id uuid,
   input_conversation_id uuid,
@@ -307,10 +307,13 @@ BEGIN
 
   UPDATE public.messages SET updated_at = clock_timestamp() WHERE id = input_message_id;
 
-  PERFORM public.community_add_system_message(
-    input_conversation_id, 'message_pinned', input_user_id, '{}',
-    jsonb_build_object('message_id', input_message_id)
-  );
+  -- Groups only: old builds show unknown system messages as "Gruppe aktualisiert".
+  IF conversation_type = 'group' THEN
+    PERFORM public.community_add_system_message(
+      input_conversation_id, 'message_pinned', input_user_id, '{}',
+      jsonb_build_object('message_id', input_message_id)
+    );
+  END IF;
 
   RETURN jsonb_build_object('changed', true, 'dropped_message_id', dropped);
 END;

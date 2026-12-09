@@ -34,3 +34,11 @@ test('formats leaving with ownership transfer and deleted accounts', () => {
   assert.equal(formatSystemEvent({ type: 'unknown' }, me), 'Gruppe aktualisiert');
   assert.equal(formatSystemEvent(null, me), 'Gruppe aktualisiert');
 });
+
+test('B2b: pins and admin roles', () => {
+  const me = 'me';
+  assert.equal(formatSystemEvent({ type: 'message_pinned', actor_id: 'x', actor_username: 'bravo' }, me), '@bravo hat eine Nachricht angepinnt.');
+  assert.equal(formatSystemEvent({ type: 'message_pinned', actor_id: me }, me), 'Du hast eine Nachricht angepinnt.');
+  assert.equal(formatSystemEvent({ type: 'admin_added', actor_id: 'x', actor_username: 'alpha', target_ids: [me], target_usernames: ['du'] }, me), '@alpha hat dich zum Admin gemacht.');
+  assert.equal(formatSystemEvent({ type: 'admin_removed', actor_id: me, target_ids: ['y'], target_usernames: ['bravo'] }, me), 'Du hast @bravo die Admin-Rolle genommen.');
+});

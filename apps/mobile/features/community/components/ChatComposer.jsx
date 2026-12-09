@@ -4,23 +4,66 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
+import { activeMentionQuery, insertMention } from '../../social/utils/mentions';
+import { mentionSuggestions } from '../utils/messageActions';
 import ScheduleMessageSheet from './ScheduleMessageSheet';
+import UserAvatar from './UserAvatar';
 
 export const MESSAGE_MAX_LENGTH = 2000;
 const COUNTER_THRESHOLD = 1800;
-
 /**
  * `replyTo` (B2a): { id, name, preview } of the quoted message; shows the bar above the input.
+ * `editing` (B2b): { id, text } of an own message; the field holds its text and send saves it.
+ * `mentionCandidates` (B2b, groups): members offered after "@".
  */
-export default function ChatComposer({ onSend, onSchedule = null, onTyping = null, disabledReason = null, placeholder = 'Nachricht …', replyTo = null, onCancelReply = null }) {
+export default function ChatComposer({
+  onSend,
+  onSchedule = null,
+  onTyping = null,
+  disabledReason = null,
+  placeholder = 'Nachricht …',
+  replyTo = null,
+  onCancelReply = null,
+  editing = null,
+  onCancelEdit = null,
+  mentionCandidates = null,
+}) {
   const [text, setText] = useState('');
+  // Cursor for the "@" suggestions; the field is only given a selection right after inserting a name.
+  const [cursor, setCursor] = useState(null);
+  const [forcedSelection, setForcedSelection] = useState(null);
   const inputRef = useRef(null);
   const replyId = replyTo?.id ?? null;
+  const editId = editing?.id ?? null;
+  const editText = editing?.text ?? '';
+  const wasEditingRef = useRef(false);
 
   // Choosing "Antworten" opens the keyboard right away.
   useEffect(() => {
     if (replyId) inputRef.current?.focus?.();
   }, [replyId]);
+
+  // "Bearbeiten" puts the text into the field; leaving edit mode empties it again.
+  useEffect(() => {
+    if (editId) {
+      setText(editText);
+      setCursor(null);
+      wasEditingRef.current = true;
+      inputRef.current?.focus?.();
+    } else if (wasEditingRef.current) {
+      wasEditingRef.current = false;
+      setText('');
+    }
+  }, [editId, editText]);
+
+  const mention = mentionCandidates?.length ? activeMentionQuery(text, cursor ?? text.length) : null;
+  const suggestions = mention ? mentionSuggestions(mentionCandidates, mention.query) : [];
+  const pickMention = (username) => {
+    const next = insertMention(text, mention.start, username);
+    setText(next.text);
+    setCursor(next.cursor);
+    setForcedSelection({ start: next.cursor, end: next.cursor });
+  };
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const canSend = !disabledReason && text.trim().length > 0;
 
@@ -40,7 +83,7 @@ export default function ChatComposer({ onSend, onSchedule = null, onTyping = nul
 
   // Long press on send: choose when the message goes out ("Nachricht planen").
   const handleLongPress = () => {
-    if (!canSend || !onSchedule) return;
+    if (!canSend || !onSchedule || editing) return;
     setScheduleOpen(true);
   };
 
@@ -55,7 +98,42 @@ export default function ChatComposer({ onSend, onSchedule = null, onTyping = nul
 
   return (
     <View style={styles.container}>
-      {replyTo ? (
+      {suggestions.length ? (
+        <View style={styles.mentionList} accessibilityRole="menu">
+          {suggestions.map((candidate) => (
+            <Pressable
+              key={candidate.id}
+              onPress={() => pickMention(candidate.username)}
+              style={({ pressed }) => [styles.mentionRow, pressed && styles.mentionPressed]}
+              accessibilityRole="menuitem"
+              accessibilityLabel={`@${candidate.username} erwähnen`}
+            >
+              <UserAvatar uri={candidate.avatarUrl ?? null} username={candidate.username} size={s(30)} />
+              <Text style={styles.mentionName} numberOfLines={1}>@{candidate.username}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {editing ? (
+        <View style={styles.replyBar}>
+          <View style={styles.replyAccent} />
+          <View style={styles.replyContent}>
+            <Text style={styles.replyTitle} numberOfLines={1}>
+              <Ionicons name="create-outline" size={s(13)} color={COLORS.gold} /> Nachricht bearbeiten
+            </Text>
+            <Text style={styles.replyPreview} numberOfLines={1}>{editText}</Text>
+          </View>
+          <Pressable
+            onPress={onCancelEdit}
+            hitSlop={s(10)}
+            style={({ pressed }) => [styles.replyClose, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityLabel="Bearbeiten abbrechen"
+          >
+            <Ionicons name="close" size={s(20)} color="#B8B0BE" />
+          </Pressable>
+        </View>
+      ) : replyTo ? (
         <View style={styles.replyBar}>
           <View style={styles.replyAccent} />
           <View style={styles.replyContent}>
@@ -80,6 +158,11 @@ export default function ChatComposer({ onSend, onSchedule = null, onTyping = nul
         <TextInput
           ref={inputRef}
           value={text}
+          selection={forcedSelection ?? undefined}
+          onSelectionChange={(event) => {
+            setCursor(event.nativeEvent.selection?.end ?? null);
+            if (forcedSelection) setForcedSelection(null);
+          }}
           onChangeText={(value) => {
             setText(value);
             // B1: "typing" hint (throttled by the caller); not for clearing the field.
@@ -98,18 +181,18 @@ export default function ChatComposer({ onSend, onSchedule = null, onTyping = nul
       </View>
       <Pressable
         onPress={handleSend}
-        onLongPress={onSchedule ? handleLongPress : undefined}
+        onLongPress={onSchedule && !editing ? handleLongPress : undefined}
         delayLongPress={350}
         disabled={!canSend}
         style={({ pressed }) => [styles.sendButton, !canSend && styles.sendButtonDisabled, pressed && styles.pressed]}
         accessibilityRole="button"
-        accessibilityLabel="Senden"
+        accessibilityLabel={editing ? 'Änderung speichern' : 'Senden'}
         accessibilityHint={onSchedule ? 'Lange drücken, um die Nachricht zu planen' : undefined}
         accessibilityState={{ disabled: !canSend }}
         accessibilityActions={onSchedule && canSend ? [{ name: 'longpress', label: 'Nachricht planen' }] : undefined}
         onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') handleLongPress(); }}
       >
-        <Ionicons name="arrow-up" size={s(22)} color="#1A1206" />
+        <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={s(22)} color="#1A1206" />
       </Pressable>
       {onSchedule ? (
         <ScheduleMessageSheet
@@ -151,6 +234,18 @@ const styles = StyleSheet.create({
   replyTitle: { color: COLORS.gold, fontSize: sf(13.5), fontWeight: '700' },
   replyPreview: { color: '#CFC7D4', fontSize: sf(14), marginTop: sv(2) },
   replyClose: { padding: s(4), marginLeft: s(8) },
+  mentionList: {
+    marginHorizontal: s(14),
+    marginTop: sv(8),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: 'rgba(231,201,138,0.28)',
+    backgroundColor: '#1A1220',
+    overflow: 'hidden',
+  },
+  mentionRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(12), paddingVertical: sv(8) },
+  mentionPressed: { backgroundColor: 'rgba(231,201,138,0.10)' },
+  mentionName: { color: '#F4EFF6', fontSize: sf(15), fontWeight: '600', marginLeft: s(10), flexShrink: 1 },
   bar: {
     flexDirection: 'row',
     alignItems: 'flex-end',

@@ -20,11 +20,13 @@ import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatComposer from '../components/ChatComposer';
 import EmojiPicker from '../components/EmojiPicker';
+import ForwardSheet from '../components/ForwardSheet';
 import ErrorBanner from '../components/ErrorBanner';
 import GroupAvatar from '../components/GroupAvatar';
 import MessageActionSheet from '../components/MessageActionSheet';
 import MessageBubble from '../components/MessageBubble';
 import MessageRequestBar from '../components/MessageRequestBar';
+import PinnedBar from '../components/PinnedBar';
 import ReactionsSheet from '../components/ReactionsSheet';
 import ReportSheet from '../components/ReportSheet';
 import ScheduledMessagesBar from '../components/ScheduledMessagesBar';
@@ -43,7 +45,16 @@ import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
 import { formatActivity, messageReceipt, newestOwnMessageId } from '../utils/chatStatus';
 import { canCopy, copyText } from '../utils/clipboard';
-import { canInteract, myReaction, replyPreviewText, buildReplyTo } from '../utils/messageActions';
+import {
+  buildReplyTo,
+  canEdit,
+  canForward,
+  canInteract,
+  canPinIn,
+  isPinned,
+  myReaction,
+  replyPreviewText,
+} from '../utils/messageActions';
 import { formatDayLabel, runPosition, startsNewDay } from '../utils/messageDays';
 import { formatSystemEvent } from '../utils/systemEvents';
 
@@ -59,6 +70,9 @@ export default function ChatScreen() {
   const [pickerMessage, setPickerMessage] = useState(null);
   const [reactionsMessageId, setReactionsMessageId] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
+  // B2b: message being edited, message being forwarded.
+  const [editTarget, setEditTarget] = useState(null);
+  const [forwardTarget, setForwardTarget] = useState(null);
   const listRef = useRef(null);
   const highlightTimerRef = useRef(null);
 
@@ -116,17 +130,34 @@ export default function ChatScreen() {
   const canAct = useCallback((message) => interactive && canInteract(message), [interactive]);
 
   const handleSend = useCallback((text) => {
+    if (editTarget) {
+      // Optimistic: the bubble shows the new text at once, the hook puts the old one back on failure.
+      void chat.edit(editTarget, text);
+      setEditTarget(null);
+      return true;
+    }
     const sent = chat.send(text, { replyTo: replyTarget });
     if (sent) {
       typing.resetTyping();
       setReplyTarget(null);
     }
     return sent;
-  }, [chat, replyTarget, typing]);
+  }, [chat, editTarget, replyTarget, typing]);
 
   const startReply = useCallback((message) => {
-    if (canAct(message)) setReplyTarget(message);
+    if (!canAct(message)) return;
+    setEditTarget(null);
+    setReplyTarget(message);
   }, [canAct]);
+
+  // B2b: pinning (direct chats: both; groups: owner and admins) and @mentions in groups.
+  const mayPin = interactive && canPinIn(conversation);
+  const mentionNames = useMemo(() => (isGroup
+    ? new Set((conversation?.members ?? []).map((member) => member.username?.toLowerCase()).filter(Boolean))
+    : null), [conversation?.members, isGroup]);
+  const mentionCandidates = useMemo(() => (isGroup
+    ? (conversation?.members ?? []).filter((member) => member.id !== currentUserId && member.username)
+    : null), [conversation?.members, currentUserId, isGroup]);
 
   const replyBar = useMemo(() => {
     if (!replyTarget) return null;
@@ -208,7 +239,22 @@ export default function ChatScreen() {
     const close = () => setHeldMessage(null);
     const list = [];
     if (canAct(heldMessage)) {
-      list.push({ key: 'reply', icon: 'arrow-undo-outline', label: 'Antworten', onPress: () => { close(); setReplyTarget(heldMessage); } });
+      list.push({ key: 'reply', icon: 'arrow-undo-outline', label: 'Antworten', onPress: () => { close(); setEditTarget(null); setReplyTarget(heldMessage); } });
+    }
+    if (interactive && canEdit(heldMessage, currentUserId)) {
+      list.push({ key: 'edit', icon: 'create-outline', label: 'Bearbeiten', onPress: () => { close(); setReplyTarget(null); setEditTarget(heldMessage); } });
+    }
+    if (live && canForward(heldMessage)) {
+      list.push({ key: 'forward', icon: 'arrow-redo-outline', label: 'Weiterleiten', onPress: () => { close(); setForwardTarget(heldMessage); } });
+    }
+    if (mayPin && canInteract(heldMessage)) {
+      const pinned = isPinned(conversation, heldMessage.id);
+      list.push({
+        key: 'pin',
+        icon: pinned ? 'pin' : 'pin-outline',
+        label: pinned ? 'Lösen' : 'Anpinnen',
+        onPress: () => { close(); void chat.setPinned(heldMessage.id, !pinned); },
+      });
     }
     if (heldMessage.body && canCopy()) {
       list.push({ key: 'copy', icon: 'copy-outline', label: 'Kopieren', onPress: () => { close(); void copyText(heldMessage.body); } });
@@ -249,7 +295,7 @@ export default function ChatScreen() {
       });
     }
     return list;
-  }, [canAct, chat, conversation?.removed, heldMessage, heldMine, live, replyTarget?.id]);
+  }, [canAct, chat, conversation, currentUserId, heldMessage, heldMine, interactive, live, mayPin, replyTarget?.id]);
   const heldReaction = heldMessage && canAct(heldMessage) ? {
     selected: myReaction(heldMessage.reactions),
     onReact: (emoji) => {
@@ -362,11 +408,12 @@ export default function ChatScreen() {
           onPressQuote={jumpToMessage}
           onPressReactions={handleReactionsPress}
           onDoubleTap={canAct(item) ? handleDoubleTap : undefined}
+          mentionNames={mentionNames}
         />
         </SwipeToReply>
       </View>
     );
-  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, readLabelId, startReply]);
+  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, mentionNames, readLabelId, startReply]);
 
   // Newest at the bottom of the inverted list: shown as its header.
   const typingUserId = typingUserIds[0] ?? null;
@@ -422,6 +469,15 @@ export default function ChatScreen() {
           </Pressable>
         ) : null}
       </View>
+
+      {conversation && !conversation.removed ? (
+        <PinnedBar
+          pins={conversation.pinnedMessages}
+          currentUserId={currentUserId}
+          onJump={(pin) => { void jumpToMessage({ id: pin.messageId }); }}
+          onUnpin={mayPin ? (pin) => { void chat.setPinned(pin.messageId, false); } : null}
+        />
+      ) : null}
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -494,6 +550,9 @@ export default function ChatScreen() {
               placeholder={isGroup ? 'Nachricht an die Gruppe …' : 'Nachricht …'}
               replyTo={replyBar}
               onCancelReply={() => setReplyTarget(null)}
+              editing={editTarget ? { id: editTarget.id, text: editTarget.body ?? '' } : null}
+              onCancelEdit={() => setEditTarget(null)}
+              mentionCandidates={mentionCandidates}
             />
           </>
         ) : null}
@@ -506,6 +565,7 @@ export default function ChatScreen() {
         reaction={heldReaction}
         onClose={() => setHeldMessage(null)}
       />
+      <ForwardSheet conversationId={conversationId} message={forwardTarget} onClose={() => setForwardTarget(null)} />
       <EmojiPicker
         visible={Boolean(pickerMessage)}
         selected={pickerMessage ? myReaction(pickerMessage.reactions) : null}
