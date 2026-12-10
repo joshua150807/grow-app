@@ -128,6 +128,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: s(7),
   },
+  statItemPressed: {
+    opacity: 0.6,
+  },
   statValue: {
     color: REC_THEME.text,
     fontSize: sf(17),

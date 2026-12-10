@@ -34,12 +34,20 @@ export default function RecommendationsHero({ savedCount, viewedCount, completed
         </Text>
 
         <View style={styles.statsRow}>
-          <Pressable onPress={onPressSaved} hitSlop={6} style={styles.statItem}>
+          {/* Einziger Weg zu den gespeicherten Empfehlungen, deshalb klar als Button erkennbar. */}
+          <Pressable
+            onPress={onPressSaved}
+            hitSlop={12}
+            style={({ pressed }) => [styles.statItem, pressed && styles.statItemPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`${savedCount} gespeichert, gespeicherte Empfehlungen öffnen`}
+          >
             <Ionicons name="bookmark-outline" size={17} color={REC_THEME.gold} />
             <View>
               <Text style={styles.statValue}>{savedCount}</Text>
               <Text style={styles.statLabel}>Gespeichert</Text>
             </View>
+            <Ionicons name="chevron-forward" size={14} color={REC_THEME.gold} />
           </Pressable>
           <View style={styles.statDivider} />
           <View style={styles.statItem}>

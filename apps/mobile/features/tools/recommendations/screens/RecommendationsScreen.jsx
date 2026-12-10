@@ -110,16 +110,6 @@ export default function RecommendationsScreen() {
           <Text style={styles.backText}>Tools</Text>
         </PressableScale>
 
-        <PressableScale
-          onPress={openSaved}
-          style={styles.topIconButton}
-          hitSlop={8}
-          activeScale={0.94}
-          accessibilityRole="button"
-          accessibilityLabel="Gemerkte Empfehlungen"
-        >
-          <Ionicons name="bookmark" size={s(19)} color={REC_THEME.gold} />
-        </PressableScale>
       </View>
 
       <RecommendationDetailSheet
