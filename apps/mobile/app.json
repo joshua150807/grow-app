@@ -25,7 +25,12 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst.",
         "NSHealthShareUsageDescription": "Grow liest deine Läufe aus Apple Health (Datum, Dauer, Distanz und App), damit du sie im Lauf-Tool und in deinem Trainingsplan siehst. Die Daten werden nicht für Werbung genutzt.",
-        "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen."
+        "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen.",
+        "CFBundleDevelopmentRegion": "de",
+        "CFBundleLocalizations": [
+          "de"
+        ],
+        "CFBundleAllowMixedLocalizations": true
       }
     },
     "android": {
@@ -125,6 +130,9 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "locales": {
+      "de": "./locales/de.json"
     },
     "updates": {
       "url": "https://u.expo.dev/8c1e8833-6b65-4b94-9720-956f8564da1d"
