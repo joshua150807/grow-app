@@ -15,9 +15,13 @@ import {
   unpinMessage,
   markConversationRead,
   removeMessageReaction,
+  sendImageMessage,
   sendTextMessage,
   setMessageReaction,
 } from '../services/conversationApi';
+import { deleteMediaUpload } from '../../social/services/postApi';
+import { uploadImage } from '../../social/services/mediaUpload';
+import { blockedNotice, localImages, uploadAlbum } from '../utils/chatImages';
 import { emitInboxChanged } from '../services/inboxStore';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import {
@@ -39,6 +43,7 @@ const MARK_READ_DEBOUNCE_MS = 1_000;
 const CHANGES_MAX_PAGES = 3;
 const FIND_MAX_PAGES = 5;
 const CONVERSATION_REFRESH_CODES = new Set(['NOT_FRIENDS', 'USER_BLOCKED', 'CONVERSATION_NOT_FOUND']);
+const IMAGE_REFRESH_MIN_MS = 30_000;
 
 /**
  * Chat state for one conversation. Realtime is only a hint: every change is loaded
@@ -57,6 +62,9 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
   const changesCursorRef = useRef(null);
   const changesRunningRef = useRef(false);
   const changesTimeoutRef = useRef(null);
+  // B4: photo albums being uploaded / sent, by client message id (kept for retries).
+  const imageJobsRef = useRef(new Map());
+  const imageRefreshRef = useRef(new Map());
   const onMarkedReadRef = useRef(onMarkedRead);
   onMarkedReadRef.current = onMarkedRead;
 
@@ -224,16 +232,126 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     return true;
   }, [currentUserId, deliver, setMessages]);
 
+  const patchLocal = useCallback((clientMessageId, patch) => {
+    if (!mountedRef.current) return;
+    setMessages((current) => current.map((item) => (
+      item.clientMessageId === clientMessageId && item.status !== 'sent' ? { ...item, ...patch } : item
+    )));
+  }, [mountedRef, setMessages]);
+
+  // B4: upload (3 at a time, AI check on the server) → send the album. Keeps running when the
+  // chat is closed meanwhile, so the photos still arrive.
+  const deliverImages = useCallback(async (clientMessageId) => {
+    const job = imageJobsRef.current.get(clientMessageId);
+    if (!job) return;
+    try {
+      const result = await uploadAlbum(job.assets, {
+        uploadOne: (asset) => uploadImage(asset, { purpose: 'chat' }),
+        done: job.done,
+        blocked: job.blocked,
+        onProgress: (upload) => patchLocal(clientMessageId, { upload }),
+      });
+      const notice = blockedNotice(result.blockedCount, job.assets.length);
+      if (!result.uploadIds.length) {
+        imageJobsRef.current.delete(clientMessageId);
+        if (mountedRef.current) {
+          setMessages((current) => current.filter((item) => item.clientMessageId !== clientMessageId || item.status === 'sent'));
+          setActionError(notice);
+        }
+        return;
+      }
+      if (result.blockedCount) {
+        patchLocal(clientMessageId, { images: localImages(result.keptIndexes.map((index) => job.assets[index])) });
+      }
+      const message = await sendImageMessage(conversationId, { clientMessageId, uploadIds: result.uploadIds, caption: job.caption });
+      imageJobsRef.current.delete(clientMessageId);
+      emitInboxChanged();
+      if (!mountedRef.current) return;
+      setMessages((current) => mergeMessages(current, [message]));
+      if (notice) setActionError(notice);
+    } catch (error) {
+      // A photo that can no longer be used (expired, already sent) is uploaded again on retry.
+      if (error?.code === 'CHAT_IMAGE_UNUSABLE') job.done.clear();
+      if (!mountedRef.current) return;
+      setMessages((current) => markMessageStatus(current, clientMessageId, 'failed'));
+      setActionError(getCommunityErrorMessage(error, 'Fotos konnten nicht gesendet werden.'));
+      if (CONVERSATION_REFRESH_CODES.has(error?.code)) void refreshConversation();
+    }
+  }, [conversationId, mountedRef, patchLocal, refreshConversation, setMessages]);
+
+  /** B4: send 1–10 photos as one album message; shown at once with upload progress. */
+  const sendImages = useCallback((assets, caption = '') => {
+    const list = Array.isArray(assets) ? assets.filter((asset) => asset?.uri).slice(0, 10) : [];
+    if (!list.length) return false;
+    const clientMessageId = createClientMessageId();
+    const text = typeof caption === 'string' ? caption.trim() : '';
+    localOrderRef.current += 1;
+    const optimistic = {
+      ...createOptimisticMessage({
+        clientMessageId,
+        body: text || null,
+        sender: currentUserId ? { id: currentUserId, username: null } : null,
+        localOrder: localOrderRef.current,
+      }),
+      kind: 'image',
+      caption: text || null,
+      images: localImages(list),
+      upload: { done: 0, total: list.length },
+    };
+    imageJobsRef.current.set(clientMessageId, { assets: list, caption: text, done: new Map(), blocked: new Set() });
+    setActionError(null);
+    setMessages((current) => mergeMessages(current, [optimistic]));
+    void deliverImages(clientMessageId);
+    return true;
+  }, [currentUserId, deliverImages, setMessages]);
+
+  /**
+   * B4: photo links live 15 minutes. When one fails to load, the page around the message is
+   * loaded again (fresh links); at most every 30 seconds per message.
+   */
+  const refreshImages = useCallback(async (message) => {
+    if (!message?.id || message.status !== 'sent') return;
+    const last = imageRefreshRef.current.get(message.id) ?? 0;
+    if (Date.now() - last < IMAGE_REFRESH_MIN_MS) return;
+    imageRefreshRef.current.set(message.id, Date.now());
+    const list = messagesRef.current;
+    const index = list.findIndex((item) => item.id === message.id);
+    let newer = null;
+    for (let position = index - 1; position >= 0; position -= 1) {
+      if (list[position].status === 'sent' && list[position].cursor) {
+        newer = list[position];
+        break;
+      }
+    }
+    try {
+      const page = await getMessages(conversationId, newer ? { before: newer.cursor, limit: PAGE_SIZE } : { limit: PAGE_SIZE });
+      if (mountedRef.current) setMessages((current) => applyMessageChanges(current, page.messages));
+    } catch (error) {
+      logger.debug('[Chat] Image refresh failed:', error?.code ?? 'UNKNOWN');
+    }
+  }, [conversationId, mountedRef, setMessages]);
+
   const retry = useCallback((message) => {
     if (!message?.clientMessageId || message.status !== 'failed') return;
     setActionError(null);
     setMessages((current) => markMessageStatus(current, message.clientMessageId, 'pending'));
+    if (message.kind === 'image') {
+      if (imageJobsRef.current.has(message.clientMessageId)) void deliverImages(message.clientMessageId);
+      else setMessages((current) => markMessageStatus(current, message.clientMessageId, 'failed'));
+      return;
+    }
     // Same client id: the backend stores the message at most once.
     void deliver(message.clientMessageId, message.body, message.replyTo?.id ?? null);
   }, [deliver, setMessages]);
 
   const discard = useCallback((message) => {
     setMessages((current) => current.filter((item) => item.id !== message.id));
+    // B4: uploads of a discarded album are deleted right away (otherwise they expire).
+    const job = message?.clientMessageId ? imageJobsRef.current.get(message.clientMessageId) : null;
+    if (job) {
+      imageJobsRef.current.delete(message.clientMessageId);
+      for (const uploadId of job.done.values()) void deleteMediaUpload(uploadId).catch(() => null);
+    }
   }, [setMessages]);
 
   const remove = useCallback(async (message) => {
@@ -285,7 +403,9 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
   const edit = useCallback(async (message, text) => {
     const body = typeof text === 'string' ? text.trim() : '';
     const loaded = messagesRef.current.find((item) => item.id === message?.id);
-    if (!loaded || !body || body === loaded.body) return true;
+    // B4: on photos the text is the caption (the body would be "📷 Foto" without one).
+    const before = loaded?.kind === 'image' ? (loaded.caption ?? '') : loaded?.body;
+    if (!loaded || !body || body === before) return true;
     setMessages((current) => applyEdit(current, loaded.id, body));
     try {
       const saved = await editMessage(conversationId, loaded.id, body);
@@ -294,7 +414,7 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
       return true;
     } catch (error) {
       if (!mountedRef.current) return false;
-      setMessages((current) => current.map((item) => (item.id === loaded.id ? { ...item, body: loaded.body, edited: loaded.edited } : item)));
+      setMessages((current) => current.map((item) => (item.id === loaded.id ? { ...item, body: loaded.body, caption: loaded.caption ?? null, edited: loaded.edited } : item)));
       setActionError(getCommunityErrorMessage(error, 'Nachricht konnte nicht bearbeitet werden.'));
       return false;
     }
@@ -435,6 +555,8 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     reload: loadInitial,
     loadOlder,
     send,
+    sendImages,
+    refreshImages,
     retry,
     discard,
     remove,

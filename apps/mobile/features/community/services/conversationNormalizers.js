@@ -1,6 +1,26 @@
 import { CommunityResponseError, normalizeUserSummary } from './communityNormalizers';
 
-const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply']);
+const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply', 'image']);
+const IMAGE_STATES = new Set(['visible', 'sensitive', 'removed']);
+
+// B4: photos of an album message. Unknown states count as 'sensitive' (blurred), never as visible.
+function normalizeImages(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item.id === 'string')
+    .slice(0, 10)
+    .map((item) => {
+      const state = IMAGE_STATES.has(item.state) ? item.state : 'sensitive';
+      return {
+        id: item.id,
+        url: state === 'removed' ? null : nullableText(item.url),
+        thumbUrl: state === 'removed' ? null : nullableText(item.thumb_url) ?? nullableText(item.url),
+        width: Number.isFinite(item.width) && item.width > 0 ? item.width : null,
+        height: Number.isFinite(item.height) && item.height > 0 ? item.height : null,
+        state,
+      };
+    });
+}
 
 function nullableText(value) {
   return typeof value === 'string' && value.length ? value : null;
@@ -122,6 +142,9 @@ export function normalizeMessage(raw) {
     status: 'sent',
     replyTo: normalizeReplyTo(raw.reply_to),
     reactions: raw.deleted ? [] : normalizeReactions(raw.reactions),
+    // B4: album photos and caption (body holds the caption or "📷 Foto" for older builds).
+    images: kind === 'image' && !raw.deleted ? normalizeImages(raw.images) : [],
+    caption: kind === 'image' && !raw.deleted ? nullableText(raw.caption) : null,
     // B2b (additive)
     edited: raw.deleted ? false : raw.edited === true,
     forwarded: raw.forwarded === true,

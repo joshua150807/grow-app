@@ -10,6 +10,7 @@ import { getVideoDisplayTitle } from '../utils/videoTitle';
 import { isStoryReaction } from '../../social/utils/storyReactions';
 import { reactionPill, replyPreviewText } from '../utils/messageActions';
 import { splitMentions } from '../../social/utils/mentions';
+import AlbumGrid from './AlbumGrid';
 import UserAvatar from './UserAvatar';
 
 const AVATAR = s(38);
@@ -174,6 +175,11 @@ function MessageBubble({
   onPressReactions,
   onDoubleTap,
   mentionNames = null,
+  // B4: photo albums.
+  revealedImageIds = null,
+  onOpenImage,
+  onRevealImage,
+  onImageError,
 }) {
   const lastTapRef = useRef(0);
   const failed = message.status === 'failed';
@@ -192,6 +198,7 @@ function MessageBubble({
   const storyPreview = message.story?.available ? message.story.preview : null;
   const videoTitle = getVideoDisplayTitle(message.video?.title);
   const isCard = !message.deleted && (message.kind === 'video_share' || message.kind === 'post_share');
+  const isAlbum = !message.deleted && message.kind === 'image' && (message.images?.length ?? 0) > 0;
   const time = pending ? 'Wird gesendet …' : formatMessageTime(message.createdAt);
   const quote = message.replyTo && !message.deleted
     ? <ReplyQuote replyTo={message.replyTo} mine={mine} currentUserId={currentUserId} onPress={onPressQuote} />
@@ -235,7 +242,23 @@ function MessageBubble({
   );
 
   let body;
-  if (message.deleted) {
+  if (isAlbum) {
+    body = (
+      <View>
+        <AlbumGrid
+          images={message.images}
+          revealedIds={revealedImageIds}
+          revealAll={mine}
+          upload={pending ? message.upload ?? null : null}
+          onOpen={failed ? () => onPressFailed?.(message) : pending ? undefined : (index) => onOpenImage?.(message, index)}
+          onReveal={onRevealImage}
+          onLongPress={onLongPress ? () => onLongPress(message) : undefined}
+          onImageError={onImageError ? () => onImageError(message) : undefined}
+        />
+        {!message.caption ? <View style={styles.albumMeta}>{meta}</View> : null}
+      </View>
+    );
+  } else if (message.deleted) {
     body = <Text style={[styles.body, styles.deleted]}>Nachricht gelöscht</Text>;
   } else if (message.kind === 'video_share') {
     body = (
@@ -297,8 +320,10 @@ function MessageBubble({
     );
   }
 
-  const text = !message.deleted && message.body
-    ? <MessageText body={message.body} style={[styles.body, isReaction && styles.reaction]} mentionNames={mentionNames} />
+  // B4: photos show their caption (body is only the fallback text for older builds).
+  const textBody = message.kind === 'image' && isAlbum ? message.caption : message.body;
+  const text = !message.deleted && textBody
+    ? <MessageText body={textBody} style={[styles.body, isReaction && styles.reaction]} mentionNames={mentionNames} />
     : null;
   const forwarded = message.forwarded && !message.deleted ? <ForwardedLabel /> : null;
 
@@ -327,7 +352,7 @@ function MessageBubble({
           delayLongPress={350}
           style={isCard
             ? [styles.cardWrap, highlighted && styles.cardHighlighted]
-            : [styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, failed && styles.bubbleFailed, highlighted && styles.bubbleHighlighted]}
+            : [styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, isAlbum && styles.albumBubble, failed && styles.bubbleFailed, highlighted && styles.bubbleHighlighted]}
         >
           {forwarded}
           {isCard ? null : quote}
@@ -337,6 +362,8 @@ function MessageBubble({
               {text || quote ? <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.cardText]}>{quote}{text}</View> : null}
               <View style={styles.cardMeta}>{meta}</View>
             </>
+          ) : isAlbum ? (
+            text ? <View style={[styles.textRow, styles.albumCaption]}>{text}{meta}</View> : null
           ) : (
             // Time right next to the last line; it wraps below when the text fills the line.
             <View style={styles.textRow}>
@@ -411,6 +438,28 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E1424',
     borderColor: 'rgba(196,170,214,0.16)',
     borderBottomLeftRadius: s(6),
+  },
+  albumBubble: {
+    paddingHorizontal: s(4),
+    paddingTop: sv(4),
+    paddingBottom: sv(4),
+    borderRadius: s(18),
+  },
+  albumCaption: {
+    justifyContent: 'flex-start',
+    paddingHorizontal: s(8),
+    paddingTop: sv(6),
+    paddingBottom: sv(2),
+    maxWidth: s(240),
+  },
+  albumMeta: {
+    position: 'absolute',
+    right: s(6),
+    bottom: s(6),
+    paddingHorizontal: s(8),
+    paddingVertical: sv(2),
+    borderRadius: s(10),
+    backgroundColor: 'rgba(10,6,12,0.6)',
   },
   bubbleFailed: {
     borderColor: 'rgba(255,122,122,0.55)',

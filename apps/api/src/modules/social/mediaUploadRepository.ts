@@ -232,6 +232,8 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
       );
     },
 
+    // B4: chat photos are delivered at once (blurred while unsure), so they stay in the queue
+    // after sending; post and story media leave it once attached.
     async listReviewQueue(statuses, limit, offset) {
       const result = await pool().query<ReviewQueueRow>(
         `select
@@ -249,7 +251,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
            order by check_row.created_at desc
            limit 1
          ) as latest on true
-         where upload.status = 'ready' and upload.moderation_status = any($1::text[]) and upload.attached_at is null
+         where upload.status = 'ready' and upload.moderation_status = any($1::text[]) and (upload.attached_at is null or upload.purpose = 'chat')
          order by (upload.moderation_status = 'blocked') desc, upload.ready_at asc, upload.id
          limit $2 offset $3`,
         [statuses, limit, offset],
@@ -260,7 +262,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
     async countReviewQueue() {
       const result = await pool().query<{ count: string }>(
         `select count(*) as count from public.social_media_uploads
-         where status = 'ready' and moderation_status in ('pending_review', 'blocked') and attached_at is null`,
+         where status = 'ready' and moderation_status in ('pending_review', 'blocked') and (attached_at is null or purpose = 'chat')`,
       );
       return Number(result.rows[0]?.count ?? 0);
     },
@@ -269,7 +271,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
       return inTransaction(pool(), async (client) => {
         const locked = await client.query<MediaUploadRow>(
           `select ${COLUMNS} from public.social_media_uploads
-           where id = $1 and status = 'ready' and moderation_status in ('pending_review', 'blocked') and attached_at is null
+           where id = $1 and status = 'ready' and moderation_status in ('pending_review', 'blocked') and (attached_at is null or purpose = 'chat')
            for update`,
           [id],
         );

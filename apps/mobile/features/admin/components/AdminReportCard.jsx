@@ -23,6 +23,11 @@ function snapshotText(report) {
   const snapshot = report.snapshot ?? {};
   if (report.targetType === 'message') {
     if (snapshot.kind === 'video_share') return 'Geteiltes Video';
+    if (snapshot.kind === 'image') {
+      const count = Array.isArray(snapshot.image_upload_ids) ? snapshot.image_upload_ids.length : 0;
+      const label = count > 1 ? `${count} Fotos` : 'Foto';
+      return snapshot.body ? `${label}: „${snapshot.body}“` : `${label} ohne Text`;
+    }
     return snapshot.body ? `„${snapshot.body}“` : 'Kein Text gespeichert';
   }
   if (report.targetType === 'post') {

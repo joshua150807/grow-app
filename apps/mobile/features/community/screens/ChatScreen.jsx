@@ -20,6 +20,7 @@ import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import ChatActionSheet from '../components/ChatActionSheet';
 import ChatComposer from '../components/ChatComposer';
+import ChatImageViewer from '../components/ChatImageViewer';
 import EmojiPicker from '../components/EmojiPicker';
 import ForwardSheet from '../components/ForwardSheet';
 import ErrorBanner from '../components/ErrorBanner';
@@ -47,7 +48,8 @@ import { applyChatState, mutedUntilFor } from '../utils/chatListState';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { rememberEmoji } from '../services/recentEmojis';
 import { communityStyles } from '../styles/communityStyles';
-import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
+import { formatMessageTime, getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
+import { viewableImages } from '../utils/chatImages';
 import { formatActivity, messageReceipt, newestOwnMessageId } from '../utils/chatStatus';
 import { canCopy, copyText } from '../utils/clipboard';
 import {
@@ -149,6 +151,44 @@ export default function ChatScreen() {
     }
     return sent;
   }, [chat, editTarget, replyTarget, typing]);
+
+  // B4: photos. Unsure photos stay blurred until tapped (per chat visit); the viewer pages the album.
+  const [revealedImageIds, setRevealedImageIds] = useState(() => new Set());
+  const [viewer, setViewer] = useState(null);
+  const handleRevealImage = useCallback((imageId) => {
+    setRevealedImageIds((current) => (current.has(imageId) ? current : new Set([...current, imageId])));
+  }, []);
+  const handleOpenImage = useCallback((message, index) => {
+    const all = message.images ?? [];
+    const images = viewableImages(all);
+    const target = all[index];
+    const start = Math.max(0, images.findIndex((image) => image.id === target?.id));
+    if (!images.length) return;
+    const own = message.sender?.id && message.sender.id === currentUserId;
+    setViewer({
+      messageId: message.id,
+      images,
+      index: start,
+      title: own ? 'Du' : (message.sender?.username ? `@${message.sender.username}` : null),
+      subtitle: formatMessageTime(message.createdAt),
+      own: Boolean(own),
+    });
+  }, [currentUserId]);
+  const { refreshImages } = chat;
+  const handleImageError = useCallback((message) => { void refreshImages(message); }, [refreshImages]);
+  const handleSendImages = useCallback((assets, caption) => chat.sendImages(assets, caption), [chat]);
+  // Fresh links reach an open viewer too.
+  const viewerMessage = viewer ? chat.messages.find((item) => item.id === viewer.messageId) : null;
+  useEffect(() => {
+    if (!viewer || !viewerMessage) return;
+    if (viewerMessage.deleted) {
+      setViewer(null);
+      return;
+    }
+    const images = viewableImages(viewerMessage.images);
+    const changed = images.length !== viewer.images.length || images.some((image, position) => image.url !== viewer.images[position]?.url);
+    if (changed) setViewer((current) => (current ? { ...current, images, index: Math.min(current.index, Math.max(images.length - 1, 0)) } : current));
+  }, [viewer, viewerMessage]);
 
   const startReply = useCallback((message) => {
     if (!canAct(message)) return;
@@ -450,11 +490,15 @@ export default function ChatScreen() {
           onPressReactions={handleReactionsPress}
           onDoubleTap={canAct(item) ? handleDoubleTap : undefined}
           mentionNames={mentionNames}
+          revealedImageIds={revealedImageIds}
+          onOpenImage={handleOpenImage}
+          onRevealImage={handleRevealImage}
+          onImageError={handleImageError}
         />
         </SwipeToReply>
       </View>
     );
-  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, mentionNames, readLabelId, startReply]);
+  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, mentionNames, readLabelId, startReply, revealedImageIds, handleOpenImage, handleRevealImage, handleImageError]);
 
   // Newest at the bottom of the inverted list: shown as its header.
   const typingUserId = typingUserIds[0] ?? null;
@@ -591,9 +635,11 @@ export default function ChatScreen() {
               placeholder={isGroup ? 'Nachricht an die Gruppe …' : 'Nachricht …'}
               replyTo={replyBar}
               onCancelReply={() => setReplyTarget(null)}
-              editing={editTarget ? { id: editTarget.id, text: editTarget.body ?? '' } : null}
+              editing={editTarget ? { id: editTarget.id, text: (editTarget.kind === 'image' ? editTarget.caption : editTarget.body) ?? '' } : null}
               onCancelEdit={() => setEditTarget(null)}
               mentionCandidates={mentionCandidates}
+              onSendImages={interactive ? handleSendImages : null}
+              recipientLabel={isGroup ? getConversationTitle(conversation) : (conversation.peer?.username ? `@${conversation.peer.username}` : null)}
             />
           </>
         ) : null}
@@ -605,6 +651,13 @@ export default function ChatScreen() {
         footerAction={heldFooter}
         reaction={heldReaction}
         onClose={() => setHeldMessage(null)}
+      />
+      <ChatImageViewer
+        viewer={viewer}
+        revealedIds={viewer?.own ? new Set(viewer.images.map((image) => image.id)) : revealedImageIds}
+        onReveal={handleRevealImage}
+        onClose={() => setViewer(null)}
+        onImageError={viewerMessage ? () => handleImageError(viewerMessage) : undefined}
       />
       <ForwardSheet conversationId={conversationId} message={forwardTarget} onClose={() => setForwardTarget(null)} />
       <EmojiPicker

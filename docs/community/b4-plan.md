@@ -15,52 +15,56 @@ Das „+“ im Eingabefeld kommt damit (in R2 zurückgestellt): **Kamera** und *
 - Admin-Warteschlange „Zur Prüfung / Automatisch blockiert“ im Dashboard.
 - In der App sind `expo-image-picker`, `expo-camera` und `expo-image-manipulator` schon nativ enthalten, also geht **alles per OTA-Update**.
 
-## Entscheidungen (Vorschlag)
+## Entscheidungen (beantwortet 10.12.)
 
-| Thema | Vorschlag |
+Antworten auf die Plan-Fragen: 1. „mach es wie bei WhatsApp“ · 2. Fotos in Anfragen erst nach dem Annehmen · 3. gleich ein Album · 4. Speichern mit dem nächsten nativen Build.
+
+| Thema | Entscheidung |
 |---|---|
-| Auswahl | „+“ → **Kamera** (System-Kamera) oder **Fotos** (Mediathek). Vor dem Senden eine Vorschau mit Feld „Bildunterschrift …“ und Senden-Knopf |
-| Mehrere Fotos | Bis zu **10 Fotos auf einmal**, jedes wird als eigene Nachricht gesendet (kein Album-Raster in V1) |
-| Größe | Die App verkleinert vor dem Upload auf höchstens 2048 px (JPEG). Das spart Daten und geht schneller |
-| Prüfung | Jedes Foto wird **vor dem Zustellen** von der KI geprüft. **Blockiert**: wird nicht gesendet („Dieses Foto verstößt gegen die Community-Regeln“). **Freigegeben**: wird sofort zugestellt |
-| Wenn die KI unsicher oder nicht erreichbar ist | Das Foto **wartet auf einen Admin**. Der Absender sieht es mit „Wird geprüft“, die anderen sehen es erst nach der Freigabe. Lehnt der Admin ab, verschwindet es mit Hinweis beim Absender |
-| Nachrichtenanfragen | Fotos erst, **nachdem die Anfrage angenommen** wurde (Schutz vor ungefragten Bildern von Fremden) |
-| Anzeige im Chat | Bild in der Blase (abgerundet, Seitenverhältnis bleibt), darunter die Bildunterschrift. Tippen öffnet den **Vollbildmodus** (Zoomen mit zwei Fingern, nach unten wischen schließt) |
-| Speichern in der Galerie | **Noch nicht** in B4. Der iOS-Hinweistext für das Speichern nennt nur „eigene Stories“ und lässt sich erst mit dem nächsten nativen Build ändern. Bis dahin kein „Speichern“-Knopf |
-| Halten-Menü | Antworten (Zitat zeigt Mini-Vorschau „Foto“), Reagieren, Weiterleiten (ohne neue Prüfung, gleiche Datei), Anpinnen, Für mich löschen, Zurückrufen, Melden. **Bearbeiten** nur für die Bildunterschrift, wie bei Text 15 Minuten |
-| Melden | Die Meldung enthält das Foto, damit der Admin es sehen kann, auch wenn es danach zurückgerufen wird |
-| Zurückrufen | Die Datei wird gelöscht. Gibt es eine offene Meldung, bleibt sie bis zur Entscheidung des Admins |
-| Datenschutz | Fotos liegen im privaten Speicher, Links gelten nur 15 Minuten und nur für Chat-Mitglieder. Admins sehen Chat-Fotos **nur**, wenn die KI sie markiert hat oder sie gemeldet wurden. Das kommt als Satz in die Datenschutzerklärung |
+| Auswahl | „+“ links neben dem Eingabefeld → **Kamera** (System-Kamera) oder **Fotos** (Mediathek, Mehrfachauswahl in Tipp-Reihenfolge). Danach eine Vorschau wie bei WhatsApp: großes Foto, Leiste mit allen Fotos (antippen, entfernen, „+“ für mehr), eine Bildunterschrift, Senden |
+| Album | Bis zu **10 Fotos in einer Nachricht**, im Chat als Raster wie bei WhatsApp: 1 groß · 2 nebeneinander · 1 groß über 2 · ab 4 ein 2×2-Raster mit „+N“ |
+| Größe | Die App verkleinert vor dem Upload auf höchstens 1440 px (JPEG, dieselbe Funktion wie bei Beiträgen). Der Server kodiert neu und entfernt Metadaten (Ort, Gerät) |
+| Prüfung („wie bei WhatsApp“: kein Warten) | Jedes Foto prüft die KI direkt nach dem Upload. **Blockiert**: wird nicht gesendet; der Absender bekommt „… verstößt gegen die Community-Regeln und wurde nicht gesendet“ (bei Alben werden nur die blockierten Fotos weggelassen). **Freigegeben**: sofort sichtbar. **Unsicher oder KI nicht erreichbar**: wird **sofort zugestellt, aber verschwommen** mit „Tippen zum Ansehen“ und landet danach in der Admin-Warteschlange („Chat-Foto“). Gibt der Admin es frei, ist es normal sichtbar; entfernt er es, steht dort „Foto entfernt“. Der Absender sieht seine eigenen Fotos nie verschwommen |
+| Nachrichtenanfragen | Fotos erst, **nachdem die Anfrage angenommen** wurde (Schutz vor ungefragten Bildern von Fremden). Das „+“ erscheint vorher nicht |
+| Anzeige im Chat | Raster in der Blase, darunter die Bildunterschrift; ohne Bildunterschrift steht die Uhrzeit auf dem Foto. Beim Senden zeigt die Blase sofort die Fotos vom Gerät mit Fortschritt („2 / 5“) |
+| Vollbild | Tippen öffnet die Vollbildansicht: wischen zur Seite oder Leiste unten für das nächste Foto, „2 / 5“ oben, mit zwei Fingern oder Doppeltipp zoomen, nach unten wischen schließt, einmal tippen blendet die Leisten aus |
+| Speichern in der Galerie | Kommt mit dem **nächsten nativen Build** (der iOS-Hinweistext muss dafür geändert werden). Bis dahin kein „Speichern“-Knopf |
+| Halten-Menü | Antworten (Zitat „📷 Foto“ bzw. „📷 Bildunterschrift“), Reagieren, Weiterleiten (ganzes Album, ohne neue Prüfung, gleiche Dateien), Anpinnen, Für mich löschen, Zurückrufen, Melden. **Bearbeiten** ändert die Bildunterschrift, wie bei Text 15 Minuten |
+| Melden | Die Meldung merkt sich die Fotos, damit der Admin sie sehen kann, auch wenn sie danach zurückgerufen werden |
+| Zurückrufen | Die Dateien werden gelöscht, außer eine weitergeleitete Kopie nutzt sie noch oder eine offene Meldung braucht sie (dann nach der Entscheidung des Admins) |
+| Datenschutz | Fotos liegen im privaten Speicher, Links gelten nur 15 Minuten und nur für Chat-Mitglieder. Admins sehen Chat-Fotos **nur**, wenn die KI unsicher war oder sie gemeldet wurden. Das kommt als Satz in die Datenschutzerklärung |
 | Kontolöschung | Fotos werden mit dem Konto gelöscht (wie bei Beiträgen) |
-| Alte App-Versionen | Sehen statt des Fotos den Text „📷 Foto“ (bzw. die Bildunterschrift), in der Chatliste ebenso |
+| Alte App-Versionen | Sehen statt der Fotos den Text „📷 Foto“ / „📷 3 Fotos“ bzw. die Bildunterschrift, in der Chatliste und im Push ebenso |
 
-## Technik
-- Migration (additiv):
-  - `social_media_uploads.purpose` erlaubt zusätzlich `'chat'`.
-  - Neue Nachrichtenart `image`: `messages.upload_id` (verweist auf den Upload), Bildunterschrift in `body` (bis 1000 Zeichen).
-  - Zustellung erst mit Freigabe: `messages.held_at` (Foto wartet auf Prüfung). Gehaltene Fotos sieht nur der Absender; sie zählen nicht für Ungelesen, Push oder Chatliste der anderen.
-  - Funktion `community_send_image(user, conversation, client_id, upload_id, caption)`: prüft Mitgliedschaft, Freundschaft bzw. angenommene Anfrage, Blockierung, Sperre und dass der Upload dem Absender gehört, `ready` ist, Zweck `chat` hat und noch nicht benutzt wurde. Idempotent über `client_message_id`.
-  - Admin-Entscheid (Freigeben/Ablehnen) gibt gehaltene Nachrichten frei bzw. entfernt sie.
+## Technik (umgesetzt)
+- Migration `20261222120000_community_chat_images.sql` (additiv), Rückbau `rollback_community_chat_images.sql` (vor dem B3-Rückbau ausführen; Dateien in R2 bleiben liegen):
+  - `social_media_uploads.purpose` erlaubt zusätzlich `'chat'`, `messages.kind` zusätzlich `'image'`.
+  - Tabelle `community_message_images` (Nachricht, Position 0–9, Upload), nur für das Backend (RLS an, keine Rechte für `anon`/`authenticated`).
+  - `community_send_images(user, chat, client_id, upload_ids[], caption)`: Mitgliedschaft, Freundschaft bzw. angenommene Anfrage, Blockierung, Sperre, Ratenlimit; jeder Upload gehört dem Absender, ist `ready`, Zweck `chat`, Art Bild, nicht blockiert und noch unbenutzt (sonst `CHAT_IMAGE_UNUSABLE`). Idempotent über `client_message_id`.
+  - Weiterleiten und Bearbeiten (Bildunterschrift) erweitert; Meldungen speichern `image_upload_ids` im Snapshot.
 - API:
-  - `POST /v1/social/media/uploads` mit `purpose: 'chat'` (bestehende Route).
-  - `POST /v1/conversations/:id/messages` mit `kind: 'image', upload_id, body?`.
-  - Nachrichten liefern `image: { url, thumb_url, width, height, status: 'ready' | 'in_review' }` (signierte Links, 15 Minuten) und für alte Builds `body = Bildunterschrift oder „📷 Foto“`.
-  - Push: „📷 Foto“ bzw. Bildunterschrift; erst bei Zustellung.
-- App:
-  - „+“-Menü im Eingabefeld.
-  - Vorschau-Blatt mit Bildunterschrift und Fortschritt.
-  - Sendewarteschlange: verkleinern → Upload → abschließen → senden. Bei Fehler „Erneut senden“.
-  - Foto-Blase.
-  - Vollbild-Ansicht (`gesture-handler`, schon da).
-  - Abgelaufene Links werden beim Nachladen erneuert.
-- Tests:
-  - Integrationstests gegen Postgres 16: Rechte, Anfragen, fremde/benutzte/blockierte Uploads, gehaltene Fotos unsichtbar für andere, Freigabe/Ablehnung, Zurückrufen, Weiterleiten, Rückbau.
-  - Route-Tests.
-  - App-Tests für Normalizer, Warteschlange und Vorschau-Text.
-  - Danach Screenshots.
+  - `POST /v1/social/media/uploads` mit `purpose: 'chat'` (nur Bilder).
+  - `POST /v1/conversations/:id/messages` mit `kind: 'image', upload_ids: [1–10], body?` (Bildunterschrift, bis 1000 Zeichen).
+  - Nachrichten liefern `images: [{ id, url, thumb_url, width, height, state: 'visible' | 'sensitive' | 'removed' }]` (signierte Links, 15 Minuten), `caption` und für alte Builds `body` = Bildunterschrift oder „📷 Foto“.
+  - Push „📷 Bildunterschrift“ bzw. „📷 Foto“ / „📷 3 Fotos“.
+  - Admin-Warteschlange zeigt gesendete unsichere Chat-Fotos, bis entschieden ist; Meldungen zeigen die Fotos als Vorschau.
+- App: `AttachMenu`, `ImageSendPreview`, `AlbumGrid`, `ChatImageViewer`, Sendeweg in `useChat.sendImages` (3 Uploads gleichzeitig, fertige Uploads bleiben für „Erneut senden“ erhalten), `utils/chatImages.js`. Lädt ein Foto nicht (Link abgelaufen), wird die Seite um die Nachricht neu geladen.
 
-## Fragen
-1. Ist die KI unsicher oder nicht erreichbar: Soll das Foto **auf einen Admin warten** (Vorschlag, sicher, kann aber dauern)? Oder **sofort zugestellt, aber verschwommen** mit „Tippen zum Ansehen“?
-2. Fotos in **Nachrichtenanfragen erst nach dem Annehmen** – passt das?
-3. **Bis zu 10 Fotos auf einmal, jedes als eigene Nachricht** – oder lieber gleich ein Album (Raster) in einer Nachricht?
-4. **„Speichern“ erst mit dem nächsten nativen Build** – in Ordnung?
+## Stand B4 (10.12.)
+- Fertig: Backend, App, Admin-Anzeige („Chat-Foto“ in der Warteschlange, Foto-Meldungen mit Vorschau).
+- Tests: API-Unit 1288 ✓, Integration (Postgres 16) 215 ✓, Mobile 1192 ✓, Typecheck ✓.
+- Bekannte Grenzen:
+  - Fotos lassen sich nicht als Antwort senden (die Antwortleiste bleibt für die nächste Textnachricht stehen).
+  - Eine fehlgeschlagene Foto-Nachricht lässt sich nach dem Schließen des Chats nicht mehr erneut senden, nur verwerfen.
+  - Sehr alte Seiten im Chat erneuern abgelaufene Links erst, wenn ein Foto nicht lädt.
+- Reihenfolge beim Ausrollen: Migration → Backend → OTA-Update.
+- Für den nächsten nativen Build: Speichern in der Galerie, iOS-Hinweistexte (Fotos/Kamera für Chats, Speichern).
+- Datenschutzerklärung: Satz zu Chat-Fotos ergänzen (privater Speicher, KI-Prüfung, Admins sehen nur unsichere oder gemeldete Fotos).
+
+## Testanweisung (manuell)
+1. Mit zwei befreundeten Konten: „+“ → Fotos → 3 Fotos wählen, Bildunterschrift, senden → beim anderen Konto erscheint ein Album, Push „📷 …“.
+2. Kamera: ein Foto aufnehmen und senden.
+3. Ein Foto, das die KI als unsicher einstuft (oder KI-Schlüssel entfernen): beim Empfänger verschwommen, „Tippen zum Ansehen“; im Dashboard unter Moderation als „Chat-Foto“; Freigeben → normal, Entfernen → „Foto entfernt“.
+4. Halten: Weiterleiten, Bildunterschrift bearbeiten, Zurückrufen, Melden (Meldung zeigt die Fotos).
+5. Nachrichtenanfrage: vor dem Annehmen gibt es kein „+“.
+6. Alte App-Version: sieht „📷 3 Fotos“ statt des Albums.

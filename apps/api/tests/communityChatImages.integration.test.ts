@@ -6,6 +6,7 @@ import { createMessageImagePreviewer, createMessageImageReleaser, type ChatMedia
 import { createConversationRepository } from '../src/modules/community/conversationRepository.js';
 import { createConversationService } from '../src/modules/community/conversationService.js';
 import { createPushRepository } from '../src/modules/community/pushRepository.js';
+import { createMediaUploadRepository } from '../src/modules/social/mediaUploadRepository.js';
 import type { ReleasedUploadRow } from '../src/modules/community/conversationRepository.js';
 import {
   createPool,
@@ -120,6 +121,25 @@ describe('community photos and albums (PostgreSQL)', () => {
     await pool.query("update public.social_media_uploads set moderation_status = 'blocked', status = 'deleted' where id = $1", [ids[1]]);
     const after = await conversations.listMessages(asUser(userB), { id: chat }, {});
     expect(after.messages.at(-1)!.images[1]).toMatchObject({ state: 'removed', url: null, thumb_url: null });
+  });
+
+  it('keeps sent unsure chat photos in the admin queue until an admin decides', async () => {
+    const chat = await direct(userA, userB);
+    const unsure = await upload(userA, { moderation: 'pending_review' });
+    const postUnsure = await upload(userA, { moderation: 'pending_review', purpose: 'post' });
+    await pool.query('update public.social_media_uploads set attached_at = now() where id = $1', [postUnsure]);
+    await sendImages(userA, chat, [unsure]);
+
+    const uploads = createMediaUploadRepository(pool);
+    const queue = await uploads.listReviewQueue(['pending_review'], 20, 0);
+    expect(queue.map((row) => row.id)).toEqual([unsure]);
+    expect(await uploads.countReviewQueue()).toBe(1);
+
+    expect(await uploads.applyAdminDecision(unsure, userC, { action: 'approve', note: null })).toMatchObject({ moderation_status: 'approved' });
+    const page = await conversations.listMessages(asUser(userB), { id: chat }, {});
+    expect(page.messages.at(-1)!.images[0]!.state).toBe('visible');
+    expect(await uploads.countReviewQueue()).toBe(0);
+    expect(await uploads.applyAdminDecision(postUnsure, userC, { action: 'approve', note: null })).toBeNull();
   });
 
   it('refuses blocked, foreign, post and unfinished uploads, open requests and too many photos', async () => {

@@ -71,6 +71,15 @@ export function sendTextMessage(conversationId, { clientMessageId, body, replyTo
   }, normalizeSentMessage);
 }
 
+/** B4: album of 1–10 confirmed chat uploads with an optional caption. */
+export function sendImageMessage(conversationId, { clientMessageId, uploadIds, caption = '' }) {
+  const body = typeof caption === 'string' ? caption.trim() : '';
+  return requestApiV1(`${conversationPath(conversationId)}/messages`, {
+    method: 'POST',
+    body: { client_message_id: clientMessageId, kind: 'image', upload_ids: uploadIds, ...(body ? { body } : {}) },
+  }, normalizeSentMessage);
+}
+
 // B2a: changes of loaded messages (recalls, reactions) since a changes cursor.
 export function getMessageChanges(conversationId, since) {
   return requestApiV1(`${conversationPath(conversationId)}/messages/changes`, { query: { since } }, normalizeMessageChanges);

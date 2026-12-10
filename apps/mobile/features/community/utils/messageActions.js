@@ -1,5 +1,7 @@
 // B2a (docs/community/b2-plan.md): replies, reactions, changes of loaded messages.
 
+import { imagePreviewText } from './chatImages';
+
 const PREVIEW_MAX = 90;
 
 /** The emoji the current user reacted with, or null. */
@@ -58,6 +60,7 @@ export function replyPreviewText(replyTo) {
   if (replyTo.kind === 'video_share') return replyTo.body ? `Seed · ${shorten(replyTo.body)}` : 'Seed';
   if (replyTo.kind === 'post_share') return replyTo.body ? `Beitrag · ${shorten(replyTo.body)}` : 'Beitrag';
   if (replyTo.kind === 'story_reply') return replyTo.body ? shorten(replyTo.body) : 'Antwort auf einen Moment';
+  if (replyTo.kind === 'image') return imagePreviewText(shorten(replyTo.body));
   return shorten(replyTo.body);
 }
 
@@ -115,16 +118,17 @@ function timeOf(value) {
   return Number.isFinite(time) ? time : null;
 }
 
-/** Own text message, sent, not recalled, at most 15 minutes old (the backend checks again). */
+/** Own text message (B4: or photo caption), sent, not recalled, at most 15 minutes old (the backend checks again). */
 export function canEdit(message, currentUserId, now = Date.now()) {
-  if (!canInteract(message) || message.kind !== 'text' || !currentUserId || message.sender?.id !== currentUserId) return false;
+  if (!canInteract(message) || !['text', 'image'].includes(message.kind) || !currentUserId || message.sender?.id !== currentUserId) return false;
   const created = timeOf(message.createdAt);
   return created !== null && now - created < EDIT_WINDOW_MS;
 }
 
-/** Text, Seed and post messages; story replies and system messages stay in their chat. */
+/** Text, Seed, post and photo messages; story replies and system messages stay in their chat. */
 export function canForward(message) {
-  return canInteract(message) && ['text', 'video_share', 'post_share'].includes(message.kind);
+  if (message?.kind === 'image' && !(message.images ?? []).some((image) => image.state !== 'removed')) return false;
+  return canInteract(message) && ['text', 'video_share', 'post_share', 'image'].includes(message.kind);
 }
 
 /** Direct chats: both. Groups: owner and admins. */
@@ -143,12 +147,15 @@ export function pinPreviewText(pin) {
   if (pin.kind === 'video_share') return pin.body ? `Seed · ${shorten(pin.body)}` : 'Seed';
   if (pin.kind === 'post_share') return pin.body ? `Beitrag · ${shorten(pin.body)}` : 'Beitrag';
   if (pin.kind === 'story_reply') return pin.body ? shorten(pin.body) : 'Antwort auf einen Moment';
+  if (pin.kind === 'image') return imagePreviewText(shorten(pin.body));
   return shorten(pin.body);
 }
 
 /** Optimistic edit of a loaded message. */
 export function applyEdit(current, messageId, body) {
-  return current.map((message) => (message.id === messageId ? { ...message, body, edited: true } : message));
+  return current.map((message) => (message.id !== messageId ? message : (
+    message.kind === 'image' ? { ...message, body, caption: body, edited: true } : { ...message, body, edited: true }
+  )));
 }
 
 /** "An 2 Chats weitergeleitet" or the error of the first failed chat. */

@@ -1,6 +1,7 @@
 import { messageTimeKey } from './messageMerge';
 import { formatSystemEvent } from './systemEvents';
 import { isStoryReaction } from '../../social/utils/storyReactions';
+import { imagePreviewText } from './chatImages';
 
 function toDate(value) {
   const key = messageTimeKey(value);
@@ -41,6 +42,7 @@ export function getLastMessagePreview(conversation, currentUserId) {
   const prefix = last.senderId && last.senderId === currentUserId ? 'Du: ' : '';
   if (last.kind === 'video_share') return `${prefix}Video geteilt`;
   if (last.kind === 'post_share') return `${prefix}Beitrag geteilt`;
+  if (last.kind === 'image') return `${prefix}${imagePreviewText(last.bodyPreview)}`;
   if (last.kind === 'story_reply') {
     const body = (last.bodyPreview || '').replace(/\s+/g, ' ').trim();
     if (isStoryReaction(body)) return `${prefix}Auf Story reagiert ${body}`;

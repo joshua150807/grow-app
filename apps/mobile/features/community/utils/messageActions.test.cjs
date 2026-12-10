@@ -19,7 +19,7 @@ const {
   myReaction,
   reactionPill,
   replyPreviewText,
-} = loadModule(require.resolve('./messageActions.js'));
+} = loadModule(require.resolve('./messageActions.js'), { './chatImages': loadModule(require.resolve('./chatImages.js')) });
 
 test('one reaction per person: add, replace, remove', () => {
   const start = [{ emoji: '❤️', count: 2, mine: false }, { emoji: '😂', count: 1, mine: false }];

@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { activeMentionQuery, insertMention } from '../../social/utils/mentions';
 import { mentionSuggestions } from '../utils/messageActions';
+import { pickChatImages } from '../services/chatImagePicker';
+import { MAX_ALBUM_PHOTOS, mergePickedAssets } from '../utils/chatImages';
+import { getCommunityErrorMessage } from '../utils/communityErrors';
+import AttachMenu from './AttachMenu';
+import ImageSendPreview from './ImageSendPreview';
 import ScheduleMessageSheet from './ScheduleMessageSheet';
 import UserAvatar from './UserAvatar';
 
@@ -15,6 +20,7 @@ const COUNTER_THRESHOLD = 1800;
  * `replyTo` (B2a): { id, name, preview } of the quoted message; shows the bar above the input.
  * `editing` (B2b): { id, text } of an own message; the field holds its text and send saves it.
  * `mentionCandidates` (B2b, groups): members offered after "@".
+ * `onSendImages` (B4): "+" opens Kamera / Fotos; the preview sends (assets, caption).
  */
 export default function ChatComposer({
   onSend,
@@ -27,6 +33,8 @@ export default function ChatComposer({
   editing = null,
   onCancelEdit = null,
   mentionCandidates = null,
+  onSendImages = null,
+  recipientLabel = null,
 }) {
   const [text, setText] = useState('');
   // Cursor for the "@" suggestions; the field is only given a selection right after inserting a name.
@@ -65,6 +73,25 @@ export default function ChatComposer({
     setForcedSelection({ start: next.cursor, end: next.cursor });
   };
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  // B4: "+" menu and the chosen photos before sending.
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [pickedAssets, setPickedAssets] = useState([]);
+  const pickingRef = useRef(false);
+  const pickImages = async (source) => {
+    if (pickingRef.current) return;
+    pickingRef.current = true;
+    try {
+      const assets = await pickChatImages(source, { remaining: MAX_ALBUM_PHOTOS - pickedAssets.length });
+      if (assets.length) setPickedAssets((current) => mergePickedAssets(current, assets));
+    } catch (error) {
+      Alert.alert('Fehler', getCommunityErrorMessage(error, 'Kamera oder Fotos konnten nicht geöffnet werden.'));
+    } finally {
+      pickingRef.current = false;
+    }
+  };
+  const sendImages = (assets, caption) => {
+    if (onSendImages?.(assets, caption) !== false) setPickedAssets([]);
+  };
   const canSend = !disabledReason && text.trim().length > 0;
 
   if (disabledReason) {
@@ -154,6 +181,18 @@ export default function ChatComposer({
         </View>
       ) : null}
     <View style={styles.bar}>
+      {onSendImages && !editing ? (
+        <Pressable
+          onPress={() => setAttachOpen(true)}
+          hitSlop={s(6)}
+          style={({ pressed }) => [styles.attachButton, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Foto senden"
+          accessibilityHint="Öffnet Kamera und Fotos"
+        >
+          <Ionicons name="add" size={s(26)} color={COLORS.gold} />
+        </Pressable>
+      ) : null}
       <View style={styles.inputWrap}>
         <TextInput
           ref={inputRef}
@@ -194,6 +233,19 @@ export default function ChatComposer({
       >
         <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={s(22)} color="#1A1206" />
       </Pressable>
+      {onSendImages ? (
+        <>
+          <AttachMenu visible={attachOpen} onClose={() => setAttachOpen(false)} onPick={pickImages} />
+          <ImageSendPreview
+            assets={pickedAssets}
+            recipient={recipientLabel}
+            onChange={setPickedAssets}
+            onAddMore={() => pickImages('library')}
+            onSend={sendImages}
+            onClose={() => setPickedAssets([])}
+          />
+        </>
+      ) : null}
       {onSchedule ? (
         <ScheduleMessageSheet
           visible={scheduleOpen}
@@ -253,6 +305,18 @@ const styles = StyleSheet.create({
     paddingTop: sv(8),
     paddingBottom: sv(10),
     backgroundColor: COLORS.background,
+  },
+  attachButton: {
+    width: s(42),
+    height: s(42),
+    borderRadius: s(21),
+    marginRight: s(8),
+    marginBottom: sv(4),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(231,201,138,0.45)',
+    backgroundColor: 'rgba(231,201,138,0.08)',
   },
   inputWrap: {
     flex: 1,

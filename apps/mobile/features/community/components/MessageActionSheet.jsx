@@ -5,10 +5,12 @@ import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
 import { QUICK_REACTIONS } from '../data/emojiCatalog';
+import { imagePreviewText } from '../utils/chatImages';
 
 function previewText(message) {
   if (message.kind === 'video_share') return 'Seed';
   if (message.kind === 'post_share') return 'Beitrag';
+  if (message.kind === 'image') return imagePreviewText(message.caption);
   return message.body ?? '';
 }
 
