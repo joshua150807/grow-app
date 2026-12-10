@@ -247,8 +247,20 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
 - Alte App-Versionen ignorieren die neuen Ebenen (unbekannter Typ), die Story selbst bleibt sichtbar.
 - Tests: `tests/socialStories.test.ts` (Abschnitt S22b), `tests/socialStickers.integration.test.ts` (echte Datenbank).
 
+**S22c App: Bildunterschrift und neue Sticker in Editor und Viewer**  ✅ Code fertig – Gerätetest offen (OTA für alles außer „Orte in der Nähe“; das braucht den nativen Build mit `expo-location`)
+- Editor: unten auf der Story „Bildunterschrift hinzufügen …“ (≤ 300 Zeichen, antippen zum Ändern, leer + Fertig entfernt sie). Im Sticker-Fach neu: **Standort, Link, Hashtag, Quiz, Emoji-Regler, Countdown**. Alle Sticker lassen sich antippen und bearbeiten (Position, Größe und Drehung bleiben).
+  - Link: Prüfung schon beim Tippen (https, keine Kurzlinks, keine IP-Adressen …) mit Hinweis, welche Domain andere sehen.
+  - Standort: Ort eintippen geht immer. Mit dem neuen nativen Build zusätzlich „Orte in meiner Nähe vorschlagen“ (nur ungefährer Standort, nur während der Nutzung; gespeichert wird nur der Name). Android: genauer und Hintergrund-Standort sind blockiert.
+  - Countdown: Datum und Uhrzeit wählen (bis 1 Jahr). Quiz: 2–4 Antworten, Buchstabe antippen = richtige Antwort. Regler: Frage + eines von 8 Emojis.
+- Viewer: Quiz antippen → sofort grün/rot (Vibration), Regler ziehen (Story pausiert dabei) → Durchschnitt. Link antippen → „Link öffnen? Du verlässt Grow und öffnest example.com“ mit Öffnen / Abbrechen / Story melden. Standort öffnet Apple/Google Maps mit dem Ortsnamen. Countdown zählt live, danach „Beendet“.
+- Eigene Story: Quiz zeigt Prozente und die richtige Antwort, Regler Anzahl und Durchschnitt; antippen öffnet die Zuschauerliste mit den neuen Tabs **Quiz** (wer was, ✓/✗, „x von y richtig“) und **Regler** (wer wie viel %).
+- Gerätetest (nach Migration S22b + API-Deploy, A und B):
+  1. A: Story mit Bildunterschrift, Hashtag, Standort (eingetippt), Link `example.com`, Countdown morgen, Quiz (richtig = B), Regler → teilen. Link `bit.ly/x` → Hinweis, „Fertig“ gesperrt.
+  2. B öffnet: Bildunterschrift unten, Countdown zählt. Quiz falsch antippen → rot + richtige grün. Regler ziehen → Durchschnitt. Link → Rückfrage mit Domain → öffnet Browser. Standort → Karten-App.
+  3. A: Prozente am Quiz, Regler „1 Antwort“; Tabs Quiz/Regler zeigen B.
+  4. Nativer Build: „Orte in meiner Nähe vorschlagen“ → Abfrage „Beim Verwenden der App“ → Vorschläge (Straße/Viertel/Stadt). Ablehnen → Hinweis, Eintippen geht weiter.
+  5. Alte App-Version: Story von A öffnet ohne Absturz, neue Sticker fehlen einfach.
+
 **Nächste Schritte (Vorschlag, je eigenes Ticket, Fragen an den Gründer offen)**
-- **S22b Story-Bildunterschrift** („Bildunterschrift hinzufügen …“ unten auf der Story): braucht ein neues API-Feld (`caption`, geprüft wie Kommentare) und eine Migration.
-- **S22c Weitere Sticker:** Hashtag, Countdown, Quiz, Emoji-Regler; Standort und Link nur nach Entscheidung (Link = Moderationsrisiko). Quiz und Regler brauchen Stimmen-Tabellen (Migration).
 - **S22d Beitrags-Flow wie Instagram:** Galerie mit großer Vorschau und Mehrfachauswahl → Bearbeiten (Zuschneiden 1:1 / 4:5 / Original mit `expo-image-manipulator`, schon im Build) → Details (Bildunterschrift, Personen markieren, Kommentare). **Filter** und Helligkeit/Kontrast brauchen ein neues natives Modul (z. B. Skia) und damit einen nativen Build.
 - **Musik** bleibt bei S17c (Lizenz).

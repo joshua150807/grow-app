@@ -8,7 +8,7 @@ import { STORY_EMOJIS, timeLabel } from '../utils/storyState';
 
 /**
  * Sticker sheet of the story editor: sticker tiles that look like the sticker they add, then emojis.
- * `onSticker(type)` for time / mention / poll / question, `onEmoji(emoji)` for an emoji.
+ * `onSticker(type)` for every sticker type (S17b, S22b), `onEmoji(emoji)` for an emoji.
  */
 export default function StoryStickerTray({ onClose, onSticker, onEmoji }) {
   const insets = useSafeAreaInsets();
@@ -18,6 +18,12 @@ export default function StoryStickerTray({ onClose, onSticker, onEmoji }) {
     { type: 'mention', label: '@Erwähnung', content: <Text style={styles.tileGold}>@ERWÄHNUNG</Text> },
     { type: 'poll', label: 'Umfrage', content: <TileWithIcon icon="stats-chart" text="UMFRAGE" /> },
     { type: 'question', label: 'Frage', content: <TileWithIcon icon="help-circle" text="FRAGEN" /> },
+    { type: 'location', label: 'Standort', content: <TileWithIcon icon="location-sharp" text="STANDORT" /> },
+    { type: 'link', label: 'Link', content: <TileWithIcon icon="link" text="LINK" /> },
+    { type: 'hashtag', label: 'Hashtag', content: <Text style={styles.tileGold}>#HASHTAG</Text> },
+    { type: 'quiz', label: 'Quiz', content: <TileWithIcon icon="school" text="QUIZ" /> },
+    { type: 'slider', label: 'Emoji-Regler', content: <Text style={styles.sliderTile}>😍 ━━━</Text> },
+    { type: 'countdown', label: 'Countdown', content: <TileWithIcon icon="hourglass" text="COUNTDOWN" /> },
   ];
 
   return (
@@ -82,6 +88,7 @@ const styles = StyleSheet.create({
   },
   timeTile: { color: '#111111', fontSize: sf(17), fontWeight: '900', fontVariant: ['tabular-nums'] },
   tileGold: { color: COLORS.gold, fontSize: sf(13), fontWeight: '900', letterSpacing: 0.3 },
+  sliderTile: { color: COLORS.gold, fontSize: sf(14), fontWeight: '900' },
   iconTile: { flexDirection: 'row', alignItems: 'center', gap: s(4) },
   section: { color: COLORS.textDim, fontSize: sf(12), fontWeight: '800', marginTop: sv(22), marginBottom: sv(6), textTransform: 'uppercase', letterSpacing: 0.6 },
   emojis: { flexDirection: 'row', flexWrap: 'wrap' },

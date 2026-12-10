@@ -61,6 +61,28 @@ export function normalizeOverlay(raw) {
     return { ...base, type: 'poll', question: typeof raw.question === 'string' ? raw.question : '', options };
   }
   if (raw.type === 'question' && text(raw.prompt)) return { ...base, type: 'question', prompt: raw.prompt };
+  // S22b: caption (always drawn at the bottom) and the new stickers.
+  if (raw.type === 'caption' && text(raw.text)) return { type: 'caption', text: raw.text, x: 0.5, y: 1, scale: 1, rotation: 0 };
+  if (raw.type === 'hashtag' && text(raw.tag)) return { ...base, type: 'hashtag', tag: raw.tag.replace(/^#/, '') };
+  if (raw.type === 'countdown' && text(raw.title) && Number.isFinite(Date.parse(raw.ends_at))) {
+    return { ...base, type: 'countdown', title: raw.title, endsAt: raw.ends_at };
+  }
+  if (raw.type === 'link' && typeof raw.url === 'string' && /^https:\/\//i.test(raw.url)) {
+    return { ...base, type: 'link', url: raw.url, label: typeof raw.label === 'string' ? raw.label : '' };
+  }
+  if (raw.type === 'location' && text(raw.name)) {
+    return { ...base, type: 'location', name: raw.name, locality: typeof raw.locality === 'string' ? raw.locality : '' };
+  }
+  if (raw.type === 'quiz' && Array.isArray(raw.options)) {
+    const options = raw.options.filter((option) => text(option)).slice(0, 4);
+    if (options.length < 2) return null;
+    // Viewers only get the right answer after answering (the API leaves it out before).
+    const correct = Number.isInteger(raw.correct) && raw.correct >= 0 && raw.correct < options.length ? raw.correct : null;
+    return { ...base, type: 'quiz', question: typeof raw.question === 'string' ? raw.question : '', options, correct };
+  }
+  if (raw.type === 'slider' && text(raw.emoji)) {
+    return { ...base, type: 'slider', question: typeof raw.question === 'string' ? raw.question : '', emoji: raw.emoji };
+  }
   // S17b-2: drawings cover the whole story; position fields are not used.
   if (raw.type === 'drawing') {
     const strokes = normalizeDrawingStrokes(raw.strokes);
@@ -84,6 +106,51 @@ export function normalizeQuestionState(raw) {
     myAnswerCount: count(raw.my_answer_count),
     canAnswer: raw.can_answer === true,
     answerCount: raw.answer_count === null || raw.answer_count === undefined ? null : count(raw.answer_count),
+  };
+}
+
+const optionalIndex = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
+const optionalPercent = (value) => (Number.isFinite(Number(value)) && value !== null && value !== undefined ? Math.min(100, Math.max(0, Math.round(Number(value)))) : null);
+
+/** S22b: quiz state; `correct` after answering (author: always), results for the author only. */
+export function normalizeQuizState(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const results = raw.results && Array.isArray(raw.results.counts)
+    ? { counts: raw.results.counts.map(count), total: count(raw.results.total) }
+    : null;
+  return { myAnswer: optionalIndex(raw.my_answer), correct: optionalIndex(raw.correct), results };
+}
+
+/** S22b: slider state; average after answering (author: always), count for the author only. */
+export function normalizeSliderState(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  return {
+    myValue: optionalPercent(raw.my_value),
+    average: optionalPercent(raw.average),
+    count: raw.count === null || raw.count === undefined ? null : count(raw.count),
+  };
+}
+
+export function normalizeQuizAnswer(payload) {
+  if (!Number.isInteger(payload?.my_answer) || !Number.isInteger(payload?.correct)) throw new SocialResponseError();
+  return { myAnswer: payload.my_answer, correct: payload.correct };
+}
+
+export function normalizeSliderVote(payload) {
+  const myValue = optionalPercent(payload?.my_value);
+  if (myValue === null) throw new SocialResponseError();
+  return { myValue, average: optionalPercent(payload.average) ?? myValue };
+}
+
+/** S22b: who answered the quiz or slider (author only). */
+export function normalizeResponders(payload) {
+  if (!Array.isArray(payload?.responders)) throw new SocialResponseError();
+  return {
+    responders: payload.responders.map((raw) => {
+      const author = normalizeAuthor(raw);
+      return author && Number.isInteger(raw.value) ? { ...author, value: raw.value, answeredAt: text(raw.answered_at) } : null;
+    }).filter(Boolean),
+    nextCursor: text(payload.next_cursor),
   };
 }
 
@@ -123,6 +190,9 @@ export function normalizeStoryData(raw) {
     // S17b: null without the sticker (and on older APIs).
     poll: normalizePollState(raw.poll),
     question: normalizeQuestionState(raw.question),
+    // S22b: null without the sticker (and on older APIs).
+    quiz: normalizeQuizState(raw.quiz),
+    slider: normalizeSliderState(raw.slider),
   };
 }
 

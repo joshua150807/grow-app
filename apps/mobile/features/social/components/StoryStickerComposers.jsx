@@ -17,7 +17,7 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 250;
 
-function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
+export function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
   // Below the status bar / notch: a fixed offset hid the buttons behind the Dynamic Island.
   const insets = useSafeAreaInsets();
   return (

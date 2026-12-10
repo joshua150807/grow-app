@@ -4,8 +4,20 @@ import { sf } from '../../../constants/layout';
 import StoryDrawingLayer from './StoryDrawingLayer';
 import StorySticker from './StorySticker';
 
-const STICKERS = new Set(['time', 'mention', 'poll', 'question']);
-const INTERACTIVE = new Set(['mention', 'poll', 'question']);
+const STICKERS = new Set(['time', 'mention', 'poll', 'question', 'hashtag', 'location', 'link', 'countdown', 'quiz', 'slider']);
+const INTERACTIVE = new Set(['mention', 'poll', 'question', 'location', 'link', 'quiz', 'slider']);
+/** Not positioned like the other layers: the drawing covers the story, the caption sits at the bottom. */
+const UNPOSITIONED = new Set(['drawing', 'caption']);
+
+/** S22b: the caption at the bottom of the story (also used by the editor). */
+export function StoryCaption({ text, boxWidth }) {
+  if (!text) return null;
+  return (
+    <View pointerEvents="none" style={[styles.caption, { paddingHorizontal: boxWidth * 0.05, paddingBottom: boxWidth * 0.05 }]}>
+      <Text style={[styles.captionText, { fontSize: sf(Math.max(13, boxWidth * 0.038)) }]} numberOfLines={4}>{text}</Text>
+    </View>
+  );
+}
 
 export const TEXT_FONT_STYLES = {
   classic: { fontWeight: '700' },
@@ -50,10 +62,12 @@ export default function StoryOverlayLayer({ overlays, width, height, interaction
   if (!overlays?.length || !width || !height) return null;
   // S17b-2: the drawing lies under all other layers, so stickers stay tappable.
   const drawing = overlays.find((overlay) => overlay.type === 'drawing');
+  const caption = overlays.find((overlay) => overlay.type === 'caption');
   return (
     <View pointerEvents={interaction ? 'box-none' : 'none'} style={StyleSheet.absoluteFill}>
       {drawing ? <StoryDrawingLayer strokes={drawing.strokes} width={width} height={height} /> : null}
-      {overlays.filter((overlay) => overlay.type !== 'drawing').map((overlay, index) => (
+      {caption ? <StoryCaption text={caption.text} boxWidth={width} /> : null}
+      {overlays.filter((overlay) => !UNPOSITIONED.has(overlay.type)).map((overlay, index) => (
         <View
           key={overlay.id ?? index}
           pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
@@ -76,5 +90,7 @@ const styles = StyleSheet.create({
   anchor: { position: 'absolute', height: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   text: { textAlign: 'center' },
   boxed: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, overflow: 'hidden' },
+  caption: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 24, backgroundColor: 'rgba(0,0,0,0.28)' },
+  captionText: { color: '#FFFFFF', fontWeight: '600', textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   shadow: { textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
 });

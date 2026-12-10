@@ -7,6 +7,9 @@ import {
   normalizeAnswerResult,
   normalizePollVoters,
   normalizeQuestionAnswers,
+  normalizeQuizAnswer,
+  normalizeResponders,
+  normalizeSliderVote,
   normalizeStory,
   normalizeStoryList,
   normalizeTray,
@@ -126,4 +129,17 @@ export function getQuestionAnswers(storyId, cursor = null) {
 
 export function deleteQuestionAnswer(storyId, answerId) {
   return requestApiV1(`/v1/social/stories/${id(storyId)}/question/answers/${id(answerId)}`, { method: 'DELETE' }, ignore);
+}
+
+// S22b: quiz and emoji slider. Answers are final; the author sees who answered what.
+export function answerQuiz(storyId, option) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/quiz/answer`, { method: 'PUT', body: { option } }, normalizeQuizAnswer);
+}
+
+export function voteSlider(storyId, value) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/slider/vote`, { method: 'PUT', body: { value } }, normalizeSliderVote);
+}
+
+export function getStickerResponses(storyId, sticker, cursor = null) {
+  return requestApiV1(`/v1/social/stories/${id(storyId)}/responses`, { query: { sticker, ...(cursor ? { cursor } : {}) } }, normalizeResponders);
 }

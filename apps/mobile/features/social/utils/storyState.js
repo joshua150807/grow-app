@@ -16,6 +16,20 @@ export const TEXT_ALIGNS = ['center', 'left', 'right'];
 export const MAX_OVERLAY_TEXT = 150;
 export const MAX_REPLY_LENGTH = 500;
 export const MAX_HIGHLIGHT_TITLE = 30;
+// S22b: caption and the new stickers (the API checks the same).
+export const MAX_STORY_CAPTION = 300;
+export const MAX_STORY_HASHTAGS = 10;
+export const MAX_HASHTAG_LENGTH = 30;
+export const MAX_COUNTDOWN_TITLE = 40;
+export const MAX_COUNTDOWN_DAYS = 365;
+export const MAX_LINK_LABEL = 30;
+export const MAX_LINK_URL = 500;
+export const MAX_LOCATION_NAME = 60;
+export const MIN_QUIZ_OPTIONS = 2;
+export const MAX_QUIZ_OPTIONS = 4;
+export const MAX_SLIDER_QUESTION = 80;
+export const SLIDER_EMOJIS = ['😍', '🔥', '💪', '😂', '😮', '🥵', '💯', '❤️'];
+const ONE_OF = { caption: 'Bildunterschrift', countdown: 'Countdown', link: 'Link', location: 'Standort', quiz: 'Quiz', slider: 'Emoji-Regler' };
 
 export const TEXT_COLORS = ['#FFFFFF', '#111111', '#E7C98A', '#FF5A5F', '#FF9F43', '#FFD93D', '#7CD992', '#4FC3F7', '#3D5AFE', '#B388FF', '#FF6FB5', '#8D6E63'];
 export const TEXT_FONTS = ['classic', 'bold', 'serif', 'mono'];
@@ -155,9 +169,109 @@ export function createQuestionOverlay(prompt) {
   return { id: localId(), type: 'question', prompt: value, x: 0.5, y: 0.6, scale: 1, rotation: 0 };
 }
 
+/** S22b: "#Beintag" → "Beintag"; null when it is no valid hashtag. */
+export function cleanHashtag(value) {
+  const tag = `${value ?? ''}`.trim().replace(/^#+/, '').replace(/\s+/g, '_');
+  return new RegExp(`^[\\p{L}\\p{N}_]{1,${MAX_HASHTAG_LENGTH}}$`, 'u').test(tag) ? tag : null;
+}
+
+export function createHashtagOverlay(value) {
+  const tag = cleanHashtag(value);
+  return tag ? { id: localId(), type: 'hashtag', tag, x: 0.5, y: 0.5, scale: 1, rotation: 0 } : null;
+}
+
+/** S22b: the countdown must end in the future, at most a year ahead. */
+export function countdownProblem(endsAt, now = Date.now()) {
+  const end = endsAt instanceof Date ? endsAt.getTime() : Date.parse(endsAt);
+  if (!Number.isFinite(end) || end <= now + 60_000) return 'Der Countdown muss in der Zukunft enden.';
+  if (end > now + MAX_COUNTDOWN_DAYS * 86_400_000) return `Der Countdown kann höchstens ${MAX_COUNTDOWN_DAYS} Tage dauern.`;
+  return null;
+}
+
+export function createCountdownOverlay(title, endsAt) {
+  const value = `${title ?? ''}`.trim().slice(0, MAX_COUNTDOWN_TITLE);
+  const date = endsAt instanceof Date ? endsAt : new Date(endsAt);
+  if (!value || countdownProblem(date)) return null;
+  return { id: localId(), type: 'countdown', title: value, endsAt: date.toISOString(), x: 0.5, y: 0.55, scale: 1, rotation: 0 };
+}
+
+/** S22b: what is left of a countdown, split for the sticker; null once it ended. */
+export function countdownParts(endsAt, now = Date.now()) {
+  const left = Date.parse(endsAt) - now;
+  if (!Number.isFinite(left) || left <= 0) return null;
+  const minutes = Math.floor(left / 60_000);
+  return { days: Math.floor(minutes / 1440), hours: Math.floor((minutes % 1440) / 60), minutes: minutes % 60 };
+}
+
+// Mirrors the API check (storyLinks.ts) so people get a clear message before sharing.
+const LINK_SHORTENERS = ['bit.ly', 'bitly.com', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly', 'cutt.ly', 'rebrand.ly', 'shorturl.at', 'rb.gy', 'tiny.cc', 'v.gd', 'lnkd.in', 't.ly', 's.id', 'linktr.ee', 'tr.ee', 'grabify.link', 'iplogger.org'];
+const LOCAL_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.home', '.corp', '.test', '.example', '.invalid', '.onion'];
+
+/** S22b: { url, host } for a link people typed (https added when missing), or { problem }. */
+export function checkLink(raw) {
+  const value = `${raw ?? ''}`.trim();
+  if (!value) return { problem: 'Bitte gib einen Link ein.' };
+  if (value.length > MAX_LINK_URL) return { problem: 'Der Link ist zu lang.' };
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`;
+  const match = /^https:\/\/([^/?#]+)(.*)$/i.exec(withScheme);
+  if (!match) return { problem: withScheme.toLowerCase().startsWith('http:') ? 'Nur sichere Links (https) sind erlaubt.' : 'Das ist kein gültiger Link.' };
+  const authority = match[1];
+  if (authority.includes('@')) return { problem: 'Links mit Anmeldedaten sind nicht erlaubt.' };
+  const [hostPart, port] = authority.split(':');
+  if (port && port !== '443') return { problem: 'Links mit Port sind nicht erlaubt.' };
+  const host = hostPart.toLowerCase().replace(/\.$/, '');
+  if (!/^[a-z0-9.-]+$/i.test(host) && !/^[\p{L}\p{N}.-]+$/u.test(host)) return { problem: 'Das ist kein gültiger Link.' };
+  if (!host.includes('.') || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))) return { problem: 'Nur Links zu öffentlichen Websites sind erlaubt.' };
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return { problem: 'Links zu IP-Adressen sind nicht erlaubt.' };
+  if (LINK_SHORTENERS.some((domain) => host === domain || host.endsWith(`.${domain}`))) return { problem: 'Kurzlinks sind nicht erlaubt. Bitte nutze den vollständigen Link.' };
+  return { url: `https://${host}${port ? `:${port}` : ''}${match[2].split('#')[0]}`, host };
+}
+
+/** "www.example.com" → "example.com" (shown on the sticker and before opening). */
+export function linkHost(url) {
+  const match = /^https:\/\/([^/?#:]+)/i.exec(`${url ?? ''}`);
+  return match ? match[1].toLowerCase().replace(/^www\./, '') : '';
+}
+
+export function createLinkOverlay(raw, label = '') {
+  const check = checkLink(raw);
+  if (check.problem) return null;
+  return { id: localId(), type: 'link', url: check.url, label: `${label ?? ''}`.trim().slice(0, MAX_LINK_LABEL), x: 0.5, y: 0.62, scale: 1, rotation: 0 };
+}
+
+export function createLocationOverlay(name, locality = '') {
+  const value = `${name ?? ''}`.trim().slice(0, MAX_LOCATION_NAME);
+  if (!value) return null;
+  return { id: localId(), type: 'location', name: value, locality: `${locality ?? ''}`.trim().slice(0, MAX_LOCATION_NAME), x: 0.5, y: 0.35, scale: 1, rotation: 0 };
+}
+
+/** S22b: 2-4 answers, `correct` = index in the given list (empty answers are dropped). */
+export function createQuizOverlay(question, options, correct) {
+  const entries = (Array.isArray(options) ? options : []).map((option, index) => ({ text: `${option ?? ''}`.trim().slice(0, MAX_POLL_OPTION), index }));
+  const kept = entries.filter((entry) => entry.text).slice(0, MAX_QUIZ_OPTIONS);
+  const right = kept.findIndex((entry) => entry.index === correct);
+  if (kept.length < MIN_QUIZ_OPTIONS || right < 0) return null;
+  return {
+    id: localId(), type: 'quiz', question: `${question ?? ''}`.trim().slice(0, MAX_POLL_QUESTION),
+    options: kept.map((entry) => entry.text), correct: right, x: 0.5, y: 0.6, scale: 1, rotation: 0,
+  };
+}
+
+export function createSliderOverlay(question, emoji) {
+  if (!emoji) return null;
+  return { id: localId(), type: 'slider', question: `${question ?? ''}`.trim().slice(0, MAX_SLIDER_QUESTION), emoji, x: 0.5, y: 0.6, scale: 1, rotation: 0 };
+}
+
+/** S22b: the caption is no layer people move; it lives next to the layers and is drawn at the bottom. */
+export function cleanCaption(value) {
+  return `${value ?? ''}`.replace(/\s+$/g, '').replace(/^\s+/g, '').slice(0, MAX_STORY_CAPTION);
+}
+
 /** Why a sticker cannot be added right now (null = it can). */
 export function stickerProblem(list, type, userId = null) {
   if (list.length >= MAX_STORY_OVERLAYS) return `Höchstens ${MAX_STORY_OVERLAYS} Ebenen pro Story.`;
+  if (ONE_OF[type] && list.some((item) => item.type === type)) return `Pro Story geht ein ${ONE_OF[type]}-Sticker.`;
+  if (type === 'hashtag' && list.filter((item) => item.type === 'hashtag').length >= MAX_STORY_HASHTAGS) return `Höchstens ${MAX_STORY_HASHTAGS} Hashtags pro Story.`;
   if (type === 'poll' && list.some((item) => item.type === 'poll')) return 'Pro Story geht eine Umfrage.';
   if (type === 'question' && list.some((item) => item.type === 'question')) return 'Pro Story geht ein Frage-Sticker.';
   if (type === 'mention') {
@@ -223,6 +337,14 @@ export function toApiOverlays(list) {
       case 'mention': return { type: 'mention', user_id: item.userId, username: item.username, ...base };
       case 'poll': return { type: 'poll', question: `${item.question ?? ''}`.trim(), options: item.options, ...base };
       case 'question': return { type: 'question', prompt: `${item.prompt ?? ''}`.trim(), ...base };
+      // S22b
+      case 'caption': return { type: 'caption', text: cleanCaption(item.text) };
+      case 'hashtag': return { type: 'hashtag', tag: cleanHashtag(item.tag) ?? '', ...base };
+      case 'countdown': return { type: 'countdown', title: `${item.title ?? ''}`.trim(), ends_at: item.endsAt, ...base };
+      case 'link': return { type: 'link', url: item.url, label: `${item.label ?? ''}`.trim(), ...base };
+      case 'location': return { type: 'location', name: `${item.name ?? ''}`.trim(), locality: `${item.locality ?? ''}`.trim(), ...base };
+      case 'quiz': return { type: 'quiz', question: `${item.question ?? ''}`.trim(), options: item.options, correct: item.correct, ...base };
+      case 'slider': return { type: 'slider', question: `${item.question ?? ''}`.trim(), emoji: item.emoji, ...base };
       default: return {
         type: 'text', text: `${item.text}`.trim().slice(0, MAX_OVERLAY_TEXT),
         color: item.color, background: item.background, font: item.font,
@@ -239,6 +361,13 @@ export function toApiOverlays(list) {
       case 'poll': return Array.isArray(item.options) && item.options.length >= MIN_POLL_OPTIONS;
       case 'question': return Boolean(item.prompt);
       case 'drawing': return item.strokes.length > 0;
+      case 'caption': return Boolean(item.text);
+      case 'hashtag': return Boolean(item.tag);
+      case 'countdown': return Boolean(item.title) && Number.isFinite(Date.parse(item.ends_at));
+      case 'link': return /^https:\/\//.test(item.url ?? '');
+      case 'location': return Boolean(item.name);
+      case 'quiz': return Array.isArray(item.options) && item.options.length >= MIN_QUIZ_OPTIONS && Number.isInteger(item.correct) && item.correct < item.options.length;
+      case 'slider': return Boolean(item.emoji);
       default: return Boolean(item.text);
     }
   });

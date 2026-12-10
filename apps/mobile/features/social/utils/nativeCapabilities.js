@@ -26,6 +26,7 @@ export const loadViewShot = () => load('viewShot', () => require('react-native-v
 export const loadMediaLibrary = () => load('mediaLibrary', () => require('expo-media-library'));
 export const loadFileSystem = () => load('fileSystem', () => require('expo-file-system'));
 export const loadCamera = () => load('camera', () => require('expo-camera'));
+export const loadLocation = () => load('location', () => require('expo-location'));
 /* eslint-enable global-require */
 
 export function canDraw() {
@@ -43,6 +44,12 @@ export function canSave(kind = 'image') {
 export function canUseCamera() {
   const camera = loadCamera();
   return Boolean(camera?.CameraView && camera?.requestCameraPermissionsAsync);
+}
+
+/** S22b: place suggestions from the current position (expo-location). Without it: typing only. */
+export function canLocate() {
+  const location = loadLocation();
+  return Boolean(location?.requestForegroundPermissionsAsync && location?.reverseGeocodeAsync);
 }
 
 /** Tests only. */

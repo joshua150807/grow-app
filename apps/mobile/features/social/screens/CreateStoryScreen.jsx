@@ -24,6 +24,16 @@ import DraggableOverlay from '../components/DraggableOverlay';
 import { DrawingSurface, DrawingToolbar, DrawingTopBar } from '../components/DrawingCanvas';
 import StoryDrawingLayer from '../components/StoryDrawingLayer';
 import { MentionPicker, PollComposer, QuestionComposer } from '../components/StoryStickerComposers';
+import {
+  CaptionComposer,
+  CountdownComposer,
+  HashtagComposer,
+  LinkComposer,
+  LocationComposer,
+  QuizComposer,
+  SliderComposer,
+} from '../components/StoryMoreComposers';
+import { StoryCaption } from '../components/StoryOverlayLayer';
 import PostVideo from '../components/PostVideo';
 import StoryCamera from '../components/StoryCamera';
 import StoryEditorToolbar from '../components/StoryEditorToolbar';
@@ -38,6 +48,13 @@ import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../s
 import {
   MAX_STORY_OVERLAYS,
   addOverlay,
+  cleanCaption,
+  createCountdownOverlay,
+  createHashtagOverlay,
+  createLinkOverlay,
+  createLocationOverlay,
+  createQuizOverlay,
+  createSliderOverlay,
   createEmojiOverlay,
   createMentionOverlay,
   createPollOverlay,
@@ -79,6 +96,7 @@ export default function CreateStoryScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const [guides, setGuides] = useState(NO_GUIDES);
   const [composer, setComposer] = useState(null);
+  const [caption, setCaption] = useState('');
   const [dragging, setDragging] = useState(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(null);
@@ -128,6 +146,7 @@ export default function CreateStoryScreen() {
     setAsset(null);
     setOverlays([]);
     setStrokes([]);
+    setCaption('');
     setBrush(null);
     setEditing(null);
     setComposer(null);
@@ -162,8 +181,12 @@ export default function CreateStoryScreen() {
     }
   }, [accept]);
 
-  const layerCount = overlays.length + (strokes.length > 0 ? 1 : 0);
-  const allOverlays = useCallback(() => (strokes.length ? [...overlays, { id: 'drawing', type: 'drawing', strokes }] : overlays), [overlays, strokes]);
+  const layerCount = overlays.length + (strokes.length > 0 ? 1 : 0) + (caption ? 1 : 0);
+  const allOverlays = useCallback(() => [
+    ...overlays,
+    ...(strokes.length ? [{ id: 'drawing', type: 'drawing', strokes }] : []),
+    ...(caption ? [{ id: 'caption', type: 'caption', text: caption }] : []),
+  ], [caption, overlays, strokes]);
 
   const startDrawing = useCallback(() => {
     if (!strokes.length && overlays.length >= MAX_STORY_OVERLAYS) return;
@@ -241,6 +264,17 @@ export default function CreateStoryScreen() {
     else if (type === 'mention') setComposer({ type: 'mention' });
     else if (type === 'poll') setComposer({ type: 'poll', id: null, question: '', options: ['Ja', 'Nein'] });
     else if (type === 'question') setComposer({ type: 'question', id: null, prompt: 'Stell mir eine Frage' });
+    // S22b
+    else if (type === 'hashtag') setComposer({ type: 'hashtag', id: null, tag: '' });
+    else if (type === 'location') setComposer({ type: 'location' });
+    else if (type === 'link') setComposer({ type: 'link', id: null, url: '', label: '' });
+    else if (type === 'quiz') setComposer({ type: 'quiz', id: null, question: '', options: ['', ''], correct: 0 });
+    else if (type === 'slider') setComposer({ type: 'slider', id: null, question: '', emoji: '😍' });
+    else if (type === 'countdown') {
+      const tomorrow = new Date(Date.now() + 86_400_000);
+      tomorrow.setMinutes(0, 0, 0);
+      setComposer({ type: 'countdown', id: null, title: '', endsAt: tomorrow });
+    }
   }, [overlays]);
 
   const tapOverlay = useCallback((overlay) => {
@@ -248,22 +282,46 @@ export default function CreateStoryScreen() {
     else if (overlay.type === 'time') change(overlay.id, { style: overlay.style === 'pill' ? 'digital' : 'pill' });
     else if (overlay.type === 'poll') setComposer({ type: 'poll', id: overlay.id, question: overlay.question, options: [...overlay.options] });
     else if (overlay.type === 'question') setComposer({ type: 'question', id: overlay.id, prompt: overlay.prompt });
+    else if (overlay.type === 'hashtag') setComposer({ type: 'hashtag', id: overlay.id, tag: overlay.tag });
+    else if (overlay.type === 'link') setComposer({ type: 'link', id: overlay.id, url: overlay.url, label: overlay.label });
+    else if (overlay.type === 'quiz') setComposer({ type: 'quiz', id: overlay.id, question: overlay.question, options: [...overlay.options], correct: overlay.correct });
+    else if (overlay.type === 'slider') setComposer({ type: 'slider', id: overlay.id, question: overlay.question, emoji: overlay.emoji });
+    else if (overlay.type === 'countdown') setComposer({ type: 'countdown', id: overlay.id, title: overlay.title, endsAt: new Date(overlay.endsAt) });
   }, [change, openTextEditor]);
 
   const finishComposer = useCallback(() => {
     if (!composer) return;
-    const made = composer.type === 'poll'
-      ? createPollOverlay(composer.question, composer.options)
-      : composer.type === 'question' ? createQuestionOverlay(composer.prompt) : null;
+    if (composer.type === 'caption') {
+      setCaption(cleanCaption(composer.text));
+      setComposer(null);
+      return;
+    }
+    const builders = {
+      poll: () => createPollOverlay(composer.question, composer.options),
+      question: () => createQuestionOverlay(composer.prompt),
+      hashtag: () => createHashtagOverlay(composer.tag),
+      link: () => createLinkOverlay(composer.url, composer.label),
+      quiz: () => createQuizOverlay(composer.question, composer.options, composer.correct),
+      slider: () => createSliderOverlay(composer.question, composer.emoji),
+      countdown: () => createCountdownOverlay(composer.title, composer.endsAt),
+    };
+    const made = builders[composer.type]?.() ?? null;
     if (!made) return;
     if (composer.id) {
-      const patch = made.type === 'poll' ? { question: made.question, options: made.options } : { prompt: made.prompt };
-      setOverlays((list) => updateOverlay(list, composer.id, patch));
+      // Editing keeps position, size and rotation; only the content changes.
+      const { id: _id, x: _x, y: _y, scale: _scale, rotation: _rotation, ...content } = made;
+      setOverlays((list) => updateOverlay(list, composer.id, content));
     } else {
       setOverlays((list) => addOverlay(list, made));
     }
     setComposer(null);
   }, [composer]);
+
+  const pickLocation = useCallback((place) => {
+    const made = createLocationOverlay(place.name, place.locality);
+    if (made) setOverlays((list) => addOverlay(list, made));
+    setComposer(null);
+  }, []);
 
   const pickMention = useCallback((user) => {
     const problem = stickerProblem(overlays, 'mention', user.id);
@@ -310,6 +368,7 @@ export default function CreateStoryScreen() {
         setAsset(null);
         setOverlays([]);
         setStrokes([]);
+        setCaption('');
       }
       Alert.alert('Story nicht geteilt', getCommunityErrorMessage(err, 'Die Story konnte nicht geteilt werden. Bitte versuch es erneut.'));
     } finally {
@@ -322,12 +381,12 @@ export default function CreateStoryScreen() {
     if (busy) return;
     if (!asset) { router.back(); return; }
     const leave = cameraAvailable ? backToCamera : () => router.back();
-    if (!overlays.length && !strokes.length) { leave(); return; }
+    if (!overlays.length && !strokes.length && !caption) { leave(); return; }
     Alert.alert('Story verwerfen?', 'Deine Auswahl und alle Ebenen gehen verloren.', [
       { text: 'Weiter bearbeiten', style: 'cancel' },
       { text: 'Verwerfen', style: 'destructive', onPress: leave },
     ]);
-  }, [asset, backToCamera, busy, cameraAvailable, overlays.length, strokes.length]);
+  }, [asset, backToCamera, busy, cameraAvailable, caption, overlays.length, strokes.length]);
 
   if (!asset && cameraAvailable) {
     return (
@@ -398,6 +457,20 @@ export default function CreateStoryScreen() {
             accessibilityLabel="Tippen, um Text zu schreiben"
           />
           {strokes.length ? <StoryDrawingLayer strokes={strokes} width={boxWidth} height={boxHeight} /> : null}
+          {caption && composer?.type !== 'caption' ? <StoryCaption text={caption} boxWidth={boxWidth} /> : null}
+          {/* S22b: caption at the bottom ("Bildunterschrift hinzufügen …"); under the layers, so they stay draggable. */}
+          {!capturing && !dragging && !brush && !busy ? (
+            <Pressable
+              onPress={() => setComposer({ type: 'caption', text: caption })}
+              disabled={!caption && full}
+              style={[styles.captionTap, caption ? styles.captionTapFilled : null]}
+              hitSlop={s(6)}
+              accessibilityRole="button"
+              accessibilityLabel={caption ? 'Bildunterschrift bearbeiten' : 'Bildunterschrift hinzufügen'}
+            >
+              {caption ? null : <Text style={styles.captionPlaceholder}>Bildunterschrift hinzufügen …</Text>}
+            </Pressable>
+          ) : null}
           {overlays.filter((overlay) => overlay.id !== editing?.id).map((overlay) => (
             <DraggableOverlay
               key={overlay.id}
@@ -519,6 +592,20 @@ export default function CreateStoryScreen() {
         <QuestionComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
       ) : composer?.type === 'mention' ? (
         <MentionPicker onCancel={() => setComposer(null)} onPick={pickMention} />
+      ) : composer?.type === 'hashtag' ? (
+        <HashtagComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
+      ) : composer?.type === 'link' ? (
+        <LinkComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
+      ) : composer?.type === 'location' ? (
+        <LocationComposer onCancel={() => setComposer(null)} onPick={pickLocation} />
+      ) : composer?.type === 'quiz' ? (
+        <QuizComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
+      ) : composer?.type === 'slider' ? (
+        <SliderComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
+      ) : composer?.type === 'countdown' ? (
+        <CountdownComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
+      ) : composer?.type === 'caption' ? (
+        <CaptionComposer value={composer} onChange={setComposer} onCancel={() => setComposer(null)} onDone={finishComposer} />
       ) : null}
     </View>
   );
@@ -534,8 +621,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.42)', alignItems: 'center', justifyContent: 'center',
   },
   toolbar: { position: 'absolute', top: s(12), right: s(12) },
+  captionTap: { position: 'absolute', left: s(16), bottom: sv(14), minHeight: s(36), justifyContent: 'center' },
+  captionTapFilled: { left: 0, right: 0, bottom: 0, height: '14%' },
+  captionPlaceholder: {
+    color: COLORS.white, fontSize: sf(15), fontWeight: '800',
+    textShadowColor: 'rgba(0,0,0,0.7)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
+  },
   fullHint: {
-    position: 'absolute', bottom: sv(14), alignSelf: 'center', color: COLORS.white, fontSize: sf(12), fontWeight: '700',
+    position: 'absolute', top: s(70), alignSelf: 'center', color: COLORS.white, fontSize: sf(12), fontWeight: '700',
     backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: s(12), paddingHorizontal: s(10), paddingVertical: sv(4), overflow: 'hidden',
   },
   guideVertical: { position: 'absolute', top: 0, bottom: 0, left: '50%', width: 1, marginLeft: -0.5, backgroundColor: COLORS.gold },

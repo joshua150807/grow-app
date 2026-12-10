@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -13,12 +13,13 @@ import UserAvatar from '../../community/components/UserAvatar';
 import UserRow from '../../community/components/UserRow';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles } from '../../community/styles/communityStyles';
-import { deleteQuestionAnswer, getPollVoters, getQuestionAnswers, getStoryViewers } from '../services/storyApi';
+import { deleteQuestionAnswer, getPollVoters, getQuestionAnswers, getStickerResponses, getStoryViewers } from '../services/storyApi';
 import { appendUnique } from '../utils/commentList';
-import { parsePollOptions, viewerTabs } from '../utils/storyViewersTabs';
+import { parsePollOptions, parseQuizParam, viewerTabs } from '../utils/storyViewersTabs';
 import { pollPercentages } from '../utils/storyState';
 
-const TAB_LABELS = { viewers: 'Zuschauer', poll: 'Umfrage', answers: 'Antworten' };
+const TAB_LABELS = { viewers: 'Zuschauer', poll: 'Umfrage', answers: 'Antworten', quiz: 'Quiz', slider: 'Regler' };
+const LETTERS = ['A', 'B', 'C', 'D'];
 
 /**
  * Only the author opens this: who has seen the story (S10) and liked it (S18a, heart), and (S17b)
@@ -28,14 +29,18 @@ export default function StoryViewersScreen() {
   const params = useLocalSearchParams();
   const storyId = String(params.storyId);
   const pollOptions = useMemo(() => parsePollOptions(params.pollOptions), [params.pollOptions]);
-  const tabs = useMemo(() => viewerTabs({ hasPoll: pollOptions.length > 0, hasQuestion: params.question === '1' }), [params.question, pollOptions.length]);
+  const quiz = useMemo(() => parseQuizParam(params.quiz), [params.quiz]);
+  const sliderEmoji = typeof params.slider === 'string' && params.slider ? params.slider : null;
+  const tabs = useMemo(() => viewerTabs({
+    hasPoll: pollOptions.length > 0, hasQuestion: params.question === '1', hasQuiz: Boolean(quiz), hasSlider: Boolean(sliderEmoji),
+  }), [params.question, pollOptions.length, quiz, sliderEmoji]);
   const [tab, setTab] = useState(tabs.includes(params.tab) ? params.tab : 'viewers');
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top']}>
       <CommunityTopBar backLabel="Zurück" onBack={() => router.back()} />
       {tabs.length > 1 ? (
-        <View style={styles.tabs} accessibilityRole="tablist">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsScroll} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
           {tabs.map((key) => (
             <Pressable
               key={key}
@@ -47,10 +52,12 @@ export default function StoryViewersScreen() {
               <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>{TAB_LABELS[key]}</Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
       ) : null}
       {tab === 'poll' ? <PollTab storyId={storyId} options={pollOptions} />
         : tab === 'answers' ? <AnswersTab storyId={storyId} />
+          : tab === 'quiz' ? <ResponsesTab storyId={storyId} sticker="quiz" quiz={quiz} />
+            : tab === 'slider' ? <ResponsesTab storyId={storyId} sticker="slider" emoji={sliderEmoji} />
           : <ViewersTab storyId={storyId} />}
     </SafeAreaView>
   );
@@ -215,9 +222,55 @@ function AnswersTab({ storyId }) {
   );
 }
 
+/** S22b: who answered the quiz (✓/✗) or how far each person moved the slider. Author only. */
+function ResponsesTab({ storyId, sticker, quiz = null, emoji = null }) {
+  const loader = useCallback((cursor) => getStickerResponses(storyId, sticker, cursor), [storyId, sticker]);
+  const pick = useCallback((page) => page.responders, []);
+  const { items, loading, error, more } = usePaged(loader, pick, 'Die Antworten konnten nicht geladen werden.');
+  const average = sticker === 'slider' && items.length ? Math.round(items.reduce((sum, item) => sum + item.value, 0) / items.length) : null;
+  const right = sticker === 'quiz' && quiz?.correct !== null ? items.filter((item) => item.value === quiz.correct).length : null;
+  return (
+    <FlatList
+      data={items}
+      keyExtractor={(item) => item.id}
+      contentContainerStyle={communityStyles.contentNoTabBar}
+      ListHeaderComponent={(
+        <View>
+          <Text style={communityStyles.title}>
+            {sticker === 'quiz' ? `Quiz${right !== null && items.length ? ` · ${right} von ${items.length} richtig` : ''}` : `${emoji ?? ''} Regler${average !== null ? ` · Ø ${average} %` : ''}`}
+          </Text>
+          <Text style={styles.privateHint}>Nur du siehst, wer was geantwortet hat.</Text>
+          <ErrorBanner message={error} />
+        </View>
+      )}
+      onEndReached={more}
+      onEndReachedThreshold={0.4}
+      renderItem={({ item }) => {
+        const correct = sticker === 'quiz' && quiz?.correct === item.value;
+        return (
+          <UserRow
+            user={item}
+            subtitle={sticker === 'quiz'
+              ? `${LETTERS[item.value] ?? '?'}: ${quiz?.options?.[item.value] ?? ''}`
+              : `${item.value} %`}
+            onPress={() => router.push(`/user/${item.id}`)}
+            right={sticker === 'quiz'
+              ? <Ionicons name={correct ? 'checkmark-circle' : 'close-circle'} size={s(22)} color={correct ? COLORS.closeFriends : COLORS.errorLight} accessibilityLabel={correct ? 'Richtig' : 'Falsch'} />
+              : <Text style={styles.sliderValue}>{emoji}</Text>}
+          />
+        );
+      }}
+      ListEmptyComponent={!loading && !error ? <ToolStateCard icon={sticker === 'quiz' ? 'school-outline' : 'happy-outline'} title="Noch keine Antworten" /> : null}
+      ListFooterComponent={loading ? <ActivityIndicator color={COLORS.softGold} style={styles.loader} /> : null}
+    />
+  );
+}
+
 const styles = StyleSheet.create({
-  tabs: { flexDirection: 'row', marginHorizontal: s(16), marginBottom: sv(6), borderRadius: s(12), backgroundColor: 'rgba(255,255,255,0.06)', padding: s(3) },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: sv(8), borderRadius: s(10) },
+  tabsScroll: { flexGrow: 0, marginHorizontal: s(16), marginBottom: sv(6) },
+  tabs: { flexGrow: 1, flexDirection: 'row', borderRadius: s(12), backgroundColor: 'rgba(255,255,255,0.06)', padding: s(3) },
+  tab: { flexGrow: 1, alignItems: 'center', paddingVertical: sv(8), paddingHorizontal: s(12), borderRadius: s(10) },
+  sliderValue: { fontSize: sf(22) },
   tabActive: { backgroundColor: COLORS.gold },
   tabText: { color: COLORS.textSecondary, fontSize: sf(13), fontWeight: '800' },
   tabTextActive: { color: COLORS.background },

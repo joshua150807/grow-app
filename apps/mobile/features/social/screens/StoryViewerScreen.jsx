@@ -6,6 +6,7 @@ import {
   Easing,
   Image,
   KeyboardAvoidingView,
+  Linking,
   PanResponder,
   Platform,
   Pressable,
@@ -43,8 +44,10 @@ import {
   unlikeStory,
   updateHighlight,
   votePoll,
+  answerQuiz,
+  voteSlider,
 } from '../services/storyApi';
-import { MAX_ANSWER_LENGTH, MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '../utils/storyState';
+import { MAX_ANSWER_LENGTH, MAX_REPLY_LENGTH, firstUnseenIndex, linkHost, stepIndex, storyDurationMs } from '../utils/storyState';
 import { getStoryQueue, neighborUser, swipeAxis, swipeResult } from '../utils/storyQueue';
 import { viewersParams } from '../utils/storyViewersTabs';
 
@@ -373,6 +376,70 @@ export default function StoryViewerScreen() {
     }
   }, [patchStory, story]);
 
+  // S22b: quiz (the right answer comes back with the answer) and emoji slider.
+  const quizAnswer = useCallback(async (option) => {
+    if (!story?.quiz || story.quiz.myAnswer !== null) return;
+    const storyId = story.id;
+    patchStory(storyId, (item) => ({ quiz: { ...item.quiz, myAnswer: option } }));
+    try {
+      const result = await answerQuiz(storyId, option);
+      patchStory(storyId, (item) => ({
+        quiz: { ...item.quiz, myAnswer: result.myAnswer, correct: result.correct },
+        overlays: item.overlays.map((layer) => (layer.type === 'quiz' ? { ...layer, correct: result.correct } : layer)),
+      }));
+      void Haptics.notificationAsync(result.correct === option ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => null);
+    } catch (err) {
+      if (err?.code === 'ALREADY_VOTED') return;
+      patchStory(storyId, (item) => ({ quiz: { ...item.quiz, myAnswer: null } }));
+      Alert.alert('Nicht gespeichert', getCommunityErrorMessage(err, 'Deine Antwort konnte nicht gespeichert werden.'));
+    }
+  }, [patchStory, story]);
+
+  const slide = useCallback(async (value) => {
+    setPaused(false);
+    if (!story?.slider || story.slider.myValue !== null) return;
+    const storyId = story.id;
+    patchStory(storyId, (item) => ({ slider: { ...item.slider, myValue: value } }));
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => null);
+    try {
+      const result = await voteSlider(storyId, value);
+      patchStory(storyId, (item) => ({ slider: { ...item.slider, myValue: result.myValue, average: result.average } }));
+    } catch (err) {
+      if (err?.code === 'ALREADY_VOTED') return;
+      patchStory(storyId, (item) => ({ slider: { ...item.slider, myValue: null } }));
+      Alert.alert('Nicht gespeichert', getCommunityErrorMessage(err, 'Deine Antwort konnte nicht gespeichert werden.'));
+    }
+  }, [patchStory, story]);
+
+  /** S22b: links leave the app only after a question that shows the domain. */
+  const openLink = useCallback((url) => {
+    const host = linkHost(url);
+    if (!host) return;
+    setPaused(true);
+    Alert.alert('Link öffnen?', `Du verlässt Grow und öffnest ${host}. Öffne nur Links, denen du vertraust.`, [
+      { text: 'Abbrechen', style: 'cancel', onPress: () => setPaused(false) },
+      {
+        text: 'Öffnen',
+        onPress: () => {
+          setPaused(false);
+          Linking.openURL(url).catch(() => Alert.alert('Link nicht geöffnet', 'Der Link konnte nicht geöffnet werden.'));
+        },
+      },
+      ...(story && !story.isOwn ? [{
+        text: 'Story melden',
+        style: 'destructive',
+        onPress: () => { setPaused(false); setReportTarget({ type: 'story', id: story.id, userId: story.author.id, username: story.author.username }); },
+      }] : []),
+    ], { cancelable: true, onDismiss: () => setPaused(false) });
+  }, [story]);
+
+  /** S22b: a place opens the maps app with its name (no position is stored). */
+  const openLocation = useCallback((place) => {
+    const query = encodeURIComponent([place.name, place.locality].filter(Boolean).join(', '));
+    const url = Platform.OS === 'ios' ? `https://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`;
+    Linking.openURL(url).catch(() => null);
+  }, []);
+
   const sendAnswer = useCallback(async () => {
     const body = answerDraft?.text.trim();
     if (!story || !body || answering) return;
@@ -404,6 +471,14 @@ export default function StoryViewerScreen() {
     isOwn: story.isOwn,
     active: story.isActive && story.status === 'published',
     onVote: vote,
+    quiz: story.quiz,
+    slider: story.slider,
+    onQuiz: quizAnswer,
+    onSlide: slide,
+    onSlideStart: () => setPaused(true),
+    onSlideCancel: () => setPaused(false),
+    onLink: openLink,
+    onLocation: openLocation,
     onAnswer: (prompt) => setAnswerDraft({ prompt, text: '' }),
     onMention: (mentionedId) => router.push(`/user/${mentionedId}`),
     onOpenResults: (tab) => router.push({ pathname: '/social/stories/viewers/[storyId]', params: viewersParams(story, tab) }),

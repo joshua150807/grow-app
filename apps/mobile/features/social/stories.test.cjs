@@ -506,3 +506,91 @@ test('S22a editor: text size, centre snapping and the bin', () => {
   assert.ok(state.STORY_EMOJIS.every((emoji) => emoji.length <= 16));
   assert.equal(new Set(state.STORY_EMOJIS).size, state.STORY_EMOJIS.length);
 });
+
+test('S22c: caption and new stickers come from the API and go back to it', () => {
+  const at = { x: 0.4, y: 0.6, scale: 1, rotation: 0 };
+  const story = stories.normalizeStoryData({
+    ...rawStory,
+    overlays: [
+      { type: 'caption', text: 'Neuer PR' },
+      { type: 'hashtag', tag: 'Beintag', ...at },
+      { type: 'countdown', title: 'Wettkampf', ends_at: '2027-01-01T10:00:00Z', ...at },
+      { type: 'countdown', title: 'kaputt', ends_at: 'morgen', ...at },
+      { type: 'link', url: 'https://example.com/plan', label: 'Plan', ...at },
+      { type: 'link', url: 'javascript:alert(1)', ...at },
+      { type: 'location', name: 'Park', locality: 'Köln', ...at },
+      { type: 'quiz', question: 'Q', options: ['A', 'B', 'C'], ...at },
+      { type: 'slider', question: 'Wie hart?', emoji: '🔥', ...at },
+    ],
+    quiz: { my_answer: null, correct: null, results: null },
+    slider: { my_value: 80, average: 64.4, count: null },
+  });
+  assert.deepEqual(story.overlays.map((layer) => layer.type), ['caption', 'hashtag', 'countdown', 'link', 'location', 'quiz', 'slider']);
+  assert.equal(story.overlays.find((layer) => layer.type === 'quiz').correct, null, 'viewers get no answer before answering');
+  assert.equal(story.overlays.find((layer) => layer.type === 'countdown').endsAt, '2027-01-01T10:00:00Z');
+  assert.deepEqual(story.quiz, { myAnswer: null, correct: null, results: null });
+  assert.deepEqual(story.slider, { myValue: 80, average: 64, count: null });
+  assert.equal(stories.normalizeStoryData(rawStory).quiz, null, 'older APIs: no quiz state');
+
+  assert.deepEqual(stories.normalizeQuizAnswer({ my_answer: 1, correct: 2 }), { myAnswer: 1, correct: 2 });
+  assert.throws(() => stories.normalizeQuizAnswer({}));
+  assert.deepEqual(stories.normalizeSliderVote({ my_value: 30, average: 50 }), { myValue: 30, average: 50 });
+  assert.deepEqual(stories.normalizeResponders({ responders: [{ id: 'u', username: 'a', value: 2 }, { id: 'x' }], next_cursor: null }).responders.map((item) => item.value), [2]);
+});
+
+test('S22c: editor helpers for links, hashtags, countdowns and quizzes', () => {
+  assert.deepEqual(state.checkLink('Example.com/plan#oben'), { url: 'https://example.com/plan', host: 'example.com' });
+  assert.equal(state.checkLink('https://www.grow.app').host, 'www.grow.app');
+  for (const bad of ['', 'http://example.com', 'javascript:alert(1)', 'https://user@example.com', 'https://10.0.0.1', 'https://intranet', 'https://bit.ly/x', 'https://example.com:8080', 'https://my.local']) {
+    assert.ok(state.checkLink(bad).problem, bad);
+  }
+  assert.equal(state.linkHost('https://www.example.com/x'), 'example.com');
+  assert.equal(state.linkHost('javascript:x'), '');
+
+  assert.equal(state.cleanHashtag('#Bein tag'), 'Bein_tag');
+  assert.equal(state.cleanHashtag('Größe'), 'Größe');
+  assert.equal(state.cleanHashtag('a-b'), null);
+  assert.equal(state.cleanHashtag('x'.repeat(31)), null);
+
+  const now = Date.parse('2026-12-10T10:00:00Z');
+  assert.ok(state.countdownProblem('2026-12-10T09:00:00Z', now));
+  assert.ok(state.countdownProblem('2028-01-01T00:00:00Z', now));
+  assert.equal(state.countdownProblem('2026-12-12T10:00:00Z', now), null);
+  assert.deepEqual(state.countdownParts('2026-12-12T13:05:00Z', now), { days: 2, hours: 3, minutes: 5 });
+  assert.equal(state.countdownParts('2026-12-10T09:00:00Z', now), null);
+
+  const quiz = state.createQuizOverlay('Q', ['', 'Drei', 'Vier', ''], 2);
+  assert.deepEqual([quiz.options, quiz.correct], [['Drei', 'Vier'], 1], 'the right answer follows when empty ones are dropped');
+  assert.equal(state.createQuizOverlay('Q', ['A', ''], 0), null);
+  assert.equal(state.createQuizOverlay('Q', ['A', 'B', ''], 2), null, 'the right answer must not be empty');
+
+  const list = [state.createLinkOverlay('example.com')];
+  assert.match(state.stickerProblem(list, 'link'), /Link/);
+  assert.equal(state.stickerProblem(list, 'hashtag'), null);
+  assert.match(state.stickerProblem(Array.from({ length: 10 }, () => state.createHashtagOverlay('gym')), 'hashtag'), /Hashtags/);
+
+  const api = state.toApiOverlays([
+    { id: 'c', type: 'caption', text: '  Hallo  ' },
+    state.createHashtagOverlay('#gym'),
+    state.createCountdownOverlay('Wettkampf', new Date(Date.now() + 86_400_000)),
+    state.createLinkOverlay('example.com', 'Plan'),
+    state.createLocationOverlay('Park', 'Köln'),
+    quiz,
+    state.createSliderOverlay('Wie hart?', '🔥'),
+  ]);
+  assert.deepEqual(api.map((layer) => layer.type), ['caption', 'hashtag', 'countdown', 'link', 'location', 'quiz', 'slider']);
+  assert.deepEqual(api[0], { type: 'caption', text: 'Hallo' });
+  assert.equal(api[1].tag, 'gym');
+  assert.ok(api[2].ends_at && !('endsAt' in api[2]));
+  assert.equal(api[5].correct, 1);
+});
+
+test('S22c: quiz and slider tabs for the author', () => {
+  const tabs = loadModule(path.resolve(__dirname, './utils/storyViewersTabs.js'));
+  assert.deepEqual(tabs.viewerTabs({ hasQuiz: true, hasSlider: true }), ['viewers', 'quiz', 'slider']);
+  const params = tabs.viewersParams({ id: 's1', overlays: [{ type: 'quiz', options: ['A', 'B'], correct: 1 }, { type: 'slider', emoji: '🔥' }] }, 'quiz');
+  assert.deepEqual(params, { storyId: 's1', quiz: '{"options":["A","B"],"correct":1}', slider: '🔥', tab: 'quiz' });
+  assert.deepEqual(tabs.parseQuizParam(params.quiz), { options: ['A', 'B'], correct: 1 });
+  assert.equal(tabs.parseQuizParam('kaputt'), null);
+  assert.equal(tabs.parseQuizParam('{"options":["A"]}'), null);
+});
