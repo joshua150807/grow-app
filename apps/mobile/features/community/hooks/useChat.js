@@ -445,5 +445,7 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     edit,
     setPinned,
     messagesRef,
+    // B3: local update after pin / mute / archive from the ⋮ menu.
+    patchConversation: (patch) => setConversation((current) => (current ? { ...current, ...patch } : current)),
   };
 }

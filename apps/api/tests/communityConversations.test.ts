@@ -93,6 +93,9 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     listPins: vi.fn(async () => []),
     setMemberRole: vi.fn(async () => ({ changed: true })),
     setNotifyLevel: vi.fn(async () => true),
+    listPinnedConversations: vi.fn(async () => []),
+    archiveSummary: vi.fn(async () => ({ count: 0, unread: 0 })),
+    setChatState: vi.fn(async () => ({ pinned: true, archived: false })),
     ...overrides,
   };
 }
@@ -147,7 +150,7 @@ describe('community conversations API', () => {
     const response = await server.inject({ method: 'GET', url: '/v1/conversations?limit=1', headers });
     expect(response.statusCode).toBe(200);
     const body = response.json();
-    expect(repo.listConversations).toHaveBeenCalledWith(me.id, null, 2);
+    expect(repo.listConversations).toHaveBeenCalledWith(me.id, null, 2, undefined);
     expect(body.conversations).toHaveLength(1);
     expect(body.conversations[0]).toMatchObject({
       id: conversationId,
@@ -166,7 +169,7 @@ describe('community conversations API', () => {
     const server = app(repo);
     const cursor = encodeCursor({ t: conversationRow.sort_at, id: conversationId });
     await server.inject({ method: 'GET', url: `/v1/conversations?cursor=${cursor}`, headers });
-    expect(repo.listConversations).toHaveBeenCalledWith(me.id, { t: conversationRow.sort_at, id: conversationId }, 21);
+    expect(repo.listConversations).toHaveBeenCalledWith(me.id, { t: conversationRow.sort_at, id: conversationId }, 21, undefined);
     const bad = await server.inject({ method: 'GET', url: '/v1/conversations?cursor=abc', headers });
     expect(bad.json().error.code).toBe('INVALID_CURSOR');
     await server.close();
@@ -588,5 +591,77 @@ describe('B2b: edit, forward, pin, roles, notify level', () => {
     const outsider = repository({ setNotifyLevel: vi.fn(async () => false) });
     expect((await app(outsider).inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { notify_level: 'off' } })).statusCode).toBe(404);
     expect((await app(repo).inject({ method: 'PATCH', url: `/v1/conversations/${conversationId}/membership`, headers, payload: { notify_level: 'loud' } })).statusCode).toBe(400);
+  });
+});
+
+describe('B3: pinned and archived chats', () => {
+  const stateUrl = `/v1/conversations/${conversationId}/state`;
+  const pinnedRow = { ...conversationRow, id: other(), pinned_at: '2026-12-01 11:00:00+00' };
+
+  function other() {
+    return '77777777-7777-4777-8777-777777777777';
+  }
+
+  it('keeps the old list without view and reports pinned/archived per chat', async () => {
+    const repo = repository({ listConversations: vi.fn(async () => [{ ...conversationRow, archived: true }]) });
+    const response = await app(repo).inject({ method: 'GET', url: '/v1/conversations', headers });
+    expect(repo.listPinnedConversations).not.toHaveBeenCalled();
+    expect(repo.archiveSummary).not.toHaveBeenCalled();
+    expect(response.json().archive).toBeUndefined();
+    expect(response.json().conversations[0]).toMatchObject({ pinned: false, archived: true });
+  });
+
+  it('puts pinned chats on top of the first main page and adds the archive row', async () => {
+    const repo = repository({
+      listConversations: vi.fn(async () => [conversationRow, { ...conversationRow, id: peerId }]),
+      listPinnedConversations: vi.fn(async () => [pinnedRow]),
+      archiveSummary: vi.fn(async () => ({ count: 4, unread: 1 })),
+    });
+    const response = await app(repo).inject({ method: 'GET', url: '/v1/conversations?view=main&limit=1', headers });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(repo.listConversations).toHaveBeenCalledWith(me.id, null, 2, 'main');
+    expect(body.conversations.map((item: { id: string }) => item.id)).toEqual([other(), conversationId]);
+    expect(body.conversations[0].pinned).toBe(true);
+    expect(body.archive).toEqual({ count: 4, unread_chats: 1 });
+    expect(decodeCursor(body.next_cursor)).toEqual({ t: conversationRow.sort_at, id: conversationId });
+  });
+
+  it('does not repeat pinned chats or the archive row on later pages and lists the archive', async () => {
+    const repo = repository();
+    const cursor = encodeCursor({ t: conversationRow.sort_at, id: conversationId });
+    const next = await app(repo).inject({ method: 'GET', url: `/v1/conversations?view=main&cursor=${cursor}`, headers });
+    expect(repo.listPinnedConversations).not.toHaveBeenCalled();
+    expect(next.json().archive).toBeUndefined();
+    await app(repo).inject({ method: 'GET', url: '/v1/conversations?view=archived', headers });
+    expect(repo.listConversations).toHaveBeenLastCalledWith(me.id, null, 21, 'archived');
+    expect(repo.archiveSummary).not.toHaveBeenCalled();
+    expect((await app(repo).inject({ method: 'GET', url: '/v1/conversations?view=all', headers })).statusCode).toBe(400);
+  });
+
+  it('requires auth and validates the state body', async () => {
+    expect((await app(repository()).inject({ method: 'PATCH', url: stateUrl })).statusCode).toBe(401);
+    for (const payload of [{}, { pinned: 'yes' }, { archived: true, muted: true }]) {
+      expect((await app(repository()).inject({ method: 'PATCH', url: stateUrl, headers, payload })).statusCode).toBe(400);
+    }
+  });
+
+  it('pins and archives through the database function', async () => {
+    const repo = repository({ setChatState: vi.fn(async () => ({ pinned: false, archived: true })) });
+    const response = await app(repo).inject({ method: 'PATCH', url: stateUrl, headers, payload: { archived: true } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ state: { pinned: false, archived: true } });
+    expect(repo.setChatState).toHaveBeenCalledWith(me.id, conversationId, { archived: true });
+  });
+
+  it.each([
+    ['GRPIN', 409, 'CHAT_PIN_LIMIT'],
+    ['P0002', 404, 'CONVERSATION_NOT_FOUND'],
+    ['22023', 400, 'BAD_REQUEST'],
+  ])('maps chat state errors %s', async (code, status, appCode) => {
+    const repo = repository({ setChatState: vi.fn(async () => { throw { code }; }) });
+    const response = await app(repo).inject({ method: 'PATCH', url: stateUrl, headers, payload: { pinned: true } });
+    expect(response.statusCode).toBe(status);
+    expect(response.json().error.code).toBe(appCode);
   });
 });

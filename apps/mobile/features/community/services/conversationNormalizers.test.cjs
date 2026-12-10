@@ -168,3 +168,19 @@ test('B2b: edited, forwarded, roles, notify level, pins, forward results', () =>
   assert.deepEqual(normalizers.normalizeMembership({ membership: { muted_until: 'infinity', notify_level: 'off' } }), { mutedUntil: 'infinity', notifyLevel: 'off' });
   assert.throws(() => normalizers.normalizePinResponse({}));
 });
+
+test('B3: pinned/archived per chat, archive row on the main page and the state answer', () => {
+  const page = normalizers.normalizeConversationPage({
+    conversations: [
+      { id: 'c1', type: 'direct', pinned: true, archived: false },
+      { id: 'c2', type: 'group', archived: true },
+    ],
+    next_cursor: null,
+    archive: { count: 3, unread_chats: 1 },
+  });
+  assert.deepEqual(page.conversations.map((item) => [item.id, item.pinned, item.archived]), [['c1', true, false], ['c2', false, true]]);
+  assert.deepEqual(page.archive, { count: 3, unreadChats: 1 });
+  assert.equal(normalizers.normalizeConversationPage({ conversations: [] }).archive, null);
+  assert.deepEqual(normalizers.normalizeChatState({ state: { pinned: false, archived: true } }), { pinned: false, archived: true });
+  assert.throws(() => normalizers.normalizeChatState({}));
+});

@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 import { callCommunityFunction } from './dbFunctions.js';
 import type { KeysetCursor } from './cursor.js';
-import type { NotifyLevel, SendMessageInput } from './conversationSchemas.js';
+import type { ConversationView, NotifyLevel, SendMessageInput } from './conversationSchemas.js';
 
 export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply';
 
@@ -39,7 +39,13 @@ export type ConversationRow = {
   /** Group picture/description (community_group_profiles); optional for older fixtures. */
   group_avatar_path?: string | null;
   group_description?: string | null;
+  /** B3: own chat list state; optional for older fixtures. */
+  pinned_at?: string | null;
+  archived?: boolean;
 };
+
+export type ChatState = { pinned: boolean; archived: boolean };
+export type ArchiveSummary = { count: number; unread: number };
 
 export type MemberRole = 'owner' | 'admin' | 'member';
 
@@ -113,7 +119,13 @@ export type MessagePage = { direction: 'before' | 'after' | 'latest'; cursor: Ke
 export type SendMessageResult = { message_id: string; inserted: boolean };
 
 export type ConversationRepository = {
-  listConversations(userId: string, cursor: KeysetCursor | null, limit: number): Promise<ConversationRow[]>;
+  /** view undefined: every chat as before B3; main: no pinned or archived chats; archived: only those. */
+  listConversations(userId: string, cursor: KeysetCursor | null, limit: number, view?: ConversationView): Promise<ConversationRow[]>;
+  /** B3: pinned chats, most recently pinned first. */
+  listPinnedConversations(userId: string): Promise<ConversationRow[]>;
+  /** B3: number of archived chats and how many of them have unread messages. */
+  archiveSummary(userId: string): Promise<ArchiveSummary>;
+  setChatState(userId: string, conversationId: string, state: { pinned?: boolean; archived?: boolean }): Promise<ChatState>;
   getConversation(userId: string, conversationId: string): Promise<ConversationRow | null>;
   listMembers(conversationId: string): Promise<MemberRow[]>;
   countUnread(userId: string): Promise<number>;
@@ -217,9 +229,13 @@ const CONVERSATION_SELECT = `
     conversation.request_status,
     conversation.request_from,
     group_profile.avatar_path as group_avatar_path,
-    group_profile.description as group_description
+    group_profile.description as group_description,
+    chat_state.pinned_at::text as pinned_at,
+    chat_state.archived_at is not null as archived
   from public.conversation_members as me
   join public.conversations as conversation on conversation.id = me.conversation_id
+  left join public.community_chat_states as chat_state
+    on chat_state.conversation_id = me.conversation_id and chat_state.user_id = me.user_id
   left join public.community_group_profiles as group_profile
     on conversation.type = 'group' and group_profile.conversation_id = conversation.id
   left join public.profiles as peer
@@ -249,6 +265,17 @@ const CONVERSATION_SELECT = `
 /** S18b: a request someone else sent to $1 (open or deleted); hidden from $1's chat list. */
 // coalesce: ordinary chats have NULL here, and "not NULL" would drop them from the list.
 const INCOMING_REQUEST = "coalesce(conversation.request_status in ('pending', 'declined') and conversation.request_from <> $1, false)";
+
+/** Chats that appear in the chat list (needs `conversation`, `peer`, $1 = viewer). */
+const LISTED_CHAT = `(
+  not (conversation.type = 'direct' and conversation.last_message_id is null)
+  and not (conversation.type = 'direct' and exists (
+    select 1 from public.user_blocks as hidden
+    where hidden.blocker_id = $1 and hidden.blocked_id = peer.id
+  ))
+  -- S18b: requests someone sent me live in their own list until I accept them.
+  and not ${INCOMING_REQUEST}
+)`;
 
 const MESSAGE_SELECT = `
   select
@@ -311,28 +338,73 @@ export function createConversationRepository(db: Queryable | null = null): Conve
   }
 
   return {
-    async listConversations(userId, cursor, limit) {
+    async listConversations(userId, cursor, limit, view) {
       const params: unknown[] = [userId];
       let cursorFilter = '';
       if (cursor) {
         params.push(cursor.t, cursor.id);
         cursorFilter = 'and (coalesce(conversation.last_message_at, conversation.created_at), conversation.id) < ($2::timestamptz, $3::uuid)';
       }
+      const viewFilter = view === 'main'
+        ? 'and chat_state.conversation_id is null'
+        : view === 'archived' ? 'and chat_state.archived_at is not null' : '';
       params.push(limit);
       const result = await pool().query<ConversationRow>(`
         ${CONVERSATION_SELECT}
-          and not (conversation.type = 'direct' and conversation.last_message_id is null)
-          and not (conversation.type = 'direct' and exists (
-            select 1 from public.user_blocks as hidden
-            where hidden.blocker_id = $1 and hidden.blocked_id = peer.id
-          ))
-          -- S18b: requests someone sent me live in their own list until I accept them.
-          and not ${INCOMING_REQUEST}
+          and ${LISTED_CHAT}
+          ${viewFilter}
           ${cursorFilter}
         order by coalesce(conversation.last_message_at, conversation.created_at) desc, conversation.id desc
         limit $${params.length}
       `, params);
       return result.rows;
+    },
+
+    async listPinnedConversations(userId) {
+      const result = await pool().query<ConversationRow>(`
+        ${CONVERSATION_SELECT}
+          and ${LISTED_CHAT}
+          and chat_state.pinned_at is not null
+        order by chat_state.pinned_at desc, conversation.id desc
+        limit 10
+      `, [userId]);
+      return result.rows;
+    },
+
+    async archiveSummary(userId) {
+      const result = await pool().query<ArchiveSummary>(`
+        select count(*)::int as count,
+          (count(*) filter (where exists (
+            select 1 from public.messages as unread
+            where unread.conversation_id = conversation.id
+              and unread.deleted_at is null
+              and unread.sender_id is distinct from $1
+              and unread.created_at > coalesce(me.last_read_at, me.joined_at)
+              and ${NOT_BLOCKED_BY_ME('unread.sender_id')}
+          )))::int as unread
+        from public.conversation_members as me
+        join public.conversations as conversation on conversation.id = me.conversation_id
+        join public.community_chat_states as chat_state
+          on chat_state.conversation_id = me.conversation_id and chat_state.user_id = me.user_id
+        left join public.profiles as peer
+          on conversation.type = 'direct'
+         and peer.id = case when conversation.direct_user_low = $1
+           then conversation.direct_user_high else conversation.direct_user_low end
+        where me.user_id = $1
+          and me.left_at is null
+          and chat_state.archived_at is not null
+          and ${LISTED_CHAT}
+      `, [userId]);
+      return result.rows[0] ?? { count: 0, unread: 0 };
+    },
+
+    async setChatState(userId, conversationId, state) {
+      return rpc<ChatState>('community_set_chat_state', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_pinned: state.pinned ?? null,
+        input_archived: state.archived ?? null,
+      });
     },
 
     async getConversation(userId, conversationId) {
@@ -368,6 +440,13 @@ export function createConversationRepository(db: Queryable | null = null): Conve
             and unread.created_at > coalesce(me.last_read_at, me.joined_at)
             and ${NOT_BLOCKED_BY_ME('unread.sender_id')}
             and not ${INCOMING_REQUEST}
+            -- B3: archived chats do not count towards the badge.
+            and not exists (
+              select 1 from public.community_chat_states as archived_state
+              where archived_state.conversation_id = me.conversation_id
+                and archived_state.user_id = me.user_id
+                and archived_state.archived_at is not null
+            )
           limit 1000
         ) as capped
       `, [userId]);

@@ -30,11 +30,11 @@ Alles gilt nur für die eigene Ansicht. Die anderen im Chat merken nichts davon.
 | Nachrichtenanfragen | Lassen sich nicht anpinnen oder archivieren (erst annehmen) |
 
 ## Technik
-- Migration (additiv): `conversation_members.pinned_at timestamptz`, `conversation_members.archived_at timestamptz`. Keine neuen Tabellen, keine Client-Rechte (Schreiben nur über das Backend).
+- Migration (additiv): Backend-only-Tabelle `community_chat_states` (pinned_at, archived_at je Mitglied; RLS an, keine Client-Policy).
 - Funktion `community_set_chat_state(user, conversation, pinned?, archived?)` mit Prüfung Mitgliedschaft, keine offene Anfrage, höchstens 3 Pins (sonst neuer Fehler `GRPIN` → 409 `CHAT_PIN_LIMIT`), Archivieren löst den Pin.
 - API:
-  - `PATCH /v1/community/conversations/:id/membership` nimmt zusätzlich `{ pinned: boolean }` bzw. `{ archived: boolean }` an (dieselbe Route wie Stummschalten; alte Builds schicken weiter `muted_until`).
-  - `GET /v1/community/conversations?view=main|archived`. **Ohne `view` bleibt alles wie bisher** (alte Builds sehen archivierte Chats weiter normal in der Liste). Mit `view=main` kommen auf der ersten Seite zuerst die angepinnten Chats, dann der Rest ohne Archiv; dazu `archived_count` und `archived_unread`.
+  - `PATCH /v1/conversations/:id/state` mit `{ pinned?: boolean, archived?: boolean }` (eigene Route; Stummschalten bleibt `PATCH …/membership`).
+  - `GET /v1/conversations?view=main|archived`. **Ohne `view` bleibt alles wie bisher** (alte Builds sehen archivierte Chats weiter normal in der Liste). Mit `view=main` kommen auf der ersten Seite zuerst die angepinnten Chats, dann der Rest ohne Archiv; dazu `archive: { count, unread_chats }`.
   - Jeder Chat bekommt `pinned`, `archived`, `muted_until` ist schon da.
 - Push: Archivierte Chats bekommen keinen Push (`getMessageRecipients`). Badge-Zahl ohne archivierte Chats.
 - App:
@@ -45,8 +45,25 @@ Alles gilt nur für die eigene Ansicht. Die anderen im Chat merken nichts davon.
   - Optimistisch mit Rücknahme bei Fehler.
 - Tests: Integrationstests gegen Postgres 16 (Rechte, 3er-Grenze, Archiv löst Pin, verlassen, kein Push, Badge, Rückbau), Route-Tests, App-Tests für Normalizer und Sortierung. Danach Screenshots.
 
-## Fragen
-1. Neue Nachricht in einem archivierten Chat: **im Archiv bleiben, ohne Push** (Vorschlag) oder automatisch zurück in die Liste?
-2. Höchstens **3** angepinnte Chats in Ordnung?
-3. Stummschalten aus der Liste mit **8 Stunden · 1 Woche · Immer**, oder nur „An/Aus“ wie bisher?
-4. Wischen nach links zusätzlich zum Halten-Menü, oder reicht das Halten-Menü?
+## Antworten (10.12.2026)
+1. Neue Nachricht im Archiv: **bleibt im Archiv, kein Push**.
+2. Höchstens **3** angepinnte Chats.
+3. Stummschalten aus der Liste mit **8 Stunden · 1 Woche · Immer**.
+4. **Wischen nach links** zusätzlich zum Halten-Menü.
+
+## Stand B3 (umgesetzt, Abnahme offen)
+- Migration `20261221120000_community_chat_states.sql`, Rollback `docs/community/rollback_community_chat_states.sql`.
+- Funktion `community_set_chat_state`: Mitgliedschaft geprüft (sonst 404), offene Anfragen 400, höchstens 3 Pins (`GRPIN` → 409 `CHAT_PIN_LIMIT`, per Advisory-Lock auch bei parallelen Anfragen), Archivieren löst den Pin, Anpinnen holt aus dem Archiv. Verlassen/Entfernen löscht den Zustand (Trigger), Kontolöschung über Fremdschlüssel.
+- `GET /v1/conversations?view=main|archived`: ohne `view` unverändert (alte Builds). Jeder Chat hat `pinned` und `archived`.
+- Push (Nachrichten und Reaktionen) und Badge (`unread-count`) lassen archivierte Chats aus. Das gilt auch für alte Builds, weil es das Backend entscheidet.
+- App:
+  - Chatliste: angepinnte Chats oben mit Pin, stumme Chats mit grauer Zahl, Zeile „Archivierte Chats“ (Anzahl, Punkt bei Ungelesenem).
+  - Nach links wischen: Anpinnen/Lösen und Archivieren/Zurückholen.
+  - Gedrückt halten: Anpinnen, Stummschalten (8 Stunden · 1 Woche · Immer) bzw. Ton an mit „Stumm bis …“, Archivieren.
+  - Neue Seite `community/archived`.
+  - ⋮-Menü im Chat als eigenes Blatt (Profil/Gruppeninfo, Anpinnen, Stummschalten, Archivieren, Melden), weil Android in Alerts nur 3 Knöpfe zeigt.
+- Bewusst so gelassen:
+  - Die Suche in der Chatliste durchsucht nur die geladene Liste, nicht das Archiv.
+  - Zeitweises Stummschalten setzt in Gruppen die Stufe „Erwähnungen“ zurück (danach wieder „Alle“).
+- Deploy-Reihenfolge: Migration → Backend → OTA. Eine neue App gegen ein altes Backend bekäme bei `view` einen 400.
+- Tests: 5 Integrationstests gegen Postgres 16 (Pins und Cursor, Archiv mit Push/Badge, Rechte und Verlassen, Client-Sperre, Rückbau), 6 Route-Tests, App-Tests für `chatListState` und die Normalizer.

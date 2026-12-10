@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { logger } from '../../../lib/logger';
 import { supabase } from '../../../services/supabaseClient';
 import { getUnreadCount } from '../services/conversationApi';
-import { emitInboxChanged, resetInboxStore, setInboxUnreadCount } from '../services/inboxStore';
+import { emitInboxChanged, resetInboxStore, setInboxUnreadCount, subscribeInboxRefresh } from '../services/inboxStore';
 
 const REFRESH_DEBOUNCE_MS = 800;
 const FALLBACK_POLL_MS = 60_000;
@@ -62,9 +62,11 @@ export function useCommunityInbox({ enabled, userId }) {
     const interval = setInterval(() => {
       if (AppState.currentState === 'active') void refresh();
     }, FALLBACK_POLL_MS);
+    const unsubscribeRefresh = subscribeInboxRefresh(() => { void refresh(); });
 
     return () => {
       activeRef.current = false;
+      unsubscribeRefresh();
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       clearInterval(interval);
       appStateSubscription?.remove?.();

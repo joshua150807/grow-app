@@ -234,6 +234,10 @@ export function normalizeConversation(raw) {
     // B1: last visible activity of the peer (green dot). The backend applies all rules.
     peerActiveAt: type === 'direct' ? nullableText(raw.peer_active_at) : null,
     groupAvatarUrl: type === 'group' ? nullableText(raw.group_avatar_url) : null,
+    // B3: own chat list state (older backends send neither).
+    pinned: raw.pinned === true,
+    archived: raw.archived === true,
+    pinnedAt: null,
     description: type === 'group' ? nullableText(raw.description) : null,
     request: raw.request && typeof raw.request === 'object'
       ? { status: raw.request.status === 'accepted' ? 'accepted' : 'pending', fromMe: raw.request.from_me === true }
@@ -254,7 +258,21 @@ export function normalizeConversationPage(payload) {
   return {
     conversations: payload.conversations.map(normalizeConversation).filter(Boolean),
     nextCursor: nullableText(payload.next_cursor),
+    // B3: "Archivierte Chats" row; only on the first page of view=main.
+    archive: payload.archive && typeof payload.archive === 'object'
+      ? {
+        count: Number.isFinite(payload.archive.count) ? Math.max(0, payload.archive.count) : 0,
+        unreadChats: Number.isFinite(payload.archive.unread_chats) ? Math.max(0, payload.archive.unread_chats) : 0,
+      }
+      : null,
   };
+}
+
+/** B3: answer of PATCH /conversations/:id/state. */
+export function normalizeChatState(payload) {
+  const state = payload?.state;
+  if (!state || typeof state !== 'object') throw new CommunityResponseError();
+  return { pinned: state.pinned === true, archived: state.archived === true };
 }
 
 export function normalizeMessageRequests(payload) {

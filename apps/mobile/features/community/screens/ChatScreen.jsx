@@ -18,6 +18,7 @@ import ToolStateCard from '../../../components/ui/ToolStateCard';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import ChatActionSheet from '../components/ChatActionSheet';
 import ChatComposer from '../components/ChatComposer';
 import EmojiPicker from '../components/EmojiPicker';
 import ForwardSheet from '../components/ForwardSheet';
@@ -40,6 +41,10 @@ import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useScheduledMessages } from '../hooks/useScheduledMessages';
 import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
 import { isIncomingRequest } from '../services/conversationNormalizers';
+import { setChatState, setConversationMute } from '../services/conversationApi';
+import { requestInboxRefresh } from '../services/inboxStore';
+import { applyChatState, mutedUntilFor } from '../utils/chatListState';
+import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { rememberEmoji } from '../services/recentEmojis';
 import { communityStyles } from '../styles/communityStyles';
 import { getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
@@ -64,6 +69,7 @@ export default function ChatScreen() {
   const currentUserId = useCurrentUserId();
   const [focused, setFocused] = useState(true);
   const [reportTarget, setReportTarget] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [heldMessage, setHeldMessage] = useState(null);
   // B2a: reply target, emoji picker, "who reacted" sheet and the jump highlight.
   const [replyTarget, setReplyTarget] = useState(null);
@@ -326,17 +332,52 @@ export default function ChatScreen() {
     },
   } : null;
 
+  // ⋮ menu (B3): info, pin, mute, archive and report in one sheet (Alert allows only 3 buttons on Android).
   const openMenu = useCallback(() => {
+    if (conversation) setMenuOpen(true);
+  }, [conversation]);
+
+  const menuLeading = conversation && !conversation.removed
+    ? [{ key: 'info', icon: isGroup ? 'people-outline' : 'person-circle-outline', label: isGroup ? 'Gruppeninfo' : 'Profil ansehen', onPress: () => { setMenuOpen(false); openHeader(); } }]
+    : [];
+  const menuReport = conversation && (isGroup || conversation.peer?.id)
+    ? {
+      key: 'report',
+      icon: 'flag-outline',
+      label: isGroup ? 'Gruppe melden' : 'Melden',
+      destructive: true,
+      onPress: () => setReportTarget(isGroup
+        ? { type: 'conversation', id: conversation.id }
+        : { type: 'user', id: conversation.peer?.id, userId: conversation.peer?.id ?? null, username: conversation.peer?.username ?? null }),
+    }
+    : null;
+
+  const changeChatState = useCallback(async (change) => {
     if (!conversation) return;
-    const report = () => setReportTarget(isGroup
-      ? { type: 'conversation', id: conversation.id }
-      : { type: 'user', id: conversation.peer?.id, userId: conversation.peer?.id ?? null, username: conversation.peer?.username ?? null });
-    const buttons = [];
-    if (!conversation.removed) buttons.push({ text: isGroup ? 'Gruppeninfo' : 'Profil ansehen', onPress: openHeader });
-    if (isGroup || conversation.peer?.id) buttons.push({ text: isGroup ? 'Gruppe melden' : 'Melden', style: 'destructive', onPress: report });
-    buttons.push({ text: 'Abbrechen', style: 'cancel' });
-    Alert.alert(getConversationTitle(conversation), undefined, buttons);
-  }, [conversation, isGroup, openHeader]);
+    const before = { pinned: conversation.pinned, archived: conversation.archived, pinnedAt: conversation.pinnedAt };
+    const next = applyChatState(conversation, change);
+    chat.patchConversation({ pinned: next.pinned, archived: next.archived, pinnedAt: next.pinnedAt });
+    try {
+      await setChatState(conversation.id, change);
+      if (next.archived !== before.archived) requestInboxRefresh();
+    } catch (err) {
+      chat.patchConversation(before);
+      chat.setActionError(getCommunityErrorMessage(err, 'Das hat nicht geklappt. Bitte versuch es noch einmal.'));
+    }
+  }, [chat, conversation]);
+
+  const muteChat = useCallback(async (optionKey) => {
+    if (!conversation) return;
+    const before = { muted: conversation.muted, mutedUntil: conversation.mutedUntil, notifyLevel: conversation.notifyLevel };
+    const mutedUntil = optionKey ? mutedUntilFor(optionKey) : null;
+    chat.patchConversation({ muted: Boolean(mutedUntil), mutedUntil: mutedUntil === 'forever' ? 'infinity' : mutedUntil, notifyLevel: mutedUntil ? 'off' : 'all' });
+    try {
+      await setConversationMute(conversation.id, mutedUntil);
+    } catch (err) {
+      chat.patchConversation(before);
+      chat.setActionError(getCommunityErrorMessage(err, 'Stummschalten hat nicht geklappt.'));
+    }
+  }, [chat, conversation]);
 
   const handleFailedPress = useCallback((message) => {
     Alert.alert('Nachricht nicht gesendet', undefined, [
@@ -586,6 +627,17 @@ export default function ChatScreen() {
             if (mineEmoji) react(reactionsMessage, mineEmoji);
           }}
           onClose={() => setReactionsMessageId(null)}
+        />
+      ) : null}
+      {menuOpen ? (
+        <ChatActionSheet
+          conversation={conversation}
+          onClose={() => setMenuOpen(false)}
+          onPin={(pinned) => changeChatState({ pinned })}
+          onMute={muteChat}
+          onArchive={(archived) => changeChatState({ archived })}
+          leadingActions={menuLeading}
+          footerAction={menuReport}
         />
       ) : null}
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => chat.reload()} />

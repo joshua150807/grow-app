@@ -9,6 +9,7 @@ import {
   getLastMessagePreview,
 } from '../utils/chatFormat';
 import { isActiveNow } from '../utils/chatStatus';
+import { isMutedNow } from '../utils/chatListState';
 import GroupAvatar from './GroupAvatar';
 import GlowCard from './ui/GlowCard';
 import UserAvatar from './UserAvatar';
@@ -37,8 +38,10 @@ export function RingedAvatar({ uri, username, size = AVATAR, group = false, grou
   );
 }
 
-export default function ConversationRow({ conversation, currentUserId, onPress }) {
+export default function ConversationRow({ conversation, currentUserId, onPress, onLongPress }) {
   const unread = conversation.unreadCount > 0;
+  // B3: muted chats keep a grey count; pinned ones show a pin.
+  const muted = isMutedNow(conversation);
   const isGroup = conversation.type === 'group';
   const title = getConversationTitle(conversation);
   // The redesign shows names without the @ in the list; the chat header keeps it.
@@ -47,11 +50,13 @@ export default function ConversationRow({ conversation, currentUserId, onPress }
   return (
     <GlowCard
       onPress={onPress}
+      onLongPress={onLongPress}
       seed={conversation.id}
       variant="plain"
       style={styles.card}
       contentStyle={styles.content}
-      accessibilityLabel={`Chat mit ${title}${unread ? `, ${conversation.unreadCount} ungelesen` : ''}`}
+      accessibilityLabel={`Chat mit ${title}${conversation.pinned ? ', angepinnt' : ''}${muted ? ', stumm' : ''}${unread ? `, ${conversation.unreadCount} ungelesen` : ''}`}
+      accessibilityHint={onLongPress ? 'Gedrückt halten für Anpinnen, Stummschalten und Archivieren' : undefined}
     >
       <RingedAvatar
         uri={isGroup ? conversation.groupAvatarUrl : conversation.peer?.avatarUrl}
@@ -64,7 +69,10 @@ export default function ConversationRow({ conversation, currentUserId, onPress }
       <View style={styles.text}>
         <View style={styles.line}>
           <Text style={styles.title} numberOfLines={1}>{displayTitle}</Text>
-          <Text style={[styles.time, unread && styles.timeUnread]}>
+          {conversation.pinned ? (
+            <Ionicons name="pin" size={s(15)} color={COLORS.softGold} style={styles.pinIcon} accessibilityElementsHidden />
+          ) : null}
+          <Text style={[styles.time, unread && !muted && styles.timeUnread]}>
             {formatConversationTime(conversation.lastMessage?.createdAt ?? conversation.createdAt)}
           </Text>
         </View>
@@ -72,11 +80,11 @@ export default function ConversationRow({ conversation, currentUserId, onPress }
           <Text style={[styles.preview, unread && styles.previewUnread]} numberOfLines={1}>
             {getLastMessagePreview(conversation, currentUserId)}
           </Text>
-          {conversation.muted ? (
+          {muted ? (
             <Ionicons name="notifications-off-outline" size={s(18)} color="#C9C2CE" style={styles.statusIcon} />
           ) : null}
           {unread ? (
-            <View style={styles.badge}>
+            <View style={[styles.badge, muted && styles.badgeMuted]}>
               <Text style={styles.badgeText}>
                 {conversation.unreadCount > 99 ? '99+' : conversation.unreadCount}
               </Text>
@@ -148,6 +156,13 @@ const styles = StyleSheet.create({
   },
   statusIcon: {
     marginLeft: s(8),
+  },
+  pinIcon: {
+    marginLeft: s(6),
+    transform: [{ rotate: '45deg' }],
+  },
+  badgeMuted: {
+    backgroundColor: '#8E8794',
   },
   badge: {
     minWidth: s(26),

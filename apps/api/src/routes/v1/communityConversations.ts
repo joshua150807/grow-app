@@ -158,6 +158,11 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     return reply.code(204).send();
   });
 
+  // B3: pin / archive a chat in one's own chat list.
+  app.patch('/conversations/:id/state', { preHandler: limited('community.conversations.state', 120, HOUR) }, async (request) => ({
+    state: await getService().setChatState(request.auth.user!, request.params, request.body),
+  }));
+
   app.get('/conversations/:id', { preHandler: limited('community.conversations.read', 120, MINUTE) }, async (request) => ({
     conversation: await getService().getConversation(request.auth.user!, request.params),
   }));

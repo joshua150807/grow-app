@@ -6,10 +6,23 @@ export const MESSAGE_MAX_LENGTH = 2000;
 export const conversationParamsSchema = z.object({ id: uuidSchema }).strict();
 export const messageParamsSchema = z.object({ id: uuidSchema, messageId: uuidSchema }).strict();
 
+// B3 (additive): without view the list stays as before (old builds also see archived chats).
+export const CONVERSATION_VIEWS = ['main', 'archived'] as const;
+export type ConversationView = (typeof CONVERSATION_VIEWS)[number];
 export const listConversationsQuerySchema = z.object({
   cursor: z.string().max(256).optional(),
   limit: pageLimitSchema(20, 50),
+  view: z.enum(CONVERSATION_VIEWS).optional(),
 }).strict();
+
+// B3: pin / archive a chat in one's own list.
+export const MAX_PINNED_CHATS = 3;
+export const chatStateSchema = z.object({
+  pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
+}).strict().refine((value) => value.pinned !== undefined || value.archived !== undefined, {
+  message: 'pinned or archived is required',
+});
 
 export const listMessagesQuerySchema = z.object({
   before: z.string().max(256).optional(),

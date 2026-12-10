@@ -9,6 +9,7 @@ import {
   normalizeConversationPage,
   normalizeForwardResults,
   normalizeMembership,
+  normalizeChatState,
   normalizeMessageRequests,
   normalizePinResponse,
   normalizeMessageChanges,
@@ -21,8 +22,17 @@ import {
 const ignore = () => null;
 const conversationPath = (id) => `/v1/conversations/${encodeURIComponent(id)}`;
 
-export function getConversations({ cursor, limit } = {}) {
-  return requestApiV1('/v1/conversations', { query: { cursor, limit } }, normalizeConversationPage);
+/** B3: view 'main' (pinned on top, no archive) or 'archived'; without view the old list. */
+export function getConversations({ cursor, limit, view } = {}) {
+  return requestApiV1('/v1/conversations', { query: { cursor, limit, view } }, normalizeConversationPage);
+}
+
+/** B3: change: { pinned?: boolean, archived?: boolean }. */
+export function setChatState(conversationId, change) {
+  return requestApiV1(`${conversationPath(conversationId)}/state`, {
+    method: 'PATCH',
+    body: change,
+  }, normalizeChatState);
 }
 
 export function getUnreadCount() {

@@ -30,6 +30,7 @@ import {
   forwardSchema,
   pinSchema,
   memberRoleSchema,
+  chatStateSchema,
   type NotifyLevel,
 } from './conversationSchemas.js';
 import { decodeOptionalCursor, encodeCursor } from './cursor.js';
@@ -65,7 +66,13 @@ export type ConversationSummary = {
   /** Groups only: picture (signed URL) and description set by the group admin. */
   group_avatar_url?: string | null;
   description?: string | null;
+  /** B3 (additive): own chat list state. */
+  pinned: boolean;
+  archived: boolean;
 };
+
+/** B3: the "Archivierte Chats" row (first page of view=main only). */
+export type ArchiveView = { count: number; unread_chats: number };
 
 export const MESSAGE_REQUESTS_LIMIT = 100;
 
@@ -146,7 +153,9 @@ export type SharedStoryPreviewResolver = (viewerId: string, storyIds: string[]) 
 export type SharedPostPreviewResolver = (viewerId: string, postIds: string[]) => Promise<Map<string, SharedPostPreview>>;
 
 export type ConversationService = {
-  listConversations(user: AuthUser, query: unknown): Promise<{ conversations: ConversationSummary[]; next_cursor: string | null }>;
+  listConversations(user: AuthUser, query: unknown): Promise<{ conversations: ConversationSummary[]; next_cursor: string | null; archive?: ArchiveView }>;
+  /** B3: pin / archive a chat in one's own list. */
+  setChatState(user: AuthUser, params: unknown, body: unknown): Promise<{ pinned: boolean; archived: boolean }>;
   getUnreadCount(user: AuthUser): Promise<number>;
   listRequests(user: AuthUser): Promise<{ conversations: ConversationSummary[]; count: number }>;
   respondRequest(user: AuthUser, params: unknown, accept: boolean): Promise<ConversationDetails | null>;
@@ -348,6 +357,8 @@ export function createConversationService(
       can_send: row.can_send,
       created_at: row.created_at,
       request: toRequest(row, viewerId),
+      pinned: Boolean(row.pinned_at),
+      archived: row.archived === true,
       ...(row.type === 'group'
         ? {
           group_avatar_url: row.group_avatar_path ? avatars.get(row.group_avatar_path) ?? null : null,
@@ -386,13 +397,22 @@ export function createConversationService(
     async listConversations(user, query) {
       const input = listConversationsQuerySchema.parse(query ?? {});
       const cursor = decodeOptionalCursor(input.cursor);
-      const rows = await repository.listConversations(user.id, cursor, input.limit + 1);
+      // B3: view=main puts the pinned chats on top of the first page; the cursor only walks
+      // the rest, so pinned chats never show up twice.
+      const firstMainPage = input.view === 'main' && !cursor;
+      const [rows, pinned, archive] = await Promise.all([
+        repository.listConversations(user.id, cursor, input.limit + 1, input.view),
+        firstMainPage ? repository.listPinnedConversations(user.id) : Promise.resolve([] as ConversationRow[]),
+        firstMainPage ? repository.archiveSummary(user.id) : Promise.resolve(null),
+      ]);
       const page = rows.slice(0, input.limit);
-      const avatars = await signAvatars(page.flatMap((row) => [row.peer_avatar_path, row.group_avatar_path]));
+      const listed = [...pinned, ...page];
+      const avatars = await signAvatars(listed.flatMap((row) => [row.peer_avatar_path, row.group_avatar_path]));
       const last = page[page.length - 1];
       return {
-        conversations: page.map((row) => toSummary(row, avatars, user.id)),
+        conversations: listed.map((row) => toSummary(row, avatars, user.id)),
         next_cursor: rows.length > input.limit && last ? encodeCursor({ t: last.sort_at, id: last.id }) : null,
+        ...(archive ? { archive: { count: archive.count, unread_chats: archive.unread } } : {}),
       };
     },
 
@@ -498,6 +518,12 @@ export function createConversationService(
       const mutedUntil = input.muted_until === 'forever' ? 'infinity' : input.muted_until;
       await guard(() => repository.setMute(user.id, id, mutedUntil), CONVERSATION_NOT_FOUND);
       return { muted_until: mutedUntil, notify_level: effectiveNotifyLevel(mutedUntil, null) };
+    },
+
+    async setChatState(user, params, body) {
+      const { id } = conversationParamsSchema.parse(params);
+      const input = chatStateSchema.parse(body);
+      return guard(() => repository.setChatState(user.id, id, input), CONVERSATION_NOT_FOUND);
     },
 
     async editMessage(user, params, body) {

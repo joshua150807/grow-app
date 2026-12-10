@@ -123,6 +123,13 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           and member.user_id <> $2
           and (member.muted_until is null or member.muted_until <= now())
           and coalesce(preference.notify_level, 'all') <> 'off'
+          -- B3: archived chats stay quiet.
+          and not exists (
+            select 1 from public.community_chat_states as archived_state
+            where archived_state.conversation_id = member.conversation_id
+              and archived_state.user_id = member.user_id
+              and archived_state.archived_at is not null
+          )
           and ${NOT_BLOCKED('member.user_id', '$2')}
       `, [conversationId, senderId]);
       return result.rows;
@@ -191,6 +198,12 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           and member.user_id = $2
           and member.left_at is null
           and (member.muted_until is null or member.muted_until <= now())
+          and not exists (
+            select 1 from public.community_chat_states as archived_state
+            where archived_state.conversation_id = member.conversation_id
+              and archived_state.user_id = member.user_id
+              and archived_state.archived_at is not null
+          )
           and ${NOT_BLOCKED('$2', '$3')}
       `, [conversationId, recipientId, actorId]);
       return result.rows;

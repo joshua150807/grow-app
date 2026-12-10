@@ -9,7 +9,8 @@ import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import CommunityTermsGate from '../components/CommunityTermsGate';
-import ConversationRow from '../components/ConversationRow';
+import ArchivedChatsRow from '../components/ArchivedChatsRow';
+import ChatListItems from '../components/ChatListItems';
 import PushPromptCard from '../components/PushPromptCard';
 import SegmentedControl from '../components/SegmentedControl';
 import ErrorBanner from '../components/ErrorBanner';
@@ -247,7 +248,7 @@ export default function CommunityHomeScreen() {
 
             {showChatsLoading ? (
               <ToolStateCard loading title="Chats werden geladen" />
-            ) : chats.loaded && chats.conversations.length === 0 ? (
+            ) : chats.loaded && chats.conversations.length === 0 && chats.archive.count === 0 ? (
               <ToolStateCard
                 icon="chatbubbles-outline"
                 title="Noch keine Chats"
@@ -256,14 +257,13 @@ export default function CommunityHomeScreen() {
                 onAction={() => router.push('/community/people')}
               />
             ) : (
-              visibleConversations.map((conversation) => (
-                <ConversationRow
-                  key={conversation.id}
-                  conversation={conversation}
-                  currentUserId={currentUserId}
-                  onPress={() => router.push(`/chat/${conversation.id}`)}
-                />
-              ))
+              <>
+                {/* B3: archived chats sit behind one row above the list. */}
+                {chats.archive.count > 0 && !chatQuery ? (
+                  <ArchivedChatsRow archive={chats.archive} onPress={() => router.push('/community/archived')} />
+                ) : null}
+                <ChatListItems conversations={visibleConversations} chats={chats} currentUserId={currentUserId} />
+              </>
             )}
 
             {chatQuery.replace(/^@/, '').length >= 3 ? (
