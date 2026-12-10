@@ -33,6 +33,13 @@ import PressableScale from '../../../../components/ui/PressableScale';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
+// Zeilenumbruch nur zwischen Wörtern, keine Trennung mitten im Wort.
+const WORD_BREAK_PROPS = {
+  lineBreakStrategyIOS: 'standard',
+  textBreakStrategy: 'simple',
+  android_hyphenationFrequency: 'none',
+};
+
 const emptyForm = {
   text: '',
   category: 'Disziplin',
@@ -47,6 +54,7 @@ export default function AffirmationsScreen() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [suggestionsVisible, setSuggestionsVisible] = useState(false);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
@@ -98,6 +106,7 @@ export default function AffirmationsScreen() {
   const openCreateModal = useCallback(() => {
     setEditingAffirmation(null);
     setForm(emptyForm);
+    setSuggestionsVisible(false);
     setModalVisible(true);
   }, []);
 
@@ -330,7 +339,7 @@ export default function AffirmationsScreen() {
                   </View>
 
                   <View style={styles.affirmationTextWrap}>
-                    <Text style={styles.affirmationText}>{item.text}</Text>
+                    <Text {...WORD_BREAK_PROPS} style={styles.affirmationText}>{item.text}</Text>
                     <View style={styles.metaRow}>
                       <Text style={styles.categoryText}>{item.category || 'Disziplin'}</Text>
                       <Text style={styles.dot}>•</Text>
@@ -405,7 +414,24 @@ export default function AffirmationsScreen() {
 
               {!editingAffirmation ? (
                 <>
-                  <Text style={styles.inputLabel}>Vorschläge</Text>
+                  <Pressable
+                    onPress={() => setSuggestionsVisible((current) => !current)}
+                    style={styles.suggestionsToggle}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: suggestionsVisible }}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="bulb-outline" size={s(16)} color={COLORS.toolsGold ?? COLORS.gold} />
+                    <Text style={styles.suggestionsToggleText}>
+                      {suggestionsVisible ? 'Vorschläge ausblenden' : 'Vorschläge anzeigen'}
+                    </Text>
+                    <Ionicons
+                      name={suggestionsVisible ? 'chevron-up' : 'chevron-down'}
+                      size={s(16)}
+                      color={COLORS.toolsGold ?? COLORS.gold}
+                    />
+                  </Pressable>
+                  {suggestionsVisible ? (
                   <ScrollView
                     horizontal
                     style={[styles.suggestionsScroll, keyboardVisible && styles.suggestionsScrollKeyboard]}
@@ -424,6 +450,7 @@ export default function AffirmationsScreen() {
                       >
                         <Text style={styles.suggestionCategory}>{suggestion.category}</Text>
                         <Text
+                          {...WORD_BREAK_PROPS}
                           style={styles.suggestionText}
                           numberOfLines={keyboardVisible ? 3 : 4}
                           ellipsizeMode="tail"
@@ -433,6 +460,7 @@ export default function AffirmationsScreen() {
                       </Pressable>
                     ))}
                   </ScrollView>
+                  ) : null}
                 </>
               ) : null}
 
@@ -530,7 +558,7 @@ export default function AffirmationsScreen() {
             </Text>
 
             <View style={styles.repeatQuoteCard}>
-              <Text style={styles.repeatQuoteText}>{currentRepeatItem?.text}</Text>
+              <Text {...WORD_BREAK_PROPS} style={styles.repeatQuoteText}>{currentRepeatItem?.text}</Text>
             </View>
 
             <Text style={styles.repeatHint}>
