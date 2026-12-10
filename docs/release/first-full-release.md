@@ -5,7 +5,7 @@ Stand: 05.12.2026. Ziel: `claude/keen-ptolemy-c0pa89` kommt nach `main`. Alle Fu
 ## Was sich im Code geändert hat
 
 - Die App-Flags `EXPO_PUBLIC_COMMUNITY_ENABLED`, `EXPO_PUBLIC_TRAINING_V2_ENABLED`, `EXPO_PUBLIC_USERNAME_LOGIN_API_ENABLED`, `EXPO_PUBLIC_RECOMMENDATION_RATINGS_ENABLED` und `EXPO_PUBLIC_PROFILE_API_V1_ENABLED` gibt es nicht mehr. Alles ist immer an. Stehen sie noch irgendwo (EAS-Umgebung, `.env`), werden sie ignoriert.
-- **Geblieben ist** `EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED`. Es war in keinem Build an und ist noch nicht freigegeben.
+- **Geblieben ist** `EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED`. Seit dem Bugfix „0 Grow Points für Deep Work“ ist der Sync standardmäßig an; nur `false` schaltet ihn ab (Notschalter).
 - Auf dem Server bleiben die Schalter: `COMMUNITY_ENABLED` ist der Notschalter für die Community, `USERNAME_LOGIN_V1_ENABLED` muss an sein, sonst können sich neue Builds nicht mit dem Benutzernamen anmelden.
 - Die App-Version steigt auf **1.0.11**. Da `runtimeVersion` an die App-Version gekoppelt ist, bekommen alte Builds (1.0.10 und älter) keine OTA-Updates mit dem neuen Code. Das ist gewollt, denn ihnen fehlen native Module (Push, Bild-Verkleinerung).
 - `npm run update:beta` verschickt OTA-Updates an den Kanal `beta` mit den Werten der EAS-Umgebung `production`, nicht mit der lokalen `.env`.
@@ -116,4 +116,4 @@ npm run update:beta -- "Kurze Beschreibung"
 - **Android-Push** braucht Firebase (FCM), ebenfalls in `docs/community/beta-readiness.md`, Punkt 4.
 - `harden_grow_points_log` hatte denselben Zeitstempel wie `community_groups` und war deshalb in der Datenbank nie eingespielt worden. Die Datei heißt jetzt `20261203120001_harden_grow_points_log.sql` und wurde am 05.12.2026 per SQL Editor eingespielt.
 - Die alte Datenbank-Funktion `get_auth_email_for_username` (Benutzername → E-Mail) nutzt 1.0.11 nicht mehr. Wenn niemand mehr eine ältere Version nutzt, sollte sie entfernt werden, weil sie E-Mail-Adressen preisgibt.
-- `EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED` freigeben, sobald der Deep-Work-Sync getestet ist.
+- Deep-Work-Sync ist standardmäßig an. Nach dem nächsten Update eine Session ≥ 15 Minuten testen und prüfen, ob die Grow Points ankommen.
