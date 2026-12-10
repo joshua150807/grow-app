@@ -121,6 +121,19 @@ export const socialStoryRoutes: FastifyPluginAsync<SocialStoryRoutesOptions> = a
     return reply.code(204).send();
   });
 
+  // S22b: quiz and emoji slider. Every answer goes to the story's author only.
+  app.put('/social/stories/:id/quiz/answer', {
+    preHandler: [...base, app.rateLimit({ name: 'social.stories.quiz_answer', max: 300, windowMs: HOUR })],
+  }, async (request) => getService().answerQuiz(request.auth.user!, request.params, request.body));
+
+  app.put('/social/stories/:id/slider/vote', {
+    preHandler: [...base, app.rateLimit({ name: 'social.stories.slider_vote', max: 300, windowMs: HOUR })],
+  }, async (request) => getService().voteSlider(request.auth.user!, request.params, request.body));
+
+  app.get('/social/stories/:id/responses', { preHandler: reads }, async (request) => (
+    getService().listResponses(request.auth.user!, request.params, request.query)
+  ));
+
   // S17d: "Enge Freunde". Only the owner sees the list; nobody is told.
   const closeFriendWrites = [...base, app.rateLimit({ name: 'social.close_friends.write', max: 300, windowMs: HOUR })];
 

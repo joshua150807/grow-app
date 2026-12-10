@@ -166,9 +166,51 @@ describe('social story stickers (PostgreSQL, S17b)', () => {
     }
   });
 
+  it('stores one quiz and one slider answer per person and reads them with the story (S22b)', async () => {
+    const uploadId = randomUUID();
+    await pool.query(
+      `insert into public.social_media_uploads
+         (id, owner_id, purpose, kind, object_key, content_type, declared_bytes, byte_size, status, moderation_status, ready_at, display_key, thumb_key, width, height)
+       values ($1, $2, 'story', 'image', $3, 'image/jpeg', 100, 100, 'ready', 'approved', now(), $4, $5, 1080, 1920)`,
+      [uploadId, author, `social/${author}/${uploadId}.jpg`, `social/${author}/${uploadId}_d.jpg`, `social/${author}/${uploadId}_t.jpg`],
+    );
+    const created = await stories.createStory({
+      authorId: author, uploadId, overlayOutcome: null, mentionIds: [],
+      overlays: [
+        { type: 'caption', text: 'Unterschrift' },
+        { type: 'quiz', question: 'Q', options: ['A', 'B', 'C'], correct: 2, ...at },
+        { type: 'slider', question: 'Wie hart?', emoji: '🔥', ...at },
+        { type: 'link', url: 'https://example.com/', label: '', ...at },
+      ],
+    });
+    if (!created.ok) throw new Error('story not created');
+    const { storyId } = created;
+
+    expect(await repo.respond(storyId, fan, 'quiz', 2)).toBe(true);
+    expect(await repo.respond(storyId, fan, 'quiz', 0)).toBe(false);
+    expect(await repo.respond(storyId, stranger, 'quiz', 1)).toBe(true);
+    expect(await repo.respond(storyId, fan, 'slider', 80)).toBe(true);
+    expect(await repo.respond(storyId, stranger, 'slider', 41)).toBe(true);
+    await expect(repo.respond(storyId, admin, 'quiz', 4)).rejects.toThrow();
+    await expect(repo.respond(storyId, admin, 'slider', 101)).rejects.toThrow();
+
+    const seen = await stories.getStory(fan, storyId);
+    expect(seen).toMatchObject({ my_quiz_answer: 2, quiz_counts: { 1: 1, 2: 1 }, my_slider_value: 80, slider_average: 61, slider_count: 2 });
+    expect(seen!.overlays.map((overlay) => overlay.type)).toEqual(['caption', 'quiz', 'slider', 'link']);
+    expect((await stories.getStory(admin, storyId))).toMatchObject({ my_quiz_answer: null, my_slider_value: null });
+    expect((await repo.listResponses(storyId, 'slider', null, 10)).map((row) => [row.username, row.value])).toEqual([['stranger', 41], ['Fan', 80]]);
+
+    for (const role of ['anon', 'authenticated'] as const) {
+      await expect(inRole(pool, role, fan, (client) => client.query('select * from public.story_sticker_responses'))).rejects.toThrow(/permission denied/);
+    }
+    await pool.query('delete from public.stories where id = $1', [storyId]);
+    expect((await pool.query('select count(*)::int as n from public.story_sticker_responses')).rows[0].n).toBe(0);
+  });
+
   it('rollback removes the tables and sticker layers and allows re-applying', async () => {
     const { storyId } = await post();
     await repo.addAnswer(storyId, stranger, 'böse', held);
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select
       to_regclass('public.story_poll_votes') as votes, to_regclass('public.story_question_answers') as answers,
@@ -181,6 +223,7 @@ describe('social story stickers (PostgreSQL, S17b)', () => {
     )).rejects.toThrow();
 
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261217120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     expect(await repo.mentionIds(storyId)).toEqual([]);
   });
 });

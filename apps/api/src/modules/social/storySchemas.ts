@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { clientMessageIdSchema, uuidSchema } from '../community/communitySchemas.js';
+import { checkStoryLink, MAX_LINK_URL } from './storyLinks.js';
 
 export const STORY_LIFETIME_HOURS = 24;
 export const MAX_STORIES_PER_DAY = 50;
@@ -24,6 +25,17 @@ export const STORY_VIEWERS_PAGE_SIZE = 50;
 export const STORY_ARCHIVE_PAGE_SIZE = 30;
 export const STORY_URL_TTL_SECONDS = 60 * 60;
 export const MAX_STORY_REPLY_LENGTH = 500;
+/** S22b: caption and the new stickers. */
+export const MAX_STORY_CAPTION = 300;
+export const MAX_STORY_HASHTAGS = 10;
+export const MAX_HASHTAG_LENGTH = 30;
+export const MAX_COUNTDOWN_TITLE = 40;
+export const MAX_COUNTDOWN_DAYS = 365;
+export const MAX_LINK_LABEL = 30;
+export const MAX_LOCATION_NAME = 60;
+export const MIN_QUIZ_OPTIONS = 2;
+export const MAX_QUIZ_OPTIONS = 4;
+export const MAX_SLIDER_QUESTION = 80;
 
 /** Quick reactions offered in the viewer; a reply with exactly one of these reads as a reaction. */
 export const STORY_REACTIONS = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'] as const;
@@ -90,6 +102,70 @@ export const questionOverlaySchema = z.object({
 }).strict();
 
 /**
+ * S22b: caption at the bottom of the story ("Bildunterschrift"). No position: the app always draws
+ * it at the bottom. Checked like every other text.
+ */
+export const captionOverlaySchema = z.object({
+  type: z.literal('caption'),
+  text: z.string().trim().min(1).max(MAX_STORY_CAPTION),
+}).strict();
+
+/** S22b: #hashtag sticker (letters, digits, underscore). */
+export const hashtagOverlaySchema = z.object({
+  type: z.literal('hashtag'),
+  tag: z.string().trim().regex(new RegExp(`^[\\p{L}\\p{N}_]{1,${MAX_HASHTAG_LENGTH}}$`, 'u')),
+  ...common,
+}).strict();
+
+/** S22b: countdown to a moment up to a year ahead (checked against the server clock on create). */
+export const countdownOverlaySchema = z.object({
+  type: z.literal('countdown'),
+  title: z.string().trim().min(1).max(MAX_COUNTDOWN_TITLE),
+  ends_at: z.string().datetime({ offset: true }),
+  ...common,
+}).strict();
+
+/** S22b: link sticker. The URL is normalised and checked (https, public host, no short links). */
+export const linkOverlaySchema = z.object({
+  type: z.literal('link'),
+  url: z.string().trim().min(1).max(MAX_LINK_URL).transform((value, ctx) => {
+    const check = checkStoryLink(value);
+    if (!check.ok) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+      return z.NEVER;
+    }
+    return check.url;
+  }),
+  label: z.string().trim().max(MAX_LINK_LABEL).default(''),
+  ...common,
+}).strict();
+
+/** S22b: place name and town. No coordinates are stored. */
+export const locationOverlaySchema = z.object({
+  type: z.literal('location'),
+  name: z.string().trim().min(1).max(MAX_LOCATION_NAME),
+  locality: z.string().trim().max(MAX_LOCATION_NAME).default(''),
+  ...common,
+}).strict();
+
+/** S22b: quiz with one right answer. Viewers only learn it after they answered. */
+export const quizOverlaySchema = z.object({
+  type: z.literal('quiz'),
+  question: z.string().trim().max(MAX_POLL_QUESTION).default(''),
+  options: z.array(z.string().trim().min(1).max(MAX_POLL_OPTION)).min(MIN_QUIZ_OPTIONS).max(MAX_QUIZ_OPTIONS),
+  correct: z.number().int().min(0).max(MAX_QUIZ_OPTIONS - 1),
+  ...common,
+}).strict().refine((quiz) => quiz.correct < quiz.options.length, { message: 'The right answer does not exist.', path: ['correct'] });
+
+/** S22b: emoji slider (0-100); the author sees the average and every answer. */
+export const sliderOverlaySchema = z.object({
+  type: z.literal('slider'),
+  question: z.string().trim().max(MAX_SLIDER_QUESTION).default(''),
+  emoji: z.string().trim().min(1).max(16),
+  ...common,
+}).strict();
+
+/**
  * S17b-2: freehand drawing over the whole story. Points are flat [x, y, x, y, …] pairs relative
  * to the story box (0..1); width is relative to the box width.
  */
@@ -106,7 +182,8 @@ export const drawingOverlaySchema = z.object({
     .refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length / 2, 0) <= MAX_DRAWING_POINTS, `At most ${MAX_DRAWING_POINTS} points per drawing.`),
 }).strict();
 
-export const overlaySchema = z.discriminatedUnion('type', [
+// z.discriminatedUnion cannot hold refined objects (quiz), so the type is checked by z.union.
+export const overlaySchema = z.union([
   textOverlaySchema,
   emojiOverlaySchema,
   timeOverlaySchema,
@@ -114,9 +191,20 @@ export const overlaySchema = z.discriminatedUnion('type', [
   pollOverlaySchema,
   questionOverlaySchema,
   drawingOverlaySchema,
+  captionOverlaySchema,
+  hashtagOverlaySchema,
+  countdownOverlaySchema,
+  linkOverlaySchema,
+  locationOverlaySchema,
+  quizOverlaySchema,
+  sliderOverlaySchema,
 ]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
 export type PollOverlay = z.infer<typeof pollOverlaySchema>;
+export type QuizOverlay = z.infer<typeof quizOverlaySchema>;
+export type SliderOverlay = z.infer<typeof sliderOverlaySchema>;
+/** S22b: stickers people answer with a number (quiz: option index, slider: 0-100). */
+export type ResponseSticker = 'quiz' | 'slider';
 
 /** At most one poll and one question; each person mentioned once, at most 10. */
 export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCtx) {
@@ -124,6 +212,13 @@ export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCt
   if (count('poll') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one poll per story.', path: ['overlays'] });
   if (count('question') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one question per story.', path: ['overlays'] });
   if (count('drawing') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one drawing per story.', path: ['overlays'] });
+  // S22b
+  for (const type of ['caption', 'countdown', 'link', 'location', 'quiz', 'slider'] as const) {
+    if (count(type) > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most one ${type} per story.`, path: ['overlays'] });
+  }
+  if (count('hashtag') > MAX_STORY_HASHTAGS) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_HASHTAGS} hashtags per story.`, path: ['overlays'] });
+  }
   const mentions = overlays.flatMap((overlay) => (overlay.type === 'mention' ? [overlay.user_id] : []));
   if (mentions.length > MAX_STORY_MENTIONS) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_MENTIONS} mentions per story.`, path: ['overlays'] });
@@ -145,6 +240,10 @@ export const createStorySchema = z.object({
 }).strict().superRefine((value, ctx) => checkStickerLimits(value.overlays, ctx));
 
 export const pollVoteSchema = z.object({ option: z.number().int().min(0).max(MAX_POLL_OPTIONS - 1) }).strict();
+/** S22b */
+export const quizAnswerSchema = z.object({ option: z.number().int().min(0).max(MAX_QUIZ_OPTIONS - 1) }).strict();
+export const sliderVoteSchema = z.object({ value: z.number().int().min(0).max(100) }).strict();
+export const responsesQuerySchema = z.object({ sticker: z.enum(['quiz', 'slider']), cursor: z.string().max(200).optional() }).strict();
 export const questionAnswerSchema = z.object({ body: z.string().trim().min(1).max(MAX_ANSWER_LENGTH) }).strict();
 export const answerParamsSchema = z.object({ id: uuidSchema, answerId: uuidSchema }).strict();
 
@@ -208,7 +307,16 @@ export type Story = {
   poll: { my_vote: number | null; results: { counts: number[]; total: number } | null } | null;
   /** S17b: set when the story has a question. answer_count only for the author. */
   question: { my_answer_count: number; can_answer: boolean; answer_count: number | null } | null;
+  /**
+   * S22b: set when the story has a quiz. `correct` only for the author and after answering (the
+   * quiz layer in `overlays` carries no `correct` for anybody else); counts for the author only.
+   */
+  quiz?: { my_answer: number | null; correct: number | null; results: { counts: number[]; total: number } | null } | null;
+  /** S22b: set when the story has a slider. Average after answering (author: always), count author only. */
+  slider?: { my_value: number | null; average: number | null; count: number | null } | null;
 };
+
+export type StickerResponder = { id: string; username: string; avatar_url: string | null; value: number; answered_at: string };
 
 export type PollVoter = { id: string; username: string; avatar_url: string | null; option: number; voted_at: string };
 export type QuestionAnswer = { id: string; body: string; author: StoryAuthor; created_at: string };

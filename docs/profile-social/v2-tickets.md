@@ -227,6 +227,26 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   5. Pfeil → „Teilen“ → „Enge Freunde“ wählen → Teilen. Danach „Deine Story“ direkt antippen. Beide Storys erscheinen richtig im Viewer, Texte an derselben Stelle und in derselben Größe wie im Editor.
   6. Pfeil unter den Werkzeugen → Speichern und Anderes Foto/Video erscheinen mit Beschriftung.
 
+**Entscheidungen des Gründers (10.12.2026):** Filter kommen rein (nativer Build ist ok). Standort- und Link-Sticker ja, „aber ordentlich“. Reihenfolge egal, am Ende muss alles drin sein.
+
+**S22b Backend: Bildunterschrift und neue Sticker**  ✅ Code fertig – Migration und Deploy offen
+- Neue Ebenen in `stories.overlays` (geprüft mit Zod, `.strict()`):
+  - `caption` – Bildunterschrift unten auf der Story, ≤ 300 Zeichen, höchstens 1, ohne Position (die App setzt sie immer unten hin)
+  - `hashtag` – `#tag` (Buchstaben, Ziffern, `_`, ≤ 30), höchstens 10
+  - `countdown` – Titel ≤ 40 + `ends_at`; muss beim Erstellen in der Zukunft liegen, höchstens 365 Tage
+  - `link` – siehe unten, höchstens 1
+  - `location` – Ortsname + Stadt (je ≤ 60), höchstens 1. **Keine Koordinaten** (Datenschutz)
+  - `quiz` – Frage, 2–4 Antworten, eine richtige; höchstens 1
+  - `slider` – Emoji-Regler mit Frage, 0–100; höchstens 1
+- Alle Texte (auch Link, Ort, Hashtag) laufen durch die bestehende Ebenenprüfung (Wortfilter + KI); auffällige Storys landen in der Admin-Moderation, dort ist auch der volle Link zu sehen.
+- **Link „ordentlich“** (`storyLinks.ts`): nur `https`, nur öffentliche Domains (keine IP-Adressen, kein `localhost`/`.local`/`.internal` …), keine Logins in der URL, keine fremden Ports, **keine Kurzlinks** (bit.ly, tinyurl, linktr.ee … verstecken das Ziel), Sperrliste für Seiten gegen die Community-Regeln (Erwachsene, Glücksspiel, IP-Logger). Die URL wird vereinheitlicht gespeichert (ohne `#…`). Die App zeigt die Domain und fragt vor dem Öffnen.
+- **Quiz:** Wer die Story ansieht, bekommt die richtige Antwort erst nach der eigenen Antwort (die API entfernt `correct` aus der Ebene). Nur die Autorin/der Autor sieht die Verteilung. **Regler:** Durchschnitt erst nach der eigenen Antwort; Anzahl und Einzelantworten nur für die Autorin/den Autor. Jede Antwort ist endgültig.
+- API (neu): `PUT /v1/social/stories/:id/quiz/answer` `{ option }`, `PUT /v1/social/stories/:id/slider/vote` `{ value }`, `GET /v1/social/stories/:id/responses?sticker=quiz|slider` (nur eigene Story). Story-Antwort hat zusätzlich `quiz` und `slider`.
+- Migration: `supabase/migrations/20261217120000_social_story_sticker_responses.sql` (Tabelle `story_sticker_responses`, backend-only). **Vor dem Deploy der API ausführen**, sonst schlagen alle Story-Abfragen fehl (die API liest die Tabelle). Kontrolle: `select to_regclass('public.story_sticker_responses');` → `story_sticker_responses`.
+- Rollback: `docs/profile-social/rollback_social_story_sticker_responses.sql` (entfernt Antworten und die neuen Ebenen). Muss **vor** dem S17b-1-Rollback laufen; vorher die alte API deployen.
+- Alte App-Versionen ignorieren die neuen Ebenen (unbekannter Typ), die Story selbst bleibt sichtbar.
+- Tests: `tests/socialStories.test.ts` (Abschnitt S22b), `tests/socialStickers.integration.test.ts` (echte Datenbank).
+
 **Nächste Schritte (Vorschlag, je eigenes Ticket, Fragen an den Gründer offen)**
 - **S22b Story-Bildunterschrift** („Bildunterschrift hinzufügen …“ unten auf der Story): braucht ein neues API-Feld (`caption`, geprüft wie Kommentare) und eine Migration.
 - **S22c Weitere Sticker:** Hashtag, Countdown, Quiz, Emoji-Regler; Standort und Link nur nach Entscheidung (Link = Moderationsrisiko). Quiz und Regler brauchen Stimmen-Tabellen (Migration).

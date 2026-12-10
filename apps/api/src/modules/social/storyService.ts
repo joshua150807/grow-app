@@ -21,6 +21,7 @@ import {
   createHighlightSchema,
   createStorySchema,
   cursorQuerySchema,
+  responsesQuerySchema,
   MAX_HIGHLIGHTS,
   MAX_STORIES_PER_DAY,
   STORY_ARCHIVE_PAGE_SIZE,
@@ -36,7 +37,14 @@ import {
   answerParamsSchema,
   pollVoteSchema,
   questionAnswerSchema,
+  quizAnswerSchema,
+  sliderVoteSchema,
+  MAX_COUNTDOWN_DAYS,
   type CloseFriend,
+  type QuizOverlay,
+  type ResponseSticker,
+  type SliderOverlay,
+  type StickerResponder,
   type PollOverlay,
   type PollVoter,
   type QuestionAnswer,
@@ -124,6 +132,11 @@ export type StoryService = {
   answerQuestion(user: AuthUser, params: unknown, body: unknown): Promise<{ answer: { id: string; status: 'published' | 'pending_review' } }>;
   listAnswers(user: AuthUser, params: unknown, query: unknown): Promise<{ answers: QuestionAnswer[]; answer_count: number; next_cursor: string | null }>;
   deleteAnswer(user: AuthUser, params: unknown): Promise<void>;
+  /** S22b: quiz answer (reveals the right answer) and slider vote (returns the average). */
+  answerQuiz(user: AuthUser, params: unknown, body: unknown): Promise<{ my_answer: number; correct: number }>;
+  voteSlider(user: AuthUser, params: unknown, body: unknown): Promise<{ my_value: number; average: number }>;
+  /** S22b: author only: who answered the quiz or slider and with what. */
+  listResponses(user: AuthUser, params: unknown, query: unknown): Promise<{ responders: StickerResponder[]; next_cursor: string | null }>;
   reviewAnswer(user: AuthUser, answerId: string, action: 'approve' | 'remove', note: string | null): Promise<boolean>;
 };
 
@@ -170,6 +183,14 @@ export function overlayText(overlays: StoryOverlay[]): string {
         case 'emoji': return overlay.emoji;
         case 'poll': return [overlay.question, ...overlay.options].filter(Boolean).join('\n');
         case 'question': return overlay.prompt;
+        // S22b
+        case 'caption': return overlay.text;
+        case 'hashtag': return `#${overlay.tag}`;
+        case 'countdown': return overlay.title;
+        case 'link': return [overlay.label, overlay.url].filter(Boolean).join('\n');
+        case 'location': return [overlay.name, overlay.locality].filter(Boolean).join(', ');
+        case 'quiz': return [overlay.question, ...overlay.options].filter(Boolean).join('\n');
+        case 'slider': return [overlay.question, overlay.emoji].filter(Boolean).join('\n');
         default: return '';
       }
     })
@@ -180,6 +201,39 @@ export function overlayText(overlays: StoryOverlay[]): string {
 
 export function storyPoll(overlays: StoryOverlay[] | null | undefined): PollOverlay | null {
   return (overlays ?? []).find((overlay): overlay is PollOverlay => overlay.type === 'poll') ?? null;
+}
+
+export function storyQuiz(overlays: StoryOverlay[] | null | undefined): QuizOverlay | null {
+  return (overlays ?? []).find((overlay): overlay is QuizOverlay => overlay.type === 'quiz') ?? null;
+}
+
+export function storySlider(overlays: StoryOverlay[] | null | undefined): SliderOverlay | null {
+  return (overlays ?? []).find((overlay): overlay is SliderOverlay => overlay.type === 'slider') ?? null;
+}
+
+/**
+ * S22b: what a viewer gets as layers. The quiz answer stays with the author until the viewer
+ * answered, so it cannot be read from the API before.
+ */
+export function overlaysForViewer(overlays: StoryOverlay[] | null | undefined, revealQuiz: boolean): StoryOverlay[] {
+  const list = overlays ?? [];
+  if (revealQuiz) return list;
+  return list.map((overlay) => {
+    if (overlay.type !== 'quiz') return overlay;
+    const { correct: _hidden, ...rest } = overlay;
+    return rest as StoryOverlay;
+  });
+}
+
+/** S22b: a countdown must end in the future, at most a year ahead. */
+export function countdownProblem(overlays: StoryOverlay[], now = Date.now()): string | null {
+  for (const overlay of overlays) {
+    if (overlay.type !== 'countdown') continue;
+    const end = Date.parse(overlay.ends_at);
+    if (!Number.isFinite(end) || end <= now) return 'The countdown must end in the future.';
+    if (end > now + MAX_COUNTDOWN_DAYS * 24 * 60 * 60 * 1000) return `The countdown can end at most ${MAX_COUNTDOWN_DAYS} days ahead.`;
+  }
+  return null;
 }
 
 export function hasQuestion(overlays: StoryOverlay[] | null | undefined): boolean {
@@ -240,7 +294,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
         width: row.width,
         height: row.height,
       },
-      overlays: row.overlays ?? [],
+      overlays: overlaysForViewer(row.overlays, isOwn || row.my_quiz_answer != null),
       status: row.status,
       created_at: row.created_at,
       expires_at: row.expires_at,
@@ -258,7 +312,45 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
         can_answer: !isOwn && row.is_active && row.status === 'published' && (row.my_answer_count ?? 0) < MAX_ANSWERS_PER_STORY,
         answer_count: isOwn ? row.answer_count ?? 0 : null,
       } : null,
+      quiz: quizState(row, isOwn),
+      slider: sliderState(row, isOwn),
     };
+  }
+
+  function quizState(row: StoryRow, isOwn: boolean): Story['quiz'] {
+    const quiz = storyQuiz(row.overlays);
+    if (!quiz) return null;
+    const myAnswer = isOwn ? null : row.my_quiz_answer ?? null;
+    const counts = quiz.options.map((_option, index) => Number(row.quiz_counts?.[String(index)] ?? 0));
+    return {
+      my_answer: myAnswer,
+      correct: isOwn || myAnswer !== null ? quiz.correct : null,
+      results: isOwn ? { counts, total: counts.reduce((sum, value) => sum + value, 0) } : null,
+    };
+  }
+
+  function sliderState(row: StoryRow, isOwn: boolean): Story['slider'] {
+    if (!storySlider(row.overlays)) return null;
+    const myValue = isOwn ? null : row.my_slider_value ?? null;
+    return {
+      my_value: myValue,
+      average: isOwn || myValue !== null ? row.slider_average ?? null : null,
+      count: isOwn ? row.slider_count ?? 0 : null,
+    };
+  }
+
+  /** S22b: quiz or slider answer from someone who may see the running story. */
+  async function respond(user: AuthUser, params: unknown, sticker: ResponseSticker, value: number) {
+    const { id } = storyParamsSchema.parse(params);
+    const row = await loadVisible(user.id, id, true);
+    if (row.status !== 'published') throw STORY_NOT_FOUND();
+    const quiz = storyQuiz(row.overlays);
+    if (sticker === 'quiz' ? !quiz : !storySlider(row.overlays)) throw STICKER_NOT_FOUND();
+    if (row.author_id === user.id) throw new AppError(400, 'VALIDATION_ERROR', 'You cannot answer your own sticker.');
+    if (sticker === 'quiz' && value >= quiz!.options.length) throw new AppError(400, 'VALIDATION_ERROR', 'This answer does not exist.');
+    await guard(() => repository.assertCanAct(user.id));
+    if (!(await stickers.respond(id, user.id, sticker, value))) throw new AppError(409, 'ALREADY_VOTED', 'You already answered.');
+    return { row, quiz };
   }
 
   function pollState(row: StoryRow, isOwn: boolean): Story['poll'] {
@@ -376,6 +468,8 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       if (await repository.countRecentStories(user.id) >= MAX_STORIES_PER_DAY) {
         throw new AppError(429, 'RATE_LIMITED', 'Daily story limit reached. Please try again tomorrow.');
       }
+      const countdown = countdownProblem(input.overlays);
+      if (countdown) throw new AppError(400, 'VALIDATION_ERROR', countdown);
       const checked = await checkMentions(user.id, input.overlays, input.audience);
       const overlayOutcome = await moderateOverlays(checked.overlays);
       const result = await guard(() => repository.createStory({
@@ -699,6 +793,42 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       await guard(() => repository.assertCanAct(user.id));
       if (!(await stickers.votePoll(id, user.id, option))) throw new AppError(409, 'ALREADY_VOTED', 'You already voted in this poll.');
       return { my_vote: option };
+    },
+
+    async answerQuiz(user, params, body) {
+      const { option } = quizAnswerSchema.parse(body);
+      const { quiz } = await respond(user, params, 'quiz', option);
+      return { my_answer: option, correct: quiz!.correct };
+    },
+
+    async voteSlider(user, params, body) {
+      const { value } = sliderVoteSchema.parse(body);
+      const { row } = await respond(user, params, 'slider', value);
+      // The average including this answer (the row was read before it was stored).
+      const count = row.slider_count ?? 0;
+      const average = Math.round((((row.slider_average ?? 0) * count) + value) / (count + 1));
+      return { my_value: value, average };
+    },
+
+    async listResponses(user, params, query) {
+      const { id } = storyParamsSchema.parse(params);
+      const { cursor, sticker } = responsesQuerySchema.parse(query ?? {});
+      const row = await loadOwn(user.id, id);
+      if (sticker === 'quiz' ? !storyQuiz(row.overlays) : !storySlider(row.overlays)) throw STICKER_NOT_FOUND();
+      const rows = await stickers.listResponses(id, sticker, decodeOptionalCursor(cursor), STORY_STICKER_PAGE_SIZE + 1);
+      const visible = rows.slice(0, STORY_STICKER_PAGE_SIZE);
+      const avatars = await signAvatars(visible.map((responder) => responder.avatar_path));
+      const last = visible[visible.length - 1];
+      return {
+        responders: visible.map((responder): StickerResponder => ({
+          id: responder.id,
+          username: responder.username,
+          avatar_url: responder.avatar_path ? avatars.get(responder.avatar_path) ?? null : null,
+          value: responder.value,
+          answered_at: responder.answered_at,
+        })),
+        next_cursor: rows.length > STORY_STICKER_PAGE_SIZE && last ? encodeCursor({ t: last.answered_at, id: last.id }) : null,
+      };
     },
 
     async listPollVoters(user, params, query) {

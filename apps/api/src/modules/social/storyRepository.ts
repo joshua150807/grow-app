@@ -28,6 +28,13 @@ export type StoryRow = {
   my_answer_count?: number;
   /** S17b: published answers to the question sticker. */
   answer_count?: number;
+  /** S22b: the viewer's quiz answer (option index) or null; answers per option index. */
+  my_quiz_answer?: number | null;
+  quiz_counts?: Record<string, number> | null;
+  /** S22b: the viewer's slider value (0-100) or null; average and number of answers. */
+  my_slider_value?: number | null;
+  slider_average?: number | null;
+  slider_count?: number;
   created_at: string;
   expires_at: string;
   is_active: boolean;
@@ -194,6 +201,18 @@ const STORY_SELECT = `
      ) as counted) as poll_counts,
     (select count(*)::int from public.story_question_answers as answer where answer.story_id = story.id and answer.author_id = $1) as my_answer_count,
     (select count(*)::int from public.story_question_answers as answer where answer.story_id = story.id and answer.status = 'published') as answer_count,
+    (select response.value::int from public.story_sticker_responses as response
+      where response.story_id = story.id and response.voter_id = $1 and response.sticker = 'quiz') as my_quiz_answer,
+    (select jsonb_object_agg(counted.value, counted.answers) from (
+       select response.value, count(*)::int as answers from public.story_sticker_responses as response
+        where response.story_id = story.id and response.sticker = 'quiz' group by response.value
+     ) as counted) as quiz_counts,
+    (select response.value::int from public.story_sticker_responses as response
+      where response.story_id = story.id and response.voter_id = $1 and response.sticker = 'slider') as my_slider_value,
+    (select round(avg(response.value))::int from public.story_sticker_responses as response
+      where response.story_id = story.id and response.sticker = 'slider') as slider_average,
+    (select count(*)::int from public.story_sticker_responses as response
+      where response.story_id = story.id and response.sticker = 'slider') as slider_count,
     story.created_at::text as created_at,
     story.expires_at::text as expires_at,
     (story.status = 'published' and story.expires_at > now()) as is_active,
