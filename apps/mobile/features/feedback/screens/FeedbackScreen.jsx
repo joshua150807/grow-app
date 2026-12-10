@@ -43,11 +43,16 @@ import { useOnboarding } from "../../onboarding/context/OnboardingContext";
 const GROW_LOGO_HEADER = require("../../../assets/images/grow_banner_lossless.webp");
 const FEEDBACK_TOUR_SCROLL_Y = sv(255);
 const FEEDBACK_TOUR_CONTENT_OFFSET = { x: 0, y: FEEDBACK_TOUR_SCROLL_Y };
+// Space between the bottom of the text field and the top of the keyboard.
+const KEYBOARD_GAP = sv(16);
 
 export default function FeedbackScreen({ showBackButton = false }) {
   const [feedbackAssetsReady, setFeedbackAssetsReady] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(null);
   const scrollRef = useRef(null);
+  const scrollYRef = useRef(0);
+  const inputCardRef = useRef(null);
+  const inputFocusedRef = useRef(false);
   const insets = useSafeAreaInsets();
   const bottomContentPadding = sv(72) + Math.max(insets.bottom, 0);
   const footerSafeStyle =
@@ -114,6 +119,35 @@ export default function FeedbackScreen({ showBackButton = false }) {
     }, [feedbackAssetsReady, isTourActive]),
   );
 
+  // Scrolls the form so the whole text field sits above the keyboard instead of under it.
+  const keepInputAboveKeyboard = useCallback((keyboardTop) => {
+    if (!inputFocusedRef.current || !Number.isFinite(keyboardTop)) return;
+    inputCardRef.current?.measureInWindow((x, y, width, height) => {
+      const overlap = y + height + KEYBOARD_GAP - keyboardTop;
+      if (overlap > 0) {
+        scrollRef.current?.scrollTo({ y: scrollYRef.current + overlap, animated: true });
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    const subscription = Keyboard.addListener("keyboardDidShow", (event) => {
+      keepInputAboveKeyboard(event?.endCoordinates?.screenY);
+    });
+    return () => subscription.remove();
+  }, [keepInputAboveKeyboard]);
+
+  const handleInputFocus = useCallback(() => {
+    inputFocusedRef.current = true;
+    // Keyboard already open (e.g. switching fields): keyboardDidShow will not fire again.
+    const metrics = Keyboard.isVisible?.() ? Keyboard.metrics?.() : null;
+    if (metrics) keepInputAboveKeyboard(metrics.screenY);
+  }, [keepInputAboveKeyboard]);
+
+  const handleInputBlur = useCallback(() => {
+    inputFocusedRef.current = false;
+  }, []);
+
   const {
     selectedType,
     setSelectedType,
@@ -163,6 +197,11 @@ export default function FeedbackScreen({ showBackButton = false }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+        automaticallyAdjustKeyboardInsets
+        onScroll={(event) => {
+          scrollYRef.current = event.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
       >
         {/* A tap anywhere outside the text field closes the keyboard. */}
         <Pressable onPress={Keyboard.dismiss} accessible={false} style={styles.dismissArea}>
@@ -189,13 +228,17 @@ export default function FeedbackScreen({ showBackButton = false }) {
 
         <Text style={styles.sectionTitle}>WIE KÖNNEN WIR GROW VERBESSERN?</Text>
 
-        <FeedbackTextInputCard
-          value={text}
-          onChangeText={(value) => {
-            setText(value);
-            clearStatus();
-          }}
-        />
+        <View ref={inputCardRef} collapsable={false}>
+          <FeedbackTextInputCard
+            value={text}
+            onChangeText={(value) => {
+              setText(value);
+              clearStatus();
+            }}
+            onFocus={handleInputFocus}
+            onBlur={handleInputBlur}
+          />
+        </View>
 
         <Text style={styles.sectionTitle}>WIE WICHTIG IST DIR DAS?</Text>
         <Text style={styles.smallDescription}>
