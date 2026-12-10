@@ -27,6 +27,7 @@ export const loadMediaLibrary = () => load('mediaLibrary', () => require('expo-m
 export const loadFileSystem = () => load('fileSystem', () => require('expo-file-system'));
 export const loadCamera = () => load('camera', () => require('expo-camera'));
 export const loadLocation = () => load('location', () => require('expo-location'));
+export const loadSkia = () => load('skia', () => require('@shopify/react-native-skia'));
 /* eslint-enable global-require */
 
 export function canDraw() {
@@ -50,6 +51,15 @@ export function canUseCamera() {
 export function canLocate() {
   const location = loadLocation();
   return Boolean(location?.requestForegroundPermissionsAsync && location?.reverseGeocodeAsync);
+}
+
+/**
+ * S22d: post filters and adjustments render with Skia and are written to a file with expo-file-system.
+ * Without them (older build) the post editor offers cropping only.
+ */
+export function canFilter() {
+  const skia = loadSkia();
+  return Boolean(skia?.Skia?.ColorFilter?.MakeMatrix && skia?.Canvas && loadFileSystem()?.File);
 }
 
 /** Tests only. */

@@ -261,6 +261,26 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   4. Nativer Build: „Orte in meiner Nähe vorschlagen“ → Abfrage „Beim Verwenden der App“ → Vorschläge (Straße/Viertel/Stadt). Ablehnen → Hinweis, Eintippen geht weiter.
   5. Alte App-Version: Story von A öffnet ohne Absturz, neue Sticker fehlen einfach.
 
-**Nächste Schritte (Vorschlag, je eigenes Ticket, Fragen an den Gründer offen)**
-- **S22d Beitrags-Flow wie Instagram:** Galerie mit großer Vorschau und Mehrfachauswahl → Bearbeiten (Zuschneiden 1:1 / 4:5 / Original mit `expo-image-manipulator`, schon im Build) → Details (Bildunterschrift, Personen markieren, Kommentare). **Filter** und Helligkeit/Kontrast brauchen ein neues natives Modul (z. B. Skia) und damit einen nativen Build.
+**S22d App: Beitrags-Flow wie Instagram (Bearbeiten → Details)**  ✅ Code fertig – Gerätetest offen (Zuschneiden per OTA; **Filter und Anpassungen brauchen den nativen Build** mit `@shopify/react-native-skia`). Kein Backend, keine Migration.
+- Schritt 1 **Bearbeiten**: große Vorschau des ausgewählten Fotos, darunter Formate für den ganzen Beitrag (**Original**, **1:1**, **4:5**, **1,91:1** – „Original“ richtet sich nach dem ersten Foto, begrenzt auf 4:5 … 1,91:1 wie im Feed). Ziehen verschiebt den Ausschnitt, zwei Finger zoomen (bis 5×), dabei Drittel-Raster. Leiste mit allen Fotos/Videos: antippen = auswählen, ✕ = entfernen, + = mehr, Pfeile = Reihenfolge.
+- **Filter** (eigene Grow-Looks: Normal, Gold, Morgen, Fokus, Frisch, Nacht, Vintage, Sepia, Klassik, Kontrast) als Vorschaukacheln mit dem echten Foto; aktiven Filter nochmal antippen = Stärke 0–100. **Bearbeiten**: Helligkeit, Kontrast, Sättigung, Wärme, Verblassen mit Regler, Abbrechen stellt den alten Wert wieder her. „Look auf alle“ übernimmt Filter + Anpassungen (nicht den Zuschnitt) für alle Fotos. Alles live in der Vorschau (Skia).
+- Videos: werden ohne Zuschnitt und Filter geteilt (Hinweis im Editor), wie bisher.
+- „Weiter“ rechnet nur geänderte Fotos neu: Zuschnitt + Verkleinern auf 1440 px mit `expo-image-manipulator` (dreht dabei auch nach EXIF richtig), danach der Filter mit Skia → JPEG im Cache. Danach geht der normale Upload-Weg (inkl. KI-Prüfung im Backend) unverändert weiter. Ergebnisse und Uploads sind pro Foto und Bearbeitung gespeichert: zurück, ein Foto ändern, wieder „Weiter“ → nur dieses Foto wird neu hochgeladen, das alte Upload wird gelöscht.
+- Schritt 2 **Details** wie bisher (Bildunterschrift mit @-Vorschlägen, Personen markieren auf den fertigen Fotos, Kommentare), „Zurück“ führt zum Bearbeiten. Wird ein Zuschnitt nachträglich geändert, werden die Markierungen auf diesem Foto entfernt (mit Hinweis), weil sie sonst an der falschen Stelle säßen.
+- Alte Builds (OTA): ohne Skia nur Zuschneiden, Hinweis „Filter … nach dem nächsten App-Update“. Ohne Bildbearbeitungs-Modul wird das Foto unverändert hochgeladen (wie bisher).
+- Keine eigene Galerie im App-Stil: Android blockiert bei uns `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` (Play-Richtlinie), deshalb bleibt die Auswahl über die System-Fotoauswahl.
+- **Nativer Build nötig** (Filter, und „Orte in der Nähe“ aus S22c): neue App-Version setzen (`runtimeVersion` = App-Version), dann EAS Build. Neue native Module: `@shopify/react-native-skia` 2.2.12, `expo-location`.
+- Tests: `apps/mobile/features/social/photoEdit.test.cjs` (Zuschnitt-Mathematik, Farbmatrizen, Signaturen, Verarbeitung mit Test-Doubles).
+- Gerätetest (iPhone + Android, nativer Build):
+  1. Neuer Beitrag → 3 Fotos (hochkant, quer, quadratisch) + 1 Video auswählen → Bearbeiten öffnet sich, erstes Foto groß.
+  2. Format 1:1 / 4:5 / 1,91:1 / Original durchschalten → Vorschau passt sich an. Foto ziehen und zoomen → Raster erscheint, Rand des Fotos wird nie sichtbar.
+  3. Filter „Gold“ → Vorschau ändert sich sofort; nochmal antippen → Stärke 50 → Fertig. Bearbeiten → Kontrast +40 → Abbrechen (zurück auf 0) → Wärme +30 → Fertig (Punkt unter „Wärme“). „Look auf alle“.
+  4. Video auswählen → Hinweis „ohne Zuschnitt und Filter“. Reihenfolge mit den Pfeilen ändern, ein Foto entfernen.
+  5. „Weiter“ → kurzer Fortschritt → Details zeigen die fertigen Fotos im gewählten Format mit Filter. Person markieren → teilen → Beitrag im Feed: Format, Ausschnitt, Filter und Markierung stimmen. Hochkant-Foto mit „Original“: nicht gedreht.
+  6. Zurück aus Details → Zuschnitt eines markierten Fotos ändern → „Weiter“ → Hinweis „Markierungen entfernt“.
+  7. Alte App-Version mit OTA: Bearbeiten zeigt den Hinweis statt der Filter, Zuschneiden geht, Teilen funktioniert.
+
+**Danach noch offen**
 - **Musik** bleibt bei S17c (Lizenz).
+- **Standort im Beitrag** (nicht nur in der Story) bräuchte ein neues Feld in der API – eigenes Ticket.
+- **Countdown-Erinnerung** („Erinnere mich“) bräuchte Push-Benachrichtigungen zum Endzeitpunkt – eigenes Ticket.

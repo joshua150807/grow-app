@@ -22,7 +22,8 @@ export class MediaUploadError extends Error {
 // Optional like in the feedback form: builds without the native module still upload the picker image.
 const hasNativeManipulator = Platform.OS !== 'web' && Boolean(requireOptionalNativeModule('ExpoImageManipulator'));
 let manipulatorModule = null;
-function getManipulator() {
+/** S22d: also used by the post editor for cropping. Null when the native module is missing. */
+export function getManipulator() {
   if (!hasNativeManipulator) return null;
   if (!manipulatorModule) {
     try {

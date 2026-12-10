@@ -25,7 +25,11 @@ import ErrorBanner from '../../community/components/ErrorBanner';
 import PillButton from '../../community/components/PillButton';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles } from '../../community/styles/communityStyles';
-import { pickerNeedsBase64 } from '../services/mediaUpload';
+import { getManipulator, pickerNeedsBase64 } from '../services/mediaUpload';
+import { makePreview, processPhoto } from '../services/photoProcess';
+import PostEditStep from '../components/PostEditStep';
+import { canFilter } from '../utils/nativeCapabilities';
+import { applyLookToAll, defaultEdit, editSignature, resolveAspect } from '../utils/photoEdit';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import MentionSuggestionList from '../components/MentionSuggestionList';
 import TagPeopleSheet from '../components/TagPeopleSheet';
@@ -38,9 +42,32 @@ import { MAX_CAPTION_LENGTH, MAX_POST_IMAGES, assetKey, captionRemaining, mergeS
  * New post (S5, videos S11): pick up to 10 images or videos, order them, write a caption, share. Images are
  * uploaded one after another; finished uploads are remembered so a retry does not upload twice,
  * and uploads that never became a post are deleted when the screen closes.
+ *
+ * S22d: two steps like the familiar flow. "edit": format for the whole post, crop per photo (drag/pinch),
+ * filters + adjustments (with Skia). "Weiter" renders the edited photos once (cached per edit), then
+ * "details": caption, tags on the rendered photos, comments. Uploads are cached per photo and edit,
+ * so going back and changing one photo only uploads that photo again.
  */
+const CROP_AVAILABLE = Boolean(getManipulator());
+const FILTERS_AVAILABLE = CROP_AVAILABLE && canFilter();
+
+/** Only the crop part of an edit; tags are placed on the cropped photo and must go when it changes. */
+function cropSignature(asset, aspect, edit) {
+  return editSignature(asset, aspect, edit, { canFilter: false });
+}
+
 export default function CreatePostScreen() {
   const [assets, setAssets] = useState([]);
+  const [step, setStep] = useState('edit');
+  const [aspectId, setAspectId] = useState('original');
+  const [edits, setEdits] = useState({});
+  const [previews, setPreviews] = useState({});
+  const [selectedKey, setSelectedKey] = useState(null);
+  const [preparing, setPreparing] = useState(null);
+  const [final, setFinal] = useState([]);
+  const previewRequestedRef = useRef(new Set());
+  const processedRef = useRef(new Map());
+  const lastCropRef = useRef({});
   const [caption, setCaption] = useState('');
   const [commentsEnabled, setCommentsEnabled] = useState(true);
   // S20: tagged people per photo and @mention suggestions in the caption.
@@ -87,6 +114,7 @@ export default function CreatePostScreen() {
       });
       if (problems.length > 0) Alert.alert('Video nicht möglich', [...new Set(problems)].join('\n'));
       setAssets((current) => mergeSelection(current, usable));
+      if (usable.length > 0) setSelectedKey((current) => current ?? assetKey(usable[0]));
       setError(null);
     } catch (err) {
       setError(getCommunityErrorMessage(err, 'Die Fotos konnten nicht geöffnet werden.'));
@@ -99,46 +127,115 @@ export default function CreatePostScreen() {
 
   useEffect(() => () => {
     if (postedRef.current) return;
-    for (const upload of uploadedRef.current.values()) void deleteMediaUpload(upload.id).catch(() => null);
+    for (const entry of uploadedRef.current.values()) void deleteMediaUpload(entry.upload.id).catch(() => null);
+  }, []);
+
+  // Upright, smaller copies for the editor preview (made once per photo).
+  useEffect(() => {
+    if (!CROP_AVAILABLE) return;
+    for (const asset of assets) {
+      const key = assetKey(asset);
+      if (isVideoAsset(asset) || previewRequestedRef.current.has(key)) continue;
+      previewRequestedRef.current.add(key);
+      void makePreview(asset).then((preview) => setPreviews((current) => ({ ...current, [key]: preview })));
+    }
+  }, [assets]);
+
+  const forgetUpload = useCallback((key) => {
+    const entry = uploadedRef.current.get(key);
+    if (!entry) return;
+    uploadedRef.current.delete(key);
+    void deleteMediaUpload(entry.upload.id).catch(() => null);
   }, []);
 
   const remove = useCallback((key) => {
-    setAssets((current) => current.filter((asset) => assetKey(asset) !== key));
-    const upload = uploadedRef.current.get(key);
-    if (upload) {
-      uploadedRef.current.delete(key);
-      void deleteMediaUpload(upload.id).catch(() => null);
+    setAssets((current) => {
+      const next = current.filter((asset) => assetKey(asset) !== key);
+      setSelectedKey((selected) => (selected === key ? (next[0] ? assetKey(next[0]) : null) : selected));
+      return next;
+    });
+    setFinal((current) => current.filter((item) => item.key !== key));
+    setTags((current) => current.filter((tag) => tag.key !== key));
+    processedRef.current.delete(key);
+    forgetUpload(key);
+  }, [forgetUpload]);
+
+  const aspect = resolveAspect(aspectId, assets[0]);
+
+  const goToDetails = useCallback(async () => {
+    if (preparing || assets.length === 0) return;
+    setError(null);
+    const next = [];
+    const crops = {};
+    try {
+      for (let index = 0; index < assets.length; index += 1) {
+        const asset = assets[index];
+        const key = assetKey(asset);
+        if (isVideoAsset(asset) || !CROP_AVAILABLE) {
+          next.push({ ...asset, key, sig: 'raw' });
+          continue;
+        }
+        const edit = edits[key] ?? defaultEdit();
+        const sig = editSignature(asset, aspect, edit, { canFilter: FILTERS_AVAILABLE });
+        crops[key] = cropSignature(asset, aspect, edit);
+        let cached = processedRef.current.get(key);
+        if (cached?.sig !== sig) {
+          setPreparing({ current: index + 1, total: assets.length });
+          cached = { sig, asset: await processPhoto(asset, aspect, edit, { filters: FILTERS_AVAILABLE }) };
+          processedRef.current.set(key, cached);
+        }
+        next.push({ ...cached.asset, key, sig });
+      }
+    } catch (err) {
+      setPreparing(null);
+      Alert.alert('Foto nicht bearbeitet', err?.code === 'MEDIA_EDIT_FAILED' ? err.message : 'Ein Foto konnte nicht vorbereitet werden. Bitte versuch es erneut.');
+      return;
     }
-  }, []);
+    setPreparing(null);
+    // Tags sit on the cropped photo: a new crop would move them to the wrong place, so they are removed.
+    const moved = new Set(Object.keys(crops).filter((key) => key in lastCropRef.current && lastCropRef.current[key] !== crops[key]));
+    lastCropRef.current = crops;
+    const kept = tags.filter((tag) => !moved.has(tag.key));
+    if (kept.length !== tags.length) {
+      setTags(kept);
+      Alert.alert('Markierungen entfernt', 'Du hast den Zuschnitt geändert. Markiere die Personen auf diesen Fotos bitte neu.');
+    }
+    setFinal(next);
+    setStep('details');
+  }, [aspect, assets, edits, preparing, tags]);
 
   const share = useCallback(async () => {
-    if (busy || assets.length === 0) return;
+    if (busy || final.length === 0) return;
     setBusy(true);
     setError(null);
     try {
       const uploadIds = [];
-      for (let index = 0; index < assets.length; index += 1) {
-        const asset = assets[index];
-        const key = assetKey(asset);
-        setProgress({ current: index + 1, total: assets.length });
-        let upload = uploadedRef.current.get(key);
-        if (!upload) {
+      for (let index = 0; index < final.length; index += 1) {
+        const item = final[index];
+        const { key } = item;
+        setProgress({ current: index + 1, total: final.length });
+        let entry = uploadedRef.current.get(key);
+        if (entry && entry.sig !== item.sig) {
+          forgetUpload(key);
+          entry = null;
+        }
+        if (!entry) {
           try {
-            upload = await uploadMedia(asset, { purpose: 'post' });
+            entry = { sig: item.sig, upload: await uploadMedia(item, { purpose: 'post' }) };
           } catch (err) {
             if (err?.code === 'MEDIA_BLOCKED') {
-              setAssets((current) => current.filter((item) => assetKey(item) !== key));
-              Alert.alert('Medium entfernt', `${isVideoAsset(asset) ? 'Video' : 'Bild'} ${index + 1} verstößt gegen die Community-Regeln und wurde aus dem Beitrag entfernt.`);
+              remove(key);
+              Alert.alert('Medium entfernt', `${isVideoAsset(item) ? 'Video' : 'Bild'} ${index + 1} verstößt gegen die Community-Regeln und wurde aus dem Beitrag entfernt.`);
               return;
             }
             throw err;
           }
-          uploadedRef.current.set(key, upload);
+          uploadedRef.current.set(key, entry);
         }
-        uploadIds.push(upload.id);
+        uploadIds.push(entry.upload.id);
       }
-      setProgress({ current: assets.length, total: assets.length, finishing: true });
-      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, tags: toApiTags(tags, assets.map(assetKey)) });
+      setProgress({ current: final.length, total: final.length, finishing: true });
+      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, tags: toApiTags(tags, final.map((item) => item.key)) });
       postedRef.current = true;
       uploadedRef.current.clear();
       if (post.status === 'pending_review') {
@@ -151,25 +248,54 @@ export default function CreatePostScreen() {
       setBusy(false);
       setProgress(null);
     }
-  }, [assets, busy, caption, commentsEnabled, tags]);
+  }, [busy, caption, commentsEnabled, final, forgetUpload, remove, tags]);
 
   const close = useCallback(() => {
-    if (busy) return;
+    if (busy || preparing) return;
     if (assets.length === 0 && !caption.trim()) { router.back(); return; }
     Alert.alert('Beitrag verwerfen?', 'Deine Auswahl und der Text gehen verloren.', [
       { text: 'Weiter bearbeiten', style: 'cancel' },
       { text: 'Verwerfen', style: 'destructive', onPress: () => router.back() },
     ]);
-  }, [assets.length, busy, caption]);
+  }, [assets.length, busy, caption, preparing]);
 
   const remaining = captionRemaining(caption);
+
+  if (step === 'edit') {
+    return (
+      <PostEditStep
+        assets={assets}
+        previews={previews}
+        edits={edits}
+        aspectId={aspectId}
+        aspect={aspect}
+        selectedKey={selectedKey}
+        cropAvailable={CROP_AVAILABLE}
+        filtersAvailable={FILTERS_AVAILABLE}
+        preparing={preparing}
+        onSelect={setSelectedKey}
+        onAspect={setAspectId}
+        onEdit={(key, edit) => setEdits((current) => ({ ...current, [key]: edit }))}
+        onApplyAll={(key) => setEdits((current) => {
+          const all = {};
+          for (const asset of assets) if (!isVideoAsset(asset)) all[assetKey(asset)] = current[assetKey(asset)] ?? defaultEdit();
+          return { ...current, ...applyLookToAll(all, current[key] ?? defaultEdit()) };
+        })}
+        onRemove={remove}
+        onMove={(key, direction) => setAssets((list) => moveItem(list, list.findIndex((asset) => assetKey(asset) === key), direction))}
+        onAdd={pick}
+        onClose={close}
+        onNext={goToDetails}
+      />
+    );
+  }
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top', 'bottom']}>
       <CommunityTopBar
-        backLabel="Abbrechen"
-        onBack={close}
-        right={<PillButton label="Teilen" busy={busy} disabled={assets.length === 0} onPress={share} />}
+        backLabel="Zurück"
+        onBack={() => { if (!busy) setStep('edit'); }}
+        right={<PillButton label="Teilen" busy={busy} disabled={final.length === 0} onPress={share} />}
       />
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -177,47 +303,21 @@ export default function CreatePostScreen() {
           {error ? <ErrorBanner message={error} /> : null}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-            {assets.map((asset, index) => {
-              const key = assetKey(asset);
-              return (
-                <View key={key} style={styles.thumbWrap}>
-                  {isVideoAsset(asset) ? (
-                    <View style={[styles.thumb, styles.videoTile]}>
-                      <Ionicons name="videocam" size={s(26)} color={COLORS.softGold} />
-                      {asset.duration ? <Text style={styles.addText}>{Math.round(asset.duration / 1000)} s</Text> : null}
-                    </View>
-                  ) : (
-                    <Image source={{ uri: asset.uri }} style={styles.thumb} />
-                  )}
-                  <View style={styles.thumbIndex}><Text style={styles.thumbIndexText}>{index + 1}</Text></View>
-                  {!busy ? (
-                    <>
-                      <Pressable onPress={() => remove(key)} style={styles.thumbRemove} hitSlop={s(6)} accessibilityRole="button" accessibilityLabel="Entfernen">
-                        <Ionicons name="close" size={s(14)} color={COLORS.white} />
-                      </Pressable>
-                      {assets.length > 1 ? (
-                        <View style={styles.thumbMove}>
-                          <Pressable onPress={() => setAssets((list) => moveItem(list, index, -1))} disabled={index === 0} hitSlop={s(4)} accessibilityLabel="Nach links">
-                            <Ionicons name="chevron-back" size={s(16)} color={index === 0 ? COLORS.textFaint : COLORS.white} />
-                          </Pressable>
-                          <Pressable onPress={() => setAssets((list) => moveItem(list, index, 1))} disabled={index === assets.length - 1} hitSlop={s(4)} accessibilityLabel="Nach rechts">
-                            <Ionicons name="chevron-forward" size={s(16)} color={index === assets.length - 1 ? COLORS.textFaint : COLORS.white} />
-                          </Pressable>
-                        </View>
-                      ) : null}
-                    </>
-                  ) : null}
-                </View>
-              );
-            })}
-            {assets.length < MAX_POST_IMAGES && !busy ? (
-              <Pressable onPress={pick} style={[styles.thumb, styles.addTile]} accessibilityRole="button" accessibilityLabel="Fotos oder Videos hinzufügen">
-                <Ionicons name="add" size={s(28)} color={COLORS.softGold} />
-                <Text style={styles.addText}>{assets.length === 0 ? 'Auswählen' : 'Mehr'}</Text>
-              </Pressable>
-            ) : null}
+            {final.map((item, index) => (
+              <View key={item.key} style={styles.thumbWrap}>
+                {isVideoAsset(item) ? (
+                  <View style={[styles.thumb, styles.videoTile]}>
+                    <Ionicons name="videocam" size={s(26)} color={COLORS.softGold} />
+                    {item.duration ? <Text style={styles.addText}>{Math.round(item.duration / 1000)} s</Text> : null}
+                  </View>
+                ) : (
+                  <Image source={{ uri: item.uri }} style={[styles.thumb, { width: Math.round(THUMB_HEIGHT * (item.width / item.height || 1)) }]} />
+                )}
+                {final.length > 1 ? <View style={styles.thumbIndex}><Text style={styles.thumbIndexText}>{index + 1}</Text></View> : null}
+              </View>
+            ))}
           </ScrollView>
-          <Text style={communityStyles.hint}>{assets.length}/{MAX_POST_IMAGES} Fotos/Videos · Reihenfolge mit den Pfeilen ändern · Videos bis {MAX_VIDEO_SECONDS.post} s</Text>
+          <Text style={communityStyles.hint}>Zuschnitt, Filter und Reihenfolge änderst du mit „Zurück“.</Text>
 
           <View style={styles.captionWrap}>
             <TextInput
@@ -247,7 +347,7 @@ export default function CreatePostScreen() {
 
           <Pressable
             onPress={() => setTagging(true)}
-            disabled={busy || assets.length === 0}
+            disabled={busy || final.length === 0}
             style={({ pressed }) => [styles.tagRow, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel="Personen markieren"
@@ -290,8 +390,8 @@ export default function CreatePostScreen() {
       </KeyboardAvoidingView>
       <TagPeopleSheet
         visible={tagging}
-        photos={assets.map((asset) => ({ key: assetKey(asset), uri: asset.uri, isVideo: isVideoAsset(asset), width: asset.width, height: asset.height }))}
-        tags={tags.filter((tag) => assets.some((asset) => assetKey(asset) === tag.key))}
+        photos={final.map((item) => ({ key: item.key, uri: item.uri, isVideo: isVideoAsset(item), width: item.width, height: item.height }))}
+        tags={tags.filter((tag) => final.some((item) => item.key === tag.key))}
         onClose={() => setTagging(false)}
         onDone={(next) => { setTags(next); setTagging(false); }}
       />
@@ -299,7 +399,7 @@ export default function CreatePostScreen() {
   );
 }
 
-const THUMB = s(96);
+const THUMB_HEIGHT = s(110);
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
@@ -307,21 +407,12 @@ const styles = StyleSheet.create({
   strip: { paddingVertical: sv(12) },
   thumbWrap: { marginRight: s(8) },
   videoTile: { alignItems: 'center', justifyContent: 'center' },
-  thumb: { width: THUMB, height: THUMB * 1.25, borderRadius: s(12), backgroundColor: COLORS.darkCard },
+  thumb: { width: THUMB_HEIGHT * 0.8, height: THUMB_HEIGHT, borderRadius: s(12), backgroundColor: COLORS.darkCard },
   thumbIndex: {
     position: 'absolute', top: s(6), left: s(6), minWidth: s(20), height: s(20), borderRadius: s(10),
     backgroundColor: COLORS.gold, alignItems: 'center', justifyContent: 'center',
   },
   thumbIndexText: { color: COLORS.background, fontSize: sf(11), fontWeight: '900' },
-  thumbRemove: {
-    position: 'absolute', top: s(6), right: s(6), width: s(22), height: s(22), borderRadius: s(11),
-    backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center',
-  },
-  thumbMove: {
-    position: 'absolute', bottom: s(6), left: s(6), right: s(6), flexDirection: 'row', justifyContent: 'space-between',
-    backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: s(10), paddingHorizontal: s(4), paddingVertical: sv(2),
-  },
-  addTile: { alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.goldBorder },
   addText: { color: COLORS.softGold, fontSize: sf(12), fontWeight: '800', marginTop: sv(4) },
   captionWrap: {
     borderRadius: s(14), borderWidth: 1, borderColor: COLORS.goldBorder, backgroundColor: COLORS.toolsCardSoft,
