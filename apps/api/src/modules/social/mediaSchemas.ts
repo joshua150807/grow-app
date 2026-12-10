@@ -24,11 +24,16 @@ export type MediaContentType = ImageContentType | VideoContentType;
 export const isVideoType = (type: string): type is VideoContentType => (VIDEO_CONTENT_TYPES as readonly string[]).includes(type);
 
 export const createUploadSchema = z.object({
-  purpose: z.enum(['post', 'story']),
+  purpose: z.enum(['post', 'story', 'chat']),
   content_type: z.enum([...IMAGE_CONTENT_TYPES, ...VIDEO_CONTENT_TYPES]),
   byte_size: z.number().int().min(1).max(MAX_VIDEO_BYTES.post),
 }).strict().superRefine((value, context) => {
-  const max = isVideoType(value.content_type) ? MAX_VIDEO_BYTES[value.purpose] : MAX_IMAGE_BYTES;
+  // B4: chat uploads are photos only.
+  if (value.purpose === 'chat' && isVideoType(value.content_type)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['content_type'], message: 'Chats accept photos only.' });
+    return;
+  }
+  const max = isVideoType(value.content_type) && value.purpose !== 'chat' ? MAX_VIDEO_BYTES[value.purpose] : MAX_IMAGE_BYTES;
   if (value.byte_size > max) {
     context.addIssue({ code: z.ZodIssueCode.too_big, maximum: max, type: 'number', inclusive: true, path: ['byte_size'], message: 'File too large.' });
   }
@@ -60,7 +65,7 @@ export type ModerationStatus = 'unchecked' | 'approved' | 'pending_review' | 'bl
 
 export type MediaUpload = {
   id: string;
-  purpose: 'post' | 'story';
+  purpose: 'post' | 'story' | 'chat';
   kind: 'image' | 'video';
   content_type: MediaContentType;
   status: UploadStatus;
@@ -86,7 +91,7 @@ export type UploadGrant = {
 export type ModerationQueueItem = {
   id: string;
   target_type: 'media_upload';
-  purpose: 'post' | 'story';
+  purpose: 'post' | 'story' | 'chat';
   kind: 'image' | 'video';
   moderation_status: 'pending_review' | 'blocked';
   owner: { id: string; username: string | null };

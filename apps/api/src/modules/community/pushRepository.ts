@@ -9,8 +9,10 @@ export type MessagePushRecipient = PushRecipient & { username?: string | null; n
 
 export type MessagePushContext = {
   id: string;
-  kind: 'text' | 'video_share' | 'post_share' | 'story_reply';
+  kind: 'text' | 'video_share' | 'post_share' | 'story_reply' | 'image';
   body: string | null;
+  /** B4: photos of an image message. */
+  image_count?: number | null;
   conversation_id: string;
   sender_id: string;
   sender_username: string | null;
@@ -96,14 +98,17 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           conversation.type as conversation_type,
           conversation.title as conversation_title,
           conversation.request_status,
-          quoted.sender_id as reply_to_sender_id
+          quoted.sender_id as reply_to_sender_id,
+          case when message.kind = 'image' then (
+            select count(*)::int from public.community_message_images as album where album.message_id = message.id
+          ) end as image_count
         from public.messages as message
         join public.conversations as conversation on conversation.id = message.conversation_id
         left join public.profiles as sender on sender.id = message.sender_id
         left join public.messages as quoted on quoted.id = message.reply_to_id
         where message.id = $1
           and message.deleted_at is null
-          and message.kind in ('text', 'video_share', 'post_share', 'story_reply')
+          and message.kind in ('text', 'video_share', 'post_share', 'story_reply', 'image')
           and message.sender_id is not null
       `, [messageId]);
       return result.rows[0] ?? null;

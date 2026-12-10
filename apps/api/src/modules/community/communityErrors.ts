@@ -15,6 +15,7 @@ export const COMMUNITY_SQLSTATE = {
   VIDEO_UNAVAILABLE: 'GRVID',
   EDIT_WINDOW_OVER: 'GREDT',
   CHAT_PIN_LIMIT: 'GRPIN',
+  IMAGE_UNUSABLE: 'GRIMG',
 } as const;
 
 export type CommunityErrorContext = {
@@ -63,6 +64,8 @@ export function mapCommunityDbError(error: unknown, context: CommunityErrorConte
       return new AppError(403, 'COMMUNITY_SUSPENDED', 'Your community access is currently suspended.');
     case COMMUNITY_SQLSTATE.EDIT_WINDOW_OVER:
       return new AppError(403, 'EDIT_WINDOW_OVER', 'Messages can only be edited within 15 minutes.');
+    case COMMUNITY_SQLSTATE.IMAGE_UNUSABLE:
+      return new AppError(422, 'CHAT_IMAGE_UNUSABLE', 'This photo cannot be sent.');
     case COMMUNITY_SQLSTATE.CHAT_PIN_LIMIT:
       return new AppError(409, 'CHAT_PIN_LIMIT', 'At most 3 chats can be pinned.');
     case COMMUNITY_SQLSTATE.VIDEO_UNAVAILABLE:

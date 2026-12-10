@@ -4,7 +4,7 @@ import { callCommunityFunction } from './dbFunctions.js';
 import type { KeysetCursor } from './cursor.js';
 import type { ConversationView, NotifyLevel, SendMessageInput } from './conversationSchemas.js';
 
-export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply';
+export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply' | 'image';
 
 export type LastMessagePayload = {
   id: string;
@@ -14,6 +14,8 @@ export type LastMessagePayload = {
   created_at: string;
   deleted: boolean;
   system_event: Record<string, unknown> | null;
+  /** B4: number of photos of an image message. */
+  image_count?: number | null;
 };
 
 export type ConversationRow = {
@@ -83,7 +85,23 @@ export type MessageRow = {
   /** B2b: edited within the 15-minute window / forwarded from another chat. */
   edited?: boolean;
   forwarded?: boolean;
+  /** B4: photos of an image message, album order. */
+  images?: MessageImageRow[] | null;
 };
+
+/** B4: one photo of an image message; keys point into the private media bucket. */
+export type MessageImageRow = {
+  upload_id: string;
+  display_key: string | null;
+  thumb_key: string | null;
+  width: number | null;
+  height: number | null;
+  status: string;
+  moderation_status: string;
+};
+
+/** B4: files of a recalled photo that no other message uses and no open report needs. */
+export type ReleasedUploadRow = { id: string; object_key: string; display_key: string | null; thumb_key: string | null };
 
 /** B2b: a pinned message as the pin bar shows it. */
 export type PinnedRow = {
@@ -160,6 +178,8 @@ export type ConversationRepository = {
   listReactions(userId: string, conversationId: string, messageId: string, limit: number): Promise<ReactionRow[]>;
   /** "Für mich löschen"; false when the message is not in a conversation the user is in. */
   hideMessage(userId: string, conversationId: string, messageId: string): Promise<boolean>;
+  /** B4: voids the photos of a recalled message unless still used or reported; returns their files. */
+  releaseRecalledImages(messageId: string): Promise<ReleasedUploadRow[]>;
   /** B2b */
   editMessage(userId: string, conversationId: string, messageId: string, body: string): Promise<{ changed: boolean }>;
   forwardMessage(userId: string, messageId: string, targetConversationId: string, clientMessageId: string): Promise<SendMessageResult>;
@@ -250,7 +270,10 @@ const CONVERSATION_SELECT = `
       'sender_id', message.sender_id,
       'created_at', message.created_at::text,
       'deleted', message.deleted_at is not null,
-      'system_event', message.system_event
+      'system_event', message.system_event,
+      'image_count', case when message.kind = 'image' then (
+        select count(*)::int from public.community_message_images as album where album.message_id = message.id
+      ) end
     ) as payload
     from public.messages as message
     where message.conversation_id = conversation.id
@@ -307,7 +330,8 @@ const MESSAGE_SELECT = `
     coalesce(reaction_summary.items, '[]'::jsonb) as reactions,
     message.updated_at::text as updated_at,
     message.edited_at is not null as edited,
-    message.forwarded
+    message.forwarded,
+    message_images.items as images
   from public.messages as message
   left join public.profiles as sender on sender.id = message.sender_id
   left join public.videos as video on video.id = message.video_id
@@ -328,7 +352,21 @@ const MESSAGE_SELECT = `
         and ${NOT_BLOCKED_BY_ME('reaction.user_id')}
       group by reaction.emoji
     ) as grouped
-  ) as reaction_summary on true`;
+  ) as reaction_summary on true
+  left join lateral (
+    select jsonb_agg(jsonb_build_object(
+      'upload_id', upload.id,
+      'display_key', coalesce(upload.display_key, upload.object_key),
+      'thumb_key', upload.thumb_key,
+      'width', upload.width,
+      'height', upload.height,
+      'status', upload.status,
+      'moderation_status', upload.moderation_status
+    ) order by album.position) as items
+    from public.community_message_images as album
+    join public.social_media_uploads as upload on upload.id = album.upload_id
+    where album.message_id = message.id
+  ) as message_images on true`;
 
 export function createConversationRepository(db: Queryable | null = null): ConversationRepository {
   const pool = () => db ?? getPgPool();
@@ -547,6 +585,15 @@ export function createConversationRepository(db: Queryable | null = null): Conve
     },
 
     async sendMessage(userId, conversationId, input) {
+      if (input.kind === 'image') {
+        return rpc<SendMessageResult>('community_send_images', {
+          input_user_id: userId,
+          input_conversation_id: conversationId,
+          input_client_message_id: input.client_message_id,
+          input_upload_ids: input.upload_ids,
+          input_caption: input.body ?? null,
+        });
+      }
       if (input.kind === 'text' && input.reply_to_id) {
         return rpc<SendMessageResult>('community_send_text_reply', {
           input_user_id: userId,
@@ -564,6 +611,32 @@ export function createConversationRepository(db: Queryable | null = null): Conve
         input_body: input.body ?? null,
         input_video_id: input.kind === 'video_share' ? input.video_id : null,
       });
+    },
+
+    async releaseRecalledImages(messageId) {
+      const result = await pool().query<ReleasedUploadRow>(`
+        update public.social_media_uploads as upload
+        set status = 'deleted', deleted_at = now(), processing_started_at = null
+        from public.community_message_images as album
+        where album.message_id = $1
+          and upload.id = album.upload_id
+          and upload.status <> 'deleted'
+          and exists (select 1 from public.messages as recalled where recalled.id = $1 and recalled.deleted_at is not null)
+          -- Still shown in another (forwarded) message.
+          and not exists (
+            select 1 from public.community_message_images as other
+            join public.messages as other_message on other_message.id = other.message_id
+            where other.upload_id = upload.id and other_message.deleted_at is null
+          )
+          -- An open report keeps the photo until an admin decided.
+          and not exists (
+            select 1 from public.content_reports as report
+            where report.status = 'open'
+              and report.snapshot -> 'image_upload_ids' ? upload.id::text
+          )
+        returning upload.id, upload.object_key, upload.display_key, upload.thumb_key
+      `, [messageId]);
+      return result.rows;
     },
 
     async sendPostShare(userId, conversationId, input) {

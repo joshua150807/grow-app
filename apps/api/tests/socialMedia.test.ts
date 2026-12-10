@@ -196,12 +196,21 @@ describe('social media uploads API', () => {
     [{ ...createBody, purpose: 'story', content_type: 'video/mp4', byte_size: 50 * 1024 * 1024 + 1 }],
     [{ ...createBody, byte_size: 0 }],
     [{ ...createBody, purpose: 'avatar' }],
+    [{ ...createBody, purpose: 'chat', content_type: 'video/mp4', byte_size: 1024 }],
+    [{ ...createBody, purpose: 'chat', byte_size: MAX_IMAGE_BYTES + 1 }],
     [{ ...createBody, object_key: 'social/other/x.jpg' }],
   ])('rejects invalid upload requests %#', async (payload) => {
     const repo = repository();
     const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/media/uploads', headers, payload });
     expect(response.statusCode).toBe(400);
     expect(repo.insertUpload).not.toHaveBeenCalled();
+  });
+
+  it('accepts chat photo uploads (B4)', async () => {
+    const repo = repository();
+    const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/media/uploads', headers, payload: { ...createBody, purpose: 'chat' } });
+    expect(response.statusCode).toBe(201);
+    expect(vi.mocked(repo.insertUpload).mock.calls[0]![0]).toMatchObject({ purpose: 'chat', kind: 'image' });
   });
 
   it('enforces the open and daily upload caps', async () => {

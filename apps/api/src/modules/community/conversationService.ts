@@ -34,6 +34,14 @@ import {
   type NotifyLevel,
 } from './conversationSchemas.js';
 import { decodeOptionalCursor, encodeCursor } from './cursor.js';
+import {
+  createChatMediaFiles,
+  imageFallbackText,
+  imageKeys,
+  toImageViews,
+  type ChatImageView,
+  type ChatMediaFiles,
+} from './chatImages.js';
 
 export type ConversationSummary = {
   id: string;
@@ -128,6 +136,12 @@ export type MessageView = {
   /** B2b (additive) */
   edited: boolean;
   forwarded: boolean;
+  /**
+   * B4 (additive): photos of an image message and its caption. body carries the caption or
+   * "📷 Foto" so old builds (which read unknown kinds as text) still show something.
+   */
+  images: ChatImageView[];
+  caption: string | null;
 };
 
 export type SharedPostPreview = {
@@ -181,7 +195,7 @@ export type ConversationService = {
 };
 
 export const UNREAD_CONVERSATION_CAP = 99;
-const FORWARDABLE_KINDS = new Set<MessageKind>(['text', 'video_share', 'post_share']);
+const FORWARDABLE_KINDS = new Set<MessageKind>(['text', 'video_share', 'post_share', 'image']);
 export const CHANGES_PAGE_SIZE = 100;
 export const UNREAD_TOTAL_CAP = 999;
 
@@ -220,6 +234,7 @@ export function effectiveNotifyLevel(mutedUntil: string | null, stored: NotifyLe
 }
 
 export function toPinnedView(row: PinnedRow): PinnedMessageView {
+  if (row.kind === 'image' && !row.body) row = { ...row, body: imageFallbackText(1) };
   return {
     message_id: row.message_id,
     pinned_at: row.pinned_at,
@@ -235,7 +250,7 @@ export function toMessageView(row: MessageRow): MessageView {
     conversation_id: row.conversation_id,
     sender: row.sender_id ? { id: row.sender_id, username: row.sender_username } : null,
     kind: row.kind,
-    body: row.deleted ? null : row.body,
+    body: row.deleted ? null : row.kind === 'image' ? row.body ?? imageFallbackText(row.images?.length) : row.body,
     video: row.kind === 'video_share'
       ? {
         id: row.video_id,
@@ -256,7 +271,9 @@ export function toMessageView(row: MessageRow): MessageView {
         id: row.reply_to.id,
         sender: row.reply_to.sender_id ? { id: row.reply_to.sender_id, username: row.reply_to.sender_username } : null,
         kind: row.reply_to.kind,
-        body: row.reply_to.available && !row.reply_to.deleted ? row.reply_to.body : null,
+        body: row.reply_to.available && !row.reply_to.deleted
+          ? row.reply_to.body ?? (row.reply_to.kind === 'image' ? imageFallbackText(1) : null)
+          : null,
         deleted: row.reply_to.deleted,
         available: row.reply_to.available,
       }
@@ -264,6 +281,8 @@ export function toMessageView(row: MessageRow): MessageView {
     reactions: row.deleted ? [] : (row.reactions ?? []),
     edited: !row.deleted && Boolean(row.edited),
     forwarded: Boolean(row.forwarded),
+    images: [],
+    caption: row.kind === 'image' && !row.deleted ? row.body : null,
   };
 }
 
@@ -280,7 +299,30 @@ export function createConversationService(
   signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
   resolvePostPreviews: SharedPostPreviewResolver | null = null,
   resolveStoryPreviews: SharedStoryPreviewResolver | null = null,
+  mediaFiles: ChatMediaFiles | null | undefined = undefined,
 ): ConversationService {
+  // B4: photo URLs and recall clean-up; tests pass null (no storage).
+  let media: ChatMediaFiles | null | undefined = mediaFiles;
+  const getMedia = () => (media === undefined ? (media = createChatMediaFiles()) : media);
+
+  /** Message rows → views with signed photo URLs (15 minutes). Signing failures hide the photos. */
+  async function toViews(rows: MessageRow[]): Promise<MessageView[]> {
+    const views = rows.map(toMessageView);
+    const keys = imageKeys(rows.map((row) => (row.deleted ? null : row.images)));
+    let urls = new Map<string, string>();
+    if (keys.length > 0) {
+      try {
+        urls = (await getMedia()?.sign(keys)) ?? urls;
+      } catch {
+        urls = new Map();
+      }
+    }
+    rows.forEach((row, index) => {
+      if (row.kind === 'image' && !row.deleted) views[index]!.images = toImageViews(row.images, urls);
+    });
+    return views;
+  }
+
   /** Fills in story previews for replies; failures leave them "not available". */
   async function withStoryPreviews(viewerId: string, messages: MessageView[]): Promise<MessageView[]> {
     const ids = [...new Set(messages
@@ -342,7 +384,7 @@ export function createConversationService(
         ? {
           id: last.id,
           kind: last.kind,
-          body_preview: last.deleted ? null : last.body,
+          body_preview: last.deleted ? null : last.kind === 'image' ? last.body ?? imageFallbackText(last.image_count) : last.body,
           sender_id: last.sender_id,
           created_at: last.created_at,
           deleted: last.deleted,
@@ -461,7 +503,7 @@ export function createConversationService(
       // B2a: taken before the page, so no change between the two can be missed.
       const changesCursor = direction === 'latest' ? await repository.changesCursor() : null;
       const rows = await repository.listMessages(user.id, id, { direction, cursor: after ?? before }, input.limit + 1);
-      const page = await withStoryPreviews(user.id, await withPostPreviews(user.id, rows.slice(0, input.limit).map(toMessageView)));
+      const page = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews(rows.slice(0, input.limit))));
       const edge = page[page.length - 1];
       return {
         messages: page,
@@ -480,7 +522,7 @@ export function createConversationService(
       }
       const rows = await repository.listChanges(user.id, id, input.since, CHANGES_PAGE_SIZE + 1);
       const page = rows.slice(0, CHANGES_PAGE_SIZE);
-      const messages = await withStoryPreviews(user.id, await withPostPreviews(user.id, page.map(toMessageView)));
+      const messages = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews(page)));
       // B2b: pins change together with updated_at; the app replaces its pin bar with this.
       const pins = await repository.listPins(user.id, id);
       return {
@@ -497,7 +539,7 @@ export function createConversationService(
       const result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
       const row = await repository.getMessage(user.id, result.message_id);
       if (!row) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
-      const [message] = await withStoryPreviews(user.id, await withPostPreviews(user.id, [toMessageView(row)]));
+      const [message] = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews([row])));
       return { message: message!, inserted: result.inserted };
     },
 
@@ -532,7 +574,7 @@ export function createConversationService(
       await guard(() => repository.editMessage(user.id, id, messageId, input.body), MESSAGE_NOT_FOUND);
       const row = await repository.getMessage(user.id, messageId);
       if (!row || row.conversation_id !== id) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
-      return toMessageView(row);
+      return (await toViews([row]))[0]!;
     },
 
     async forwardMessage(user, params, body) {
@@ -615,6 +657,13 @@ export function createConversationService(
       await requireMember(user.id, id);
       const conversationId = await guard(() => repository.deleteMessage(user.id, messageId), MESSAGE_NOT_FOUND);
       if (conversationId !== id) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
+      // B4: recalled photos are deleted unless forwarded elsewhere or under an open report.
+      try {
+        const released = await repository.releaseRecalledImages(messageId);
+        if (released.length > 0) await getMedia()?.remove(released);
+      } catch {
+        // The message is recalled either way; leftover files go with the owner's account clean-up.
+      }
     },
   };
 }

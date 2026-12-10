@@ -3,6 +3,7 @@ import { createPushRepository, type PushRecipient, type PushRepository } from '.
 import { isStoryReaction } from '../social/storySchemas.js';
 import { extractMentions } from '../social/mentions.js';
 import type { MessagePushContext, MessagePushRecipient } from './pushRepository.js';
+import { imageFallbackText } from './chatImages.js';
 
 export type CommunityNotifier = {
   notifyNewMessage(messageId: string): Promise<void>;
@@ -138,6 +139,7 @@ export function createCommunityNotifier(
       const text = context.kind === 'video_share' ? 'hat ein Video geteilt'
         : context.kind === 'post_share' ? 'hat einen Beitrag geteilt'
         : context.kind === 'story_reply' ? storyReplyPushText(context.body)
+        : context.kind === 'image' ? (context.body ? `📷 ${truncatePushText(context.body)}` : imageFallbackText(context.image_count))
         : truncatePushText(context.body ?? '');
       const isGroup = context.conversation_type === 'group';
 
@@ -157,6 +159,7 @@ export function createCommunityNotifier(
       if (!recipients.length) return;
       const quoted = context.kind === 'video_share' ? 'dein Video'
         : context.kind === 'post_share' ? 'deinen geteilten Beitrag'
+        : context.kind === 'image' && !context.body ? 'dein Foto'
         : context.body ? `„${truncatePushText(context.body, 40)}“` : 'deine Nachricht';
       const text = `${at(context.actor_username)} hat mit ${emoji} auf ${quoted} reagiert`;
       const isGroup = context.conversation_type === 'group';

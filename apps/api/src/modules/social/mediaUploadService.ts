@@ -79,6 +79,9 @@ export function objectKeyFor(ownerId: string, uploadId: string, contentType: Med
   return `social/${ownerId}/${uploadId}.${extension}`;
 }
 
+/** Chat uploads are photos only (the schema refuses chat videos); the story limits are the strictest. */
+const videoPurpose = (purpose: MediaUploadRow['purpose']): 'post' | 'story' => (purpose === 'post' ? 'post' : 'story');
+
 const MANUAL_VIDEO_REVIEW: ModerationOutcome = {
   decision: 'pending_review', provider: 'manual', flagged: false, categories: [], scores: null, error: null, attempts: 0,
 };
@@ -169,7 +172,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
     const row = await repository.claimForProcessing(existing.id, ownerId);
     if (!row) return view((await repository.getUpload(existing.id)) ?? existing);
 
-    const maxBytes = MAX_VIDEO_BYTES[row.purpose];
+    const maxBytes = MAX_VIDEO_BYTES[videoPurpose(row.purpose)];
     let files: { byteSize: number; displayKey: string; thumbKey: string | null; posterKey: string | null; width: number | null; height: number | null; durationMs: number };
     try {
       const head = await store.headObject(row.object_key);
@@ -186,10 +189,10 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
       const original = await store.getObject(row.object_key, maxBytes);
       const info = await readVideoInfo(async (start, length) => original.subarray(start, start + length), original.byteLength);
       if (!info) return await reject(row, 'The uploaded video could not be read.');
-      if (info.durationMs > MAX_VIDEO_SECONDS[row.purpose] * 1000 + 500) {
+      if (info.durationMs > MAX_VIDEO_SECONDS[videoPurpose(row.purpose)] * 1000 + 500) {
         await deleteUploadFiles(store, row);
         await repository.markDeleted(row.id);
-        throw new AppError(422, 'MEDIA_VIDEO_TOO_LONG', `Videos may be at most ${MAX_VIDEO_SECONDS[row.purpose]} seconds long.`);
+        throw new AppError(422, 'MEDIA_VIDEO_TOO_LONG', `Videos may be at most ${MAX_VIDEO_SECONDS[videoPurpose(row.purpose)]} seconds long.`);
       }
       const cleaned = stripVideoMetadata(original);
       const displayKey = row.object_key.replace(/\.[a-z0-9]+$/, '_v.') + (row.object_key.endsWith('.mov') ? 'mov' : 'mp4');

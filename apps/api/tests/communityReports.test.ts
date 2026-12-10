@@ -262,3 +262,44 @@ describe('social content reports (S7)', () => {
     await server.close();
   });
 });
+
+describe('B4: reported photo messages', () => {
+  const photoRow = { ...reportRow, snapshot: { body: null, image_upload_ids: ['u1', 'u2'] } };
+
+  it('shows previews of the reported photos and releases them after the decision', async () => {
+    const previews = vi.fn(async (ids: string[]) => ids.map((id) => `https://r2/${id}`));
+    const release = vi.fn(async () => undefined);
+    const repo = repository({
+      listReports: vi.fn(async () => [photoRow]),
+      getReport: vi.fn(async () => ({ ...photoRow, status: 'actioned' as const })),
+    });
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repo, async (id) => roles[id] ?? null, null, previews, release),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(previews).toHaveBeenCalledWith(['u1', 'u2']);
+    expect(list.json().reports[0].preview_urls).toEqual(['https://r2/u1', 'https://r2/u2']);
+
+    const review = await server.inject({ method: 'PATCH', url: `/v1/admin/reports/${reportId}`, headers: auth('ceo'), payload: { status: 'dismissed' } });
+    expect(review.statusCode).toBe(200);
+    expect(release).toHaveBeenCalledWith(reportRow.target_id);
+    await server.close();
+  });
+
+  it('lists text message reports without previews', async () => {
+    const previews = vi.fn(async () => ['x']);
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repository(), async (id) => roles[id] ?? null, null, previews),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(list.json().reports[0].preview_urls).toEqual([]);
+    expect(previews).not.toHaveBeenCalled();
+    await server.close();
+  });
+});

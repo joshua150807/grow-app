@@ -96,6 +96,7 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     listPinnedConversations: vi.fn(async () => []),
     archiveSummary: vi.fn(async () => ({ count: 0, unread: 0 })),
     setChatState: vi.fn(async () => ({ pinned: true, archived: false })),
+    releaseRecalledImages: vi.fn(async () => []),
     ...overrides,
   };
 }
@@ -663,5 +664,80 @@ describe('B3: pinned and archived chats', () => {
     const response = await app(repo).inject({ method: 'PATCH', url: stateUrl, headers, payload: { pinned: true } });
     expect(response.statusCode).toBe(status);
     expect(response.json().error.code).toBe(appCode);
+  });
+});
+
+describe('B4: photo messages', () => {
+  const url = `/v1/conversations/${conversationId}/messages`;
+  const upload = (n: number) => `aaaaaaaa-aaaa-4aaa-8aaa-${String(n).padStart(12, '0')}`;
+  const image = (n: number, moderation_status: string, status = 'ready') => ({
+    upload_id: upload(n), display_key: `d${n}`, thumb_key: `t${n}`, width: 800, height: 600, status, moderation_status,
+  });
+  const files = () => ({
+    sign: vi.fn(async (keys: string[]) => new Map(keys.map((key) => [key, `https://r2/${key}`]))),
+    remove: vi.fn(async () => undefined),
+  });
+  const photoApp = (repo: ConversationRepository, media = files()) => buildApp({
+    authTokenVerifier: verify,
+    communityEnabled: true,
+    rateLimit: { disabled: true },
+    conversationService: createConversationService(repo, signAvatars, null, null, media),
+  });
+
+  it.each([
+    [{ client_message_id: 'client-0001', kind: 'image', upload_ids: [] }],
+    [{ client_message_id: 'client-0001', kind: 'image', upload_ids: Array.from({ length: 11 }, (_, i) => upload(i)) }],
+    [{ client_message_id: 'client-0001', kind: 'image', upload_ids: [upload(1), upload(1)] }],
+    [{ client_message_id: 'client-0001', kind: 'image', upload_ids: ['not-a-uuid'] }],
+    [{ client_message_id: 'client-0001', kind: 'image', upload_ids: [upload(1)], body: 'x'.repeat(1001) }],
+  ])('rejects invalid photo payloads %#', async (payload) => {
+    const repo = repository();
+    const response = await photoApp(repo).inject({ method: 'POST', url, headers, payload });
+    expect(response.statusCode).toBe(400);
+    expect(repo.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends an album and returns signed photos with states, caption and an old-build body', async () => {
+    const row = messageRow({
+      kind: 'image', body: null,
+      images: [image(1, 'approved'), image(2, 'pending_review'), image(3, 'blocked')],
+    });
+    const repo = repository({ getMessage: vi.fn(async () => row) });
+    const media = files();
+    const response = await photoApp(repo, media).inject({
+      method: 'POST', url, headers,
+      payload: { client_message_id: 'client-0001', kind: 'image', upload_ids: [upload(1), upload(2), upload(3)] },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(repo.sendMessage).toHaveBeenCalledWith(me.id, conversationId, expect.objectContaining({
+      kind: 'image', upload_ids: [upload(1), upload(2), upload(3)],
+    }));
+    const message = response.json().message;
+    expect(message).toMatchObject({ kind: 'image', body: '📷 3 Fotos', caption: null });
+    expect(message.images).toEqual([
+      { id: upload(1), url: 'https://r2/d1', thumb_url: 'https://r2/t1', width: 800, height: 600, state: 'visible' },
+      { id: upload(2), url: 'https://r2/d2', thumb_url: 'https://r2/t2', width: 800, height: 600, state: 'sensitive' },
+      { id: upload(3), url: null, thumb_url: null, width: 800, height: 600, state: 'removed' },
+    ]);
+    expect(media.sign.mock.calls[0]![0]).not.toContain('d3');
+  });
+
+  it('maps unusable photos to CHAT_IMAGE_UNUSABLE', async () => {
+    const repo = repository({ sendMessage: vi.fn(async () => { throw { code: 'GRIMG' }; }) });
+    const response = await photoApp(repo).inject({
+      method: 'POST', url, headers, payload: { client_message_id: 'client-0001', kind: 'image', upload_ids: [upload(1)] },
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error.code).toBe('CHAT_IMAGE_UNUSABLE');
+  });
+
+  it('removes the files of a recalled photo message', async () => {
+    const released = [{ id: upload(1), object_key: 'o1', display_key: 'd1', thumb_key: 't1' }];
+    const repo = repository({ releaseRecalledImages: vi.fn(async () => released) });
+    const media = files();
+    const response = await photoApp(repo, media).inject({ method: 'DELETE', url: `${url}/${messageId}`, headers });
+    expect(response.statusCode).toBeLessThan(300);
+    expect(repo.releaseRecalledImages).toHaveBeenCalledWith(messageId);
+    expect(media.remove).toHaveBeenCalledWith(released);
   });
 });

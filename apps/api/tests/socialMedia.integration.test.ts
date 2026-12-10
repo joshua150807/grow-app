@@ -159,6 +159,7 @@ describe('social media uploads (PostgreSQL)', () => {
   it('rollback removes both tables and allows re-applying', async () => {
     await readyUpload('approved');
     // Later migrations reference the uploads, so their rollbacks run first (documented in the scripts).
+    await pool.query(await readFile(new URL('../../../docs/community/rollback_community_chat_images.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_tags_mentions.sql', import.meta.url), 'utf8'));
@@ -183,6 +184,7 @@ describe('social media uploads (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261222120000_community_chat_images.sql', import.meta.url), 'utf8'));
     expect(await newUpload()).toMatchObject({ status: 'pending' });
   });
 });

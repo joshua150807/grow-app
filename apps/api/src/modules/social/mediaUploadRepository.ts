@@ -6,7 +6,7 @@ import type { MediaContentType, ModerationStatus, UploadStatus } from './mediaSc
 export type MediaUploadRow = {
   id: string;
   owner_id: string;
-  purpose: 'post' | 'story';
+  purpose: 'post' | 'story' | 'chat';
   kind: 'image' | 'video';
   object_key: string;
   content_type: MediaContentType;
@@ -47,7 +47,7 @@ export type ReviewQueueRow = MediaUploadRow & {
 export type NewUpload = {
   id: string;
   ownerId: string;
-  purpose: 'post' | 'story';
+  purpose: 'post' | 'story' | 'chat';
   kind: 'image' | 'video';
   objectKey: string;
   contentType: MediaContentType;

@@ -78,6 +78,20 @@ describe('community notifier', () => {
     expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: 'Gym Crew', body: '@alpha: hat ein Video geteilt' });
   });
 
+  it('describes photo messages with caption or photo count (B4)', async () => {
+    for (const [body, count, expected] of [['Urlaub', 3, '📷 Urlaub'], [null, 1, '📷 Foto'], [null, 4, '📷 4 Fotos']] as const) {
+      const repo = pushRepository({
+        getMessageContext: vi.fn(async () => ({
+          id: messageId, kind: 'image' as const, body, image_count: count, conversation_id: conversationId,
+          sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+        })),
+      });
+      const client = pushClient();
+      await createCommunityNotifier(repo, client).notifyNewMessage(messageId);
+      expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: expected });
+    }
+  });
+
   it('pushes tags and mentions without content (S20)', async () => {
     const client = pushClient();
     const notifier = createCommunityNotifier(pushRepository(), client);

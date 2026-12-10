@@ -223,8 +223,23 @@ export function createReportService(
   repository: ReportRepository = createReportRepository(),
   lookupRole: ProfileRoleLookup = createProfileRoleLookup(),
   socialTargets: SocialReportTargets | null = null,
+  /** B4: signed URLs of the photos a reported chat message had (snapshot.image_upload_ids). */
+  messageImagePreviews: ((uploadIds: string[]) => Promise<string[]>) | null = null,
+  /** B4: after a decision, photos of a recalled/removed message no other open report needs are deleted. */
+  releaseMessageImages: ((messageId: string) => Promise<void>) | null = null,
 ): ReportService {
   async function toView(row: AdminReportRow): Promise<AdminReportView> {
+    if (row.target_type === 'message') {
+      const ids = Array.isArray(row.snapshot?.image_upload_ids)
+        ? (row.snapshot.image_upload_ids as unknown[]).filter((id): id is string => typeof id === 'string')
+        : [];
+      if (!ids.length || !messageImagePreviews) return { ...row, preview_urls: [] };
+      try {
+        return { ...row, preview_urls: await messageImagePreviews(ids) };
+      } catch {
+        return { ...row, preview_urls: [] };
+      }
+    }
     if (!socialTargets || !isSocialReportTarget(row.target_type)) return { ...row, preview_urls: [] };
     try {
       return { ...row, preview_urls: await socialTargets.previewUrls(row.target_type, row.target_id, row.snapshot ?? {}) };
@@ -292,7 +307,11 @@ export function createReportService(
       if (input.action === 'remove_content') await repository.setResolutionAction(id, 'remove_content');
       const report = await repository.getReport(id);
       if (!report) throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
-      return toView(report);
+      const view = await toView(report);
+      if (report.target_type === 'message' && report.status !== 'open' && releaseMessageImages) {
+        await releaseMessageImages(report.target_id).catch(() => undefined);
+      }
+      return view;
     },
   };
 }

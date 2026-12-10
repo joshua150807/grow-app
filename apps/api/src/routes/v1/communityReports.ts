@@ -6,6 +6,7 @@ import {
   type ReportService,
   type SocialReportTargets,
 } from '../../modules/community/reportService.js';
+import { createMessageImagePreviewer, createMessageImageReleaser } from '../../modules/community/chatImages.js';
 import { createPostService, type PostService } from '../../modules/social/postService.js';
 import { createStoryService, type StoryService } from '../../modules/social/storyService.js';
 
@@ -43,7 +44,7 @@ export const communityReportRoutes: FastifyPluginAsync<CommunityReportRoutesOpti
     },
   };
   const getService = () => options.reportService
-    ?? (runtimeService ??= createReportService(createReportRepository(), createProfileRoleLookup(), socialTargets));
+    ?? (runtimeService ??= createReportService(createReportRepository(), createProfileRoleLookup(), socialTargets, createMessageImagePreviewer(), createMessageImageReleaser()));
 
   app.post('/reports', {
     preHandler: [app.requireCommunity, app.requireAuth, app.rateLimit({ name: 'community.reports.create', max: 10, windowMs: HOUR })],

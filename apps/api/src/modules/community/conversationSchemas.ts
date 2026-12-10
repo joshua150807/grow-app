@@ -38,6 +38,10 @@ export const createDirectConversationSchema = z.object({
 
 const messageBodySchema = z.string().trim().min(1).max(MESSAGE_MAX_LENGTH);
 
+// B4
+export const MAX_ALBUM_PHOTOS = 10;
+export const IMAGE_CAPTION_MAX_LENGTH = 1000;
+
 export const sendMessageSchema = z.discriminatedUnion('kind', [
   z.object({
     client_message_id: clientMessageIdSchema,
@@ -51,6 +55,14 @@ export const sendMessageSchema = z.discriminatedUnion('kind', [
     kind: z.literal('video_share'),
     video_id: uuidSchema,
     body: z.string().trim().max(MESSAGE_MAX_LENGTH).optional(),
+  }).strict(),
+  // B4: a photo or an album of up to 10 checked chat uploads, optional caption.
+  z.object({
+    client_message_id: clientMessageIdSchema,
+    kind: z.literal('image'),
+    upload_ids: z.array(uuidSchema).min(1).max(MAX_ALBUM_PHOTOS)
+      .refine((ids) => new Set(ids).size === ids.length, { message: 'Photos must be different.' }),
+    body: z.string().trim().max(IMAGE_CAPTION_MAX_LENGTH).optional(),
   }).strict(),
 ]);
 
