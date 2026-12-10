@@ -85,19 +85,28 @@ export function formatBucketName(point, bucket) {
   return formatDayShort(point.start);
 }
 
+// Same wording as the backend point table (growPointRules.ts), so every row reads in German.
 const POINT_SOURCE_LABELS = {
   video_watched: 'Videos angesehen',
   feedback_sent: 'Feedback gesendet',
+  training_completed: 'Training abgeschlossen',
+  training_session: 'Training abgeschlossen',
+  deep_work: 'Deep Work',
+  deep_work_session: 'Deep Work',
+  leitfragen_answer: 'Leitfrage beantwortet',
+  leitfragen_question: 'Leitfrage beantwortet',
+  leitfragen_area_completed: 'Lebensbereich abgeschlossen',
+  leitfragen_area: 'Lebensbereich abgeschlossen',
+  recommendation_rated: 'Empfehlung bewertet',
+  coin_conversion: 'In Coins umgetauscht',
   other: 'Sonstiges',
   unknown: 'Sonstiges',
 };
 
-/** Human label for a points origin key; unknown keys become readable ("daily_bonus" → "Daily bonus"). */
+/** Human label for a points origin key; unknown keys fall back to "Sonstiges" instead of an English key. */
 export function formatPointSource(key) {
   if (typeof key !== 'string' || !key) return 'Sonstiges';
-  if (POINT_SOURCE_LABELS[key]) return POINT_SOURCE_LABELS[key];
-  const text = key.replace(/[_-]+/g, ' ').trim();
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  return POINT_SOURCE_LABELS[key] ?? 'Sonstiges';
 }
 
 export const ACTIVITY_SOURCE_LABELS = {
