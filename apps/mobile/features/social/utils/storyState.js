@@ -20,7 +20,19 @@ export const MAX_HIGHLIGHT_TITLE = 30;
 export const TEXT_COLORS = ['#FFFFFF', '#111111', '#E7C98A', '#FF5A5F', '#FF9F43', '#FFD93D', '#7CD992', '#4FC3F7', '#3D5AFE', '#B388FF', '#FF6FB5', '#8D6E63'];
 export const TEXT_FONTS = ['classic', 'bold', 'serif', 'mono'];
 export const TEXT_BACKGROUNDS = ['none', 'solid', 'soft'];
-export const STORY_EMOJIS = ['🔥', '💪', '🏋️', '🏃', '🧘', '🥗', '💧', '😴', '✅', '🎯', '🙌', '❤️', '😂', '😮', '👏', '⭐'];
+export const STORY_EMOJIS = [
+  '🔥', '💪', '🏋️', '🏃', '🧘', '🥗', '💧', '😴', '✅', '🎯', '🙌', '❤️', '😂', '😮', '👏', '⭐',
+  '😍', '🥳', '😎', '🤩', '🥹', '😅', '🤔', '😤', '🙏', '💯', '⚡', '🚀', '🌱', '🌞', '🌙', '🏆',
+  '🥇', '📈', '🧠', '💡', '📚', '☕', '🍎', '🥑', '🚴', '🏊', '⚽', '🎵', '📍', '🎉', '💚', '👀',
+];
+/** Text size in the editor (overlay scale). */
+export const MIN_TEXT_SCALE = 0.6;
+export const MAX_TEXT_SCALE = 2.6;
+/** How close (in box units) a dragged layer must come to the centre lines to snap onto them. */
+export const SNAP_DISTANCE = 0.02;
+/** Layers dropped on the bin (bottom centre of the story) are removed. */
+export const BIN_ZONE_Y = 0.92;
+export const BIN_ZONE_X = 0.2;
 
 /** How long a story stays on screen: images 5 s, videos their length (capped). */
 export function storyDurationMs(story) {
@@ -73,10 +85,43 @@ function localId() {
   return `ov-${Date.now().toString(36)}-${overlayCounter}`;
 }
 
-export function createTextOverlay(text, { color = '#FFFFFF', font = 'classic', background = 'none', align = 'center' } = {}) {
+export function createTextOverlay(text, { color = '#FFFFFF', font = 'classic', background = 'none', align = 'center', scale = 1 } = {}) {
   const value = `${text ?? ''}`.trim().slice(0, MAX_OVERLAY_TEXT);
   if (!value) return null;
-  return { id: localId(), type: 'text', text: value, color, font, background, align, x: 0.5, y: 0.42, scale: 1, rotation: 0 };
+  return { id: localId(), type: 'text', text: value, color, font, background, align, x: 0.5, y: 0.42, scale: clampScale(scale), rotation: 0 };
+}
+
+/** Editor: a value within SNAP_DISTANCE of the centre line snaps onto it. */
+export function snapToCenter(value) {
+  const number = clampUnit(value);
+  return Math.abs(number - 0.5) <= SNAP_DISTANCE + 1e-9 ? 0.5 : number;
+}
+
+/** Editor: a drag patch with x/y snapped onto the centre lines; `snapped` says which ones. */
+export function snapDrag(patch) {
+  if (!patch || (patch.x === undefined && patch.y === undefined)) return { patch, snapped: { x: false, y: false } };
+  const next = { ...patch };
+  if (patch.x !== undefined) next.x = snapToCenter(patch.x);
+  if (patch.y !== undefined) next.y = snapToCenter(patch.y);
+  return { patch: next, snapped: { x: next.x === 0.5, y: next.y === 0.5 } };
+}
+
+/** Editor: whether a dragged layer is over the bin at the bottom centre. */
+export function isOverBin(overlay) {
+  if (!overlay) return false;
+  return clampUnit(overlay.y) >= BIN_ZONE_Y && Math.abs(clampUnit(overlay.x) - 0.5) <= BIN_ZONE_X;
+}
+
+/** Text size slider (0 = bottom, 1 = top) ↔ overlay scale. */
+export function sliderToTextScale(position) {
+  const value = Math.min(1, Math.max(0, Number(position) || 0));
+  return Math.round((MIN_TEXT_SCALE + value * (MAX_TEXT_SCALE - MIN_TEXT_SCALE)) * 100) / 100;
+}
+
+export function textScaleToSlider(scale) {
+  const value = Number(scale);
+  if (!Number.isFinite(value)) return textScaleToSlider(1);
+  return Math.min(1, Math.max(0, (value - MIN_TEXT_SCALE) / (MAX_TEXT_SCALE - MIN_TEXT_SCALE)));
 }
 
 /** S17b: "07:45" in the author's local time. */

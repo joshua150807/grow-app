@@ -7,22 +7,26 @@ import StorySticker from './StorySticker';
 const STICKERS = new Set(['time', 'mention', 'poll', 'question']);
 const INTERACTIVE = new Set(['mention', 'poll', 'question']);
 
-const FONTS = {
+export const TEXT_FONT_STYLES = {
   classic: { fontWeight: '700' },
   bold: { fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5 },
   serif: { fontFamily: 'Georgia', fontWeight: '600', fontStyle: 'italic' },
   mono: { fontFamily: 'Courier', fontWeight: '700' },
 };
 
+/** Font size of a text layer at scale 1 (the layer's scale is applied as a transform). */
+export function overlayFontSize(boxWidth) {
+  return sf(Math.max(14, boxWidth * 0.06));
+}
+
 export function overlayTextStyle(overlay, boxWidth) {
-  const base = Math.max(14, boxWidth * 0.06);
   const background = overlay.background === 'solid'
     ? { backgroundColor: overlay.color === '#FFFFFF' ? '#111111' : '#FFFFFF' }
     : overlay.background === 'soft' ? { backgroundColor: 'rgba(0,0,0,0.45)' } : null;
   return [
     styles.text,
-    FONTS[overlay.font] ?? FONTS.classic,
-    { color: overlay.color, fontSize: sf(base), textAlign: overlay.align ?? 'center' },
+    TEXT_FONT_STYLES[overlay.font] ?? TEXT_FONT_STYLES.classic,
+    { color: overlay.color, fontSize: overlayFontSize(boxWidth), textAlign: overlay.align ?? 'center' },
     background,
     background ? styles.boxed : styles.shadow,
   ];

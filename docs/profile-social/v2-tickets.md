@@ -204,3 +204,31 @@ Umsetzung: neue Tabellen `post_tags` und `social_mentions` (Backend-only), Spalt
 - [x] ~~Link nach außen~~: entschieden, nicht bauen. Teilen nur innerhalb der App.
 
 Hinweis: „Beitrag an einen Account senden, antippen, Beitrag ansehen, weiter aufs Profil“ gibt es schon (S7), allerdings nur in Chats mit Freunden. Nach S18b auch in angenommenen Anfrage-Chats.
+
+---
+
+## S22 – Story- und Beitrags-Erstellung überarbeiten (Wunsch 10.12.2026)
+Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe halb verdeckt, die Bedienung ist nicht gut. Ziel: Funktionsumfang und Ablauf wie Instagram (Optik im Grow-Design, App-Store-Guideline 4.1).
+
+**S22a Story-Editor: Layout und Bedienung**  ✅ Code fertig – Gerätetest offen (nur OTA, kein nativer Build, keine Migration, kein Backend)
+- [x] **Fehler behoben:** Text-Editor, Umfrage, Frage und @Erwähnung hatten oben einen festen Abstand (`paddingTop: sv(56)`) und lagen auf iPhones mit Dynamic Island/Notch halb unter der Statusleiste. Jetzt richten sie sich nach dem sicheren Bereich (`useSafeAreaInsets`).
+- [x] Die Story füllt den Bildschirm (9:16, abgerundet, direkt unter der Statusleiste). X oben links, Werkzeuge als Spalte rechts: **Aa** (Text), **Sticker**, **Zeichnen**; der Pfeil darunter klappt **Speichern** und **Anderes Foto/Video** mit Beschriftung aus.
+- [x] Auf die Story tippen öffnet den Text-Editor.
+- [x] Text-Editor: oben Ausrichtung, Farbmodus, Hintergrund, „Fertig“; links ein Regler für die Textgröße; über der Tastatur die Schriften (in ihrer eigenen Schrift) bzw. im Farbmodus die 12 Farben. Beim Bearbeiten verschwindet der alte Text aus der Story.
+- [x] Ziehen: goldene Hilfslinien in der Mitte (waagrecht/senkrecht) mit Einrasten und kurzem Vibrieren. Während des Ziehens verschwinden die Knöpfe, unten erscheint ein runder Papierkorb, der beim Darüberziehen größer wird (nur unten in der Mitte, Ebenen in den unteren Ecken bleiben).
+- [x] Sticker-Fach als Blatt von unten: Kacheln, die wie der Sticker aussehen (Uhrzeit, @ERWÄHNUNG, UMFRAGE, FRAGEN), darunter 48 Emojis (bisher 16).
+- [x] Leiste unten: „Deine Story“ (mit eigenem Profilbild), „Enge Freunde“ (grüner Stern, lange drücken = Liste) teilen sofort; der goldene Pfeil öffnet „Teilen“ mit Auswahl, „Liste“-Link und Prüfhinweis. Fortschritt beim Hochladen direkt auf der Story.
+- Kompatibilität: Daten wie bisher (`stories.overlays`). Neu ist nur, dass Texte mit einer Größe (`scale`) ab Start entstehen; die API erlaubt 0,3–4 schon heute. Alte App-Versionen zeigen die Stories unverändert.
+- Gerätetest (iPhone mit Dynamic Island, iPhone SE, Android):
+  1. Story aufnehmen → Editor: X, Werkzeug-Spalte und die Leiste unten sind vollständig sichtbar, nichts unter Statusleiste oder Home-Balken.
+  2. „Aa“ und Tippen auf die Story → Text-Editor: „Fertig“ und die drei Knöpfe oben sind ganz sichtbar. Größe mit dem Regler links, Schrift, Farbe, Hintergrund, Ausrichtung ändern → „Fertig“ → Text antippen → alle Einstellungen sind wieder da.
+  3. Umfrage, Frage, @Erwähnung öffnen: „Abbrechen“/„Fertig“ oben ganz sichtbar.
+  4. Text in die Mitte ziehen → Hilfslinie + Vibration; auf den Papierkorb ziehen → wird größer, loslassen löscht. Emoji in die untere linke Ecke ziehen → bleibt.
+  5. Pfeil → „Teilen“ → „Enge Freunde“ wählen → Teilen. Danach „Deine Story“ direkt antippen. Beide Storys erscheinen richtig im Viewer, Texte an derselben Stelle und in derselben Größe wie im Editor.
+  6. Pfeil unter den Werkzeugen → Speichern und Anderes Foto/Video erscheinen mit Beschriftung.
+
+**Nächste Schritte (Vorschlag, je eigenes Ticket, Fragen an den Gründer offen)**
+- **S22b Story-Bildunterschrift** („Bildunterschrift hinzufügen …“ unten auf der Story): braucht ein neues API-Feld (`caption`, geprüft wie Kommentare) und eine Migration.
+- **S22c Weitere Sticker:** Hashtag, Countdown, Quiz, Emoji-Regler; Standort und Link nur nach Entscheidung (Link = Moderationsrisiko). Quiz und Regler brauchen Stimmen-Tabellen (Migration).
+- **S22d Beitrags-Flow wie Instagram:** Galerie mit großer Vorschau und Mehrfachauswahl → Bearbeiten (Zuschneiden 1:1 / 4:5 / Original mit `expo-image-manipulator`, schon im Build) → Details (Bildunterschrift, Personen markieren, Kommentare). **Filter** und Helligkeit/Kontrast brauchen ein neues natives Modul (z. B. Skia) und damit einen nativen Build.
+- **Musik** bleibt bei S17c (Lizenz).

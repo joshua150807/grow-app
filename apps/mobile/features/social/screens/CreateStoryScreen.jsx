@@ -3,44 +3,40 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
+import { HAPTIC_TYPE, triggerHaptic } from '../../../lib/haptics';
+import UserAvatar from '../../community/components/UserAvatar';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
+import { useProfile } from '../../profile/hooks/useProfile';
 import DraggableOverlay from '../components/DraggableOverlay';
 import { DrawingSurface, DrawingToolbar, DrawingTopBar } from '../components/DrawingCanvas';
 import StoryDrawingLayer from '../components/StoryDrawingLayer';
 import { MentionPicker, PollComposer, QuestionComposer } from '../components/StoryStickerComposers';
 import PostVideo from '../components/PostVideo';
 import StoryCamera from '../components/StoryCamera';
-import { overlayTextStyle } from '../components/StoryOverlayLayer';
+import StoryEditorToolbar from '../components/StoryEditorToolbar';
+import StoryShareSheet from '../components/StoryShareSheet';
+import StoryStickerTray from '../components/StoryStickerTray';
+import StoryTextEditor from '../components/StoryTextEditor';
 import { pickerNeedsBase64 } from '../services/mediaUpload';
 import { deleteMediaUpload } from '../services/postApi';
 import { savePhotoFromView, saveVideo } from '../services/saveStory';
 import { createStory } from '../services/storyApi';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import {
-  MAX_OVERLAY_TEXT,
   MAX_STORY_OVERLAYS,
-  STORY_EMOJIS,
-  TEXT_ALIGNS,
-  TEXT_BACKGROUNDS,
-  TEXT_COLORS,
-  TEXT_FONTS,
   addOverlay,
   createEmojiOverlay,
   createMentionOverlay,
@@ -48,7 +44,9 @@ import {
   createQuestionOverlay,
   createTextOverlay,
   createTimeOverlay,
+  isOverBin,
   removeOverlay,
+  snapDrag,
   stickerProblem,
   toApiOverlays,
   updateOverlay,
@@ -56,16 +54,8 @@ import {
 import { undoStroke } from '../utils/drawing';
 import { canDraw, canSave, canUseCamera } from '../utils/nativeCapabilities';
 
-const FONT_LABELS = { classic: 'Klassisch', bold: 'Fett', serif: 'Serif', mono: 'Mono' };
-const BACKGROUND_ICONS = { none: 'text-outline', solid: 'square', soft: 'square-outline' };
-const ALIGN_ICONS = { center: 'format-align-center', left: 'format-align-left', right: 'format-align-right' };
-// S17b: the sticker tray above the emoji grid.
-const STICKERS = [
-  { type: 'time', label: 'Uhrzeit', icon: 'time-outline' },
-  { type: 'mention', label: '@Erwähnung', icon: 'at' },
-  { type: 'poll', label: 'Umfrage', icon: 'stats-chart-outline' },
-  { type: 'question', label: 'Frage', icon: 'help-circle-outline' },
-];
+const BOTTOM_BAR = sv(66);
+const NO_GUIDES = { x: false, y: false };
 
 /**
  * New story (S10, S12): take or pick a photo or video, add text and emoji layers, share for 24 h.
@@ -74,13 +64,20 @@ const STICKERS = [
  * S17a: starts in the full-screen story camera when the build has expo-camera (else the picker).
  * S17b-2: freehand drawing (one layer under the others) and saving to the device (needs the
  * native build that ships react-native-svg / view-shot / media-library; hidden in older builds).
+ * S22a: layout and handling like the big story apps: the story fills the screen, tools in a column
+ * on the right (more behind the chevron), tap the story to write, centre guides with snapping,
+ * bin at the bottom while dragging, share via "Deine Story" / "Enge Freunde" or the arrow sheet.
+ * Every full-screen panel sits below the status bar (safe area); nothing hides behind the notch.
  */
 export default function CreateStoryScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [asset, setAsset] = useState(null);
   const [overlays, setOverlays] = useState([]);
   const [editing, setEditing] = useState(null);
-  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [trayOpen, setTrayOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [guides, setGuides] = useState(NO_GUIDES);
   const [composer, setComposer] = useState(null);
   const [dragging, setDragging] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -92,12 +89,16 @@ export default function CreateStoryScreen() {
   const [drawAvailable] = useState(() => canDraw());
   const [cameraAvailable] = useState(() => canUseCamera());
   const insets = useSafeAreaInsets();
+  const { avatarUrl, username } = useProfile();
   const boxRef = useRef(null);
   const uploadRef = useRef(null);
   const postedRef = useRef(false);
+  const guidesRef = useRef(NO_GUIDES);
 
-  // 9:16 box that fits the screen; the viewer uses the same box, so layers land in the same place.
-  const boxWidth = Math.min(screenWidth, (screenHeight - sv(170)) * (9 / 16));
+  // 9:16 box as large as the screen allows below the status bar and above the share bar. Layers are
+  // stored relative to the box, so the viewer (its own 9:16 box) shows them in the same place.
+  const available = screenHeight - insets.top - insets.bottom - BOTTOM_BAR;
+  const boxWidth = Math.min(screenWidth, available * (9 / 16));
   const boxHeight = boxWidth * (16 / 9);
 
   useEffect(() => () => {
@@ -130,7 +131,9 @@ export default function CreateStoryScreen() {
     setBrush(null);
     setEditing(null);
     setComposer(null);
-    setEmojiOpen(false);
+    setTrayOpen(false);
+    setToolsOpen(false);
+    setShareOpen(false);
   }, [dropUpload]);
 
   const choose = useCallback(async (source) => {
@@ -189,25 +192,50 @@ export default function CreateStoryScreen() {
 
   const change = useCallback((id, patch) => setOverlays((list) => updateOverlay(list, id, patch)), []);
 
+  /** Drag, pinch and twist of a layer; moves snap onto the centre lines (with a tick). */
+  const moveLayer = useCallback((id, patch) => {
+    if (patch.x === undefined && patch.y === undefined) { change(id, patch); return; }
+    const { patch: snappedPatch, snapped } = snapDrag(patch);
+    const before = guidesRef.current;
+    if (before.x !== snapped.x || before.y !== snapped.y) {
+      if ((snapped.x && !before.x) || (snapped.y && !before.y)) void triggerHaptic(HAPTIC_TYPE.selection);
+      guidesRef.current = snapped;
+      setGuides(snapped);
+    }
+    change(id, snappedPatch);
+  }, [change]);
+
   const dragState = useCallback((id, active) => {
     setDragging(active ? id : null);
     if (active) return;
-    // Dropped on the bin at the bottom edge: remove the layer.
+    guidesRef.current = NO_GUIDES;
+    setGuides(NO_GUIDES);
+    // Dropped on the bin at the bottom centre: remove the layer.
     setOverlays((list) => {
       const item = list.find((overlay) => overlay.id === id);
-      return item && item.y >= 0.94 ? removeOverlay(list, id) : list;
+      return item && isOverBin(item) ? removeOverlay(list, id) : list;
     });
   }, []);
 
+  const dragged = dragging ? overlays.find((overlay) => overlay.id === dragging) : null;
+  const overBin = isOverBin(dragged);
+  useEffect(() => { if (overBin) void triggerHaptic(HAPTIC_TYPE.medium); }, [overBin]);
+
   const openTextEditor = useCallback((overlay = null) => {
+    setToolsOpen(false);
     setEditing(overlay
-      ? { align: 'center', ...overlay }
-      : { id: null, type: 'text', text: '', color: '#FFFFFF', font: 'classic', background: 'none', align: 'center' });
+      ? { align: 'center', scale: 1, ...overlay }
+      : { id: null, type: 'text', text: '', color: '#FFFFFF', font: 'classic', background: 'none', align: 'center', scale: 1 });
+  }, []);
+
+  const addEmoji = useCallback((emoji) => {
+    setTrayOpen(false);
+    setOverlays((list) => addOverlay(list, createEmojiOverlay(emoji)));
   }, []);
 
   const addSticker = useCallback((type) => {
     const problem = stickerProblem(overlays, type);
-    setEmojiOpen(false);
+    setTrayOpen(false);
     if (problem) { Alert.alert('Geht gerade nicht', problem); return; }
     if (type === 'time') setOverlays((list) => addOverlay(list, createTimeOverlay()));
     else if (type === 'mention') setComposer({ type: 'mention' });
@@ -249,7 +277,7 @@ export default function CreateStoryScreen() {
     const value = editing.text.trim();
     if (editing.id) {
       setOverlays((list) => (value
-        ? updateOverlay(list, editing.id, { text: value, color: editing.color, font: editing.font, background: editing.background, align: editing.align })
+        ? updateOverlay(list, editing.id, { text: value, color: editing.color, font: editing.font, background: editing.background, align: editing.align, scale: editing.scale })
         : removeOverlay(list, editing.id)));
     } else if (value) {
       setOverlays((list) => addOverlay(list, createTextOverlay(value, editing)));
@@ -259,6 +287,8 @@ export default function CreateStoryScreen() {
 
   const share = useCallback(async (audience = 'everyone') => {
     if (!asset || busy) return;
+    setShareOpen(false);
+    setToolsOpen(false);
     setBusy(true);
     try {
       if (!uploadRef.current) {
@@ -312,7 +342,7 @@ export default function CreateStoryScreen() {
 
   if (!asset) {
     return (
-      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.pickScreen} edges={['top', 'bottom']}>
         <View style={styles.topRow}>
           <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel="Schließen">
             <Ionicons name="close" size={s(28)} color={COLORS.white} />
@@ -335,203 +365,137 @@ export default function CreateStoryScreen() {
   }
 
   const video = isVideoAsset(asset);
+  const full = layerCount >= MAX_STORY_OVERLAYS;
+  const chrome = !dragging && !brush && !capturing && !busy;
+  const runTool = (action) => () => { setToolsOpen(false); action(); };
+  const tools = [
+    { key: 'text', label: 'Text', text: 'Aa', onPress: () => openTextEditor(), disabled: busy || full },
+    { key: 'sticker', label: 'Sticker', icon: 'happy-outline', onPress: runTool(() => setTrayOpen(true)), disabled: busy || full },
+    drawAvailable ? { key: 'draw', label: 'Zeichnen', icon: 'brush-outline', onPress: runTool(startDrawing), disabled: busy || (!strokes.length && full) } : null,
+    canSave(video ? 'video' : 'image') ? { key: 'save', label: 'Speichern', icon: 'download-outline', onPress: runTool(saveToDevice), disabled: busy, busy: saving } : null,
+    { key: 'media', label: 'Anderes Foto/Video', icon: 'images-outline', onPress: runTool(() => { void choose('library'); }), disabled: busy },
+  ].filter(Boolean);
+  const stepText = step === 'poster' ? 'Vorschaubild wird erstellt …'
+    : step === 'video' || step === 'upload' ? 'Wird hochgeladen …'
+      : step === 'check' ? 'Wird geprüft …' : 'Story wird geteilt …';
 
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <View style={styles.topRow}>
-        <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel={cameraAvailable ? 'Zurück zur Kamera' : 'Schließen'}>
-          <Ionicons name="close" size={s(28)} color={COLORS.white} />
-        </Pressable>
-        <View style={styles.tools}>
-          <Pressable
-            onPress={() => openTextEditor()}
-            disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
-            style={styles.tool}
-            accessibilityRole="button"
-            accessibilityLabel="Text hinzufügen"
-          >
-            <Text style={styles.toolText}>Aa</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setEmojiOpen(true)}
-            disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
-            style={styles.tool}
-            accessibilityRole="button"
-            accessibilityLabel="Sticker oder Emoji hinzufügen"
-          >
-            <Ionicons name="happy-outline" size={s(22)} color={COLORS.white} />
-          </Pressable>
-          {drawAvailable ? (
-            <Pressable
-              onPress={startDrawing}
-              disabled={busy || (!strokes.length && layerCount >= MAX_STORY_OVERLAYS)}
-              style={styles.tool}
-              accessibilityRole="button"
-              accessibilityLabel="Zeichnen"
-            >
-              <Ionicons name="brush-outline" size={s(21)} color={COLORS.white} />
-            </Pressable>
-          ) : null}
-          {canSave(video ? 'video' : 'image') ? (
-            <Pressable onPress={saveToDevice} disabled={busy || saving} style={styles.tool} accessibilityRole="button" accessibilityLabel="Auf dem Gerät speichern">
-              {saving ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="download-outline" size={s(21)} color={COLORS.white} />}
-            </Pressable>
-          ) : null}
-          <Pressable onPress={() => choose('library')} disabled={busy} style={styles.tool} accessibilityRole="button" accessibilityLabel="Anderes Medium wählen">
-            <Ionicons name="swap-horizontal" size={s(22)} color={COLORS.white} />
-          </Pressable>
-        </View>
-      </View>
-
-      <View style={styles.center}>
+    <View style={styles.screen}>
+      <View style={{ height: insets.top }} />
+      <View style={[styles.stage, { width: boxWidth, height: boxHeight }]}>
         <View ref={boxRef} collapsable={false} style={[styles.box, { width: boxWidth, height: boxHeight }]}>
           {video ? (
             <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={boxWidth} height={boxHeight} playing={!busy} />
           ) : (
             <Image source={{ uri: asset.uri }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
           )}
+          {/* Tap on the story (not on a layer) to write, like the big story apps. */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => openTextEditor()}
+            disabled={busy || full || Boolean(brush)}
+            accessibilityRole="button"
+            accessibilityLabel="Tippen, um Text zu schreiben"
+          />
           {strokes.length ? <StoryDrawingLayer strokes={strokes} width={boxWidth} height={boxHeight} /> : null}
-          {overlays.map((overlay) => (
+          {overlays.filter((overlay) => overlay.id !== editing?.id).map((overlay) => (
             <DraggableOverlay
               key={overlay.id}
               overlay={overlay}
               width={boxWidth}
               height={boxHeight}
-              onChange={(patch) => change(overlay.id, patch)}
+              onChange={(patch) => moveLayer(overlay.id, patch)}
               onTap={() => tapOverlay(overlay)}
               onDragState={(active) => dragState(overlay.id, active)}
             />
           ))}
           {brush ? <DrawingSurface width={boxWidth} height={boxHeight} strokes={strokes} brush={brush} onChange={setStrokes} /> : null}
+        </View>
+
+        {/* Editor controls over the story; not part of the saved picture. */}
+        <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+          {dragging && guides.x ? <View pointerEvents="none" style={styles.guideVertical} /> : null}
+          {dragging && guides.y ? <View pointerEvents="none" style={styles.guideHorizontal} /> : null}
           {dragging && !capturing ? (
-            <View pointerEvents="none" style={styles.bin}>
-              <Ionicons name="trash" size={s(22)} color={COLORS.white} />
-              <Text style={styles.binText}>Zum Löschen hierher ziehen</Text>
+            <View pointerEvents="none" style={[styles.bin, overBin && styles.binActive]}>
+              <Ionicons name="trash-outline" size={s(overBin ? 28 : 24)} color={overBin ? COLORS.background : COLORS.white} />
+            </View>
+          ) : null}
+          {chrome ? (
+            <>
+              <Pressable
+                onPress={close}
+                style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
+                hitSlop={s(8)}
+                accessibilityRole="button"
+                accessibilityLabel={cameraAvailable ? 'Zurück zur Kamera' : 'Schließen'}
+              >
+                <Ionicons name="close" size={s(28)} color={COLORS.white} />
+              </Pressable>
+              <View pointerEvents="box-none" style={styles.toolbar}>
+                <StoryEditorToolbar tools={tools} expanded={toolsOpen} onToggle={() => setToolsOpen((open) => !open)} visible={3} />
+              </View>
+              {full ? <Text pointerEvents="none" style={styles.fullHint}>Höchstens {MAX_STORY_OVERLAYS} Ebenen pro Story</Text> : null}
+            </>
+          ) : null}
+          {busy ? (
+            <View style={styles.progress}>
+              <ActivityIndicator color={COLORS.white} size="large" />
+              {step ? <Text style={styles.progressText}>{stepText}</Text> : null}
             </View>
           ) : null}
         </View>
       </View>
 
-      {/* S17d: share to everyone or only to close friends. */}
-      <View style={styles.bottomRow}>
-        <Pressable onPress={() => share('everyone')} disabled={busy} style={[styles.shareButton, busy && styles.disabled]} accessibilityRole="button" accessibilityLabel="In deiner Story teilen">
-          {busy ? <ActivityIndicator color={COLORS.background} /> : <Text style={styles.shareText}>Deine Story</Text>}
+      {/* S17d: share to everyone or only to close friends; the arrow opens the share sheet. */}
+      <View style={[styles.bottomBar, { height: BOTTOM_BAR, marginBottom: insets.bottom }, (dragging || brush) && styles.hidden]}>
+        <Pressable
+          onPress={() => share('everyone')}
+          disabled={busy}
+          style={({ pressed }) => [styles.audience, (pressed || busy) && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="In deiner Story teilen"
+        >
+          <View style={styles.avatarRing}><UserAvatar uri={avatarUrl} username={username} size={s(28)} /></View>
+          <Text style={styles.audienceText} numberOfLines={1}>Deine Story</Text>
         </Pressable>
         <Pressable
           onPress={() => share('close_friends')}
           onLongPress={() => router.push('/social/close-friends')}
           disabled={busy}
-          style={[styles.shareButton, styles.closeFriendsButton, busy && styles.disabled]}
+          style={({ pressed }) => [styles.audience, (pressed || busy) && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Nur mit engen Freunden teilen"
           accessibilityHint="Lange drücken, um die Liste zu bearbeiten"
         >
-          <Ionicons name="star" size={s(14)} color={COLORS.background} />
-          <Text style={styles.shareText}>Enge Freunde</Text>
+          <View style={styles.star}><Ionicons name="star" size={s(15)} color={COLORS.white} /></View>
+          <Text style={styles.audienceText} numberOfLines={1}>Enge Freunde</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => setShareOpen(true)}
+          disabled={busy}
+          style={({ pressed }) => [styles.send, (pressed || busy) && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Teilen-Optionen"
+        >
+          {busy ? <ActivityIndicator color={COLORS.background} /> : <Ionicons name="arrow-forward" size={s(26)} color={COLORS.background} />}
         </Pressable>
       </View>
-      <View style={styles.hintRow}>
-        <Text style={styles.bottomHint} numberOfLines={2}>
-          {video ? 'Videos prüft unser Team vor der Veröffentlichung.' : 'Text und Bild werden automatisch geprüft.'}
-        </Text>
-        <Pressable onPress={() => router.push('/social/close-friends')} disabled={busy} hitSlop={s(8)} accessibilityRole="button">
-          <Text style={styles.listLink}>Liste bearbeiten</Text>
-        </Pressable>
-      </View>
-      {busy && step ? (
-        <Text style={styles.step}>
-          {step === 'poster' ? 'Vorschaubild wird erstellt …' : step === 'video' || step === 'upload' ? 'Wird hochgeladen …' : step === 'check' ? 'Wird geprüft …' : 'Story wird geteilt …'}
-        </Text>
+
+      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} /> : null}
+
+      {shareOpen ? (
+        <StoryShareSheet
+          avatarUrl={avatarUrl}
+          username={username}
+          video={video}
+          onClose={() => setShareOpen(false)}
+          onShare={(audience) => { void share(audience); }}
+          onEditList={() => { setShareOpen(false); router.push('/social/close-friends'); }}
+        />
       ) : null}
 
-      {emojiOpen ? (
-        <Pressable style={styles.sheetBackdrop} onPress={() => setEmojiOpen(false)}>
-          <View style={styles.emojiSheet}>
-            <View style={styles.stickerRow}>
-              {STICKERS.map((sticker) => (
-                <Pressable
-                  key={sticker.type}
-                  style={({ pressed }) => [styles.sticker, pressed && styles.stickerPressed]}
-                  onPress={() => addSticker(sticker.type)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${sticker.label} hinzufügen`}
-                >
-                  <Ionicons name={sticker.icon} size={s(16)} color={COLORS.gold} />
-                  <Text style={styles.stickerText}>{sticker.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-            {STORY_EMOJIS.map((emoji) => (
-              <Pressable
-                key={emoji}
-                style={styles.emojiItem}
-                onPress={() => { setOverlays((list) => addOverlay(list, createEmojiOverlay(emoji))); setEmojiOpen(false); }}
-                accessibilityRole="button"
-                accessibilityLabel={`Emoji ${emoji}`}
-              >
-                <Text style={styles.emoji}>{emoji}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </Pressable>
-      ) : null}
-
-      {editing ? (
-        <KeyboardAvoidingView style={styles.textEditor} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={styles.textEditorTop}>
-            <Pressable
-              onPress={() => setEditing((value) => ({ ...value, font: TEXT_FONTS[(TEXT_FONTS.indexOf(value.font) + 1) % TEXT_FONTS.length] }))}
-              style={styles.chip}
-              accessibilityRole="button"
-              accessibilityLabel="Schrift wechseln"
-            >
-              <Text style={styles.chipText}>{FONT_LABELS[editing.font]}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setEditing((value) => ({ ...value, background: TEXT_BACKGROUNDS[(TEXT_BACKGROUNDS.indexOf(value.background) + 1) % TEXT_BACKGROUNDS.length] }))}
-              style={styles.chip}
-              accessibilityRole="button"
-              accessibilityLabel="Hintergrund wechseln"
-            >
-              <Ionicons name={BACKGROUND_ICONS[editing.background]} size={s(18)} color={COLORS.white} />
-            </Pressable>
-            <Pressable
-              onPress={() => setEditing((value) => ({ ...value, align: TEXT_ALIGNS[(TEXT_ALIGNS.indexOf(value.align ?? 'center') + 1) % TEXT_ALIGNS.length] }))}
-              style={styles.chip}
-              accessibilityRole="button"
-              accessibilityLabel="Ausrichtung wechseln"
-            >
-              <MaterialCommunityIcons name={ALIGN_ICONS[editing.align ?? 'center']} size={s(18)} color={COLORS.white} />
-            </Pressable>
-            <Pressable onPress={finishText} style={[styles.chip, styles.chipDone]} accessibilityRole="button">
-              <Text style={[styles.chipText, styles.chipDoneText]}>Fertig</Text>
-            </Pressable>
-          </View>
-          <View style={styles.textInputWrap}>
-            <TextInput
-              value={editing.text}
-              onChangeText={(text) => setEditing((value) => ({ ...value, text }))}
-              autoFocus
-              multiline
-              maxLength={MAX_OVERLAY_TEXT}
-              placeholder="Text eingeben …"
-              placeholderTextColor="rgba(255,255,255,0.5)"
-              style={[overlayTextStyle(editing, boxWidth), styles.textInput]}
-            />
-          </View>
-          <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={styles.colors} showsHorizontalScrollIndicator={false}>
-            {TEXT_COLORS.map((color) => (
-              <Pressable
-                key={color}
-                onPress={() => setEditing((value) => ({ ...value, color }))}
-                style={[styles.swatch, { backgroundColor: color }, editing.color === color && styles.swatchActive]}
-                accessibilityRole="button"
-                accessibilityLabel={`Farbe ${color}`}
-              />
-            ))}
-          </ScrollView>
-        </KeyboardAvoidingView>
-      ) : null}
+      {editing ? <StoryTextEditor value={editing} boxWidth={boxWidth} onChange={setEditing} onDone={finishText} /> : null}
 
       {brush ? (
         <>
@@ -556,37 +520,49 @@ export default function CreateStoryScreen() {
       ) : composer?.type === 'mention' ? (
         <MentionPicker onCancel={() => setComposer(null)} onPick={pickMention} />
       ) : null}
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.black },
+  screen: { flex: 1, backgroundColor: COLORS.black, alignItems: 'center' },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(14), height: sv(52) },
-  tools: { flexDirection: 'row', gap: s(10) },
-  tool: { width: s(40), height: s(40), borderRadius: s(20), backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  toolText: { color: COLORS.white, fontSize: sf(17), fontWeight: '900' },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  box: { borderRadius: s(14), overflow: 'hidden', backgroundColor: COLORS.nearBlack },
+  stage: { position: 'relative' },
+  box: { borderRadius: s(16), overflow: 'hidden', backgroundColor: COLORS.nearBlack },
+  closeButton: {
+    position: 'absolute', top: s(12), left: s(12), width: s(46), height: s(46), borderRadius: s(23),
+    backgroundColor: 'rgba(0,0,0,0.42)', alignItems: 'center', justifyContent: 'center',
+  },
+  toolbar: { position: 'absolute', top: s(12), right: s(12) },
+  fullHint: {
+    position: 'absolute', bottom: sv(14), alignSelf: 'center', color: COLORS.white, fontSize: sf(12), fontWeight: '700',
+    backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: s(12), paddingHorizontal: s(10), paddingVertical: sv(4), overflow: 'hidden',
+  },
+  guideVertical: { position: 'absolute', top: 0, bottom: 0, left: '50%', width: 1, marginLeft: -0.5, backgroundColor: COLORS.gold },
+  guideHorizontal: { position: 'absolute', left: 0, right: 0, top: '50%', height: 1, marginTop: -0.5, backgroundColor: COLORS.gold },
+  bin: {
+    position: 'absolute', bottom: sv(18), alignSelf: 'center', width: s(52), height: s(52), borderRadius: s(26),
+    borderWidth: 2, borderColor: COLORS.white, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center',
+  },
+  binActive: { backgroundColor: COLORS.white, transform: [{ scale: 1.25 }] },
+  progress: {
+    ...StyleSheet.absoluteFillObject, borderRadius: s(16), backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center', justifyContent: 'center', gap: sv(12),
+  },
+  progressText: { color: COLORS.white, fontSize: sf(14), fontWeight: '800' },
+  bottomBar: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(12), gap: s(8) },
+  hidden: { opacity: 0 },
+  audience: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: s(8), height: s(48), borderRadius: s(24),
+    backgroundColor: 'rgba(255,255,255,0.12)', paddingLeft: s(8), paddingRight: s(12),
+  },
+  avatarRing: { borderRadius: s(16), borderWidth: 1.5, borderColor: COLORS.white, padding: 1 },
+  star: { width: s(31), height: s(31), borderRadius: s(16), backgroundColor: COLORS.closeFriends, alignItems: 'center', justifyContent: 'center' },
+  audienceText: { flexShrink: 1, color: COLORS.white, fontSize: sf(14), fontWeight: '800' },
+  send: { width: s(48), height: s(48), borderRadius: s(24), backgroundColor: COLORS.gold, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.6 },
   drawTop: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
   drawBottom: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
-  bin: {
-    position: 'absolute', bottom: sv(10), alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: s(6),
-    backgroundColor: 'rgba(212,106,106,0.8)', borderRadius: s(18), paddingHorizontal: s(12), paddingVertical: sv(6),
-  },
-  binText: { color: COLORS.white, fontSize: sf(12), fontWeight: '700' },
-  bottomRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(16), paddingTop: sv(10), gap: s(10) },
-  hintRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(16), paddingTop: sv(6), gap: s(12) },
-  bottomHint: { flex: 1, color: COLORS.textDim, fontSize: sf(12) },
-  listLink: { color: COLORS.closeFriends, fontSize: sf(12), fontWeight: '800' },
-  shareButton: {
-    flex: 1, flexDirection: 'row', gap: s(6), backgroundColor: COLORS.gold, borderRadius: s(22),
-    paddingHorizontal: s(14), height: s(44), alignItems: 'center', justifyContent: 'center',
-  },
-  closeFriendsButton: { backgroundColor: COLORS.closeFriends },
-  shareText: { color: COLORS.background, fontSize: sf(15), fontWeight: '900' },
-  disabled: { opacity: 0.7 },
-  step: { color: COLORS.softGold, fontSize: sf(12), textAlign: 'center', marginTop: sv(6) },
   pickCenter: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(28) },
   pickTitle: { color: COLORS.textPrimary, fontSize: sf(24), fontWeight: '900' },
   pickHint: { color: COLORS.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(8), marginBottom: sv(28) },
@@ -597,29 +573,5 @@ const styles = StyleSheet.create({
   pickButtonAlt: { backgroundColor: 'transparent', borderWidth: 1, borderColor: COLORS.goldBorderLight },
   pickButtonText: { color: COLORS.background, fontSize: sf(16), fontWeight: '900' },
   pickButtonTextAlt: { color: COLORS.softGold },
-  sheetBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  emojiSheet: {
-    flexDirection: 'row', flexWrap: 'wrap', backgroundColor: COLORS.darkCard2, borderTopLeftRadius: s(20), borderTopRightRadius: s(20),
-    padding: s(16), paddingBottom: sv(36), justifyContent: 'center',
-  },
-  emojiItem: { width: '20%', alignItems: 'center', paddingVertical: sv(10) },
-  stickerRow: { width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: s(8), marginBottom: sv(10) },
-  sticker: {
-    flexDirection: 'row', alignItems: 'center', gap: s(5), borderRadius: s(16), borderWidth: 1, borderColor: COLORS.goldBorderLight,
-    paddingHorizontal: s(12), paddingVertical: sv(7), backgroundColor: 'rgba(231,201,138,0.08)',
-  },
-  stickerPressed: { opacity: 0.7 },
-  stickerText: { color: COLORS.white, fontSize: sf(13), fontWeight: '800' },
-  emoji: { fontSize: sf(32) },
-  textEditor: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.72)', paddingTop: sv(56) },
-  textEditorTop: { flexDirection: 'row', justifyContent: 'flex-end', gap: s(10), paddingHorizontal: s(16) },
-  chip: { minWidth: s(44), height: s(36), borderRadius: s(18), backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(12) },
-  chipText: { color: COLORS.white, fontSize: sf(13), fontWeight: '800' },
-  chipDone: { backgroundColor: COLORS.gold },
-  chipDoneText: { color: COLORS.background },
-  textInputWrap: { flex: 1, justifyContent: 'center', paddingHorizontal: s(20) },
-  textInput: { minHeight: sv(60) },
-  colors: { paddingHorizontal: s(16), paddingVertical: sv(14), gap: s(12) },
-  swatch: { width: s(30), height: s(30), borderRadius: s(15), borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)' },
-  swatchActive: { borderColor: COLORS.white, transform: [{ scale: 1.15 }] },
+  pickScreen: { flex: 1, backgroundColor: COLORS.black },
 });

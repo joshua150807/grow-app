@@ -475,3 +475,34 @@ test('S17b: viewers tabs, sticker API calls, activity texts', async () => {
   ] });
   assert.deepEqual(page.items.map((item) => activity.activityText(item)), ['hat dich in einer Story erwähnt.', 'hat auf deine Frage geantwortet: „Beine“']);
 });
+
+test('S22a editor: text size, centre snapping and the bin', () => {
+  const text = state.createTextOverlay('Hallo', { scale: 2 });
+  assert.equal(text.scale, 2);
+  assert.equal(state.createTextOverlay('Hallo', { scale: 99 }).scale, 4);
+  assert.equal(state.createTextOverlay('Hallo').scale, 1);
+
+  assert.equal(state.snapToCenter(0.51), 0.5);
+  assert.equal(state.snapToCenter(0.48), 0.5);
+  assert.equal(state.snapToCenter(0.4), 0.4);
+  assert.equal(state.snapToCenter(2), 1);
+  const drag = state.snapDrag({ x: 0.505, y: 0.3 });
+  assert.deepEqual(drag.patch, { x: 0.5, y: 0.3 });
+  assert.deepEqual(drag.snapped, { x: true, y: false });
+  assert.deepEqual(state.snapDrag({ scale: 2 }).patch, { scale: 2 });
+
+  assert.equal(state.sliderToTextScale(0), state.MIN_TEXT_SCALE);
+  assert.equal(state.sliderToTextScale(1), state.MAX_TEXT_SCALE);
+  assert.equal(state.sliderToTextScale(-5), state.MIN_TEXT_SCALE);
+  assert.equal(state.sliderToTextScale(state.textScaleToSlider(1.5)), 1.5);
+  assert.equal(state.textScaleToSlider(Number.NaN), state.textScaleToSlider(1));
+
+  assert.equal(state.isOverBin({ x: 0.5, y: 0.95 }), true);
+  assert.equal(state.isOverBin({ x: 0.1, y: 0.95 }), false, 'bottom corners stay');
+  assert.equal(state.isOverBin({ x: 0.5, y: 0.8 }), false);
+  assert.equal(state.isOverBin(null), false);
+
+  // Every emoji fits the API limit (16 characters) and none appears twice.
+  assert.ok(state.STORY_EMOJIS.every((emoji) => emoji.length <= 16));
+  assert.equal(new Set(state.STORY_EMOJIS).size, state.STORY_EMOJIS.length);
+});
