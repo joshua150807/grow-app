@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View,
+  ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
@@ -20,6 +20,8 @@ import { TrainingV2StateView } from '../components/TrainingV2StateView';
 import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 import { TRAINING_V2_REPS_INPUT_MAX_LENGTH, TRAINING_V2_WEIGHT_INPUT_MAX_LENGTH } from '../utils/trainingV2NumericInput';
+import { useBackgroundTimerNotifications } from '../../../../hooks/useBackgroundTimerNotifications';
+import { ensureTimerNotificationPermission, formatClockTime } from '../../../../lib/timerNotifications';
 
 function firstParam(value) {
   return Array.isArray(value) ? value[0] : value;
@@ -246,6 +248,29 @@ export default function TrainingV2SessionActiveScreen() {
 
   const restTimer = draft?.restTimer ?? null;
   const nowMs = useRestTimerTick(restTimer, draft, dismissTimer);
+  const restExerciseName = restTimer ? draft?.exercises?.[restTimer.exerciseIndex]?.exerciseName : null;
+  const hasRestTimer = Boolean(restTimer);
+
+  // Das Overlay verdeckt die Eingabefelder: eine offene Tastatur (Zahlenfeld ohne
+  // Return-Taste) ließ sich sonst bis zum Ende der Pause nicht mehr schließen.
+  useEffect(() => {
+    if (!hasRestTimer) return;
+    Keyboard.dismiss();
+    ensureTimerNotificationPermission().catch(() => {});
+  }, [hasRestTimer]);
+
+  // Verlässt man Grow während der Satzpause (z. B. WhatsApp), zeigt eine Benachrichtigung,
+  // bis wann die Pause geht, und eine zweite meldet ihr Ende.
+  useBackgroundTimerNotifications('training-rest', restTimer?.endsAt ?? null, (endsAt) => ({
+    running: {
+      title: 'Satzpause läuft',
+      body: `Weiter um ${formatClockTime(endsAt)} Uhr${restExerciseName ? ` · ${restExerciseName}` : ''}`,
+    },
+    end: {
+      title: 'Satzpause vorbei',
+      body: restExerciseName ? `Weiter mit ${restExerciseName}.` : 'Weiter mit dem nächsten Satz.',
+    },
+  }));
   const lastNotes = useLastExerciseNotes(draft ? draft.exercises.map((exercise) => exercise.exerciseId) : []);
   const lastSets = useLastExerciseSets(draft ? draft.exercises.map((exercise) => exercise.exerciseId) : []);
 
