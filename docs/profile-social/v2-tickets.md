@@ -280,7 +280,17 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   6. Zurück aus Details → Zuschnitt eines markierten Fotos ändern → „Weiter“ → Hinweis „Markierungen entfernt“.
   7. Alte App-Version mit OTA: Bearbeiten zeigt den Hinweis statt der Filter, Zuschneiden geht, Teilen funktioniert.
 
+**S22e Standort im Beitrag** (Wunsch 10.12.2026)  ✅ Code fertig – Migration, Deploy und Gerätetest offen
+- Beim Erstellen (Details) und beim Bearbeiten eines Beitrags: „Standort hinzufügen“ → dieselbe Ortssuche wie beim Story-Sticker (Eintippen geht immer; mit dem nativen Build auch Orte in der Nähe). ✕ entfernt den Ort.
+- Im Feed und in der Beitragsansicht steht der Ort unter dem Namen; antippen öffnet Apple/Google Maps mit dem Ortsnamen.
+- Gespeichert werden nur **Name + Stadt** (je ≤ 60 Zeichen), **keine Koordinaten**. Der Ort wird zusammen mit der Bildunterschrift geprüft (Wortfilter + KI); ist er auffällig, geht der Beitrag in die Admin-Moderation. Admins sehen den Ort in der Moderationsliste und in Meldungen.
+- API: `location: { name, locality }` bei `POST /v1/social/posts`, bei `PATCH /v1/social/posts/:id` zusätzlich `null` zum Entfernen. Beitrag in der Antwort hat `location` (oder `null`).
+- Migration: `supabase/migrations/20261218120000_social_post_location.sql` (zwei Spalten an `posts`, mit Prüfregeln). **Vor dem Deploy der API ausführen** (die API liest die Spalten). Kontrolle: `select column_name from information_schema.columns where table_name = 'posts' and column_name like 'location%';` → 2 Zeilen.
+- **Reihenfolge:** Migration → API → App-Update (OTA). Die App schickt `location` nur mit, wenn ein Ort gesetzt ist; ohne Ort klappt sie auch mit der alten API. Alte App-Versionen zeigen keinen Ort, sonst unverändert.
+- Rollback: `docs/profile-social/rollback_social_post_location.sql` (vorher alte API deployen).
+- Tests: `tests/socialPosts.test.ts` (Abschnitt S22e), `tests/socialPosts.integration.test.ts` (echte Datenbank), `apps/mobile/features/social/postLocation.test.cjs`.
+- Gerätetest: Beitrag mit Ort „Gold Gym, Berlin“ teilen → Ort unter dem Namen, antippen öffnet Karten. Bearbeiten → anderen Ort → Fertig; dann ✕ → Fertig → Ort weg. Beitrag ohne Ort wie bisher.
+
 **Danach noch offen**
 - **Musik** bleibt bei S17c (Lizenz).
-- **Standort im Beitrag** (nicht nur in der Story) bräuchte ein neues Feld in der API – eigenes Ticket.
 - **Countdown-Erinnerung** („Erinnere mich“) bräuchte Push-Benachrichtigungen zum Endzeitpunkt – eigenes Ticket.

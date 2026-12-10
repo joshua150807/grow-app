@@ -26,6 +26,11 @@ function text(value) {
   return typeof value === 'string' && value.trim() ? value : null;
 }
 
+function postText(raw) {
+  const parts = [text(raw.caption), text(raw.location) ? `Standort: ${raw.location}` : null].filter(Boolean);
+  return parts.length ? parts.join('\n') : null;
+}
+
 export function normalizeModerationItem(raw) {
   if (!raw || typeof raw.id !== 'string') return null;
   if (raw.moderation_status !== 'blocked' && raw.moderation_status !== 'pending_review') return null;
@@ -42,7 +47,8 @@ export function normalizeModerationItem(raw) {
     id: raw.id,
     // media_upload: a single image or video · post / story: text or media held back · comment / story_answer (S17b): text held back.
     targetType,
-    text: targetType === 'post' ? text(raw.caption) : targetType === 'comment' || targetType === 'story_answer' ? text(raw.body) : targetType === 'story' ? text(raw.text) : null,
+    // S22e: the place of a post is free text too, so the admin sees it with the caption.
+    text: targetType === 'post' ? postText(raw) : targetType === 'comment' || targetType === 'story_answer' ? text(raw.body) : targetType === 'story' ? text(raw.text) : null,
     purpose: raw.purpose === 'story' ? 'story' : 'post',
     kind: raw.kind,
     status: raw.moderation_status,

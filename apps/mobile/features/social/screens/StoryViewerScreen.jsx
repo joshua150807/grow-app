@@ -48,6 +48,7 @@ import {
   voteSlider,
 } from '../services/storyApi';
 import { MAX_ANSWER_LENGTH, MAX_REPLY_LENGTH, firstUnseenIndex, linkHost, stepIndex, storyDurationMs } from '../utils/storyState';
+import { mapsUrl } from '../utils/places';
 import { getStoryQueue, neighborUser, swipeAxis, swipeResult } from '../utils/storyQueue';
 import { viewersParams } from '../utils/storyViewersTabs';
 
@@ -435,9 +436,7 @@ export default function StoryViewerScreen() {
 
   /** S22b: a place opens the maps app with its name (no position is stored). */
   const openLocation = useCallback((place) => {
-    const query = encodeURIComponent([place.name, place.locality].filter(Boolean).join(', '));
-    const url = Platform.OS === 'ios' ? `https://maps.apple.com/?q=${query}` : `https://www.google.com/maps/search/?api=1&query=${query}`;
-    Linking.openURL(url).catch(() => null);
+    Linking.openURL(mapsUrl(place, Platform.OS)).catch(() => null);
   }, []);
 
   const sendAnswer = useCallback(async () => {

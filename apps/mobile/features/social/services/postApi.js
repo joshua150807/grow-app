@@ -38,7 +38,7 @@ export function deleteMediaUpload(uploadId) {
 
 const toTagBody = (tags) => tags.map((tag) => ({ user_id: tag.userId, position: tag.position, x: tag.x, y: tag.y }));
 
-export function createPost({ uploadIds, caption, commentsEnabled, tags = [] }) {
+export function createPost({ uploadIds, caption, commentsEnabled, tags = [], location = null }) {
   return requestApiV1('/v1/social/posts', {
     method: 'POST',
     body: {
@@ -47,6 +47,8 @@ export function createPost({ uploadIds, caption, commentsEnabled, tags = [] }) {
       comments_enabled: commentsEnabled !== false,
       // Older APIs reject unknown fields, so tags are only sent when there are some.
       ...(tags.length ? { tags: toTagBody(tags) } : {}),
+      // S22e: same reason, only sent with a place.
+      ...(location ? { location: { name: location.name, locality: location.locality ?? '' } } : {}),
     },
   }, normalizePost);
 }
@@ -55,13 +57,15 @@ export function getPost(postId) {
   return requestApiV1(`/v1/social/posts/${id(postId)}`, {}, normalizePost);
 }
 
-export function updatePost(postId, { caption, commentsEnabled, tags }) {
+/** location: a place, null to remove it, undefined to keep it (S22e). */
+export function updatePost(postId, { caption, commentsEnabled, tags, location }) {
   return requestApiV1(`/v1/social/posts/${id(postId)}`, {
     method: 'PATCH',
     body: {
       ...(caption !== undefined ? { caption } : {}),
       ...(commentsEnabled !== undefined ? { comments_enabled: commentsEnabled } : {}),
       ...(tags !== undefined ? { tags: toTagBody(tags) } : {}),
+      ...(location !== undefined ? { location: location ? { name: location.name, locality: location.locality ?? '' } : null } : {}),
     },
   }, normalizePost);
 }

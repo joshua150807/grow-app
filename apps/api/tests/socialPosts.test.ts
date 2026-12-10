@@ -198,7 +198,7 @@ describe('social posts API', () => {
     });
     expect(response.statusCode).toBe(201);
     expect(mod.moderateText).toHaveBeenCalledWith('Leg day');
-    expect(repo.createPost).toHaveBeenCalledWith({ authorId: me.id, uploadIds: [uploadId], caption: 'Leg day', commentsEnabled: true, captionOutcome: approved });
+    expect(repo.createPost).toHaveBeenCalledWith({ authorId: me.id, uploadIds: [uploadId], caption: 'Leg day', commentsEnabled: true, location: null, captionOutcome: approved });
     expect(response.json().post).toMatchObject({
       id: postId, is_own: true, status: 'published',
       media: [{ id: uploadId, url: 'https://r2/get/social/a_d.jpg', thumb_url: 'https://r2/get/social/a_t.jpg', width: 1440 }],
@@ -595,5 +595,90 @@ describe('social post tags and mentions', () => {
     expect(response.json()).toEqual({ user: { id: friendId, username: 'Friend' } });
     const missing = await app().inject({ method: 'GET', url: '/v1/social/users/by-username/nobody', headers });
     expect(missing.statusCode).toBe(404);
+  });
+});
+
+describe('post location (S22e)', () => {
+  const place = { name: 'Gold Gym', locality: 'Berlin' };
+
+  it('stores a place, checks it with the caption and returns it', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id, location_name: 'Gold Gym', location_locality: 'Berlin' })) });
+    const mod = moderation();
+    const response = await app({ repo, mod }).inject({
+      method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], caption: 'Leg day', location: { name: ' Gold Gym ', locality: 'Berlin' } },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(mod.moderateText).toHaveBeenCalledWith('Leg day\nGold Gym, Berlin');
+    expect(repo.createPost).toHaveBeenCalledWith(expect.objectContaining({ location: place, captionOutcome: approved }));
+    expect(response.json().post.location).toEqual(place);
+  });
+
+  it('checks a place without caption and holds the post when it is flagged', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id, caption: '' })) });
+    const mod = moderation(held);
+    await app({ repo, mod }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], location: { name: 'Bad place' } } });
+    expect(mod.moderateText).toHaveBeenCalledWith('Bad place');
+    expect(repo.createPost).toHaveBeenCalledWith(expect.objectContaining({ location: { name: 'Bad place', locality: '' }, captionOutcome: held }));
+  });
+
+  it('answers null without a place and keeps old clients working', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id })) });
+    const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId] } });
+    expect(repo.createPost).toHaveBeenCalledWith(expect.objectContaining({ location: null }));
+    expect(response.json().post.location).toBeNull();
+  });
+
+  it.each([
+    [{ name: '' }],
+    [{ name: 'x'.repeat(61) }],
+    [{ name: 'Ok', locality: 'y'.repeat(61) }],
+    [{ name: 'Ok', latitude: 52.5 }],
+    ['Berlin'],
+  ])('validates places %#', async (location) => {
+    const repo = repository();
+    const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], location } });
+    expect(response.statusCode).toBe(400);
+    expect(repo.createPost).not.toHaveBeenCalled();
+  });
+
+  it('changes, keeps and removes the place and re-checks only on change', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id, location_name: 'Gold Gym', location_locality: 'Berlin' })) });
+    const mod = moderation();
+    const server = app({ repo, mod });
+
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { location: place } });
+    expect(mod.moderateText).not.toHaveBeenCalled();
+    expect(repo.updatePost).not.toHaveBeenCalled();
+
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { location: { name: 'Park', locality: 'Hamburg' } } });
+    expect(mod.moderateText).toHaveBeenLastCalledWith('Leg day\nPark, Hamburg');
+    expect(repo.updatePost).toHaveBeenLastCalledWith(postId, me.id, { caption: undefined, commentsEnabled: undefined, location: { name: 'Park', locality: 'Hamburg' } }, approved);
+
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { location: null } });
+    expect(mod.moderateText).toHaveBeenLastCalledWith('Leg day');
+    expect(repo.updatePost).toHaveBeenLastCalledWith(postId, me.id, { caption: undefined, commentsEnabled: undefined, location: null }, approved);
+
+    // A new caption is checked together with the place that stays.
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { caption: 'Push day' } });
+    expect(mod.moderateText).toHaveBeenLastCalledWith('Push day\nGold Gym, Berlin');
+  });
+
+  it('shows the place to admins in the queue and in report snapshots', async () => {
+    const row = { ...postRow({ status: 'pending_review', location_name: 'Gold Gym', location_locality: '' }), categories: ['word_filter'] };
+    const queue = createPostService({
+      repository: repository({ listPostQueue: vi.fn(async () => [row]) }),
+      followRepository: followRepo(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(),
+      lookupRole: async () => 'admin', tagRepository: tagRepository(),
+    });
+    const listed = await queue.listQueue(admin, 10, 0);
+    expect(listed.posts[0]).toMatchObject({ caption: 'Leg day', location: 'Gold Gym' });
+
+    const service = createPostService({
+      repository: repository({ getPost: vi.fn(async () => postRow({ location_name: 'Gold Gym', location_locality: 'Berlin' })) }),
+      followRepository: followRepo(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(),
+      lookupRole: async () => 'user', tagRepository: tagRepository(),
+    });
+    const target = await service.reportTarget(me.id, 'post', postId);
+    expect(target?.snapshot).toMatchObject({ location: 'Gold Gym, Berlin' });
   });
 });

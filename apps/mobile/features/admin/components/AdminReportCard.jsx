@@ -26,7 +26,8 @@ function snapshotText(report) {
     return snapshot.body ? `„${snapshot.body}“` : 'Kein Text gespeichert';
   }
   if (report.targetType === 'post') {
-    return snapshot.caption ? `Beitrag: „${snapshot.caption}“` : `Beitrag ohne Text · ${snapshot.media_count ?? '?'} Bild(er)`;
+    const place = typeof snapshot.location === 'string' && snapshot.location ? ` · Standort: ${snapshot.location}` : '';
+    return (snapshot.caption ? `Beitrag: „${snapshot.caption}“` : `Beitrag ohne Text · ${snapshot.media_count ?? '?'} Bild(er)`) + place;
   }
   if (report.targetType === 'comment') {
     return snapshot.body ? `Kommentar: „${snapshot.body}“` : 'Kommentar';

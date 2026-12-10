@@ -26,6 +26,9 @@ export type PostRow = {
   author_username: string;
   author_avatar_path: string | null;
   caption: string;
+  /** S22e; absent in rows from older test doubles. */
+  location_name?: string | null;
+  location_locality?: string | null;
   comments_enabled: boolean;
   status: PostStatus;
   created_at: string;
@@ -67,8 +70,13 @@ export type CreatePostInput = {
   uploadIds: string[];
   caption: string;
   commentsEnabled: boolean;
+  /** S22e: null without a place. */
+  location?: { name: string; locality: string } | null;
   captionOutcome: ModerationOutcome | null;
 };
+
+/** S22e: undefined keeps the place, null removes it. */
+export type PostPatch = { caption?: string; commentsEnabled?: boolean; location?: { name: string; locality: string } | null };
 
 export type CreatePostResult =
   | { ok: true; postId: string; status: PostStatus }
@@ -89,7 +97,8 @@ export type PostRepository = {
   countAuthorPosts(authorId: string, includeHidden: boolean): Promise<number>;
   /** Posts of accepted follows plus own posts, newest first (S8). */
   listFeed(viewerId: string, cursor: KeysetCursor | null, limit: number): Promise<PostRow[]>;
-  updatePost(postId: string, authorId: string, patch: { caption?: string; commentsEnabled?: boolean }, captionOutcome: ModerationOutcome | null): Promise<boolean>;
+  /** captionOutcome covers the caption and the place; the status is re-checked when either changes. */
+  updatePost(postId: string, authorId: string, patch: PostPatch, captionOutcome: ModerationOutcome | null): Promise<boolean>;
   /** Deletes the post; returns the files to remove, null if it is not the author's post. */
   deletePost(postId: string, authorId: string): Promise<FileKeys[] | null>;
   like(postId: string, userId: string): Promise<boolean>;
@@ -177,6 +186,8 @@ const POST_SELECT = `
     author.username as author_username,
     author.avatar_path as author_avatar_path,
     post.caption,
+    post.location_name,
+    post.location_locality,
     post.comments_enabled,
     post.status,
     post.created_at::text as created_at,
@@ -273,8 +284,9 @@ export function createPostRepository(db: Queryable | null = null): PostRepositor
         const status: PostStatus = needsReview ? 'pending_review' : 'published';
 
         const post = await client.query<{ id: string }>(
-          `insert into public.posts (author_id, caption, comments_enabled, status) values ($1, $2, $3, $4) returning id`,
-          [input.authorId, input.caption, input.commentsEnabled, status],
+          `insert into public.posts (author_id, caption, comments_enabled, status, location_name, location_locality)
+           values ($1, $2, $3, $4, $5, $6) returning id`,
+          [input.authorId, input.caption, input.commentsEnabled, status, input.location?.name ?? null, input.location ? input.location.locality || null : null],
         );
         const postId = post.rows[0]!.id;
         await client.query(
@@ -364,7 +376,7 @@ export function createPostRepository(db: Queryable | null = null): PostRepositor
         if (!current.rows[0]) return false;
 
         let nextStatus: PostStatus = current.rows[0].status;
-        if (patch.caption !== undefined) {
+        if (patch.caption !== undefined || patch.location !== undefined) {
           const media = await client.query<{ pending: boolean }>(
             `select bool_or(upload.moderation_status <> 'approved') as pending
              from public.post_media as media join public.social_media_uploads as upload on upload.id = media.upload_id
@@ -380,10 +392,15 @@ export function createPostRepository(db: Queryable | null = null): PostRepositor
            set caption = coalesce($3, caption),
                comments_enabled = coalesce($4, comments_enabled),
                status = $5,
+               location_name = case when $6 then $7 else location_name end,
+               location_locality = case when $6 then $8 else location_locality end,
                updated_at = now(),
                edited_at = case when $3::text is not null and $3::text <> caption then now() else edited_at end
            where id = $1 and author_id = $2`,
-          [postId, authorId, patch.caption ?? null, patch.commentsEnabled ?? null, nextStatus],
+          [
+            postId, authorId, patch.caption ?? null, patch.commentsEnabled ?? null, nextStatus,
+            patch.location !== undefined, patch.location?.name ?? null, patch.location ? patch.location.locality || null : null,
+          ],
         );
         if (captionOutcome) await logOutcome(client, 'post', postId, authorId, captionOutcome);
         return true;

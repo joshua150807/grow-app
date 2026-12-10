@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
@@ -11,6 +11,7 @@ import { formatCount } from '../utils/followState';
 import MediaCarousel from './MediaCarousel';
 import MentionText from './MentionText';
 import { openProfileById } from '../utils/openProfile';
+import { mapsUrl, placeLabel } from '../utils/places';
 
 const CAPTION_PREVIEW = 120;
 
@@ -48,7 +49,20 @@ function PostCard({
       <View style={styles.header}>
         <Pressable onPress={() => onAuthor?.(post)} {...avatarPreviewProps(post.author.avatarUrl, post.author.username)} style={styles.author} accessibilityRole="button">
           <UserAvatar uri={post.author.avatarUrl} username={post.author.username} size={s(34)} />
-          <Text style={styles.username} numberOfLines={1}>{post.author.username}</Text>
+          <View style={styles.authorText}>
+            <Text style={styles.username} numberOfLines={1}>{post.author.username}</Text>
+            {post.location ? (
+              <Text
+                style={styles.location}
+                numberOfLines={1}
+                onPress={() => { Linking.openURL(mapsUrl(post.location, Platform.OS)).catch(() => null); }}
+                accessibilityRole="link"
+                accessibilityLabel={`Standort ${placeLabel(post.location)} in Karten öffnen`}
+              >
+                {placeLabel(post.location)}
+              </Text>
+            ) : null}
+          </View>
         </Pressable>
         {onMore ? (
           <Pressable onPress={() => onMore(post)} hitSlop={s(10)} style={styles.more} accessibilityRole="button" accessibilityLabel="Optionen">
@@ -121,7 +135,9 @@ const styles = StyleSheet.create({
   card: { marginBottom: sv(18) },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(12), paddingVertical: sv(8) },
   author: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  username: { flexShrink: 1, marginLeft: s(10), color: COLORS.textPrimary, fontSize: sf(14), fontWeight: '800' },
+  authorText: { flexShrink: 1, marginLeft: s(10) },
+  username: { color: COLORS.textPrimary, fontSize: sf(14), fontWeight: '800' },
+  location: { color: COLORS.textSecondary, fontSize: sf(12), marginTop: sv(1) },
   more: { width: 40, height: 40, alignItems: 'flex-end', justifyContent: 'center' },
   reviewBanner: {
     flexDirection: 'row',

@@ -36,6 +36,7 @@ import {
   usernameParamsSchema,
   type Post,
   type PostGridPage,
+  type PostLocation,
   type TagCandidate,
 } from './postSchemas.js';
 import {
@@ -97,6 +98,8 @@ export type PostQueueItem = {
   moderation_status: 'pending_review';
   owner: { id: string; username: string | null };
   caption: string;
+  /** S22e: "Name, Ort" or null. */
+  location: string | null;
   categories: string[];
   preview_urls: string[];
   video_urls: string[];
@@ -149,6 +152,26 @@ export type PostServiceDeps = {
 
 const POST_NOT_FOUND = () => new AppError(404, 'POST_NOT_FOUND', 'Post not found.');
 
+/** S22e: place of a row, null without one. */
+export function rowLocation(row: Pick<PostRow, 'location_name' | 'location_locality'>): PostLocation | null {
+  return row.location_name ? { name: row.location_name, locality: row.location_locality ?? '' } : null;
+}
+
+export function locationLabel(location: PostLocation | null): string {
+  if (!location) return '';
+  return location.locality ? `${location.name}, ${location.locality}` : location.name;
+}
+
+/** Caption and place are checked together: the place is free text, too. */
+export function postModerationText(caption: string, location: PostLocation | null): string {
+  return [caption, locationLabel(location)].filter(Boolean).join('\n');
+}
+
+function sameLocation(a: PostLocation | null, b: PostLocation | null): boolean {
+  if (!a || !b) return a === b;
+  return a.name === b.name && (a.locality ?? '') === (b.locality ?? '');
+}
+
 async function guard<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
@@ -193,6 +216,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
         avatar_url: row.author_avatar_path ? avatarMap.get(row.author_avatar_path) ?? null : null,
       },
       caption: row.caption,
+      location: rowLocation(row),
       comments_enabled: row.comments_enabled,
       status: row.status,
       media,
@@ -291,12 +315,14 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       if (await repository.countRecentPosts(user.id) >= MAX_POSTS_PER_DAY) {
         throw new AppError(429, 'RATE_LIMITED', 'Daily post limit reached. Please try again tomorrow.');
       }
-      const captionOutcome = await moderateCaption(input.caption);
+      const location = input.location ? { name: input.location.name, locality: input.location.locality ?? '' } : null;
+      const captionOutcome = await moderateCaption(postModerationText(input.caption, location));
       const result = await repository.createPost({
         authorId: user.id,
         uploadIds: input.upload_ids,
         caption: input.caption,
         commentsEnabled: input.comments_enabled,
+        location,
         captionOutcome,
       });
       if (!result.ok) {
@@ -353,14 +379,21 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       const existing = await repository.getPost(user.id, id);
       if (!existing || existing.author_id !== user.id || existing.status === 'removed') throw POST_NOT_FOUND();
       const captionChanged = input.caption !== undefined && input.caption !== existing.caption;
-      const captionOutcome = captionChanged ? await moderateCaption(input.caption!) : null;
+      const nextLocation = input.location === undefined
+        ? rowLocation(existing)
+        : input.location && { name: input.location.name, locality: input.location.locality ?? '' };
+      const locationChanged = input.location !== undefined && !sameLocation(nextLocation, rowLocation(existing));
+      const captionOutcome = captionChanged || locationChanged
+        ? await moderateCaption(postModerationText(captionChanged ? input.caption! : existing.caption, nextLocation))
+        : null;
       if (input.tags?.some((tag) => tag.position >= existing.media.length)) {
         throw new AppError(400, 'BAD_REQUEST', 'A tag points to a photo that is not part of the post.');
       }
-      if (captionChanged || input.comments_enabled !== undefined) {
+      if (captionChanged || locationChanged || input.comments_enabled !== undefined) {
         const updated = await repository.updatePost(id, user.id, {
           caption: captionChanged ? input.caption : undefined,
           commentsEnabled: input.comments_enabled,
+          location: locationChanged ? nextLocation : undefined,
         }, captionOutcome);
         if (!updated) throw POST_NOT_FOUND();
       }
@@ -522,6 +555,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
           moderation_status: 'pending_review' as const,
           owner: { id: row.author_id, username: row.author_username },
           caption: row.caption,
+          location: locationLabel(rowLocation(row)) || null,
           categories: row.categories ?? [],
           preview_urls: (await Promise.all(row.media.map((item) => sign(item.kind === 'video' ? item.poster_key : item.display_key ?? item.object_key))))
             .filter((url): url is string => Boolean(url)),
@@ -579,6 +613,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
           snapshot: {
             post_id: row.id,
             caption: row.caption,
+            location: locationLabel(rowLocation(row)) || null,
             author_username: row.author_username,
             media_count: row.media.length,
             post_created_at: row.created_at,

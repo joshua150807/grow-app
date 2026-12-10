@@ -22,6 +22,13 @@ const tagInputSchema = z.object({
   y: z.number().min(0).max(1),
 }).strict();
 
+/** S22e: an optional place (name + town, never coordinates), like the story location sticker. */
+export const MAX_POST_LOCATION = 60;
+const postLocationSchema = z.object({
+  name: z.string().trim().min(1).max(MAX_POST_LOCATION),
+  locality: z.string().trim().max(MAX_POST_LOCATION).optional().default(''),
+}).strict();
+
 const tagsSchema = z.array(tagInputSchema).max(MAX_POST_TAGS)
   .refine((tags) => new Set(tags.map((tag) => tag.user_id)).size === tags.length, { message: 'Each person can only be tagged once.' });
 
@@ -31,6 +38,7 @@ export const createPostSchema = z.object({
   caption: captionSchema.optional().default(''),
   comments_enabled: z.boolean().optional().default(true),
   tags: tagsSchema.optional().default([]),
+  location: postLocationSchema.nullable().optional().default(null),
 }).strict().refine((value) => value.tags.every((tag) => tag.position < value.upload_ids.length), {
   message: 'A tag points to a photo that is not part of the post.',
   path: ['tags'],
@@ -41,7 +49,9 @@ export const updatePostSchema = z.object({
   comments_enabled: z.boolean().optional(),
   /** Replaces all tags (S20); omit to keep them. */
   tags: tagsSchema.optional(),
-}).strict().refine((value) => value.caption !== undefined || value.comments_enabled !== undefined || value.tags !== undefined, {
+  /** S22e: a place, or null to remove it; omit to keep it. */
+  location: postLocationSchema.nullable().optional(),
+}).strict().refine((value) => value.caption !== undefined || value.comments_enabled !== undefined || value.tags !== undefined || value.location !== undefined, {
   message: 'Nothing to update.',
 });
 
@@ -75,12 +85,17 @@ export type PostAuthor = { id: string; username: string; avatar_url: string | nu
 /** S20: a person tagged on one photo of the post, at x/y (0..1 of the photo). */
 export type PostTag = { user: { id: string; username: string }; position: number; x: number; y: number };
 
+/** S22e: place of a post. */
+export type PostLocation = { name: string; locality: string };
+
 export type TagCandidate = { id: string; username: string; avatar_url: string | null; can_tag: boolean };
 
 export type Post = {
   id: string;
   author: PostAuthor;
   caption: string;
+  /** S22e: null without a place; older API versions do not send it. */
+  location: PostLocation | null;
   comments_enabled: boolean;
   /** Only the author ever sees anything but "published". */
   status: PostStatus;

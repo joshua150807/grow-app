@@ -329,8 +329,31 @@ describe('social posts (PostgreSQL)', () => {
     expect(rows[0]).toEqual({ posts: 0, uploads: 0, likes: 0, comments: 0, others: 1 });
   });
 
+  it('stores, changes and removes the place of a post (S22e)', async () => {
+    const result = await posts.createPost({
+      authorId: author, uploadIds: [await readyUpload()], caption: '', commentsEnabled: true,
+      location: { name: 'Gold Gym', locality: 'Berlin' }, captionOutcome: ok,
+    });
+    if (!result.ok) throw new Error('post not created');
+    expect(await posts.getPost(author, result.postId)).toMatchObject({ location_name: 'Gold Gym', location_locality: 'Berlin', status: 'published' });
+
+    // Only a place changes: the status is re-checked with the outcome for caption + place.
+    await posts.updatePost(result.postId, author, { location: { name: 'Park', locality: '' } }, { ...ok, decision: 'pending_review' });
+    expect(await posts.getPost(author, result.postId)).toMatchObject({ location_name: 'Park', location_locality: null, status: 'pending_review' });
+
+    await posts.updatePost(result.postId, author, { commentsEnabled: false }, null);
+    expect(await posts.getPost(author, result.postId)).toMatchObject({ location_name: 'Park', comments_enabled: false });
+
+    await posts.updatePost(result.postId, author, { location: null }, null);
+    expect(await posts.getPost(author, result.postId)).toMatchObject({ location_name: null, location_locality: null, status: 'published' });
+
+    await expect(pool.query(`update public.posts set location_name = $2 where id = $1`, [result.postId, 'x'.repeat(61)])).rejects.toThrow(/posts_location_name_check/);
+    await expect(pool.query(`update public.posts set location_name = null, location_locality = 'Berlin' where id = $1`, [result.postId])).rejects.toThrow(/posts_location_locality_check/);
+  });
+
   it('rollback removes the post tables and columns and allows re-applying', async () => {
     await publish();
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_post_location.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
@@ -353,6 +376,7 @@ describe('social posts (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261217120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261218120000_social_post_location.sql', import.meta.url), 'utf8'));
     expect(await publish()).toBeTruthy();
   });
 });

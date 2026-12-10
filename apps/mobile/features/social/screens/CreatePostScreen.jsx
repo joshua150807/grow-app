@@ -33,6 +33,7 @@ import { applyLookToAll, defaultEdit, editSignature, resolveAspect } from '../ut
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import MentionSuggestionList from '../components/MentionSuggestionList';
 import TagPeopleSheet from '../components/TagPeopleSheet';
+import PostLocationRow from '../components/PostLocationRow';
 import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { createPost, deleteMediaUpload } from '../services/postApi';
 import { tagSummary, toApiTags } from '../utils/postTags';
@@ -70,6 +71,8 @@ export default function CreatePostScreen() {
   const lastCropRef = useRef({});
   const [caption, setCaption] = useState('');
   const [commentsEnabled, setCommentsEnabled] = useState(true);
+  // S22e: optional place (name + town).
+  const [location, setLocation] = useState(null);
   // S20: tagged people per photo and @mention suggestions in the caption.
   const [tags, setTags] = useState([]);
   const [tagging, setTagging] = useState(false);
@@ -235,7 +238,7 @@ export default function CreatePostScreen() {
         uploadIds.push(entry.upload.id);
       }
       setProgress({ current: final.length, total: final.length, finishing: true });
-      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, tags: toApiTags(tags, final.map((item) => item.key)) });
+      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, location, tags: toApiTags(tags, final.map((item) => item.key)) });
       postedRef.current = true;
       uploadedRef.current.clear();
       if (post.status === 'pending_review') {
@@ -248,7 +251,7 @@ export default function CreatePostScreen() {
       setBusy(false);
       setProgress(null);
     }
-  }, [busy, caption, commentsEnabled, final, forgetUpload, remove, tags]);
+  }, [busy, caption, commentsEnabled, final, forgetUpload, location, remove, tags]);
 
   const close = useCallback(() => {
     if (busy || preparing) return;
@@ -359,6 +362,8 @@ export default function CreatePostScreen() {
             </View>
             <Ionicons name="chevron-forward" size={s(16)} color={COLORS.textFaint} />
           </Pressable>
+
+          <PostLocationRow value={location} onChange={setLocation} disabled={busy} />
 
           <View style={styles.switchRow}>
             <View style={styles.flex}>
