@@ -15,7 +15,7 @@ import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserI
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
-import { getSavedDeepWorkSession } from '../../features/tools/deep-work/services/deepWorkStore';
+import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
 
 
@@ -84,9 +84,7 @@ function TabIcon({ name, color, size, focused, badge = false }) {
 function CustomTabButton(props) {
   const handlePress = async (event) => {
     try {
-      const session = await getSavedDeepWorkSession();
-
-      if (session?.phase === 'running') {
+      if (await isDeepWorkSessionRunning()) {
         return;
       }
     } catch (error) {

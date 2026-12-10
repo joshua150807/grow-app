@@ -460,6 +460,31 @@ export async function getSavedDeepWorkSession(expectedUserId) {
   return session;
 }
 
+/** Pure read for UI guards (tab bar): is a session running right now? Never finalizes. */
+export async function isDeepWorkSessionRunning(now = Date.now()) {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (!raw) return false;
+    const session = normalizeSession(JSON.parse(raw));
+    return session?.phase === 'running' && !session.completionIntent && session.endTimestamp > now;
+  } catch {
+    return false;
+  }
+}
+
+/** Pure read: total seconds of a running session whose end already passed (else 0). */
+export async function getExpiredRunningDeepWorkSeconds(now = Date.now()) {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (!raw) return 0;
+    const session = normalizeSession(JSON.parse(raw));
+    if (session?.phase !== 'running' || session.endTimestamp > now) return 0;
+    return session.totalSeconds || 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function getDeepWorkTimeLeft() {
   try {
     const session = await getSavedDeepWorkSession();

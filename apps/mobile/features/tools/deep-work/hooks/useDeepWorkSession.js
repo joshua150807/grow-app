@@ -10,11 +10,14 @@ import {
   finalizeDeepWorkSession,
   claimLegacyDeepWorkData,
   addCompletedDeepWorkSession,
+  getExpiredRunningDeepWorkSeconds,
 } from '../services/deepWorkStore';
 import { createDeepWorkClientSessionId } from '../services/deepWorkClientId';
 import { isDeepWorkSyncEnabled } from '../services/deepWorkSyncConfig';
 import { triggerDeepWorkSyncForCurrentUser } from '../services/deepWorkSyncWorker';
 import { supabase } from '../../../../services/supabaseClient';
+import { useBackgroundTimerNotifications } from '../../../../hooks/useBackgroundTimerNotifications';
+import { ensureTimerNotificationPermission, formatClockTime } from '../../../../lib/timerNotifications';
 
 import {
   DEFAULT_SESSION_MINUTES,
@@ -22,6 +25,19 @@ import {
 } from '../utils/deepWorkUtils';
 
 const deepWorkDoneSound = require('../../../../assets/sounds/deepwork-done.mp3');
+
+function buildDeepWorkNotificationTexts(taskName, endsAt) {
+  return {
+    running: {
+      title: 'Deep Work läuft weiter',
+      body: `${taskName || 'Deep Work'} · Ende um ${formatClockTime(endsAt)} Uhr. Die Zeit zählt auch außerhalb von Grow.`,
+    },
+    end: {
+      title: 'Deep Work geschafft',
+      body: 'Deine Fokus-Session ist vorbei. Öffne Grow, um sie abzuschließen.',
+    },
+  };
+}
 
 export function useDeepWorkSession() {
   const [phase, setPhase] = useState('idle');
@@ -63,6 +79,13 @@ export function useDeepWorkSession() {
   const pulseAnim = useRef(new Animated.Value(1)).current;
 
   const donePlayer = useAudioPlayer(deepWorkDoneSound);
+
+  // Läuft die Session, zeigt das Verlassen der App, bis wann sie geht, und meldet das Ende.
+  useBackgroundTimerNotifications(
+    'deep-work',
+    phase === 'running' ? endTimestamp : null,
+    (endsAt) => buildDeepWorkNotificationTexts(taskName, endsAt),
+  );
 
   const getCurrentUserId = useCallback(async () => {
     if (!isDeepWorkSyncEnabled()) return null;
@@ -183,19 +206,33 @@ export function useDeepWorkSession() {
   useEffect(() => {
     mountedRef.current = true;
 
+    // Endete die Session, während Grow geschlossen war, wird sie beim Laden abgeschlossen.
+    // Dann trotzdem den Abschluss zeigen, damit klar ist, dass die Zeit gezählt hat.
+    const showRestoredCompletion = async (expiredSeconds, saved) => {
+      if (!mountedRef.current || saved || expiredSeconds <= 0) return;
+      // Nur wenn die Session wirklich abgeschlossen (und damit gelöscht) wurde.
+      if (await getExpiredRunningDeepWorkSeconds()) return;
+      if (!mountedRef.current) return;
+      setTotalMinutes(Math.ceil(expiredSeconds / 60));
+      setDoneVisible(true);
+    };
+
     const restoreSession = async () => {
       try {
+        const expiredSeconds = await getExpiredRunningDeepWorkSeconds();
         if (isDeepWorkSyncEnabled()) {
           const currentUserId = await getCurrentUserId();
           if (currentUserId) {
             await claimLegacyDeepWorkData(currentUserId);
           }
           const saved = await getSavedDeepWorkSession(currentUserId);
+          await showRestoredCompletion(expiredSeconds, saved);
           if (!mountedRef.current || !saved) return;
           restoreIntoState(saved);
           return;
         }
         const saved = await getSavedDeepWorkSession();
+        await showRestoredCompletion(expiredSeconds, saved);
 
         if (!mountedRef.current || !saved) return;
         restoreIntoState(saved);
@@ -396,6 +433,8 @@ export function useDeepWorkSession() {
 
     startLockRef.current = true;
     setIsStarting(true);
+    // Ohne Erlaubnis gibt es keinen Hinweis, wenn die Session außerhalb der App endet.
+    ensureTimerNotificationPermission().catch(() => {});
 
     const cat = customCategory.trim() || selCategory || 'Fokus';
     const seconds = mins * 60;

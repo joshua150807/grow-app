@@ -71,6 +71,7 @@ function loadHook({ enabled, session, stateOverrides = {}, executeEffects = fals
           return null;
         },
         addCompletedDeepWorkSession: async (value) => { legacyCompleted.push(value); },
+        getExpiredRunningDeepWorkSeconds: async () => 0,
       },
       '../services/deepWorkClientId': { createDeepWorkClientSessionId: () => 'stable-client-id' },
       '../services/deepWorkSyncConfig': { isDeepWorkSyncEnabled: () => enabled },
@@ -88,6 +89,11 @@ function loadHook({ enabled, session, stateOverrides = {}, executeEffects = fals
       },
       '../utils/deepWorkUtils': { DEFAULT_SESSION_MINUTES: 25, EXAMPLE_CATEGORIES: ['Fokus'] },
       '../../../../assets/sounds/deepwork-done.mp3': 1,
+      '../../../../hooks/useBackgroundTimerNotifications': { useBackgroundTimerNotifications: () => {} },
+      '../../../../lib/timerNotifications': {
+        ensureTimerNotificationPermission: async () => false,
+        formatClockTime: () => '12:00',
+      },
     };
     if (Object.prototype.hasOwnProperty.call(mocks, request)) return mocks[request];
     return require(request);
