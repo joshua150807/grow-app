@@ -5,6 +5,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { COLORS } from '../../../constants/colors';
 import { sf } from '../../../constants/layout';
 import PostVideo from './PostVideo';
+import StoryPhotoSticker from './StoryPhotoSticker';
 import { isVideoAsset } from '../services/videoUpload';
 import { loadSvg } from '../utils/nativeCapabilities';
 import {
@@ -40,6 +41,8 @@ export function CanvasBackground({ gradient = 0, width, height }) {
  * S22f: what lies under the layers of a story: a photo (movable/zoomable when `adjustable`, over a
  * blurred copy of itself), a video (fills the story) or a gradient for a text-only story. A tap
  * calls onTap (write text). The ref points at the media only (no layers), for rendering it.
+ * S22g: `photos` (photo stickers) are drawn in here as well, invisible until `showPhotos` is set
+ * while the picture is rendered; in the editor the draggable copies lie exactly on top of them.
  */
 const StoryMediaLayer = forwardRef(function StoryMediaLayer({
   asset,
@@ -52,6 +55,8 @@ const StoryMediaLayer = forwardRef(function StoryMediaLayer({
   onTap,
   tapDisabled = false,
   placeholder = null,
+  photos = null,
+  showPhotos = false,
 }, ref) {
   const start = useRef(transform);
   const live = useRef(transform);
@@ -94,6 +99,17 @@ const StoryMediaLayer = forwardRef(function StoryMediaLayer({
       <View style={StyleSheet.absoluteFill}>
         <View ref={ref} collapsable={false} style={[styles.media, { width, height }]}>
           {content}
+          {photos?.length ? (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: showPhotos ? 1 : 0 }]}>
+              {photos.map((photo) => (
+                <View key={photo.id} style={[styles.anchor, { left: photo.x * width - width * 0.45, top: photo.y * height, width: width * 0.9 }]}>
+                  <View style={{ transform: [{ scale: photo.scale ?? 1 }, { rotate: `${photo.rotation ?? 0}deg` }] }}>
+                    <StoryPhotoSticker overlay={photo} boxWidth={width} />
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </View>
         {placeholder ? (
           <View pointerEvents="none" style={styles.placeholderWrap}>
@@ -109,6 +125,8 @@ export default StoryMediaLayer;
 
 const styles = StyleSheet.create({
   media: { overflow: 'hidden', backgroundColor: COLORS.nearBlack },
+  // Same anchor as the editor layers (DraggableOverlay), so the drawn photo matches its position.
+  anchor: { position: 'absolute', height: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   dim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.25)' },
   placeholderWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   placeholder: {

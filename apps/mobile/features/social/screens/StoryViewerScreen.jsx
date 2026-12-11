@@ -547,7 +547,7 @@ export default function StoryViewerScreen() {
             ) : story.media.url ? (
               <Image source={{ uri: story.media.url }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
             ) : null}
-            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={capturing ? null : stickerInteraction} />
+            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={capturing ? null : stickerInteraction} still={capturing} />
             </View>
 
             {notice ? (

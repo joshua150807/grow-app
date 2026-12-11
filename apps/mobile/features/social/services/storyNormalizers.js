@@ -2,6 +2,9 @@ import { normalizeDrawingStrokes } from '../utils/drawing';
 import { SocialResponseError } from './socialNormalizers';
 
 const STATUSES = new Set(['published', 'pending_review']);
+// S22g: same lists as TEXT_FONTS / TEXT_ANIMATIONS in utils/storyState (kept here, no import cycle).
+const FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'];
+const ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'];
 
 function text(value) {
   return typeof value === 'string' && value.trim() ? value : null;
@@ -43,8 +46,10 @@ export function normalizeOverlay(raw) {
       text: raw.text,
       color: /^#[0-9a-fA-F]{6}$/.test(raw.color ?? '') ? raw.color : '#FFFFFF',
       background: ['none', 'solid', 'soft'].includes(raw.background) ? raw.background : 'none',
-      font: ['classic', 'bold', 'serif', 'mono'].includes(raw.font) ? raw.font : 'classic',
+      font: FONTS.includes(raw.font) ? raw.font : 'classic',
       align: ['left', 'center', 'right'].includes(raw.align) ? raw.align : 'center',
+      // S22g: unknown animations (newer apps) show still text.
+      animation: ANIMATIONS.includes(raw.animation) ? raw.animation : 'none',
     };
   }
   if (raw.type === 'emoji' && text(raw.emoji)) return { ...base, type: 'emoji', emoji: raw.emoji };

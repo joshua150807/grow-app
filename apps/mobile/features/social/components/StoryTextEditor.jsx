@@ -8,30 +8,39 @@ import { s, sf, sv } from '../../../constants/layout';
 import {
   MAX_OVERLAY_TEXT,
   TEXT_ALIGNS,
+  TEXT_ANIMATIONS,
   TEXT_BACKGROUNDS,
   TEXT_COLORS,
   TEXT_FONTS,
   sliderToTextScale,
   textScaleToSlider,
 } from '../utils/storyState';
+import StoryAnimatedText from './StoryAnimatedText';
 import { TEXT_FONT_STYLES, overlayFontSize, overlayTextStyle } from './StoryOverlayLayer';
 
-const FONT_LABELS = { classic: 'Klassisch', bold: 'Fett', serif: 'Serif', mono: 'Mono' };
+const FONT_LABELS = {
+  classic: 'Klassisch', bold: 'Fett', serif: 'Serif', mono: 'Mono', script: 'Schreibschrift',
+  marker: 'Marker', typewriter: 'Schreibmaschine', condensed: 'Schmal', elegant: 'Elegant', neon: 'Neon',
+};
+const ANIMATION_LABELS = { none: 'Keine', typewriter: 'Tippen', pop: 'Pop', fade: 'Einblenden', pulse: 'Puls', wobble: 'Wackeln', float: 'Schweben' };
 const ALIGN_ICONS = { center: 'format-align-center', left: 'format-align-left', right: 'format-align-right' };
 const BACKGROUND_LABELS = { none: 'Ohne Hintergrund', solid: 'Voller Hintergrund', soft: 'Halbtransparenter Hintergrund' };
 
 const next = (list, value) => list[(list.indexOf(value) + 1) % list.length];
 
 /**
- * Full-screen text editor of the story editor. Top: alignment, colour mode, background, done.
- * Left: size slider. Above the keyboard: fonts, or colours while the colour mode is on.
- * `value` = { id, text, color, font, background, align, scale }.
+ * Full-screen text editor of the story editor. Top: alignment, colour mode, background, animation
+ * mode, done. Left: size slider. Above the keyboard: fonts, colours or (S22g) animations; the
+ * chosen animation plays in its chip and on the story once the text is placed.
+ * `value` = { id, text, color, font, background, align, scale, animation }.
  */
 export default function StoryTextEditor({ value, boxWidth, onChange, onDone }) {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState('fonts');
   const set = (patch) => onChange({ ...value, ...patch });
   const scale = value.scale ?? 1;
+  const animation = TEXT_ANIMATIONS.includes(value.animation) ? value.animation : 'none';
+  const animated = animation !== 'none';
 
   return (
     <KeyboardAvoidingView
@@ -74,6 +83,20 @@ export default function StoryTextEditor({ value, boxWidth, onChange, onDone }) {
               color={value.background !== 'none' ? COLORS.background : COLORS.white}
             />
           </Pressable>
+          <Pressable
+            onPress={() => setMode((current) => (current === 'animations' ? 'fonts' : 'animations'))}
+            style={[styles.topButton, (mode === 'animations' || animated) && styles.topButtonActive]}
+            hitSlop={s(6)}
+            accessibilityRole="button"
+            accessibilityLabel={`Animationen ${mode === 'animations' ? 'ausblenden' : 'zeigen'}, jetzt: ${ANIMATION_LABELS[animation]}`}
+            accessibilityState={{ selected: mode === 'animations' }}
+          >
+            <MaterialCommunityIcons
+              name="animation-play-outline"
+              size={s(22)}
+              color={mode === 'animations' || animated ? COLORS.background : COLORS.white}
+            />
+          </Pressable>
         </View>
         <Pressable onPress={onDone} hitSlop={s(10)} style={styles.done} accessibilityRole="button">
           <Text style={styles.doneText}>Fertig</Text>
@@ -97,7 +120,27 @@ export default function StoryTextEditor({ value, boxWidth, onChange, onDone }) {
         </View>
       </View>
 
-      {mode === 'colors' ? (
+      {mode === 'animations' ? (
+        <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={styles.strip} showsHorizontalScrollIndicator={false}>
+          {TEXT_ANIMATIONS.map((item) => (
+            <Pressable
+              key={item}
+              onPress={() => set({ animation: item })}
+              style={[styles.fontChip, animation === item && styles.fontChipActive]}
+              accessibilityRole="button"
+              accessibilityLabel={`Animation ${ANIMATION_LABELS[item]}`}
+              accessibilityState={{ selected: animation === item }}
+            >
+              <StoryAnimatedText
+                text={ANIMATION_LABELS[item]}
+                animation={item}
+                still={animation !== item}
+                style={[styles.fontChipText, styles.animationChipText, animation === item && styles.fontChipTextActive]}
+              />
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : mode === 'colors' ? (
         <ScrollView horizontal keyboardShouldPersistTaps="always" contentContainerStyle={styles.strip} showsHorizontalScrollIndicator={false}>
           {TEXT_COLORS.map((color) => (
             <Pressable
@@ -210,4 +253,5 @@ const styles = StyleSheet.create({
   fontChipActive: { backgroundColor: COLORS.white, borderColor: COLORS.white },
   fontChipText: { color: COLORS.white, fontSize: sf(14) },
   fontChipTextActive: { color: COLORS.background },
+  animationChipText: { fontWeight: '700' },
 });

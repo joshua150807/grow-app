@@ -1,9 +1,13 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { sf } from '../../../constants/layout';
+import StoryAnimatedText from './StoryAnimatedText';
 import StoryDrawingLayer from './StoryDrawingLayer';
+import StoryPhotoSticker from './StoryPhotoSticker';
 import StorySticker from './StorySticker';
 
+// S22g: white neon text glows pink (white on white would not glow).
+const NEON_WHITE_GLOW = '#FF6FB5';
 const STICKERS = new Set(['time', 'mention', 'poll', 'question', 'hashtag', 'location', 'link', 'countdown', 'quiz', 'slider']);
 const INTERACTIVE = new Set(['mention', 'poll', 'question', 'location', 'link', 'quiz', 'slider']);
 /** Not positioned like the other layers: the drawing covers the story, the caption sits at the bottom. */
@@ -19,11 +23,25 @@ export function StoryCaption({ text, boxWidth }) {
   );
 }
 
+const IOS = Platform.OS === 'ios';
+
+/**
+ * Story fonts. S22g: the new ones are system fonts of the device (no font files to ship, so they
+ * work in every build); iOS and Android each use their closest match.
+ */
 export const TEXT_FONT_STYLES = {
   classic: { fontWeight: '700' },
   bold: { fontWeight: '900', textTransform: 'uppercase', letterSpacing: 0.5 },
   serif: { fontFamily: 'Georgia', fontWeight: '600', fontStyle: 'italic' },
   mono: { fontFamily: 'Courier', fontWeight: '700' },
+  script: IOS ? { fontFamily: 'SnellRoundhand-Bold' } : { fontFamily: 'cursive', fontWeight: '700' },
+  marker: IOS ? { fontFamily: 'MarkerFelt-Wide' } : { fontFamily: 'casual', fontWeight: '700' },
+  typewriter: IOS ? { fontFamily: 'AmericanTypewriter-Bold' } : { fontFamily: 'serif-monospace', fontWeight: '700' },
+  condensed: IOS
+    ? { fontFamily: 'AvenirNextCondensed-Heavy', textTransform: 'uppercase' }
+    : { fontFamily: 'sans-serif-condensed', fontWeight: '700', textTransform: 'uppercase' },
+  elegant: IOS ? { fontFamily: 'Didot-Bold' } : { fontFamily: 'serif', fontWeight: '300', letterSpacing: 1 },
+  neon: IOS ? { fontFamily: 'AvenirNext-DemiBold' } : { fontFamily: 'sans-serif-medium' },
 };
 
 /** Font size of a text layer at scale 1 (the layer's scale is applied as a transform). */
@@ -35,22 +53,28 @@ export function overlayTextStyle(overlay, boxWidth) {
   const background = overlay.background === 'solid'
     ? { backgroundColor: overlay.color === '#FFFFFF' ? '#111111' : '#FFFFFF' }
     : overlay.background === 'soft' ? { backgroundColor: 'rgba(0,0,0,0.45)' } : null;
+  // S22g: neon glows in the chosen colour around light text.
+  const neon = overlay.font === 'neon';
   return [
     styles.text,
     TEXT_FONT_STYLES[overlay.font] ?? TEXT_FONT_STYLES.classic,
-    { color: overlay.color, fontSize: overlayFontSize(boxWidth), textAlign: overlay.align ?? 'center' },
+    { color: neon ? '#FFFFFF' : overlay.color, fontSize: overlayFontSize(boxWidth), textAlign: overlay.align ?? 'center' },
     background,
     background ? styles.boxed : styles.shadow,
+    neon ? { textShadowColor: overlay.color === '#FFFFFF' ? NEON_WHITE_GLOW : overlay.color, textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 12 } : null,
   ];
 }
 
 /** One layer, centred on its x/y, scaled and rotated like in the editor. */
-export function OverlayContent({ overlay, boxWidth, interaction = null }) {
+/** `still`: no text animation (saving a picture). */
+export function OverlayContent({ overlay, boxWidth, interaction = null, still = false }) {
   if (STICKERS.has(overlay.type)) return <StorySticker overlay={overlay} boxWidth={boxWidth} interaction={interaction} />;
   if (overlay.type === 'emoji') {
     return <Text style={{ fontSize: sf(Math.max(28, boxWidth * 0.12)) }}>{overlay.emoji}</Text>;
   }
-  return <Text style={overlayTextStyle(overlay, boxWidth)}>{overlay.text}</Text>;
+  // S22g: only the editor has photo stickers; shared stories carry them in the picture.
+  if (overlay.type === 'photo') return <StoryPhotoSticker overlay={overlay} boxWidth={boxWidth} />;
+  return <StoryAnimatedText text={overlay.text} style={overlayTextStyle(overlay, boxWidth)} animation={overlay.animation} still={still} />;
 }
 
 /**
@@ -58,7 +82,7 @@ export function OverlayContent({ overlay, boxWidth, interaction = null }) {
  * media box, so they look the same on every screen size. With `interaction` (viewer, S17b) polls,
  * questions and @ stickers can be tapped; everything else lets taps through to the story.
  */
-export default function StoryOverlayLayer({ overlays, width, height, interaction = null }) {
+export default function StoryOverlayLayer({ overlays, width, height, interaction = null, still = false }) {
   if (!overlays?.length || !width || !height) return null;
   // S17b-2: the drawing lies under all other layers, so stickers stay tappable.
   const drawing = overlays.find((overlay) => overlay.type === 'drawing');
@@ -77,7 +101,7 @@ export default function StoryOverlayLayer({ overlays, width, height, interaction
             pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
             style={{ transform: [{ scale: overlay.scale ?? 1 }, { rotate: `${overlay.rotation ?? 0}deg` }] }}
           >
-            <OverlayContent overlay={overlay} boxWidth={width} interaction={interaction} />
+            <OverlayContent overlay={overlay} boxWidth={width} interaction={interaction} still={still} />
           </View>
         </View>
       ))}

@@ -35,6 +35,7 @@ import {
 import { StoryCaption } from '../components/StoryOverlayLayer';
 import StoryCamera from '../components/StoryCamera';
 import StoryMediaLayer from '../components/StoryMediaLayer';
+import { canUseHeart } from '../components/StoryPhotoSticker';
 import StoryEditorToolbar from '../components/StoryEditorToolbar';
 import StoryShareSheet from '../components/StoryShareSheet';
 import StoryStickerTray from '../components/StoryStickerTray';
@@ -47,6 +48,7 @@ import { createStory } from '../services/storyApi';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import {
   MAX_STORY_OVERLAYS,
+  PHOTO_SHAPES,
   addOverlay,
   cleanCaption,
   createCountdownOverlay,
@@ -57,11 +59,15 @@ import {
   createSliderOverlay,
   createEmojiOverlay,
   createMentionOverlay,
+  createPhotoOverlay,
   createPollOverlay,
   createQuestionOverlay,
   createTextOverlay,
   createTimeOverlay,
   isOverBin,
+  nextInList,
+  photoSignature,
+  photoStickers,
   removeOverlay,
   snapDrag,
   stickerProblem,
@@ -98,6 +104,9 @@ const NO_GUIDES = { x: false, y: false };
  * S22f: photos that are not 9:16 are shown whole over a blurred copy and can be moved and zoomed
  * (rendered to 1080×1920 on share); "Erstellen" in the camera starts a text-only story on a
  * gradient; layers come to the front when touched and shrink over the bin.
+ * S22g: more fonts and text animations; photo stickers (rounded, circle, polaroid, heart — tap to
+ * change) that are drawn into the story picture on share, under every other layer. So they go
+ * through the same image check as the story itself and need no storage of their own.
  */
 export default function CreateStoryScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -121,6 +130,8 @@ export default function CreateStoryScreen() {
   const [cameraAvailable] = useState(() => canUseCamera());
   const [renderAvailable] = useState(() => canRenderStory());
   const [transform, setTransform] = useState(null);
+  const [baking, setBaking] = useState(false);
+  const [photoShapes] = useState(() => (canUseHeart() ? PHOTO_SHAPES : PHOTO_SHAPES.filter((shape) => shape !== 'heart')));
   const mediaRef = useRef(null);
   const insets = useSafeAreaInsets();
   const { avatarUrl, username } = useProfile();
@@ -154,6 +165,8 @@ export default function CreateStoryScreen() {
     }
     dropUpload();
     setAsset(picked);
+    // S22g: photo stickers are drawn into a picture; a video has none, so they go.
+    if (isVideoAsset(picked)) setOverlays((list) => list.filter((overlay) => overlay.type !== 'photo'));
     // Without view-shot the photo cannot be rendered, so it fills the story like before.
     setTransform(renderAvailable ? defaultTransform(picked) : coverTransform(picked));
   }, [dropUpload, renderAvailable]);
@@ -274,7 +287,7 @@ export default function CreateStoryScreen() {
     setToolsOpen(false);
     setEditing(overlay
       ? { align: 'center', scale: 1, ...overlay }
-      : { id: null, type: 'text', text: '', color: isCanvasAsset(base) ? canvasTextColor(base) : '#FFFFFF', font: 'classic', background: 'none', align: 'center', scale: 1 });
+      : { id: null, type: 'text', text: '', color: isCanvasAsset(base) ? canvasTextColor(base) : '#FFFFFF', font: 'classic', background: 'none', align: 'center', scale: 1, animation: 'none' });
   }, [asset]);
 
   /** S22f: "Erstellen" — a story without photo: gradient background, straight into writing. */
@@ -291,11 +304,29 @@ export default function CreateStoryScreen() {
     setOverlays((list) => addOverlay(list, createEmojiOverlay(emoji)));
   }, []);
 
+  /** S22g: a photo from the library as a sticker. */
+  const pickPhotoSticker = useCallback(async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Berechtigung nötig', 'Bitte erlaube Grow den Zugriff auf deine Fotos, um ein Foto als Sticker einzufügen.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, exif: false });
+      if (result.canceled || !result.assets?.[0]) return;
+      const made = createPhotoOverlay(result.assets[0]);
+      if (made) setOverlays((list) => (stickerProblem(list, 'photo') ? list : addOverlay(list, made)));
+    } catch (err) {
+      Alert.alert('Fehler', getCommunityErrorMessage(err, 'Deine Fotos konnten nicht geöffnet werden.'));
+    }
+  }, []);
+
   const addSticker = useCallback((type) => {
     const problem = stickerProblem(overlays, type);
     setTrayOpen(false);
     if (problem) { Alert.alert('Geht gerade nicht', problem); return; }
-    if (type === 'time') setOverlays((list) => addOverlay(list, createTimeOverlay()));
+    if (type === 'photo') void pickPhotoSticker();
+    else if (type === 'time') setOverlays((list) => addOverlay(list, createTimeOverlay()));
     else if (type === 'mention') setComposer({ type: 'mention' });
     else if (type === 'poll') setComposer({ type: 'poll', id: null, question: '', options: ['Ja', 'Nein'] });
     else if (type === 'question') setComposer({ type: 'question', id: null, prompt: 'Stell mir eine Frage' });
@@ -310,10 +341,14 @@ export default function CreateStoryScreen() {
       tomorrow.setMinutes(0, 0, 0);
       setComposer({ type: 'countdown', id: null, title: '', endsAt: tomorrow });
     }
-  }, [overlays]);
+  }, [overlays, pickPhotoSticker]);
 
   const tapOverlay = useCallback((overlay) => {
     if (overlay.type === 'text') openTextEditor(overlay);
+    else if (overlay.type === 'photo') {
+      change(overlay.id, { shape: nextInList(photoShapes, overlay.shape) });
+      void triggerHaptic(HAPTIC_TYPE.selection);
+    }
     else if (overlay.type === 'time') change(overlay.id, { style: overlay.style === 'pill' ? 'digital' : 'pill' });
     else if (overlay.type === 'poll') setComposer({ type: 'poll', id: overlay.id, question: overlay.question, options: [...overlay.options] });
     else if (overlay.type === 'question') setComposer({ type: 'question', id: overlay.id, prompt: overlay.prompt });
@@ -322,7 +357,7 @@ export default function CreateStoryScreen() {
     else if (overlay.type === 'quiz') setComposer({ type: 'quiz', id: overlay.id, question: overlay.question, options: [...overlay.options], correct: overlay.correct });
     else if (overlay.type === 'slider') setComposer({ type: 'slider', id: overlay.id, question: overlay.question, emoji: overlay.emoji });
     else if (overlay.type === 'countdown') setComposer({ type: 'countdown', id: overlay.id, title: overlay.title, endsAt: new Date(overlay.endsAt) });
-  }, [change, openTextEditor]);
+  }, [change, openTextEditor, photoShapes]);
 
   const finishComposer = useCallback(() => {
     if (!composer) return;
@@ -370,7 +405,7 @@ export default function CreateStoryScreen() {
     const value = editing.text.trim();
     if (editing.id) {
       setOverlays((list) => (value
-        ? updateOverlay(list, editing.id, { text: value, color: editing.color, font: editing.font, background: editing.background, align: editing.align, scale: editing.scale })
+        ? updateOverlay(list, editing.id, { text: value, color: editing.color, font: editing.font, background: editing.background, align: editing.align, scale: editing.scale, animation: editing.animation ?? 'none' })
         : removeOverlay(list, editing.id)));
     } else if (value) {
       setOverlays((list) => addOverlay(list, createTextOverlay(value, editing)));
@@ -385,13 +420,27 @@ export default function CreateStoryScreen() {
     setBusy(true);
     try {
       // S22f: a moved/zoomed photo or a text-only story is rendered first; the upload is cached per look.
+      // S22g: photo stickers are drawn into that picture, so they need a render, too.
       const canvas = isCanvasAsset(asset);
-      const render = canvas || (!isVideoAsset(asset) && renderAvailable && needsRender(transform, asset));
-      const signature = canvas ? `canvas:${asset.gradient}` : render ? transformSignature(transform) : 'raw';
+      const photos = photoSignature(overlays);
+      const render = canvas || (!isVideoAsset(asset) && renderAvailable && (Boolean(photos) || needsRender(transform, asset)));
+      const look = canvas ? `canvas:${asset.gradient}` : render ? transformSignature(transform) : 'raw';
+      const signature = photos ? `${look}#${photos}` : look;
       if (uploadRef.current && uploadRef.current.signature !== signature) dropUpload();
       if (!uploadRef.current) {
         setStep('upload');
-        const source = render ? await renderStoryMedia(mediaRef) : asset;
+        let source = asset;
+        if (render) {
+          if (photos) {
+            setBaking(true);
+            await new Promise((resolve) => setTimeout(resolve, 120));
+          }
+          try {
+            source = await renderStoryMedia(mediaRef);
+          } finally {
+            setBaking(false);
+          }
+        }
         const upload = await uploadMedia(source, { purpose: 'story', onStep: (value) => setStep(value) });
         uploadRef.current = { ...upload, signature };
       }
@@ -419,7 +468,7 @@ export default function CreateStoryScreen() {
       setBusy(false);
       setStep(null);
     }
-  }, [allOverlays, asset, busy, dropUpload, renderAvailable, transform]);
+  }, [allOverlays, asset, busy, dropUpload, overlays, renderAvailable, transform]);
 
   const close = useCallback(() => {
     if (busy) return;
@@ -475,6 +524,20 @@ export default function CreateStoryScreen() {
   const shareBlocked = busy || (canvas && layerCount === 0);
   const chrome = !dragging && !brush && !capturing && !busy;
   const runTool = (action) => () => { setToolsOpen(false); action(); };
+  const photoLayers = photoStickers(overlays);
+  const renderLayer = (overlay) => (
+    <DraggableOverlay
+      key={overlay.id}
+      overlay={overlay}
+      width={boxWidth}
+      height={boxHeight}
+      onChange={(patch) => moveLayer(overlay.id, patch)}
+      overBin={dragging === overlay.id && overBin}
+      onTap={() => tapOverlay(overlay)}
+      onDragState={(active) => dragState(overlay.id, active)}
+      still={capturing}
+    />
+  );
   const tools = [
     { key: 'text', label: 'Text', text: 'Aa', onPress: () => openTextEditor(), disabled: busy || full },
     { key: 'sticker', label: 'Sticker', icon: 'happy-outline', onPress: runTool(() => setTrayOpen(true)), disabled: busy || full },
@@ -505,7 +568,11 @@ export default function CreateStoryScreen() {
             onTap={() => openTextEditor()}
             tapDisabled={busy || full || Boolean(brush)}
             placeholder={canvas && layerCount === 0 && !editing && !capturing ? 'Tippen, um zu schreiben' : null}
+            photos={photoLayers}
+            showPhotos={baking}
           />
+          {/* S22g: photo stickers lie under the drawing and every other layer, as in the shared picture. */}
+          {photoLayers.map(renderLayer)}
           {strokes.length ? <StoryDrawingLayer strokes={strokes} width={boxWidth} height={boxHeight} /> : null}
           {caption && composer?.type !== 'caption' ? <StoryCaption text={caption} boxWidth={boxWidth} /> : null}
           {/* S22b: caption at the bottom ("Bildunterschrift hinzufügen …"); under the layers, so they stay draggable. */}
@@ -521,18 +588,7 @@ export default function CreateStoryScreen() {
               {caption ? null : <Text style={styles.captionPlaceholder}>Bildunterschrift hinzufügen …</Text>}
             </Pressable>
           ) : null}
-          {overlays.filter((overlay) => overlay.id !== editing?.id).map((overlay) => (
-            <DraggableOverlay
-              key={overlay.id}
-              overlay={overlay}
-              width={boxWidth}
-              height={boxHeight}
-              onChange={(patch) => moveLayer(overlay.id, patch)}
-              overBin={dragging === overlay.id && overBin}
-              onTap={() => tapOverlay(overlay)}
-              onDragState={(active) => dragState(overlay.id, active)}
-            />
-          ))}
+          {overlays.filter((overlay) => overlay.type !== 'photo' && overlay.id !== editing?.id).map(renderLayer)}
           {brush ? <DrawingSurface width={boxWidth} height={boxHeight} strokes={strokes} brush={brush} onChange={setStrokes} /> : null}
         </View>
 
@@ -606,7 +662,7 @@ export default function CreateStoryScreen() {
         </Pressable>
       </View>
 
-      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} /> : null}
+      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} photo={renderAvailable && !video} /> : null}
 
       {shareOpen ? (
         <StoryShareSheet

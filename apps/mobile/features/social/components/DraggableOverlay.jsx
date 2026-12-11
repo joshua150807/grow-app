@@ -12,8 +12,11 @@ import { OverlayContent } from './StoryOverlayLayer';
 // S22f: small stickers are hard to pinch; the gestures start a bit outside the layer, too.
 const HIT_SLOP = { horizontal: 24, vertical: 24 };
 
-/** `overBin`: the layer is dragged over the bin; it shrinks and fades like in the big story apps. */
-export default function DraggableOverlay({ overlay, width, height, onChange, onTap, onDragState, overBin = false }) {
+/**
+ * `overBin`: the layer is dragged over the bin; it shrinks and fades like in the big story apps.
+ * `still`: text animations pause (S22g, while the story is saved as a picture).
+ */
+export default function DraggableOverlay({ overlay, width, height, onChange, onTap, onDragState, overBin = false, still = false }) {
   // Separate start values: a pinch starting mid-drag must not reset the drag origin.
   const startPosition = useRef({ x: overlay.x, y: overlay.y });
   const startScale = useRef(overlay.scale);
@@ -51,7 +54,7 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
     <View style={[styles.anchor, { left: overlay.x * width - width * 0.45, top: overlay.y * height, width: width * 0.9 }]} pointerEvents="box-none">
       <GestureDetector gesture={gesture}>
         <View style={[styles.hit, overBin && styles.overBin, { transform: [{ scale: overlay.scale * (overBin ? 0.55 : 1) }, { rotate: `${overlay.rotation}deg` }] }]}>
-          <OverlayContent overlay={overlay} boxWidth={width} />
+          <OverlayContent overlay={overlay} boxWidth={width} still={still} />
         </View>
       </GestureDetector>
     </View>

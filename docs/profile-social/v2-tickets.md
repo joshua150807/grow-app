@@ -300,7 +300,7 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   - Text-Editor: Tippen neben den Text = Fertig.
   - Sticker-Fach mit **Suche** (Sticker-Namen und deutsche Emoji-Begriffe, z. B. „kaffee“, „herz“), bleibt über der Tastatur.
   - Kamera: Bedienhinweis verschwindet nach 4 Sekunden statt die Vorschau dauerhaft zu verdecken.
-- Bewusst nicht drin (Grund): **Musik** (Lizenz, S17c) · **GIFs** (externer Dienst mit API-Schlüssel und eigener Moderation) · **Foto-Sticker** und **Textanimationen/weitere Schriften** (neue Ebenen-Typen bzw. Schriften brauchen API-Änderung, eigenes Ticket) · **AR-Effekte, Boomerang, Layout, Freihändig** (eigene Kamera-Features, eigenes Ticket) · **letztes Galeriefoto als Vorschau in der Kamera** (Android: Fotozugriff ist bei uns gesperrt).
+- Bewusst nicht drin (Grund): **Musik** (Lizenz, S17c) · **GIFs** (externer Dienst mit API-Schlüssel und eigener Moderation) · ~~Foto-Sticker, Textanimationen, weitere Schriften~~ → S22g · **AR-Effekte, Boomerang, Layout, Freihändig** (eigene Kamera-Features, eigenes Ticket) · **letztes Galeriefoto als Vorschau in der Kamera** (Android: Fotozugriff ist bei uns gesperrt).
 - Tests: `apps/mobile/features/social/storyEditor.test.cjs`.
 - Gerätetest (nativer Build):
   1. Kamera: Hinweis verschwindet nach ~4 s. „Aa Erstellen“ → Verlauf + Tastatur; Text schreiben; „Hintergrund“ wechselt den Verlauf; leer sind Teilen-Knöpfe ausgegraut; teilen → Viewer zeigt Verlauf + Text.
@@ -309,6 +309,24 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   4. Zwei Texte übereinander → hinteren antippen/ziehen → liegt vorn. Auf den Papierkorb ziehen → wird klein und blass, loslassen löscht.
   5. Text-Editor: neben den Text tippen → übernommen. Sticker-Fach: „kaffee“ → ☕, „umfr“ → Umfrage, „xyz“ → „Nichts gefunden.“
   6. Alte App-Version mit OTA: Fotos füllen die Story wie bisher, kein „Erstellen“, sonst alles wie vorher.
+
+**S22g Foto-Sticker, weitere Schriften, Textanimationen** (Wunsch 11.12.2026)  ✅ Code fertig – Gerätetest offen. Keine Migration.
+- **Schriften:** 6 neue (Schreibschrift, Marker, Schreibmaschine, Schmal, Elegant, Neon), insgesamt 10. Es sind Systemschriften des Geräts (iOS: Snell Roundhand, Marker Felt, American Typewriter, Avenir Next Condensed, Didot, Avenir Next; Android: die passenden System-Familien). Es werden keine Schriftdateien ausgeliefert, deshalb geht das auch per OTA. „Neon“ leuchtet in der gewählten Farbe (weiß → pink).
+- **Textanimationen:** Tippen, Pop, Einblenden, Puls, Wackeln, Schweben, oder keine. Neuer Knopf oben im Text-Editor; die Leiste zeigt die gewählte Animation live. Der Text bewegt sich im Editor und im Viewer. Beim Speichern aufs Gerät und bei „Bewegung reduzieren“ (Bedienungshilfen) steht er still.
+- **Foto-Sticker:** Kachel „Foto“ im Sticker-Fach → Foto aus der Galerie. Es lässt sich verschieben, zoomen und drehen; Antippen wechselt die Form (abgerundet → Kreis → Polaroid → Herz). Höchstens 5 pro Story. Beim Teilen wird es **ins Story-Bild eingerechnet**, unter allen anderen Ebenen (der Editor zeigt es genauso).
+  - Warum so: Das Foto läuft durch dieselbe Bildprüfung wie die Story selbst. Es braucht keinen eigenen Speicherplatz, keine neue Tabelle und keine eigene Freigabe.
+  - Grenzen: Es braucht `react-native-view-shot` (nativer Build). Bei **Video-Storys** gibt es keine Foto-Sticker, denn ein Video lässt sich nicht so rendern; beim Wechsel auf ein Video fallen sie weg. Das Herz braucht `react-native-svg` (ohne: nur die anderen Formen).
+- API: Text-Ebene `font` kennt die neuen Werte, dazu optional `animation` (`none|typewriter|pop|fade|pulse|wobble|float`). Die App schickt `animation` nur, wenn eine gewählt ist.
+- **Reihenfolge:** API vor dem App-Update (OTA). Die alte API lehnt die neuen Schriften und Animationen ab. Alte App-Versionen zeigen neue Schriften als „Klassisch“ und den Text ohne Animation; die Story geht nicht verloren.
+- Tests: `apps/api/tests/socialStories.test.ts` (Abschnitt S22g), `apps/mobile/features/social/storyEditor.test.cjs`.
+- Gerätetest (nativer Build, iOS und Android):
+  1. Text-Editor: alle 10 Schriften durchtippen → jede sieht anders aus (Android: Schreibschrift/Marker je nach Gerät). Neon mit Weiß und mit Gold.
+  2. Animation „Tippen“ wählen → Fertig → Text tippt sich in der Story ein, die Box springt nicht. Alle Animationen kurz ansehen. Teilen → Viewer spielt sie. „Speichern“ → Bild zeigt ganzen Text.
+  3. iOS „Bewegung reduzieren“ an → Text steht still.
+  4. Sticker → Foto → Galeriefoto erscheint; ziehen, zoomen, drehen; Antippen wechselt die Form inkl. Herz. Text darüber legen. Teilen → Viewer zeigt das Foto genau an der Stelle, unter dem Text.
+  5. Story mit Foto-Sticker auf einem Verlauf („Erstellen“) teilen → klappt.
+  6. Video wählen → keine Foto-Kachel im Sticker-Fach.
+  7. Alte App-Version: eine Story mit neuer Schrift und Animation ansehen → klassische Schrift, steht still, sonst normal.
 
 **Danach noch offen**
 - **Musik** bleibt bei S17c (Lizenz).

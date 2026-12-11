@@ -1129,3 +1129,36 @@ describe('S22b: caption and new stickers', () => {
     expect(foreign.statusCode).toBe(404);
   });
 });
+
+describe('S22g: more fonts and text animations', () => {
+  const at = { x: 0.5, y: 0.5 };
+  const create = (setup: Setup, overlays: unknown[]) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays },
+  });
+
+  it('accepts the new fonts and animations and keeps them', async () => {
+    const repo = repository();
+    const response = await create({ repo }, [
+      { type: 'text', text: 'Leg day', font: 'script', animation: 'typewriter', ...at },
+      { type: 'text', text: 'PR!', font: 'neon', animation: 'pulse', ...at },
+      { type: 'text', text: 'Ohne Animation', font: 'condensed', ...at },
+    ]);
+    expect(response.statusCode).toBe(201);
+    const stored = (repo.createStory as ReturnType<typeof vi.fn>).mock.calls[0]![0].overlays;
+    expect(stored[0]).toEqual(expect.objectContaining({ font: 'script', animation: 'typewriter' }));
+    expect(stored[1]).toEqual(expect.objectContaining({ font: 'neon', animation: 'pulse' }));
+    // Older apps send no animation: nothing is added.
+    expect(stored[2]).not.toHaveProperty('animation');
+  });
+
+  it('refuses unknown fonts and animations', async () => {
+    for (const layer of [
+      { type: 'text', text: 'x', font: 'comic-sans', ...at },
+      { type: 'text', text: 'x', animation: 'explode', ...at },
+      { type: 'emoji', emoji: '🔥', animation: 'pulse', ...at },
+    ]) {
+      const response = await create({ repo: repository() }, [layer]);
+      expect(response.statusCode).toBe(400);
+    }
+  });
+});

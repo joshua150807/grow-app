@@ -50,7 +50,7 @@ test('normalizes stories, overlays and video posters', () => {
   assert.equal(story.status, 'pending_review');
   assert.equal(story.viewCount, 4);
   assert.equal(story.overlays.length, 2);
-  assert.deepEqual(story.overlays[0], { type: 'text', text: 'Hi', color: '#FFFFFF', background: 'none', font: 'serif', align: 'center', x: 1, y: 0, scale: 1, rotation: 0 });
+  assert.deepEqual(story.overlays[0], { type: 'text', text: 'Hi', color: '#FFFFFF', background: 'none', font: 'serif', align: 'center', animation: 'none', x: 1, y: 0, scale: 1, rotation: 0 });
   assert.equal(stories.normalizeStoryData({ ...rawStory, view_count: null }).viewCount, null);
   assert.equal(stories.normalizeStoryData({ id: 'x' }), null);
   assert.throws(() => stories.normalizeStory({}));

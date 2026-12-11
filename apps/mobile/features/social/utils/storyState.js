@@ -32,7 +32,12 @@ export const SLIDER_EMOJIS = ['😍', '🔥', '💪', '😂', '😮', '🥵', '�
 const ONE_OF = { caption: 'Bildunterschrift', countdown: 'Countdown', link: 'Link', location: 'Standort', quiz: 'Quiz', slider: 'Emoji-Regler' };
 
 export const TEXT_COLORS = ['#FFFFFF', '#111111', '#E7C98A', '#FF5A5F', '#FF9F43', '#FFD93D', '#7CD992', '#4FC3F7', '#3D5AFE', '#B388FF', '#FF6FB5', '#8D6E63'];
-export const TEXT_FONTS = ['classic', 'bold', 'serif', 'mono'];
+export const TEXT_FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'];
+/** S22g: text animations (the API checks the same list); 'none' is never sent. */
+export const TEXT_ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'];
+/** S22g: photo stickers are drawn into the story picture on share (they never reach the API as a layer). */
+export const MAX_PHOTO_STICKERS = 5;
+export const PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'];
 export const TEXT_BACKGROUNDS = ['none', 'solid', 'soft'];
 export const STORY_EMOJIS = [
   '🔥', '💪', '🏋️', '🏃', '🧘', '🥗', '💧', '😴', '✅', '🎯', '🙌', '❤️', '😂', '😮', '👏', '⭐',
@@ -122,10 +127,14 @@ function localId() {
   return `ov-${Date.now().toString(36)}-${overlayCounter}`;
 }
 
-export function createTextOverlay(text, { color = '#FFFFFF', font = 'classic', background = 'none', align = 'center', scale = 1 } = {}) {
+export function createTextOverlay(text, { color = '#FFFFFF', font = 'classic', background = 'none', align = 'center', scale = 1, animation = 'none' } = {}) {
   const value = `${text ?? ''}`.trim().slice(0, MAX_OVERLAY_TEXT);
   if (!value) return null;
-  return { id: localId(), type: 'text', text: value, color, font, background, align, x: 0.5, y: 0.42, scale: clampScale(scale), rotation: 0 };
+  return {
+    id: localId(), type: 'text', text: value, color, font, background, align,
+    animation: TEXT_ANIMATIONS.includes(animation) ? animation : 'none',
+    x: 0.5, y: 0.42, scale: clampScale(scale), rotation: 0,
+  };
 }
 
 /** Editor: a value within SNAP_DISTANCE of the centre line snaps onto it. */
@@ -293,6 +302,7 @@ export function cleanCaption(value) {
 /** Why a sticker cannot be added right now (null = it can). */
 export function stickerProblem(list, type, userId = null) {
   if (list.length >= MAX_STORY_OVERLAYS) return `Höchstens ${MAX_STORY_OVERLAYS} Ebenen pro Story.`;
+  if (type === 'photo' && list.filter((item) => item.type === 'photo').length >= MAX_PHOTO_STICKERS) return `Höchstens ${MAX_PHOTO_STICKERS} Foto-Sticker pro Story.`;
   if (ONE_OF[type] && list.some((item) => item.type === type)) return `Pro Story geht ein ${ONE_OF[type]}-Sticker.`;
   if (type === 'hashtag' && list.filter((item) => item.type === 'hashtag').length >= MAX_STORY_HASHTAGS) return `Höchstens ${MAX_STORY_HASHTAGS} Hashtags pro Story.`;
   if (type === 'poll' && list.some((item) => item.type === 'poll')) return 'Pro Story geht eine Umfrage.';
@@ -350,7 +360,8 @@ const round = (value, digits = 4) => Math.round(value * 10 ** digits) / 10 ** di
 
 /** What the API stores: layer data without local ids, rounded, within the API's limits. */
 export function toApiOverlays(list) {
-  return (Array.isArray(list) ? list : []).slice(0, MAX_STORY_OVERLAYS).map((item) => {
+  // S22g: photo stickers are part of the rendered story picture, not layers.
+  return (Array.isArray(list) ? list : []).filter((item) => item?.type !== 'photo').slice(0, MAX_STORY_OVERLAYS).map((item) => {
     // S17b-2: a drawing covers the whole story and has no position of its own.
     if (item.type === 'drawing') return { type: 'drawing', strokes: toApiDrawing(item.strokes) };
     const base = { x: round(clampUnit(item.x)), y: round(clampUnit(item.y)), scale: round(clampScale(item.scale), 3), rotation: round(normalizeRotation(item.rotation), 2) };
@@ -373,6 +384,8 @@ export function toApiOverlays(list) {
         color: item.color, background: item.background, font: item.font,
         // Older APIs know no alignment: only sent when it is not the default.
         ...(item.align && item.align !== 'center' ? { align: item.align } : {}),
+        // S22g: only sent when the text moves (older APIs know no animation).
+        ...(TEXT_ANIMATIONS.includes(item.animation) && item.animation !== 'none' ? { animation: item.animation } : {}),
         ...base,
       };
     }
@@ -410,3 +423,47 @@ export function timeLeftLabel(expiresAt, now = Date.now(), parse = (value) => Da
 export function toggleSelection(selected, id) {
   return selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id];
 }
+
+/** S22g: the next entry of a list (wraps around), e.g. for the animation and shape buttons. */
+export function nextInList(list, value) {
+  const index = list.indexOf(value);
+  return list[(index + 1) % list.length];
+}
+
+/** S22g: how much of a typewriter text shows after `elapsed` ms (whole text at the end). */
+export const TYPEWRITER_CHAR_MS = 55;
+export function typewriterText(text, elapsed, charMs = TYPEWRITER_CHAR_MS) {
+  const value = `${text ?? ''}`;
+  const chars = Array.from(value);
+  const count = Math.max(0, Math.floor(elapsed / charMs));
+  return count >= chars.length ? value : chars.slice(0, count).join('');
+}
+
+/** S22g: photo sticker from a picked image; its width/height ratio is kept within sane bounds. */
+export function createPhotoOverlay(asset) {
+  if (!asset?.uri) return null;
+  const width = Number(asset.width);
+  const height = Number(asset.height);
+  const ratio = width > 0 && height > 0 ? Math.min(1.6, Math.max(0.6, width / height)) : 1;
+  return { id: localId(), type: 'photo', uri: asset.uri, ratio: round(ratio, 3), shape: 'rounded', x: 0.5, y: 0.4, scale: 1, rotation: 0 };
+}
+
+/** Size of a photo sticker at scale 1: square for circle and heart, else the photo's ratio. */
+export function photoStickerSize(overlay, boxWidth) {
+  const base = boxWidth * 0.42;
+  if (overlay.shape === 'circle' || overlay.shape === 'heart') return { width: base, height: base };
+  const ratio = overlay.ratio > 0 ? overlay.ratio : 1;
+  return ratio >= 1 ? { width: base, height: base / ratio } : { width: base * ratio, height: base };
+}
+
+export function photoStickers(list) {
+  return (Array.isArray(list) ? list : []).filter((item) => item?.type === 'photo');
+}
+
+/** Changes to photo stickers change the rendered picture, so the upload cache key includes them. */
+export function photoSignature(list) {
+  return photoStickers(list)
+    .map((item) => [item.uri, item.shape, round(item.x), round(item.y), round(item.scale, 3), round(item.rotation, 1)].join(','))
+    .join('|');
+}
+

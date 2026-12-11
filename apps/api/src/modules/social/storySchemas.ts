@@ -36,6 +36,9 @@ export const MAX_LOCATION_NAME = 60;
 export const MIN_QUIZ_OPTIONS = 2;
 export const MAX_QUIZ_OPTIONS = 4;
 export const MAX_SLIDER_QUESTION = 80;
+/** S22g: text fonts and animations (the app maps each font to a system font of the device). */
+export const STORY_TEXT_FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'] as const;
+export const STORY_TEXT_ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'] as const;
 
 /** Quick reactions offered in the viewer; a reply with exactly one of these reads as a reaction. */
 export const STORY_REACTIONS = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'] as const;
@@ -58,9 +61,11 @@ export const textOverlaySchema = z.object({
   text: z.string().trim().min(1).max(150),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#FFFFFF'),
   background: z.enum(['none', 'solid', 'soft']).default('none'),
-  font: z.enum(['classic', 'bold', 'serif', 'mono']).default('classic'),
+  font: z.enum(STORY_TEXT_FONTS).default('classic'),
   /** S17b; older stories have none (= center). */
   align: z.enum(['left', 'center', 'right']).optional(),
+  /** S22g; older stories and apps have none (= still text). */
+  animation: z.enum(STORY_TEXT_ANIMATIONS).optional(),
   ...common,
 }).strict();
 

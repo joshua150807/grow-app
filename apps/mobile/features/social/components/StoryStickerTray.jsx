@@ -11,12 +11,14 @@ import { searchStickers, timeLabel } from '../utils/storyState';
  * Sticker sheet of the story editor: sticker tiles that look like the sticker they add, then emojis.
  * `onSticker(type)` for every sticker type (S17b, S22b), `onEmoji(emoji)` for an emoji.
  * S22f: search field on top (sticker names and German emoji words).
+ * S22g: `photo` adds the photo sticker tile (only where the story picture can be rendered).
  */
-export default function StoryStickerTray({ onClose, onSticker, onEmoji }) {
+export default function StoryStickerTray({ onClose, onSticker, onEmoji, photo = false }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [query, setQuery] = useState('');
   const tiles = [
+    photo ? { type: 'photo', label: 'Foto', keywords: 'bild galerie photo selfie', content: <TileWithIcon icon="image" text="FOTO" /> } : null,
     { type: 'time', label: 'Uhrzeit', keywords: 'zeit time', content: <Text style={styles.timeTile}>{timeLabel()}</Text> },
     { type: 'mention', label: '@Erwähnung', keywords: 'person markieren erwähnen', content: <Text style={styles.tileGold}>@ERWÄHNUNG</Text> },
     { type: 'poll', label: 'Umfrage', keywords: 'abstimmung poll', content: <TileWithIcon icon="stats-chart" text="UMFRAGE" /> },
@@ -27,7 +29,7 @@ export default function StoryStickerTray({ onClose, onSticker, onEmoji }) {
     { type: 'quiz', label: 'Quiz', keywords: 'rätsel frage', content: <TileWithIcon icon="school" text="QUIZ" /> },
     { type: 'slider', label: 'Emoji-Regler', keywords: 'slider bewertung', content: <Text style={styles.sliderTile}>😍 ━━━</Text> },
     { type: 'countdown', label: 'Countdown', keywords: 'timer datum termin', content: <TileWithIcon icon="hourglass" text="COUNTDOWN" /> },
-  ];
+  ].filter(Boolean);
   const found = searchStickers(query, tiles);
 
   return (

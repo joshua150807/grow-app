@@ -86,3 +86,64 @@ test('S22f: sticker search finds sticker names and German emoji words', () => {
   assert.deepEqual(state.searchStickers('xyz', tiles), { tiles: [], emojis: [] });
   for (const emoji of state.STORY_EMOJIS) assert.ok(state.EMOJI_KEYWORDS[emoji], `keywords for ${emoji}`);
 });
+
+test('S22g: new fonts and animations reach the API only when used', () => {
+  const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
+  const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/drawing': drawing });
+  const moving = state.createTextOverlay('Leg day', { font: 'script', animation: 'typewriter' });
+  const still = state.createTextOverlay('Ruhig', { font: 'neon' });
+  assert.equal(state.createTextOverlay('x', { animation: 'explode' }).animation, 'none');
+  const [first, second] = state.toApiOverlays([moving, still]);
+  assert.equal(first.font, 'script');
+  assert.equal(first.animation, 'typewriter');
+  assert.equal(second.font, 'neon');
+  assert.equal('animation' in second, false);
+  // Viewer: known values are kept, unknown ones (newer apps) fall back.
+  assert.equal(stories.normalizeOverlay(first).animation, 'typewriter');
+  assert.equal(stories.normalizeOverlay(first).font, 'script');
+  const future = stories.normalizeOverlay({ ...first, font: 'gothic', animation: 'explode' });
+  assert.equal(future.font, 'classic');
+  assert.equal(future.animation, 'none');
+  for (const font of state.TEXT_FONTS) assert.equal(stories.normalizeOverlay({ ...first, font }).font, font);
+  for (const animation of state.TEXT_ANIMATIONS) assert.equal(stories.normalizeOverlay({ ...first, animation }).animation, animation);
+});
+
+test('S22g: the typewriter shows the text letter by letter, emoji stay whole', () => {
+  assert.equal(state.typewriterText('Hallo', 0), '');
+  assert.equal(state.typewriterText('Hallo', state.TYPEWRITER_CHAR_MS * 2), 'Ha');
+  assert.equal(state.typewriterText('Hallo', 10_000), 'Hallo');
+  assert.equal(state.typewriterText('🔥PR', state.TYPEWRITER_CHAR_MS), '🔥');
+  assert.equal(state.nextInList(['a', 'b', 'c'], 'c'), 'a');
+  assert.equal(state.nextInList(['a', 'b'], 'unknown'), 'a');
+});
+
+test('S22g: photo stickers stay in the editor, limited, and change the render key', () => {
+  const photo = state.createPhotoOverlay({ uri: 'file:///a.jpg', width: 4000, height: 1000 });
+  assert.equal(photo.type, 'photo');
+  assert.equal(photo.ratio, 1.6);
+  assert.equal(photo.shape, 'rounded');
+  assert.equal(state.createPhotoOverlay({}), null);
+  assert.equal(state.createPhotoOverlay({ uri: 'file:///b.jpg' }).ratio, 1);
+
+  const wide = state.photoStickerSize(photo, 300);
+  assert.ok(close(wide.width, 126));
+  assert.ok(close(wide.height, 126 / 1.6));
+  const tall = state.photoStickerSize({ ...photo, ratio: 0.6 }, 300);
+  assert.ok(close(tall.height, 126) && close(tall.width, 126 * 0.6));
+  assert.deepEqual(state.photoStickerSize({ ...photo, shape: 'circle' }, 300), { width: 126, height: 126 });
+
+  const text = state.createTextOverlay('Hi');
+  assert.deepEqual(state.toApiOverlays([photo, text]).map((item) => item.type), ['text']);
+
+  let list = [];
+  for (let i = 0; i < state.MAX_PHOTO_STICKERS; i += 1) list = state.addOverlay(list, state.createPhotoOverlay({ uri: `file:///${i}.jpg` }));
+  assert.match(state.stickerProblem(list, 'photo'), /Foto-Sticker/);
+  assert.equal(state.stickerProblem(list, 'time'), null);
+
+  assert.equal(state.photoSignature([text]), '');
+  const before = state.photoSignature([photo, text]);
+  assert.notEqual(before, '');
+  assert.notEqual(state.photoSignature([{ ...photo, x: 0.7 }]), before);
+  assert.notEqual(state.photoSignature([{ ...photo, shape: 'heart' }]), before);
+  assert.deepEqual(state.PHOTO_SHAPES, ['rounded', 'circle', 'frame', 'heart']);
+});
