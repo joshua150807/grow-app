@@ -1,6 +1,6 @@
 import { CommunityResponseError, normalizeUserSummary } from './communityNormalizers';
 
-const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply', 'image', 'voice']);
+const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply', 'image', 'voice', 'gif']);
 const IMAGE_STATES = new Set(['visible', 'sensitive', 'removed']);
 
 // B4: photos of an album message. Unknown states count as 'sensitive' (blurred), never as visible.
@@ -34,6 +34,39 @@ function normalizeVoice(raw) {
       ? raw.waveform.slice(0, 64).map((bar) => (Number.isFinite(bar) ? Math.max(0, Math.min(100, Math.round(bar))) : 0))
       : [],
     played: raw.played === true,
+  };
+}
+
+const GIPHY_HOST = /^https:\/\/(media\d*|i)\.giphy\.com\//;
+function giphyUrl(value) {
+  return typeof value === 'string' && GIPHY_HOST.test(value) ? value : null;
+}
+
+/** B6: GIPHY GIF or sticker (also used for picker results). Only GIPHY media links are kept. */
+export function normalizeGif(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  const url = giphyUrl(raw.url);
+  const width = Number.isFinite(raw.width) && raw.width > 0 ? raw.width : null;
+  const height = Number.isFinite(raw.height) && raw.height > 0 ? raw.height : null;
+  if (!url || !width || !height) return null;
+  return {
+    id: raw.id,
+    type: raw.type === 'sticker' ? 'sticker' : 'gif',
+    title: typeof raw.title === 'string' && raw.title ? raw.title : null,
+    url,
+    previewUrl: giphyUrl(raw.preview_url) ?? url,
+    largeUrl: giphyUrl(raw.large_url) ?? url,
+    width,
+    height,
+  };
+}
+
+/** B6: GET /v1/gifs. */
+export function normalizeGifPage(payload) {
+  if (!Array.isArray(payload?.gifs)) throw new CommunityResponseError();
+  return {
+    gifs: payload.gifs.map(normalizeGif).filter(Boolean),
+    nextCursor: typeof payload.next_cursor === 'string' && payload.next_cursor ? payload.next_cursor : null,
   };
 }
 
@@ -162,6 +195,8 @@ export function normalizeMessage(raw) {
     caption: kind === 'image' && !raw.deleted ? nullableText(raw.caption) : null,
     // B5: voice recording (body holds "🎤 Sprachnachricht (0:12)" for older builds).
     voice: kind === 'voice' && !raw.deleted ? normalizeVoice(raw.voice) : null,
+    // B6: GIF or sticker (body holds "GIF" / "Sticker" for older builds).
+    gif: kind === 'gif' && !raw.deleted ? normalizeGif(raw.gif) : null,
     // B2b (additive)
     edited: raw.deleted ? false : raw.edited === true,
     forwarded: raw.forwarded === true,

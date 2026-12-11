@@ -16,6 +16,7 @@ import {
   markConversationRead,
   removeMessageReaction,
   markVoicePlayed,
+  sendGifMessage,
   sendImageMessage,
   sendTextMessage,
   sendVoiceMessage,
@@ -26,6 +27,7 @@ import { uploadImage } from '../../social/services/mediaUpload';
 import { blockedNotice, localImages, uploadAlbum } from '../utils/chatImages';
 import { uploadVoiceRecording } from '../services/chatVoiceUpload';
 import { voicePreviewText } from '../utils/chatVoice';
+import { gifPreviewText } from '../utils/chatGifs';
 import { emitInboxChanged } from '../services/inboxStore';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import {
@@ -358,6 +360,42 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     return true;
   }, [currentUserId, deliverVoice, setMessages]);
 
+  // B6: GIFs need no upload; the backend loads the item from GIPHY by its id.
+  const deliverGif = useCallback(async (clientMessageId, gifId) => {
+    try {
+      const message = await sendGifMessage(conversationId, { clientMessageId, gifId });
+      emitInboxChanged();
+      if (!mountedRef.current) return;
+      setMessages((current) => mergeMessages(current, [message]));
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setMessages((current) => markMessageStatus(current, clientMessageId, 'failed'));
+      setActionError(getCommunityErrorMessage(error, 'GIF konnte nicht gesendet werden.'));
+      if (CONVERSATION_REFRESH_CODES.has(error?.code)) void refreshConversation();
+    }
+  }, [conversationId, mountedRef, refreshConversation, setMessages]);
+
+  /** B6: send a GIF or sticker chosen in the picker; shown at once. */
+  const sendGif = useCallback((item) => {
+    if (!item?.id || !item?.url) return false;
+    const clientMessageId = createClientMessageId();
+    localOrderRef.current += 1;
+    const optimistic = {
+      ...createOptimisticMessage({
+        clientMessageId,
+        body: gifPreviewText(item.type),
+        sender: currentUserId ? { id: currentUserId, username: null } : null,
+        localOrder: localOrderRef.current,
+      }),
+      kind: 'gif',
+      gif: item,
+    };
+    setActionError(null);
+    setMessages((current) => mergeMessages(current, [optimistic]));
+    void deliverGif(clientMessageId, item.id);
+    return true;
+  }, [currentUserId, deliverGif, setMessages]);
+
   /** B5: a received voice message started playing ("angehört"); shown at once. */
   const markPlayed = useCallback(async (message) => {
     if (!message?.id || message.status !== 'sent' || message.kind !== 'voice') return;
@@ -412,9 +450,14 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
       else setMessages((current) => markMessageStatus(current, message.clientMessageId, 'failed'));
       return;
     }
+    if (message.kind === 'gif') {
+      if (message.gif?.id) void deliverGif(message.clientMessageId, message.gif.id);
+      else setMessages((current) => markMessageStatus(current, message.clientMessageId, 'failed'));
+      return;
+    }
     // Same client id: the backend stores the message at most once.
     void deliver(message.clientMessageId, message.body, message.replyTo?.id ?? null);
-  }, [deliver, deliverImages, deliverVoice, setMessages]);
+  }, [deliver, deliverGif, deliverImages, deliverVoice, setMessages]);
 
   const discard = useCallback((message) => {
     setMessages((current) => current.filter((item) => item.id !== message.id));
@@ -634,6 +677,7 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     send,
     sendImages,
     sendVoice,
+    sendGif,
     markPlayed,
     refreshImages,
     retry,

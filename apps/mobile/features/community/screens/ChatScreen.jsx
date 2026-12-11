@@ -40,6 +40,7 @@ import { useConversationStatus } from '../hooks/useConversationStatus';
 import { useTypingChannel } from '../hooks/useTypingChannel';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useScheduledMessages } from '../hooks/useScheduledMessages';
+import useGifsEnabled from '../hooks/useGifsEnabled';
 import { clearActiveConversationId, setActiveConversationId } from '../push/activeConversation';
 import { isIncomingRequest } from '../services/conversationNormalizers';
 import { setChatState, setConversationMute } from '../services/conversationApi';
@@ -181,6 +182,9 @@ export default function ChatScreen() {
   const handleSendImages = useCallback((assets, caption) => chat.sendImages(assets, caption), [chat]);
   // B5: voice messages. One player for the app; the next recording of the same sender follows.
   const handleSendVoice = useCallback((recording) => chat.sendVoice(recording), [chat]);
+  // B6: GIFs only when the backend has a GIPHY key (otherwise the menu entry stays hidden).
+  const gifsEnabled = useGifsEnabled(interactive);
+  const handleSendGif = useCallback((item) => chat.sendGif(item), [chat]);
   const { messagesRef: chatMessagesRef, markPlayed } = chat;
   const voicePlayback = useMemo(() => ({
     getNext: (messageId) => nextVoiceInRun(chatMessagesRef.current, messageId),
@@ -312,7 +316,7 @@ export default function ChatScreen() {
         onPress: () => { close(); void chat.setPinned(heldMessage.id, !pinned); },
       });
     }
-    if (heldMessage.body && heldMessage.kind !== 'voice' && canCopy()) {
+    if (heldMessage.body && !['voice', 'gif'].includes(heldMessage.kind) && canCopy()) {
       list.push({ key: 'copy', icon: 'copy-outline', label: 'Kopieren', onPress: () => { close(); void copyText(heldMessage.body); } });
     }
     if (heldMine) {
@@ -651,6 +655,7 @@ export default function ChatScreen() {
               mentionCandidates={mentionCandidates}
               onSendImages={interactive ? handleSendImages : null}
               onSendVoice={interactive ? handleSendVoice : null}
+              onSendGif={interactive && gifsEnabled ? handleSendGif : null}
               recipientLabel={isGroup ? getConversationTitle(conversation) : (conversation.peer?.username ? `@${conversation.peer.username}` : null)}
             />
           </>

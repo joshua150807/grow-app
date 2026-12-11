@@ -184,3 +184,38 @@ test('B3: pinned/archived per chat, archive row on the main page and the state a
   assert.deepEqual(normalizers.normalizeChatState({ state: { pinned: false, archived: true } }), { pinned: false, archived: true });
   assert.throws(() => normalizers.normalizeChatState({}));
 });
+
+test('B6: normalizes GIF messages and only keeps GIPHY links', () => {
+  const page = normalizers.normalizeMessagePage({
+    messages: [
+      { id: 'g1', kind: 'gif', body: 'GIF', created_at: 't1', gif: { id: 'abc', type: 'gif', title: 'Wow', url: 'https://media2.giphy.com/media/abc/200w.gif', preview_url: 'https://media2.giphy.com/media/abc/200w_d.gif', large_url: 'https://evil.example/x.gif', width: 200, height: 150 } },
+      { id: 'g2', kind: 'gif', body: 'Sticker', created_at: 't2', gif: { id: 'def', type: 'sticker', url: 'http://media.giphy.com/media/def/200w.gif', width: 200, height: 200 } },
+      { id: 'g3', kind: 'gif', body: 'GIF', deleted: true, created_at: 't3', gif: { id: 'x', url: 'https://i.giphy.com/x.gif', width: 1, height: 1 } },
+    ],
+  });
+  const [gif, broken, deleted] = page.messages;
+  assert.equal(gif.kind, 'gif');
+  assert.deepEqual(gif.gif, {
+    id: 'abc', type: 'gif', title: 'Wow',
+    url: 'https://media2.giphy.com/media/abc/200w.gif',
+    previewUrl: 'https://media2.giphy.com/media/abc/200w_d.gif',
+    largeUrl: 'https://media2.giphy.com/media/abc/200w.gif',
+    width: 200, height: 150,
+  });
+  assert.equal(broken.gif, null);
+  assert.equal(deleted.gif, null);
+});
+
+test('B6: normalizes the GIF picker page', () => {
+  const page = normalizers.normalizeGifPage({
+    gifs: [
+      { id: 'a', type: 'sticker', url: 'https://media.giphy.com/a.gif', width: 100, height: 80 },
+      { id: 'b', url: 'https://other.example/b.gif', width: 100, height: 80 },
+    ],
+    next_cursor: '24',
+  });
+  assert.equal(page.gifs.length, 1);
+  assert.equal(page.gifs[0].type, 'sticker');
+  assert.equal(page.nextCursor, '24');
+  assert.throws(() => normalizers.normalizeGifPage({}));
+});

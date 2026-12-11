@@ -11,6 +11,7 @@ import { isStoryReaction } from '../../social/utils/storyReactions';
 import { reactionPill, replyPreviewText } from '../utils/messageActions';
 import { splitMentions } from '../../social/utils/mentions';
 import AlbumGrid from './AlbumGrid';
+import GifBubble from './GifBubble';
 import VoiceBubble from './VoiceBubble';
 import UserAvatar from './UserAvatar';
 
@@ -203,6 +204,7 @@ function MessageBubble({
   const isCard = !message.deleted && (message.kind === 'video_share' || message.kind === 'post_share');
   const isAlbum = !message.deleted && message.kind === 'image' && (message.images?.length ?? 0) > 0;
   const isVoice = !message.deleted && message.kind === 'voice' && Boolean(message.voice);
+  const isGif = !message.deleted && message.kind === 'gif' && Boolean(message.gif);
   const time = pending ? 'Wird gesendet …' : formatMessageTime(message.createdAt);
   const quote = message.replyTo && !message.deleted
     ? <ReplyQuote replyTo={message.replyTo} mine={mine} currentUserId={currentUserId} onPress={onPressQuote} />
@@ -266,6 +268,8 @@ function MessageBubble({
     body = <Text style={[styles.body, styles.deleted]}>Nachricht gelöscht</Text>;
   } else if (isVoice) {
     body = <VoiceBubble message={message} mine={mine} playback={voicePlayback} onPressFailed={onPressFailed} onLongPress={onLongPress} meta={meta} />;
+  } else if (isGif) {
+    body = <GifBubble message={message} onPressFailed={onPressFailed} onLongPress={onLongPress} meta={meta} />;
   } else if (message.kind === 'video_share') {
     body = (
       <MediaCard
@@ -327,8 +331,8 @@ function MessageBubble({
   }
 
   // B4: photos show their caption (body is only the fallback text for older builds).
-  // B5: voice messages have no text (body is the fallback for older builds).
-  const textBody = isVoice ? null : (message.kind === 'image' && isAlbum ? message.caption : message.body);
+  // B5/B6: voice messages and GIFs have no text (body is the fallback for older builds).
+  const textBody = isVoice || isGif ? null : (message.kind === 'image' && isAlbum ? message.caption : message.body);
   const text = !message.deleted && textBody
     ? <MessageText body={textBody} style={[styles.body, isReaction && styles.reaction]} mentionNames={mentionNames} />
     : null;
@@ -359,10 +363,18 @@ function MessageBubble({
           delayLongPress={350}
           style={isCard
             ? [styles.cardWrap, highlighted && styles.cardHighlighted]
+            : isGif
+            ? [styles.gifWrap, mine ? styles.gifWrapMine : null, highlighted && styles.cardHighlighted]
             : [styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, isAlbum && styles.albumBubble, failed && styles.bubbleFailed, highlighted && styles.bubbleHighlighted]}
         >
-          {forwarded}
-          {isCard ? null : quote}
+          {isGif ? (
+            forwarded || quote ? <View style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs, styles.gifQuote]}>{forwarded}{quote}</View> : null
+          ) : (
+            <>
+              {forwarded}
+              {isCard ? null : quote}
+            </>
+          )}
           {body}
           {isCard ? (
             <>
@@ -371,7 +383,7 @@ function MessageBubble({
             </>
           ) : isAlbum ? (
             text ? <View style={[styles.textRow, styles.albumCaption]}>{text}{meta}</View> : null
-          ) : isVoice ? null : (
+          ) : isVoice || isGif ? null : (
             // Time right next to the last line; it wraps below when the text fills the line.
             <View style={styles.textRow}>
               {text}
@@ -558,6 +570,10 @@ const styles = StyleSheet.create({
   cardWrap: {
     alignItems: 'flex-end',
   },
+  // B6: GIFs and stickers stand without a bubble frame.
+  gifWrap: { alignItems: 'flex-start' },
+  gifWrapMine: { alignItems: 'flex-end' },
+  gifQuote: { marginBottom: sv(4) },
   card: {
     width: CARD_WIDTH,
     borderRadius: s(18),

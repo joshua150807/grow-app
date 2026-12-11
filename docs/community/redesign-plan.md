@@ -38,7 +38,7 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | B3 | Chats anpinnen, stummschalten, archivieren (+ „Archivierte Chats“) | Umgesetzt (bis zu 3 angepinnte Chats, Stummschalten 8 Std. · 1 Woche · Immer, Archiv ohne Push und Badge, Wischen + Halten-Menü), Abnahme offen ([Plan](./b3-plan.md)) |
 | B4 | Fotos und Kamera im Chat: Alben bis 10 Fotos, Vollbild, KI-Prüfung wie bei WhatsApp (unsicher = verschwommen + Admin), Melden | fertig (abgenommen 10.12.) ([Plan](./b4-plan.md)) |
 | B5 | Sprachnachrichten | fertig (abgenommen 11.12.) ([Plan](./b5-plan.md)) |
-| B6 | GIFs (Anbieter mit Key nur im Backend, Jugendschutz-Filter) | Plan liegt vor, Fragen offen ([Plan](./b6-plan.md)) |
+| B6 | GIFs (Anbieter mit Key nur im Backend, Jugendschutz-Filter) | umgesetzt, wartet auf Abnahme ([Plan](./b6-plan.md)) |
 | B7 | Notiz-Blase über dem Avatar („Abendrunde?“) | offen |
 | B8 | Nachrichten von allen als Nachrichtenanfrage + Einstellung „Wer darf mir schreiben“ | offen |
 | B9 | Gemeinsame Freunde, Menschen entdecken (Vorschläge) | offen |

@@ -8,6 +8,7 @@ import {
   normalizeScheduledMessageList,
   normalizeConversationPage,
   normalizeForwardResults,
+  normalizeGifPage,
   normalizeMembership,
   normalizeChatState,
   normalizeMessageRequests,
@@ -86,6 +87,25 @@ export function sendVoiceMessage(conversationId, { clientMessageId, uploadId, wa
     method: 'POST',
     body: { client_message_id: clientMessageId, kind: 'voice', upload_id: uploadId, waveform: Array.isArray(waveform) ? waveform.slice(0, 64) : [] },
   }, normalizeSentMessage);
+}
+
+/** B6: GIF or sticker by its GIPHY id (the backend loads it itself). */
+export function sendGifMessage(conversationId, { clientMessageId, gifId }) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages`, {
+    method: 'POST',
+    body: { client_message_id: clientMessageId, kind: 'gif', gif_id: gifId },
+  }, normalizeSentMessage);
+}
+
+/** B6: whether GIFs are set up on the backend. */
+export function getGifStatus() {
+  return requestApiV1('/v1/gifs/status', {}, (payload) => ({ enabled: payload?.gifs?.enabled === true }));
+}
+
+/** B6: GIF picker: trending without q, search with q. */
+export function getGifs({ type = 'gif', q = '', cursor = null } = {}) {
+  const query = { type, ...(q.trim() ? { q: q.trim() } : {}), ...(cursor ? { cursor } : {}) };
+  return requestApiV1('/v1/gifs', { query }, normalizeGifPage);
 }
 
 // B2a: changes of loaded messages (recalls, reactions) since a changes cursor.

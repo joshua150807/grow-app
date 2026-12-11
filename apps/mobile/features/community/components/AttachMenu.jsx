@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 
-function Tile({ icon, label, onPress }) {
+function Tile({ icon, badge, label, onPress }) {
   return (
     <Pressable
       onPress={onPress}
@@ -14,7 +14,7 @@ function Tile({ icon, label, onPress }) {
       accessibilityLabel={label}
     >
       <View style={styles.tileIcon}>
-        <Ionicons name={icon} size={s(26)} color={COLORS.gold} />
+        {badge ? <Text style={styles.badge}>{badge}</Text> : <Ionicons name={icon} size={s(26)} color={COLORS.gold} />}
       </View>
       <Text style={styles.tileLabel}>{label}</Text>
     </Pressable>
@@ -23,9 +23,9 @@ function Tile({ icon, label, onPress }) {
 
 /**
  * B4: the "+" menu next to the message field: Kamera and Fotos. Later entries (for example
- * "Später senden") are added as further tiles.
+ * "Später senden") are added as further tiles. B6: "GIF" when GIFs are set up (`showGif`).
  */
-export default function AttachMenu({ visible, onClose, onPick }) {
+export default function AttachMenu({ visible, onClose, onPick, showGif = false }) {
   const insets = useSafeAreaInsets();
   if (!visible) return null;
   const choose = (source) => () => {
@@ -38,6 +38,7 @@ export default function AttachMenu({ visible, onClose, onPick }) {
         <Pressable style={[styles.card, { marginBottom: insets.bottom + sv(76) }]} onPress={() => {}}>
           <Tile icon="camera-outline" label="Kamera" onPress={choose('camera')} />
           <Tile icon="images-outline" label="Fotos" onPress={choose('library')} />
+          {showGif ? <Tile badge="GIF" label="GIF" onPress={choose('gif')} /> : null}
         </Pressable>
       </Pressable>
     </Modal>
@@ -75,6 +76,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(231,201,138,0.12)',
     borderWidth: 1,
     borderColor: 'rgba(231,201,138,0.4)',
+  },
+  badge: {
+    color: COLORS.gold,
+    fontSize: sf(15),
+    fontWeight: '900',
+    letterSpacing: 0.5,
   },
   tileLabel: {
     color: '#EDE7F0',

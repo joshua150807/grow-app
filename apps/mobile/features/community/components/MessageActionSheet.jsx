@@ -7,12 +7,14 @@ import { formatMessageTime } from '../utils/chatFormat';
 import { QUICK_REACTIONS } from '../data/emojiCatalog';
 import { imagePreviewText } from '../utils/chatImages';
 import { voicePreviewText } from '../utils/chatVoice';
+import { gifPreviewText } from '../utils/chatGifs';
 
 function previewText(message) {
   if (message.kind === 'video_share') return 'Seed';
   if (message.kind === 'post_share') return 'Beitrag';
   if (message.kind === 'image') return imagePreviewText(message.caption);
   if (message.kind === 'voice') return voicePreviewText(message.voice?.durationMs);
+  if (message.kind === 'gif') return gifPreviewText(message.gif?.type);
   return message.body ?? '';
 }
 

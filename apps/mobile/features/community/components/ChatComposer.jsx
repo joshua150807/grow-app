@@ -10,6 +10,7 @@ import { pickChatImages } from '../services/chatImagePicker';
 import { MAX_ALBUM_PHOTOS, mergePickedAssets } from '../utils/chatImages';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import AttachMenu from './AttachMenu';
+import GifPicker from './GifPicker';
 import ImageSendPreview from './ImageSendPreview';
 import ScheduleMessageSheet from './ScheduleMessageSheet';
 import UserAvatar from './UserAvatar';
@@ -23,6 +24,7 @@ const COUNTER_THRESHOLD = 1800;
  * `mentionCandidates` (B2b, groups): members offered after "@".
  * `onSendImages` (B4): "+" opens Kamera / Fotos; the preview sends (assets, caption).
  * `onSendVoice` (B5): with an empty field the send button is the hold-to-record mic.
+ * `onSendGif` (B6): adds "GIF" to the "+" menu; a GIF/sticker from the picker is sent at once.
  */
 export default function ChatComposer({
   onSend,
@@ -37,6 +39,7 @@ export default function ChatComposer({
   mentionCandidates = null,
   onSendImages = null,
   onSendVoice = null,
+  onSendGif = null,
   recipientLabel = null,
 }) {
   const [text, setText] = useState('');
@@ -80,7 +83,12 @@ export default function ChatComposer({
   const [attachOpen, setAttachOpen] = useState(false);
   const [pickedAssets, setPickedAssets] = useState([]);
   const pickingRef = useRef(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const pickImages = async (source) => {
+    if (source === 'gif') {
+      setGifOpen(true);
+      return;
+    }
     if (pickingRef.current) return;
     pickingRef.current = true;
     try {
@@ -194,7 +202,7 @@ export default function ChatComposer({
           style={({ pressed }) => [styles.attachButton, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Foto senden"
-          accessibilityHint="Öffnet Kamera und Fotos"
+          accessibilityHint={onSendGif ? 'Öffnet Kamera, Fotos und GIFs' : 'Öffnet Kamera und Fotos'}
         >
           <Ionicons name="add" size={s(26)} color={COLORS.gold} />
         </Pressable>
@@ -243,9 +251,10 @@ export default function ChatComposer({
         <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={s(22)} color="#1A1206" />
       </Pressable>
       )}
+      {onSendGif ? <GifPicker visible={gifOpen} onClose={() => setGifOpen(false)} onSelect={onSendGif} /> : null}
       {onSendImages ? (
         <>
-          <AttachMenu visible={attachOpen} onClose={() => setAttachOpen(false)} onPick={pickImages} />
+          <AttachMenu visible={attachOpen} onClose={() => setAttachOpen(false)} onPick={pickImages} showGif={Boolean(onSendGif)} />
           <ImageSendPreview
             assets={pickedAssets}
             recipient={recipientLabel}
