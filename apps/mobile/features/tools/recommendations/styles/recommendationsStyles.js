@@ -151,6 +151,34 @@ export const styles = StyleSheet.create({
   tilesScroll: {
     marginBottom: sv(24),
   },
+  topicScroll: {
+    marginBottom: sv(24),
+  },
+  topicRow: {
+    gap: s(8),
+    paddingHorizontal: SIDE_PADDING,
+  },
+  topicChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+    paddingVertical: sv(9),
+    paddingHorizontal: s(13),
+    borderRadius: s(999),
+    backgroundColor: REC_THEME.panel,
+    borderWidth: 1,
+    borderColor: REC_THEME.borderGold,
+  },
+  topicChipLabel: {
+    color: REC_THEME.text,
+    fontSize: sf(13),
+    fontWeight: '800',
+  },
+  topicChipCount: {
+    color: REC_THEME.textDim,
+    fontSize: sf(11.5),
+    fontWeight: '800',
+  },
   tilesRow: {
     gap: s(8),
     paddingHorizontal: SIDE_PADDING,

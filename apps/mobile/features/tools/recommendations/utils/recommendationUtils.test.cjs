@@ -31,7 +31,7 @@ function loadEsModule(relativePath, baseDir = __dirname) {
 }
 
 const utils = loadEsModule('./recommendationUtils.js');
-const { RECOMMENDATIONS, RECOMMENDATION_TYPES, SHOW_SHOP_LINKS } = loadEsModule('../data/recommendationsData.js');
+const { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES, SHOW_SHOP_LINKS } = loadEsModule('../data/recommendationsData.js');
 
 test('recommendation ids are unique and every type is known', () => {
   const ids = RECOMMENDATIONS.map((item) => item.id);
@@ -58,7 +58,7 @@ test('legacy saved ids from the previous version still exist', () => {
 
 test('every type has entries and the catalog has the expected size', () => {
   const counts = utils.countByType(RECOMMENDATIONS);
-  assert.deepEqual(counts, { book: 24, podcast: 10, youtube: 20, doku: 5, product: 3 });
+  assert.deepEqual(counts, { book: 25, podcast: 10, youtube: 20, doku: 5, product: 3 });
 });
 
 test('ids match the backend rating format and titles are unique', () => {
@@ -134,4 +134,30 @@ test('explains the Grow Score with the item reason, falling back to the "Warum G
   assert.match(utils.getGrowScoreExplanation({ scoreReason: 'Sehr praxisnah.', why: 'Anders.' }), /redaktionelle Bewertung.*Sehr praxisnah\./);
   assert.match(utils.getGrowScoreExplanation({ why: 'Klassiker.' }), /Klassiker\.$/);
   assert.match(utils.getGrowScoreExplanation({}), /von 0 bis 10\.$/);
+});
+
+test('every recommendation category belongs to exactly one topic', () => {
+  const categories = new Set(RECOMMENDATIONS.map((item) => item.category));
+  for (const category of categories) {
+    const owners = RECOMMENDATION_TOPICS.filter((topic) => topic.categories.includes(category));
+    assert.equal(owners.length, 1, `Kategorie "${category}" braucht genau ein Thema`);
+  }
+});
+
+test('topic filter keeps only items of that topic and "all" keeps everything', () => {
+  const finance = utils.filterRecommendationsByTopic(RECOMMENDATIONS, RECOMMENDATION_TOPICS, 'finance');
+  assert.ok(finance.length > 0);
+  assert.ok(finance.every((item) => utils.getRecommendationTopicKey(RECOMMENDATION_TOPICS, item) === 'finance'));
+  assert.ok(finance.some((item) => item.id === 'rich-dad-poor-dad'));
+  assert.equal(utils.filterRecommendationsByTopic(RECOMMENDATIONS, RECOMMENDATION_TOPICS, utils.TOPIC_ALL).length, RECOMMENDATIONS.length);
+  const counts = utils.countByTopic(RECOMMENDATIONS, RECOMMENDATION_TOPICS);
+  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), RECOMMENDATIONS.length);
+  assert.equal(utils.isValidTopic(RECOMMENDATION_TOPICS, 'finance'), true);
+  assert.equal(utils.isValidTopic(RECOMMENDATION_TOPICS, 'nope'), false);
+});
+
+test('linked recommendations use https YouTube watch urls', () => {
+  for (const item of RECOMMENDATIONS.filter((entry) => entry.url)) {
+    assert.match(item.url, /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/, item.id);
+  }
 });

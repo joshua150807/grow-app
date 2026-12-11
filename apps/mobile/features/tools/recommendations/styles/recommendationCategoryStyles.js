@@ -106,6 +106,42 @@ export const styles = StyleSheet.create({
     fontSize: sf(11),
     fontWeight: '800',
   },
+  topicScroll: {
+    marginTop: sv(12),
+    marginHorizontal: -SIDE_PADDING,
+  },
+  topicRow: {
+    paddingHorizontal: SIDE_PADDING,
+    gap: s(7),
+  },
+  topicChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(5),
+    paddingVertical: sv(7),
+    paddingHorizontal: s(11),
+    borderRadius: s(999),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,241,210,0.16)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+  },
+  topicChipActive: {
+    borderColor: REC_THEME.borderGoldStrong,
+    backgroundColor: 'rgba(231,201,138,0.12)',
+  },
+  topicChipLabel: {
+    color: REC_THEME.textMuted,
+    fontSize: sf(12),
+    fontWeight: '800',
+  },
+  topicChipLabelActive: {
+    color: REC_THEME.text,
+  },
+  topicChipCount: {
+    color: REC_THEME.textDim,
+    fontSize: sf(11),
+    fontWeight: '800',
+  },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -5,10 +5,11 @@ import { Ionicons } from '@expo/vector-icons';
 
 import PressableScale from '../../../../components/ui/PressableScale';
 import { s } from '../../../../constants/layout';
-import { RECOMMENDATIONS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
+import { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
 import {
   FILTER_ALL,
   FILTER_SAVED,
+  countByTopic,
   countByType,
   getFeaturedRecommendations,
   getRecommendationsByType,
@@ -37,8 +38,15 @@ const RAILS = RECOMMENDATION_TYPES.map((type) => ({
   ),
 }));
 
+const TOPIC_COUNTS = countByTopic(RECOMMENDATIONS, RECOMMENDATION_TOPICS);
+const TOPICS_WITH_ITEMS = RECOMMENDATION_TOPICS.filter((topic) => TOPIC_COUNTS[topic.key]);
+
 function openCategory(filter) {
   router.push(`/tools/recommendations/${filter}`);
+}
+
+function openTopic(topic) {
+  router.push(`/tools/recommendations/${FILTER_ALL}?topic=${topic}`);
 }
 
 export default function RecommendationsScreen() {
@@ -74,6 +82,30 @@ export default function RecommendationsScreen() {
         />
 
         <CategoryTiles types={RECOMMENDATION_TYPES} counts={COUNTS} onPressType={openCategory} />
+
+        <Text style={styles.sectionKicker}>NACH THEMA</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.topicScroll}
+          contentContainerStyle={styles.topicRow}
+        >
+          {TOPICS_WITH_ITEMS.map((topic) => (
+            <PressableScale
+              key={topic.key}
+              onPress={() => openTopic(topic.key)}
+              style={styles.topicChip}
+              activeScale={0.95}
+              haptic="light"
+              accessibilityRole="button"
+              accessibilityLabel={`${topic.label}, ${TOPIC_COUNTS[topic.key]} Empfehlungen`}
+            >
+              <Ionicons name={topic.icon} size={s(15)} color={REC_THEME.gold} />
+              <Text style={styles.topicChipLabel}>{topic.label}</Text>
+              <Text style={styles.topicChipCount}>{TOPIC_COUNTS[topic.key]}</Text>
+            </PressableScale>
+          ))}
+        </ScrollView>
 
         <FeaturedCarousel
           items={FEATURED}

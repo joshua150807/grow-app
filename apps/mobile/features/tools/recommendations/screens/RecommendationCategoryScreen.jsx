@@ -6,14 +6,18 @@ import { Ionicons } from '@expo/vector-icons';
 import PressableScale from '../../../../components/ui/PressableScale';
 import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import { s } from '../../../../constants/layout';
-import { RECOMMENDATIONS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
+import { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
 import {
   FILTER_ALL,
   FILTER_SAVED,
   SORT_MODES,
+  TOPIC_ALL,
+  countByTopic,
   countByType,
   filterRecommendations,
+  filterRecommendationsByTopic,
   isValidFilter,
+  isValidTopic,
   sortRecommendations,
 } from '../utils/recommendationUtils';
 import { useRecommendationLibrary } from '../hooks/useRecommendationLibrary';
@@ -52,9 +56,12 @@ function goBack() {
   }
 }
 
-export default function RecommendationCategoryScreen({ initialFilter }) {
+export default function RecommendationCategoryScreen({ initialFilter, initialTopic }) {
   const [filter, setFilter] = useState(() =>
     isValidFilter(RECOMMENDATION_TYPES, initialFilter) ? initialFilter : FILTER_ALL
+  );
+  const [topic, setTopic] = useState(() =>
+    isValidTopic(RECOMMENDATION_TOPICS, initialTopic) ? initialTopic : TOPIC_ALL
   );
   const [sortMode, setSortMode] = useState(SORT_MODES.score.key);
   const [selectedId, setSelectedId] = useState(null);
@@ -66,9 +73,26 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
     [savedIds.length]
   );
 
+  const typeFilteredItems = useMemo(
+    () => filterRecommendations(RECOMMENDATIONS, filter, savedIds),
+    [filter, savedIds]
+  );
+
+  // Themen-Chips zeigen nur Themen, die es in der gewählten Art (Bücher, Videos …) gibt.
+  const topicCounts = useMemo(() => countByTopic(typeFilteredItems, RECOMMENDATION_TOPICS), [typeFilteredItems]);
+  const topicChips = useMemo(
+    () => [
+      { key: TOPIC_ALL, label: 'Alle Themen', icon: 'apps-outline', count: typeFilteredItems.length },
+      ...RECOMMENDATION_TOPICS
+        .filter((entry) => topicCounts[entry.key] || entry.key === topic)
+        .map((entry) => ({ key: entry.key, label: entry.label, icon: entry.icon, count: topicCounts[entry.key] ?? 0 })),
+    ],
+    [topic, topicCounts, typeFilteredItems.length]
+  );
+
   const visibleItems = useMemo(
-    () => sortRecommendations(filterRecommendations(RECOMMENDATIONS, filter, savedIds), sortMode),
-    [filter, savedIds, sortMode]
+    () => sortRecommendations(filterRecommendationsByTopic(typeFilteredItems, RECOMMENDATION_TOPICS, topic), sortMode),
+    [sortMode, topic, typeFilteredItems]
   );
 
   const selectedItem = useMemo(
@@ -147,6 +171,33 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
         })}
       </ScrollView>
 
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.topicScroll}
+        contentContainerStyle={styles.topicRow}
+      >
+        {topicChips.map((chip) => {
+          const active = chip.key === topic;
+
+          return (
+            <PressableScale
+              key={chip.key}
+              onPress={() => setTopic(chip.key)}
+              style={[styles.topicChip, active && styles.topicChipActive]}
+              activeScale={0.95}
+              haptic="light"
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={chip.icon} size={s(14)} color={active ? REC_THEME.gold : REC_THEME.textMuted} />
+              <Text style={[styles.topicChipLabel, active && styles.topicChipLabelActive]}>{chip.label}</Text>
+              <Text style={styles.topicChipCount}>{chip.count}</Text>
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
           {filter === FILTER_SAVED ? 'Deine gemerkten Empfehlungen' : 'Empfehlungen für dich'}
@@ -174,7 +225,11 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
       <ToolStateCard
         icon="compass-outline"
         title="Keine Empfehlungen gefunden"
-        subtitle="Für diese Kategorie gibt es aktuell noch keine Empfehlungen."
+        subtitle={topic !== TOPIC_ALL
+          ? 'Zu diesem Thema gibt es hier aktuell noch keine Empfehlungen.'
+          : 'Für diese Kategorie gibt es aktuell noch keine Empfehlungen.'}
+        actionLabel={topic !== TOPIC_ALL ? 'Alle Themen anzeigen' : undefined}
+        onAction={topic !== TOPIC_ALL ? () => setTopic(TOPIC_ALL) : undefined}
       />
     );
 

@@ -46,6 +46,29 @@ export function filterRecommendations(recommendations, filter, savedIds = []) {
   return getRecommendationsByType(recommendations, filter);
 }
 
+export const TOPIC_ALL = 'all';
+
+export function getRecommendationTopicKey(topics, item) {
+  return topics.find((topic) => topic.categories.includes(item?.category))?.key ?? null;
+}
+
+export function isValidTopic(topics, topic) {
+  return topic === TOPIC_ALL || topics.some((entry) => entry.key === topic);
+}
+
+export function filterRecommendationsByTopic(recommendations, topics, topic) {
+  if (!topic || topic === TOPIC_ALL) return recommendations;
+  return recommendations.filter((item) => getRecommendationTopicKey(topics, item) === topic);
+}
+
+export function countByTopic(recommendations, topics) {
+  return recommendations.reduce((counts, item) => {
+    const key = getRecommendationTopicKey(topics, item);
+    if (key) counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
+}
+
 export function sortRecommendations(recommendations, sortMode) {
   const list = [...recommendations];
 
