@@ -1,6 +1,6 @@
 # B6 – GIFs im Chat
 
-Stand: 11.12.2026 (umgesetzt, wartet auf Abnahme) · Branch: `claude/peaceful-ritchie-yfm0zc`
+Stand: 11.12.2026 (fertig, abgenommen 11.12.) · Branch: `claude/peaceful-ritchie-yfm0zc`
 
 ## Ziel
 In Direkt- und Gruppenchats GIFs suchen und senden, wie bei WhatsApp. Der Schlüssel des Anbieters liegt nur im Backend, ein Jugendschutz-Filter ist immer aktiv. Ohne neue native Abhängigkeit, damit alles per OTA-Update kommt.
