@@ -37,8 +37,8 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | B2 | Antworten mit Zitat, Reaktionen, Bearbeiten, Weiterleiten, Nachricht anpinnen, Für mich löschen, Benachrichtigungsstufe „Erwähnungen“ | B2a abgenommen. B2b umgesetzt (Bearbeiten 15 Min., Weiterleiten an bis zu 5 Chats, bis zu 3 angepinnte Nachrichten, Gruppen-Admins, Erwähnungen + Stufe „Erwähnungen“), Abnahme offen ([Plan](./b2-plan.md)) |
 | B3 | Chats anpinnen, stummschalten, archivieren (+ „Archivierte Chats“) | Umgesetzt (bis zu 3 angepinnte Chats, Stummschalten 8 Std. · 1 Woche · Immer, Archiv ohne Push und Badge, Wischen + Halten-Menü), Abnahme offen ([Plan](./b3-plan.md)) |
 | B4 | Fotos und Kamera im Chat: Alben bis 10 Fotos, Vollbild, KI-Prüfung wie bei WhatsApp (unsicher = verschwommen + Admin), Melden | fertig (abgenommen 10.12.) ([Plan](./b4-plan.md)) |
-| B5 | Sprachnachrichten | umgesetzt, wartet auf Abnahme ([Plan](./b5-plan.md)) |
-| B6 | GIFs (Anbieter mit Key nur im Backend, Jugendschutz-Filter) | offen |
+| B5 | Sprachnachrichten | fertig (abgenommen 11.12.) ([Plan](./b5-plan.md)) |
+| B6 | GIFs (Anbieter mit Key nur im Backend, Jugendschutz-Filter) | Plan liegt vor, Fragen offen ([Plan](./b6-plan.md)) |
 | B7 | Notiz-Blase über dem Avatar („Abendrunde?“) | offen |
 | B8 | Nachrichten von allen als Nachrichtenanfrage + Einstellung „Wer darf mir schreiben“ | offen |
 | B9 | Gemeinsame Freunde, Menschen entdecken (Vorschläge) | offen |
