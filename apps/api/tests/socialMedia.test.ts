@@ -10,6 +10,7 @@ import type { ModerationOutcome } from '../src/modules/moderation/moderationType
 import { MAX_IMAGE_BYTES } from '../src/modules/social/mediaSchemas.js';
 import type { MediaUploadRepository, MediaUploadRow } from '../src/modules/social/mediaUploadRepository.js';
 import { createMediaUploadService, objectKeyFor } from '../src/modules/social/mediaUploadService.js';
+import { buildM4a } from './helpers/m4a.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const admin = { id: '33333333-3333-4333-8333-333333333333', email: null, role: 'authenticated' };
@@ -64,7 +65,7 @@ function repository(overrides: Partial<MediaUploadRepository> = {}): MediaUpload
       height: files.height,
       duration_ms: files.durationMs ?? null,
       poster_key: files.posterKey ?? null,
-      moderation_status: outcome.decision,
+      moderation_status: outcome?.decision ?? 'unchecked',
       ready_at: NOW.toISOString(),
     })),
     markDeleted: vi.fn(async () => undefined),
@@ -568,5 +569,72 @@ describe('video uploads (S11)', () => {
     expect(story.repo.markDeleted).toHaveBeenCalledWith(videoId);
     const post = await setup('clip_long.mp4', { poster: null, purpose: 'post' });
     expect((await videoApp(post.repo, post.store).inject({ method: 'POST', url: `/v1/social/media/uploads/${videoId}/complete`, headers })).statusCode).toBe(200);
+  });
+});
+
+describe('voice recordings in chats (B5)', () => {
+  const audioRow = (overrides: Partial<MediaUploadRow> = {}) => uploadRow({
+    purpose: 'chat', kind: 'audio', content_type: 'audio/mp4' as MediaUploadRow['content_type'],
+    object_key: `social/${me.id}/${uploadId}.m4a`, declared_bytes: 0, ...overrides,
+  });
+  const audioStore = (file: Uint8Array) => storage({
+    headObject: vi.fn(async () => ({ size: file.byteLength, contentType: 'audio/mp4' })),
+    getObject: vi.fn(async () => file),
+  });
+  const audioRepo = (file: Uint8Array) => repository({
+    getUpload: vi.fn(async () => audioRow({ declared_bytes: file.byteLength })),
+    claimForProcessing: vi.fn(async () => audioRow({ declared_bytes: file.byteLength, status: 'processing' })),
+  });
+
+  it('issues chat audio uploads with an m4a key and refuses them elsewhere or too large', async () => {
+    const repo = repository();
+    const created = await app({ repo }).inject({
+      method: 'POST', url: '/v1/social/media/uploads', headers, payload: { purpose: 'chat', content_type: 'audio/mp4', byte_size: 400_000 },
+    });
+    expect(created.statusCode).toBe(201);
+    const insert = vi.mocked(repo.insertUpload).mock.calls[0]![0];
+    expect(insert).toMatchObject({ purpose: 'chat', kind: 'audio', contentType: 'audio/mp4' });
+    expect(insert.objectKey).toBe(`social/${me.id}/${insert.id}.m4a`);
+
+    for (const payload of [
+      { purpose: 'post', content_type: 'audio/mp4', byte_size: 1000 },
+      { purpose: 'story', content_type: 'audio/mp4', byte_size: 1000 },
+      { purpose: 'chat', content_type: 'audio/mp4', byte_size: 10 * 1024 * 1024 + 1 },
+      { purpose: 'chat', content_type: 'audio/mpeg', byte_size: 1000 },
+    ]) {
+      const response = await app().inject({ method: 'POST', url: '/v1/social/media/uploads', headers, payload });
+      expect(response.statusCode).toBe(400);
+    }
+  });
+
+  it('checks the recording, reads the duration, strips metadata and skips the AI check', async () => {
+    const file = buildM4a({ durationMs: 42_000, metadata: true });
+    const repo = audioRepo(file);
+    const store = audioStore(file);
+    const mod = moderation();
+    const response = await app({ repo, store, mod }).inject({ method: 'POST', url: `/v1/social/media/uploads/${uploadId}/complete`, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().upload).toMatchObject({ kind: 'audio', status: 'ready', moderation_status: 'unchecked', duration_ms: 42_000 });
+    const [key, stored, type] = vi.mocked(store.putObject).mock.calls[0]!;
+    expect(key).toBe(`social/${me.id}/${uploadId}_a.m4a`);
+    expect(type).toBe('audio/mp4');
+    expect(new TextDecoder().decode(stored as Uint8Array)).not.toContain('Location');
+    expect(store.deleteObject).toHaveBeenCalledWith(`social/${me.id}/${uploadId}.m4a`);
+    expect(vi.mocked(repo.markReady).mock.calls[0]![2]).toBeNull();
+    expect(mod.moderateImage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a video', buildM4a({ video: true }), 'MEDIA_UPLOAD_INVALID'],
+    ['too short', buildM4a({ durationMs: 100 }), 'MEDIA_UPLOAD_INVALID'],
+    ['longer than 10 minutes', buildM4a({ durationMs: 602_000 }), 'MEDIA_AUDIO_TOO_LONG'],
+  ])('voids recordings that are %s', async (_label, file, code) => {
+    const repo = audioRepo(file);
+    const store = audioStore(file);
+    const response = await app({ repo, store }).inject({ method: 'POST', url: `/v1/social/media/uploads/${uploadId}/complete`, headers });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error.code).toBe(code);
+    expect(repo.markDeleted).toHaveBeenCalledWith(uploadId);
+    expect(repo.markReady).not.toHaveBeenCalled();
   });
 });

@@ -92,6 +92,18 @@ describe('community notifier', () => {
     }
   });
 
+  it('describes voice messages with their length (B5)', async () => {
+    const repo = pushRepository({
+      getMessageContext: vi.fn(async () => ({
+        id: messageId, kind: 'voice' as const, body: null, voice_duration_ms: 75_000, conversation_id: conversationId,
+        sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+      })),
+    });
+    const client = pushClient();
+    await createCommunityNotifier(repo, client).notifyNewMessage(messageId);
+    expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: '🎤 Sprachnachricht (1:15)' });
+  });
+
   it('pushes tags and mentions without content (S20)', async () => {
     const client = pushClient();
     const notifier = createCommunityNotifier(pushRepository(), client);

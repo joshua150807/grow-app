@@ -5,7 +5,7 @@ import type { AuthUser } from '../../auth/types.js';
 import { config } from '../../config/index.js';
 import { AppError } from '../../errors/appError.js';
 import { detectImageType, IMAGE_EXTENSIONS, SIGNATURE_BYTES } from '../media/fileSignature.js';
-import { detectVideoType, readVideoInfo, stripVideoMetadata, VIDEO_EXTENSIONS } from '../media/videoInfo.js';
+import { detectVideoType, readAudioInfo, readVideoInfo, stripVideoMetadata, VIDEO_EXTENSIONS } from '../media/videoInfo.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
 import { processImage, type ImageProcessor } from '../media/imageProcessor.js';
 import { getConfiguredModerationService, type ModerationService } from '../moderation/moderationService.js';
@@ -13,8 +13,12 @@ import type { ModerationOutcome } from '../moderation/moderationTypes.js';
 import {
   completeUploadSchema,
   createUploadSchema,
+  isAudioType,
   isVideoType,
+  MAX_AUDIO_BYTES,
+  MAX_AUDIO_SECONDS,
   MAX_IMAGE_BYTES,
+  MIN_AUDIO_MS,
   MAX_VIDEO_BYTES,
   MAX_VIDEO_SECONDS,
   type MediaContentType,
@@ -75,7 +79,7 @@ export async function deleteUploadFiles(storage: MediaStorage, row: UploadFiles)
 }
 
 export function objectKeyFor(ownerId: string, uploadId: string, contentType: MediaContentType): string {
-  const extension = isVideoType(contentType) ? VIDEO_EXTENSIONS[contentType] : IMAGE_EXTENSIONS[contentType];
+  const extension = isAudioType(contentType) ? 'm4a' : isVideoType(contentType) ? VIDEO_EXTENSIONS[contentType] : IMAGE_EXTENSIONS[contentType];
   return `social/${ownerId}/${uploadId}.${extension}`;
 }
 
@@ -105,7 +109,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
 
   async function view(row: MediaUploadRow): Promise<MediaUpload> {
     const ready = row.status === 'ready' && storageOrNull;
-    const thumbSource = row.kind === 'video' ? row.thumb_key : row.thumb_key ?? row.display_key ?? row.object_key;
+    const thumbSource = row.kind === 'image' ? row.thumb_key ?? row.display_key ?? row.object_key : row.thumb_key;
     const [url, thumbUrl] = ready
       ? await Promise.all([
         storageOrNull.createReadUrl(row.display_key ?? row.object_key, READ_URL_TTL_SECONDS),
@@ -223,6 +227,47 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
     return view(ready);
   }
 
+  /**
+   * B5 voice recordings: M4A with a sound track and no video, 0.3 s to 10 min (read from the
+   * file, not trusted from the app), metadata removed. No automatic content check (decided
+   * 10.12.); they stay 'unchecked' and are protected by friendship, reports and blocking.
+   */
+  async function completeAudio(ownerId: string, existing: MediaUploadRow): Promise<MediaUpload> {
+    const store = storage();
+    const row = await repository.claimForProcessing(existing.id, ownerId);
+    if (!row) return view((await repository.getUpload(existing.id)) ?? existing);
+    try {
+      const head = await store.headObject(row.object_key);
+      if (!head) {
+        await repository.releaseProcessing(row.id);
+        throw new AppError(409, 'MEDIA_UPLOAD_MISSING', 'The file has not been uploaded yet.');
+      }
+      if (head.size <= 0 || head.size > MAX_AUDIO_BYTES || head.size !== row.declared_bytes) {
+        return await reject(row, 'The uploaded file does not match the announced size.');
+      }
+      const original = await store.getObject(row.object_key, MAX_AUDIO_BYTES);
+      const info = await readAudioInfo(async (start, length) => original.subarray(start, start + length), original.byteLength);
+      if (!info) return await reject(row, 'The uploaded file is not a valid voice recording.');
+      if (info.durationMs < MIN_AUDIO_MS) return await reject(row, 'The voice recording is too short.');
+      if (info.durationMs > MAX_AUDIO_SECONDS * 1000 + 1000) {
+        await deleteUploadFiles(store, row);
+        await repository.markDeleted(row.id);
+        throw new AppError(422, 'MEDIA_AUDIO_TOO_LONG', `Voice messages may be at most ${MAX_AUDIO_SECONDS / 60} minutes long.`);
+      }
+      const cleaned = stripVideoMetadata(original);
+      const displayKey = row.object_key.replace(/\.[a-z0-9]+$/, '_a.m4a');
+      await store.putObject(displayKey, cleaned.bytes, 'audio/mp4');
+      await store.deleteObject(row.object_key);
+      return view(await repository.markReady(row, {
+        byteSize: head.size, displayKey, thumbKey: null, width: null, height: null, durationMs: Math.min(info.durationMs, MAX_AUDIO_SECONDS * 1000),
+      }, null));
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      await repository.releaseProcessing(row.id);
+      throw error;
+    }
+  }
+
   return {
     async createUpload(user, body) {
       const input = createUploadSchema.parse(body);
@@ -244,7 +289,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
         id,
         ownerId: user.id,
         purpose: input.purpose,
-        kind: isVideo ? 'video' : 'image',
+        kind: isAudioType(input.content_type) ? 'audio' : isVideo ? 'video' : 'image',
         objectKey,
         contentType: input.content_type,
         declaredBytes: input.byte_size,
@@ -273,6 +318,7 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
 
       const store = storage();
       if (existing.kind === 'video') return completeVideo(user.id, existing, input.poster_upload_id ?? null);
+      if (existing.kind === 'audio') return completeAudio(user.id, existing);
 
       const row = await repository.claimForProcessing(existing.id, user.id);
       // Another request is checking this upload right now.

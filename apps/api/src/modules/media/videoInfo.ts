@@ -91,6 +91,68 @@ export function parseMoov(moov: Uint8Array): VideoInfo | null {
   return { durationMs: Math.round((duration / timescale) * 1000), width, height };
 }
 
+/** B5: chat voice messages are M4A (AAC in an ISO-BMFF container). */
+export const AUDIO_CONTENT_TYPES = ['audio/mp4'] as const;
+export type AudioContentType = (typeof AUDIO_CONTENT_TYPES)[number];
+
+export type MoovTracks = { sound: number; video: number };
+
+/** Counts sound and video tracks by their mdia/hdlr handler type. */
+export function moovTracks(moov: Uint8Array): MoovTracks {
+  const tracks = { sound: 0, video: 0 };
+  for (const trak of readBoxes(moov, 8, moov.byteLength).filter((box) => box.type === 'trak')) {
+    const mdia = readBoxes(moov, trak.start + trak.header, trak.start + trak.size).find((box) => box.type === 'mdia');
+    if (!mdia) continue;
+    const hdlr = readBoxes(moov, mdia.start + mdia.header, mdia.start + mdia.size).find((box) => box.type === 'hdlr');
+    if (!hdlr || hdlr.size < hdlr.header + 12) continue;
+    // FullBox: version+flags (4), pre_defined (4), handler_type (4).
+    const handler = ascii(moov, hdlr.start + hdlr.header + 8);
+    if (handler === 'soun') tracks.sound += 1;
+    if (handler === 'vide') tracks.video += 1;
+  }
+  return tracks;
+}
+
+async function readMoov(read: RangeReader, totalBytes: number): Promise<Uint8Array | null> {
+  let offset = 0;
+  for (let count = 0; count < MAX_TOP_LEVEL_BOXES && offset + 8 <= totalBytes; count += 1) {
+    const header = await read(offset, 16);
+    if (header.length < 8) return null;
+    const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+    let size = u32(view, 0);
+    const type = ascii(header, 4);
+    if (size === 1) {
+      if (header.length < 16) return null;
+      size = u64(view, 8);
+    } else if (size === 0) {
+      size = totalBytes - offset;
+    }
+    if (size < 8 || offset + size > totalBytes) return null;
+    if (type === 'moov') {
+      if (size > MAX_MOOV_BYTES) return null;
+      const moov = await read(offset, size);
+      return moov.length === size ? moov : null;
+    }
+    offset += size;
+  }
+  return null;
+}
+
+/**
+ * B5: a voice recording must be an ISO-BMFF file with at least one sound track and no video
+ * track. Returns the duration, or null when the file is not such a recording.
+ */
+export async function readAudioInfo(read: RangeReader, totalBytes: number): Promise<{ durationMs: number } | null> {
+  const prefix = await read(0, 16);
+  if (!detectVideoType(prefix) || detectVideoType(prefix) === 'video/quicktime') return null;
+  const moov = await readMoov(read, totalBytes);
+  if (!moov) return null;
+  const tracks = moovTracks(moov);
+  if (tracks.sound < 1 || tracks.video > 0) return null;
+  const info = parseMoov(moov);
+  return info ? { durationMs: info.durationMs } : null;
+}
+
 /** Walks the top-level boxes with small range reads, then parses moov. null = not a usable video. */
 export async function readVideoInfo(read: RangeReader, totalBytes: number): Promise<VideoInfo | null> {
   let offset = 0;

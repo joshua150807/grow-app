@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { uuidSchema } from '../community/communitySchemas.js';
 import { IMAGE_CONTENT_TYPES, type ImageContentType } from '../media/fileSignature.js';
-import { VIDEO_CONTENT_TYPES, type VideoContentType } from '../media/videoInfo.js';
+import { AUDIO_CONTENT_TYPES, VIDEO_CONTENT_TYPES, type AudioContentType, type VideoContentType } from '../media/videoInfo.js';
 
 /** Scope: images up to 15 MB (the app shrinks them to a 1440 px long edge before upload). */
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
@@ -20,20 +20,32 @@ export const MAX_UPLOADS_PER_DAY = 150;
 export const MAX_VIDEO_BYTES = { post: 100 * 1024 * 1024, story: 50 * 1024 * 1024 } as const;
 export const MAX_VIDEO_SECONDS = { post: 60, story: 30 } as const;
 
-export type MediaContentType = ImageContentType | VideoContentType;
+/** B5: chat voice messages, M4A up to 10 MB and 10 minutes (about 48 kbit/s from the app). */
+export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+export const MAX_AUDIO_SECONDS = 600;
+export const MIN_AUDIO_MS = 300;
+
+export type MediaContentType = ImageContentType | VideoContentType | AudioContentType;
 export const isVideoType = (type: string): type is VideoContentType => (VIDEO_CONTENT_TYPES as readonly string[]).includes(type);
+export const isAudioType = (type: string): type is AudioContentType => (AUDIO_CONTENT_TYPES as readonly string[]).includes(type);
 
 export const createUploadSchema = z.object({
   purpose: z.enum(['post', 'story', 'chat']),
-  content_type: z.enum([...IMAGE_CONTENT_TYPES, ...VIDEO_CONTENT_TYPES]),
+  content_type: z.enum([...IMAGE_CONTENT_TYPES, ...VIDEO_CONTENT_TYPES, ...AUDIO_CONTENT_TYPES]),
   byte_size: z.number().int().min(1).max(MAX_VIDEO_BYTES.post),
 }).strict().superRefine((value, context) => {
-  // B4: chat uploads are photos only.
+  // B4: chat uploads are photos (and B5 voice recordings); recordings only for chats.
   if (value.purpose === 'chat' && isVideoType(value.content_type)) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['content_type'], message: 'Chats accept photos only.' });
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['content_type'], message: 'Chats accept photos and voice messages only.' });
     return;
   }
-  const max = isVideoType(value.content_type) && value.purpose !== 'chat' ? MAX_VIDEO_BYTES[value.purpose] : MAX_IMAGE_BYTES;
+  if (value.purpose !== 'chat' && isAudioType(value.content_type)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['content_type'], message: 'Voice recordings are for chats only.' });
+    return;
+  }
+  const max = isAudioType(value.content_type)
+    ? MAX_AUDIO_BYTES
+    : isVideoType(value.content_type) && value.purpose !== 'chat' ? MAX_VIDEO_BYTES[value.purpose] : MAX_IMAGE_BYTES;
   if (value.byte_size > max) {
     context.addIssue({ code: z.ZodIssueCode.too_big, maximum: max, type: 'number', inclusive: true, path: ['byte_size'], message: 'File too large.' });
   }
@@ -66,7 +78,7 @@ export type ModerationStatus = 'unchecked' | 'approved' | 'pending_review' | 'bl
 export type MediaUpload = {
   id: string;
   purpose: 'post' | 'story' | 'chat';
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio';
   content_type: MediaContentType;
   status: UploadStatus;
   moderation_status: ModerationStatus;
@@ -92,7 +104,8 @@ export type ModerationQueueItem = {
   id: string;
   target_type: 'media_upload';
   purpose: 'post' | 'story' | 'chat';
-  kind: 'image' | 'video';
+  /** Voice recordings are never queued (no automatic check); the type follows the upload row. */
+  kind: 'image' | 'video' | 'audio';
   moderation_status: 'pending_review' | 'blocked';
   owner: { id: string; username: string | null };
   provider: string | null;

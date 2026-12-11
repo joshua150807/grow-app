@@ -7,7 +7,7 @@ export type MediaUploadRow = {
   id: string;
   owner_id: string;
   purpose: 'post' | 'story' | 'chat';
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio';
   object_key: string;
   content_type: MediaContentType;
   declared_bytes: number;
@@ -48,7 +48,7 @@ export type NewUpload = {
   id: string;
   ownerId: string;
   purpose: 'post' | 'story' | 'chat';
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'audio';
   objectKey: string;
   contentType: MediaContentType;
   declaredBytes: number;
@@ -64,7 +64,8 @@ export type MediaUploadRepository = {
   claimForProcessing(id: string, ownerId: string): Promise<MediaUploadRow | null>;
   /** Back to pending after a transient storage error, so the app can retry. */
   releaseProcessing(id: string): Promise<void>;
-  markReady(row: MediaUploadRow, files: ProcessedFiles, outcome: ModerationOutcome): Promise<MediaUploadRow>;
+  /** outcome null (B5 voice recordings): no automatic check, moderation_status stays 'unchecked'. */
+  markReady(row: MediaUploadRow, files: ProcessedFiles, outcome: ModerationOutcome | null): Promise<MediaUploadRow>;
   markDeleted(id: string): Promise<void>;
   listReviewQueue(statuses: ModerationStatus[], limit: number, offset: number): Promise<ReviewQueueRow[]>;
   countReviewQueue(): Promise<number>;
@@ -203,11 +204,12 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
                display_key = $4, thumb_key = $5, width = $6, height = $7, duration_ms = $8, poster_key = $9
            where id = $1 and status = 'processing'
            returning ${COLUMNS}`,
-          [row.id, outcome.decision, files.byteSize, files.displayKey, files.thumbKey, files.width, files.height,
+          [row.id, outcome?.decision ?? 'unchecked', files.byteSize, files.displayKey, files.thumbKey, files.width, files.height,
             files.durationMs ?? null, files.posterKey ?? null],
         );
         const next = updated.rows[0];
         if (!next) throw new Error('Upload left processing while it was checked');
+        if (!outcome) return next;
         await insertCheck(client, {
           targetId: row.id,
           userId: row.owner_id,

@@ -34,6 +34,7 @@ import {
   type NotifyLevel,
 } from './conversationSchemas.js';
 import { decodeOptionalCursor, encodeCursor } from './cursor.js';
+import { voiceFallbackText, type ChatVoiceView } from './chatVoice.js';
 import {
   createChatMediaFiles,
   imageFallbackText,
@@ -142,6 +143,8 @@ export type MessageView = {
    */
   images: ChatImageView[];
   caption: string | null;
+  /** B5 (additive): recording of a voice message; body carries "🎤 Sprachnachricht (0:12)". */
+  voice: ChatVoiceView | null;
 };
 
 export type SharedPostPreview = {
@@ -187,6 +190,8 @@ export type ConversationService = {
   setPin(user: AuthUser, params: unknown, body: unknown, pinned: boolean): Promise<{ pinned_messages: PinnedMessageView[] }>;
   setMemberRole(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
   deleteMessage(user: AuthUser, params: unknown): Promise<void>;
+  /** B5: the caller played a voice message ("angehört"). */
+  markVoicePlayed(user: AuthUser, params: unknown): Promise<{ changed: boolean }>;
   createGroup(user: AuthUser, body: unknown): Promise<ConversationDetails>;
   renameGroup(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
   addGroupMembers(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
@@ -195,7 +200,7 @@ export type ConversationService = {
 };
 
 export const UNREAD_CONVERSATION_CAP = 99;
-const FORWARDABLE_KINDS = new Set<MessageKind>(['text', 'video_share', 'post_share', 'image']);
+const FORWARDABLE_KINDS = new Set<MessageKind>(['text', 'video_share', 'post_share', 'image', 'voice']);
 export const CHANGES_PAGE_SIZE = 100;
 export const UNREAD_TOTAL_CAP = 999;
 
@@ -235,6 +240,7 @@ export function effectiveNotifyLevel(mutedUntil: string | null, stored: NotifyLe
 
 export function toPinnedView(row: PinnedRow): PinnedMessageView {
   if (row.kind === 'image' && !row.body) row = { ...row, body: imageFallbackText(1) };
+  if (row.kind === 'voice') row = { ...row, body: voiceFallbackText() };
   return {
     message_id: row.message_id,
     pinned_at: row.pinned_at,
@@ -250,7 +256,10 @@ export function toMessageView(row: MessageRow): MessageView {
     conversation_id: row.conversation_id,
     sender: row.sender_id ? { id: row.sender_id, username: row.sender_username } : null,
     kind: row.kind,
-    body: row.deleted ? null : row.kind === 'image' ? row.body ?? imageFallbackText(row.images?.length) : row.body,
+    body: row.deleted ? null
+      : row.kind === 'image' ? row.body ?? imageFallbackText(row.images?.length)
+        : row.kind === 'voice' ? voiceFallbackText(row.voice?.duration_ms)
+          : row.body,
     video: row.kind === 'video_share'
       ? {
         id: row.video_id,
@@ -272,7 +281,7 @@ export function toMessageView(row: MessageRow): MessageView {
         sender: row.reply_to.sender_id ? { id: row.reply_to.sender_id, username: row.reply_to.sender_username } : null,
         kind: row.reply_to.kind,
         body: row.reply_to.available && !row.reply_to.deleted
-          ? row.reply_to.body ?? (row.reply_to.kind === 'image' ? imageFallbackText(1) : null)
+          ? (row.reply_to.kind === 'voice' ? voiceFallbackText() : row.reply_to.body ?? (row.reply_to.kind === 'image' ? imageFallbackText(1) : null))
           : null,
         deleted: row.reply_to.deleted,
         available: row.reply_to.available,
@@ -283,6 +292,7 @@ export function toMessageView(row: MessageRow): MessageView {
     forwarded: Boolean(row.forwarded),
     images: [],
     caption: row.kind === 'image' && !row.deleted ? row.body : null,
+    voice: null,
   };
 }
 
@@ -306,9 +316,13 @@ export function createConversationService(
   const getMedia = () => (media === undefined ? (media = createChatMediaFiles()) : media);
 
   /** Message rows → views with signed photo URLs (15 minutes). Signing failures hide the photos. */
-  async function toViews(rows: MessageRow[]): Promise<MessageView[]> {
+  async function toViews(rows: MessageRow[], viewerId: string | null = null): Promise<MessageView[]> {
     const views = rows.map(toMessageView);
     const keys = imageKeys(rows.map((row) => (row.deleted ? null : row.images)));
+    // B5: recordings that still exist get a link too.
+    for (const row of rows) {
+      if (row.kind === 'voice' && !row.deleted && row.voice?.status === 'ready' && row.voice.file_key) keys.push(row.voice.file_key);
+    }
     let urls = new Map<string, string>();
     if (keys.length > 0) {
       try {
@@ -319,6 +333,16 @@ export function createConversationService(
     }
     rows.forEach((row, index) => {
       if (row.kind === 'image' && !row.deleted) views[index]!.images = toImageViews(row.images, urls);
+      if (row.kind === 'voice' && !row.deleted && row.voice) {
+        const own = Boolean(viewerId) && row.sender_id === viewerId;
+        views[index]!.voice = {
+          id: row.voice.upload_id,
+          url: row.voice.status === 'ready' && row.voice.file_key ? urls.get(row.voice.file_key) ?? null : null,
+          duration_ms: row.voice.duration_ms,
+          waveform: Array.isArray(row.voice.waveform) ? row.voice.waveform : [],
+          played: own ? Boolean(row.voice.played_by_peer) : Boolean(row.voice.played_by_me),
+        };
+      }
     });
     return views;
   }
@@ -384,7 +408,10 @@ export function createConversationService(
         ? {
           id: last.id,
           kind: last.kind,
-          body_preview: last.deleted ? null : last.kind === 'image' ? last.body ?? imageFallbackText(last.image_count) : last.body,
+          body_preview: last.deleted ? null
+            : last.kind === 'image' ? last.body ?? imageFallbackText(last.image_count)
+              : last.kind === 'voice' ? voiceFallbackText(last.voice_duration_ms)
+                : last.body,
           sender_id: last.sender_id,
           created_at: last.created_at,
           deleted: last.deleted,
@@ -503,7 +530,7 @@ export function createConversationService(
       // B2a: taken before the page, so no change between the two can be missed.
       const changesCursor = direction === 'latest' ? await repository.changesCursor() : null;
       const rows = await repository.listMessages(user.id, id, { direction, cursor: after ?? before }, input.limit + 1);
-      const page = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews(rows.slice(0, input.limit))));
+      const page = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews(rows.slice(0, input.limit), user.id)));
       const edge = page[page.length - 1];
       return {
         messages: page,
@@ -522,7 +549,7 @@ export function createConversationService(
       }
       const rows = await repository.listChanges(user.id, id, input.since, CHANGES_PAGE_SIZE + 1);
       const page = rows.slice(0, CHANGES_PAGE_SIZE);
-      const messages = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews(page)));
+      const messages = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews(page, user.id)));
       // B2b: pins change together with updated_at; the app replaces its pin bar with this.
       const pins = await repository.listPins(user.id, id);
       return {
@@ -539,7 +566,7 @@ export function createConversationService(
       const result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
       const row = await repository.getMessage(user.id, result.message_id);
       if (!row) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
-      const [message] = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews([row])));
+      const [message] = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews([row], user.id)));
       return { message: message!, inserted: result.inserted };
     },
 
@@ -574,7 +601,7 @@ export function createConversationService(
       await guard(() => repository.editMessage(user.id, id, messageId, input.body), MESSAGE_NOT_FOUND);
       const row = await repository.getMessage(user.id, messageId);
       if (!row || row.conversation_id !== id) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
-      return (await toViews([row]))[0]!;
+      return (await toViews([row], user.id))[0]!;
     },
 
     async forwardMessage(user, params, body) {
@@ -664,6 +691,12 @@ export function createConversationService(
       } catch {
         // The message is recalled either way; leftover files go with the owner's account clean-up.
       }
+    },
+
+    async markVoicePlayed(user, params) {
+      const { id, messageId } = messageParamsSchema.parse(params);
+      const changed = await guard(() => repository.markVoicePlayed(user.id, id, messageId), MESSAGE_NOT_FOUND);
+      return { changed };
     },
   };
 }

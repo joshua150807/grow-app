@@ -4,7 +4,7 @@ import { callCommunityFunction } from './dbFunctions.js';
 import type { KeysetCursor } from './cursor.js';
 import type { ConversationView, NotifyLevel, SendMessageInput } from './conversationSchemas.js';
 
-export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply' | 'image';
+export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply' | 'image' | 'voice';
 
 export type LastMessagePayload = {
   id: string;
@@ -16,6 +16,8 @@ export type LastMessagePayload = {
   system_event: Record<string, unknown> | null;
   /** B4: number of photos of an image message. */
   image_count?: number | null;
+  /** B5: length of a voice message. */
+  voice_duration_ms?: number | null;
 };
 
 export type ConversationRow = {
@@ -87,6 +89,19 @@ export type MessageRow = {
   forwarded?: boolean;
   /** B4: photos of an image message, album order. */
   images?: MessageImageRow[] | null;
+  /** B5: recording of a voice message. */
+  voice?: MessageVoiceRow | null;
+};
+
+/** B5: recording of a voice message; played_by_peer already applies the read-receipt rule. */
+export type MessageVoiceRow = {
+  upload_id: string;
+  file_key: string | null;
+  status: string;
+  duration_ms: number;
+  waveform: number[] | null;
+  played_by_me: boolean;
+  played_by_peer: boolean;
 };
 
 /** B4: one photo of an image message; keys point into the private media bucket. */
@@ -180,6 +195,8 @@ export type ConversationRepository = {
   hideMessage(userId: string, conversationId: string, messageId: string): Promise<boolean>;
   /** B4: voids the photos of a recalled message unless still used or reported; returns their files. */
   releaseRecalledImages(messageId: string): Promise<ReleasedUploadRow[]>;
+  /** B5: recipient played a voice message ("angehört"); true when newly recorded. */
+  markVoicePlayed(userId: string, conversationId: string, messageId: string): Promise<boolean>;
   /** B2b */
   editMessage(userId: string, conversationId: string, messageId: string, body: string): Promise<{ changed: boolean }>;
   forwardMessage(userId: string, messageId: string, targetConversationId: string, clientMessageId: string): Promise<SendMessageResult>;
@@ -273,6 +290,9 @@ const CONVERSATION_SELECT = `
       'system_event', message.system_event,
       'image_count', case when message.kind = 'image' then (
         select count(*)::int from public.community_message_images as album where album.message_id = message.id
+      ) end,
+      'voice_duration_ms', case when message.kind = 'voice' then (
+        select voice.duration_ms from public.community_message_voice as voice where voice.message_id = message.id
       ) end
     ) as payload
     from public.messages as message
@@ -331,7 +351,8 @@ const MESSAGE_SELECT = `
     message.updated_at::text as updated_at,
     message.edited_at is not null as edited,
     message.forwarded,
-    message_images.items as images
+    message_images.items as images,
+    message_voice.payload as voice
   from public.messages as message
   left join public.profiles as sender on sender.id = message.sender_id
   left join public.videos as video on video.id = message.video_id
@@ -366,7 +387,36 @@ const MESSAGE_SELECT = `
     from public.community_message_images as album
     join public.social_media_uploads as upload on upload.id = album.upload_id
     where album.message_id = message.id
-  ) as message_images on true`;
+  ) as message_images on true
+  left join lateral (
+    select jsonb_build_object(
+      'upload_id', upload.id,
+      'file_key', coalesce(upload.display_key, upload.object_key),
+      'status', upload.status,
+      'duration_ms', voice.duration_ms,
+      'waveform', to_jsonb(voice.waveform),
+      'played_by_me', exists (
+        select 1 from public.community_voice_plays as mine
+        where mine.message_id = message.id and mine.user_id = $1
+      ),
+      -- "Angehört" for the sender: direct chats only, and only while neither side turned read
+      -- receipts off (same rule as B1).
+      'played_by_peer', (
+        (select chat.type from public.conversations as chat where chat.id = message.conversation_id) = 'direct'
+        and coalesce((select settings.read_receipts from public.community_user_settings as settings
+          where settings.user_id = message.sender_id), true)
+        and exists (
+          select 1 from public.community_voice_plays as play
+          left join public.community_user_settings as player on player.user_id = play.user_id
+          where play.message_id = message.id and play.user_id <> message.sender_id
+            and coalesce(player.read_receipts, true)
+        )
+      )
+    ) as payload
+    from public.community_message_voice as voice
+    join public.social_media_uploads as upload on upload.id = voice.upload_id
+    where voice.message_id = message.id
+  ) as message_voice on true`;
 
 export function createConversationRepository(db: Queryable | null = null): ConversationRepository {
   const pool = () => db ?? getPgPool();
@@ -585,6 +635,15 @@ export function createConversationRepository(db: Queryable | null = null): Conve
     },
 
     async sendMessage(userId, conversationId, input) {
+      if (input.kind === 'voice') {
+        return rpc<SendMessageResult>('community_send_voice', {
+          input_user_id: userId,
+          input_conversation_id: conversationId,
+          input_client_message_id: input.client_message_id,
+          input_upload_id: input.upload_id,
+          input_waveform: input.waveform,
+        });
+      }
       if (input.kind === 'image') {
         return rpc<SendMessageResult>('community_send_images', {
           input_user_id: userId,
@@ -636,7 +695,37 @@ export function createConversationRepository(db: Queryable | null = null): Conve
           )
         returning upload.id, upload.object_key, upload.display_key, upload.thumb_key
       `, [messageId]);
-      return result.rows;
+      // B5: the recording of a recalled voice message, with the same rules.
+      const voice = await pool().query<ReleasedUploadRow>(`
+        update public.social_media_uploads as upload
+        set status = 'deleted', deleted_at = now(), processing_started_at = null
+        from public.community_message_voice as recording
+        where recording.message_id = $1
+          and upload.id = recording.upload_id
+          and upload.status <> 'deleted'
+          and exists (select 1 from public.messages as recalled where recalled.id = $1 and recalled.deleted_at is not null)
+          and not exists (
+            select 1 from public.community_message_voice as other
+            join public.messages as other_message on other_message.id = other.message_id
+            where other.upload_id = upload.id and other_message.deleted_at is null
+          )
+          and not exists (
+            select 1 from public.content_reports as report
+            where report.status = 'open'
+              and report.snapshot ->> 'voice_upload_id' = upload.id::text
+          )
+        returning upload.id, upload.object_key, upload.display_key, upload.thumb_key
+      `, [messageId]);
+      return [...result.rows, ...voice.rows];
+    },
+
+    async markVoicePlayed(userId, conversationId, messageId) {
+      const result = await rpc<{ changed: boolean }>('community_mark_voice_played', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_message_id: messageId,
+      });
+      return result.changed;
     },
 
     async sendPostShare(userId, conversationId, input) {

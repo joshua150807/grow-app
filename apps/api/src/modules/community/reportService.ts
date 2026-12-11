@@ -210,7 +210,8 @@ export type ReportService = {
 };
 
 /** Admin list entry; social reports carry current thumbnails of the content (S7). */
-export type AdminReportView = AdminReportRow & { preview_urls: string[] };
+/** audio_url (B5): signed link to a reported voice message (snapshot.voice_upload_id). */
+export type AdminReportView = AdminReportRow & { preview_urls: string[]; audio_url?: string | null };
 
 const CREATE_CONTEXT: CommunityErrorContext = {
   notFound: { code: 'NOT_FOUND', message: 'The reported content was not found.' },
@@ -233,6 +234,14 @@ export function createReportService(
       const ids = Array.isArray(row.snapshot?.image_upload_ids)
         ? (row.snapshot.image_upload_ids as unknown[]).filter((id): id is string => typeof id === 'string')
         : [];
+      const voiceId = typeof row.snapshot?.voice_upload_id === 'string' ? row.snapshot.voice_upload_id : null;
+      if (voiceId && messageImagePreviews) {
+        try {
+          return { ...row, preview_urls: [], audio_url: (await messageImagePreviews([voiceId]))[0] ?? null };
+        } catch {
+          return { ...row, preview_urls: [], audio_url: null };
+        }
+      }
       if (!ids.length || !messageImagePreviews) return { ...row, preview_urls: [] };
       try {
         return { ...row, preview_urls: await messageImagePreviews(ids) };

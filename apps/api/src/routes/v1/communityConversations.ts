@@ -217,6 +217,12 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     return reply.code(204).send();
   });
 
+  // B5: a recipient played a voice message ("angehört" for the sender in direct chats).
+  app.post('/conversations/:id/messages/:messageId/played', { preHandler: limited('community.messages.played', 240, MINUTE) }, async (request, reply) => {
+    await getService().markVoicePlayed(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
   // B2b: edit (own text, 15 minutes), forward (up to 5 chats), pin (up to 3 per chat).
   app.patch('/conversations/:id/messages/:messageId', { preHandler: limited('community.messages.edit', 30, MINUTE) }, async (request) => ({
     message: await getService().editMessage(request.auth.user!, request.params, request.body),

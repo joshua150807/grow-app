@@ -64,6 +64,13 @@ export const sendMessageSchema = z.discriminatedUnion('kind', [
       .refine((ids) => new Set(ids).size === ids.length, { message: 'Photos must be different.' }),
     body: z.string().trim().max(IMAGE_CAPTION_MAX_LENGTH).optional(),
   }).strict(),
+  // B5: a finished voice recording (chat upload of kind audio) and its waveform for the bubble.
+  z.object({
+    client_message_id: clientMessageIdSchema,
+    kind: z.literal('voice'),
+    upload_id: uuidSchema,
+    waveform: z.array(z.number().int().min(0).max(100)).max(64).default([]),
+  }).strict(),
 ]);
 
 export const GROUP_MAX_MEMBERS = 20;

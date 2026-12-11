@@ -97,6 +97,7 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     archiveSummary: vi.fn(async () => ({ count: 0, unread: 0 })),
     setChatState: vi.fn(async () => ({ pinned: true, archived: false })),
     releaseRecalledImages: vi.fn(async () => []),
+    markVoicePlayed: vi.fn(async () => true),
     ...overrides,
   };
 }
@@ -739,5 +740,79 @@ describe('B4: photo messages', () => {
     expect(response.statusCode).toBeLessThan(300);
     expect(repo.releaseRecalledImages).toHaveBeenCalledWith(messageId);
     expect(media.remove).toHaveBeenCalledWith(released);
+  });
+});
+
+describe('B5: voice messages', () => {
+  const url = `/v1/conversations/${conversationId}/messages`;
+  const uploadId = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000001';
+  const voice = (overrides: Record<string, unknown> = {}) => ({
+    upload_id: uploadId, file_key: 'v1.m4a', status: 'ready', duration_ms: 12_400, waveform: [10, 80, 40],
+    played_by_me: false, played_by_peer: true, ...overrides,
+  });
+  const files = () => ({
+    sign: vi.fn(async (keys: string[]) => new Map(keys.map((key) => [key, `https://r2/${key}`]))),
+    remove: vi.fn(async () => undefined),
+  });
+  const voiceApp = (repo: ConversationRepository, media = files()) => buildApp({
+    authTokenVerifier: verify,
+    communityEnabled: true,
+    rateLimit: { disabled: true },
+    conversationService: createConversationService(repo, signAvatars, null, null, media),
+  });
+
+  it.each([
+    [{ client_message_id: 'client-0001', kind: 'voice' }],
+    [{ client_message_id: 'client-0001', kind: 'voice', upload_id: 'nope' }],
+    [{ client_message_id: 'client-0001', kind: 'voice', upload_id: uploadId, waveform: [101] }],
+    [{ client_message_id: 'client-0001', kind: 'voice', upload_id: uploadId, waveform: Array(65).fill(1) }],
+  ])('rejects invalid voice payloads %#', async (payload) => {
+    const repo = repository();
+    const response = await voiceApp(repo).inject({ method: 'POST', url, headers, payload });
+    expect(response.statusCode).toBe(400);
+    expect(repo.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends a recording and returns it signed with an old-build body', async () => {
+    const repo = repository({ getMessage: vi.fn(async () => messageRow({ kind: 'voice', body: null, voice: voice() })) });
+    const response = await voiceApp(repo).inject({
+      method: 'POST', url, headers, payload: { client_message_id: 'client-0001', kind: 'voice', upload_id: uploadId, waveform: [10, 80, 40] },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(repo.sendMessage).toHaveBeenCalledWith(me.id, conversationId, expect.objectContaining({ kind: 'voice', upload_id: uploadId, waveform: [10, 80, 40] }));
+    expect(response.json().message).toMatchObject({
+      kind: 'voice', body: '🎤 Sprachnachricht (0:12)',
+      voice: { id: uploadId, url: 'https://r2/v1.m4a', duration_ms: 12_400, waveform: [10, 80, 40], played: true },
+    });
+  });
+
+  it('shows "played" from the viewer side and hides files that are not ready', async () => {
+    const rows = [
+      messageRow({ kind: 'voice', body: null, sender_id: peerId, voice: voice({ played_by_me: false, played_by_peer: true }) }),
+      messageRow({ id: 'cccccccc-cccc-4ccc-8ccc-000000000001', kind: 'voice', body: null, voice: voice({ status: 'deleted', played_by_peer: false }) }),
+    ];
+    const response = await voiceApp(repository({ listMessages: vi.fn(async () => rows) })).inject({ method: 'GET', url, headers });
+    const [fromPeer, mine] = response.json().messages;
+    expect(fromPeer.voice).toMatchObject({ played: false, url: 'https://r2/v1.m4a' });
+    expect(mine.voice).toMatchObject({ played: false, url: null });
+  });
+
+  it('maps unusable recordings to CHAT_VOICE_UNUSABLE', async () => {
+    const repo = repository({ sendMessage: vi.fn(async () => { throw { code: 'GRAUD' }; }) });
+    const response = await voiceApp(repo).inject({
+      method: 'POST', url, headers, payload: { client_message_id: 'client-0001', kind: 'voice', upload_id: uploadId },
+    });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error.code).toBe('CHAT_VOICE_UNUSABLE');
+  });
+
+  it('marks a recording as played; unknown messages answer 404', async () => {
+    const repo = repository();
+    const played = `${url}/${messageId}/played`;
+    expect((await voiceApp(repo).inject({ method: 'POST', url: played, headers })).statusCode).toBe(204);
+    expect(repo.markVoicePlayed).toHaveBeenCalledWith(me.id, conversationId, messageId);
+    expect((await voiceApp(repo).inject({ method: 'POST', url: played })).statusCode).toBe(401);
+    const missing = repository({ markVoicePlayed: vi.fn(async () => { throw { code: 'P0002' }; }) });
+    expect((await voiceApp(missing).inject({ method: 'POST', url: played, headers })).statusCode).toBe(404);
   });
 });

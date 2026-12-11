@@ -24,6 +24,9 @@ const asUser = (id: string) => ({ id, email: null, role: 'authenticated' });
 const noAvatars = async () => new Map<string, string>();
 const MIGRATION = new URL('../../../supabase/migrations/20261222120000_community_chat_images.sql', import.meta.url);
 const ROLLBACK = new URL('../../../docs/community/rollback_community_chat_images.sql', import.meta.url);
+// B5 builds on B4: rolled back first and applied again afterwards.
+const VOICE_MIGRATION = new URL('../../../supabase/migrations/20261223120000_community_voice_messages.sql', import.meta.url);
+const VOICE_ROLLBACK = new URL('../../../docs/community/rollback_community_voice_messages.sql', import.meta.url);
 
 describe('community photos and albums (PostgreSQL)', () => {
   let pool: Pool;
@@ -221,12 +224,14 @@ describe('community photos and albums (PostgreSQL)', () => {
   it('rolls back cleanly and can be applied again', async () => {
     const chat = await direct(userA, userB);
     await sendImages(userA, chat, [await upload(userA)], 'Hallo');
+    await pool.query(await readFile(VOICE_ROLLBACK, 'utf8'));
     await pool.query(await readFile(ROLLBACK, 'utf8'));
     try {
       const gone = await pool.query("select to_regclass('public.community_message_images') as images, (select count(*)::int from public.messages where kind = 'image') as messages");
       expect(gone.rows[0]).toEqual({ images: null, messages: 0 });
     } finally {
       await pool.query(await readFile(MIGRATION, 'utf8'));
+      await pool.query(await readFile(VOICE_MIGRATION, 'utf8'));
     }
   });
 });
