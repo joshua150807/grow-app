@@ -10,27 +10,54 @@ import {
   Alert,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { router } from "expo-router";
-import { Feather } from "@expo/vector-icons";
 
 import { COLORS } from "../../../constants/colors";
 import { s, sv, sf } from "../../../constants/layout";
 import {
   loadAdminFeedbackList,
   deleteAdminFeedback,
+  updateAdminFeedback,
 } from "../services/adminFeedback";
 
 import AdminFeedbackCard from "../components/AdminFeedbackCard";
 import AdminLoadingState from "../components/AdminLoadingState";
 import AdminEmptyState from "../components/AdminEmptyState";
+import AdminFilterChip from "../components/AdminFilterChip";
 import ImageLightboxModal from "../../../components/ImageLightboxModal";
-import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
+import AdminFloatingBackButton from "../components/AdminFloatingBackButton";
+
+const VIEW_TABS = [
+  { key: "technical", label: "Technisch" },
+  { key: "design", label: "Design" },
+  { key: "archived", label: "Archiv" },
+];
+
+const EMPTY_TEXT = {
+  technical: {
+    icon: "inbox",
+    title: "Kein technisches Feedback",
+    text: "Neues Feedback landet automatisch hier.",
+  },
+  design: {
+    icon: "pen-tool",
+    title: "Kein Design-Feedback",
+    text: "Verschiebe Feedback mit „Zu Design“ hierher.",
+  },
+  archived: {
+    icon: "archive",
+    title: "Archiv ist leer",
+    text: "Archiviere erledigtes Feedback, Lob oder Erinnerungen.",
+  },
+};
 
 export default function AdminFeedbackScreen() {
+  const [view, setView] = useState("technical");
   const [feedbacks, setFeedbacks] = useState([]);
+  const [counts, setCounts] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorText, setErrorText] = useState(null);
+  const [busyIds, setBusyIds] = useState(() => new Set());
   const [lightbox, setLightbox] = useState({
     urls: [],
     index: 0,
@@ -38,6 +65,7 @@ export default function AdminFeedbackScreen() {
   });
   const loadRequestIdRef = useRef(0);
   const deletingFeedbackIdsRef = useRef(new Set());
+  const busyIdsRef = useRef(new Set());
 
   const loadFeedbacks = useCallback(async ({ refreshing = false } = {}) => {
     const requestId = loadRequestIdRef.current + 1;
@@ -52,17 +80,18 @@ export default function AdminFeedbackScreen() {
 
       setErrorText(null);
 
-      const list = await loadAdminFeedbackList(100);
+      const list = await loadAdminFeedbackList({ view, limit: 100 });
 
       if (loadRequestIdRef.current !== requestId) return;
 
-      setFeedbacks(list);
+      setFeedbacks(list.items);
+      setCounts(list.counts);
     } catch (error) {
       if (loadRequestIdRef.current !== requestId) return;
 
-      logger.debug("Fehler beim Laden der Admin-Feedbacks:", error);
+      logger.debug("Fehler beim Laden der Admin-Feedbacks:", error?.code ?? error);
 
-      if (String(error.message ?? "").includes("Not allowed")) {
+      if (error?.status === 403) {
         setErrorText("Kein Zugriff auf diese Feedback-Übersicht.");
       } else {
         setErrorText("Feedbacks konnten nicht geladen werden.");
@@ -73,7 +102,46 @@ export default function AdminFeedbackScreen() {
         setIsRefreshing(false);
       }
     }
+  }, [view]);
+
+  const setBusy = useCallback((id, busy) => {
+    if (busy) busyIdsRef.current.add(id);
+    else busyIdsRef.current.delete(id);
+    setBusyIds(new Set(busyIdsRef.current));
   }, []);
+
+  // Moving or archiving takes the feedback out of the current tab right away.
+  const applyTriage = useCallback(async (feedback, changes, targetView) => {
+    if (!feedback?.id || busyIdsRef.current.has(feedback.id)) return;
+    setBusy(feedback.id, true);
+
+    try {
+      await updateAdminFeedback(feedback.id, changes);
+
+      setFeedbacks((current) => current.filter((item) => item.id !== feedback.id));
+      setCounts((current) => current && ({
+        ...current,
+        [view]: Math.max(0, (current[view] ?? 0) - 1),
+        [targetView]: (current[targetView] ?? 0) + 1,
+      }));
+    } catch (error) {
+      logger.debug("Fehler beim Sortieren des Feedbacks:", error?.code ?? error);
+      Alert.alert("Fehler", "Feedback konnte nicht verschoben werden.");
+    } finally {
+      setBusy(feedback.id, false);
+    }
+  }, [setBusy, view]);
+
+  const handleMoveFeedback = useCallback(
+    (feedback, category) => applyTriage(feedback, { category }, category),
+    [applyTriage],
+  );
+
+  const handleArchiveFeedback = useCallback(
+    (feedback, archived) =>
+      applyTriage(feedback, { archived }, archived ? "archived" : feedback.category),
+    [applyTriage],
+  );
 
   const handleDeleteFeedback = useCallback((feedback) => {
     if (!feedback?.id || deletingFeedbackIdsRef.current.has(feedback.id))
@@ -101,6 +169,10 @@ export default function AdminFeedbackScreen() {
               setFeedbacks((prevFeedbacks) =>
                 prevFeedbacks.filter((item) => item.id !== feedback.id),
               );
+              setCounts((current) => current && ({
+                ...current,
+                [view]: Math.max(0, (current[view] ?? 0) - 1),
+              }));
             } catch (error) {
               logger.debug("Fehler beim Löschen des Feedbacks:", error);
 
@@ -112,7 +184,7 @@ export default function AdminFeedbackScreen() {
         },
       ],
     );
-  }, []);
+  }, [view]);
 
   useFocusEffect(
     useCallback(() => {
@@ -124,9 +196,18 @@ export default function AdminFeedbackScreen() {
     }, [loadFeedbacks]),
   );
 
-  if (isLoading) {
+  const handleSelectView = (nextView) => {
+    if (nextView === view) return;
+    setFeedbacks([]);
+    setView(nextView);
+  };
+
+  // Full-screen loader only for the very first load; tab switches keep the header visible.
+  if (isLoading && counts === null) {
     return <AdminLoadingState text="Feedbacks werden geladen..." />;
   }
+
+  const emptyText = EMPTY_TEXT[view];
 
   return (
     <View style={styles.screen}>
@@ -148,14 +229,21 @@ export default function AdminFeedbackScreen() {
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
             <Text style={styles.title}>Feedbacks</Text>
             <Text style={styles.subtitle}>
-              Alle eingegangenen Beta-Feedbacks der Nutzer.
+              Neues Feedback landet unter Technisch. Verschiebe es nach Design
+              oder archiviere Lob und Erinnerungen.
             </Text>
           </View>
         </View>
 
-        <View style={styles.summaryBox}>
-          <Text style={styles.summaryValue}>{feedbacks.length}</Text>
-          <Text style={styles.summaryLabel}>geladene Feedbacks</Text>
+        <View style={styles.tabsRow}>
+          {VIEW_TABS.map((tab) => (
+            <AdminFilterChip
+              key={tab.key}
+              label={`${tab.label} (${counts?.[tab.key] ?? 0})`}
+              active={view === tab.key}
+              onPress={() => handleSelectView(tab.key)}
+            />
+          ))}
         </View>
 
         {errorText && (
@@ -168,11 +256,15 @@ export default function AdminFeedbackScreen() {
           </View>
         )}
 
-        {!errorText && feedbacks.length === 0 && (
+        {!errorText && isLoading && feedbacks.length === 0 && (
+          <Text style={styles.loadingText}>Wird geladen …</Text>
+        )}
+
+        {!errorText && !isLoading && feedbacks.length === 0 && (
           <AdminEmptyState
-            icon="inbox"
-            title="Noch keine Feedbacks"
-            text="Sobald Nutzer Feedback senden, erscheint es hier."
+            icon={emptyText.icon}
+            title={emptyText.title}
+            text={emptyText.text}
           />
         )}
 
@@ -182,6 +274,9 @@ export default function AdminFeedbackScreen() {
               key={feedback.id}
               feedback={feedback}
               onDelete={handleDeleteFeedback}
+              onMove={handleMoveFeedback}
+              onArchive={handleArchiveFeedback}
+              busy={busyIds.has(feedback.id)}
               onOpenImage={(urls, index) =>
                 setLightbox({ urls, index, visible: true })
               }
@@ -248,24 +343,17 @@ const styles = StyleSheet.create({
     lineHeight: sf(20),
     marginTop: sv(6),
   },
-  summaryBox: {
-    borderRadius: s(20),
-    backgroundColor: "rgba(255,255,255,0.045)",
-    borderWidth: 1,
-    borderColor: COLORS.goldBorder,
-    padding: s(18),
+  tabsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: s(8),
     marginBottom: sv(18),
   },
-  summaryValue: {
-    color: COLORS.white,
-    fontSize: sf(34),
-    fontWeight: "900",
-  },
-  summaryLabel: {
+  loadingText: {
     color: COLORS.textSecondary,
     fontSize: sf(14),
-    fontWeight: "700",
-    marginTop: sv(2),
+    textAlign: "center",
+    marginTop: sv(20),
   },
   errorBox: {
     borderRadius: s(16),

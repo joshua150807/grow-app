@@ -11,7 +11,16 @@ import { Feather } from "@expo/vector-icons";
 import { COLORS } from "../../../constants/colors";
 import { s, sv, sf } from "../../../constants/layout";
 
-export default function AdminFeedbackCard({ feedback, onDelete, onOpenImage }) {
+export default function AdminFeedbackCard({
+  feedback,
+  onDelete,
+  onOpenImage,
+  onMove,
+  onArchive,
+  busy = false,
+}) {
+  const isArchived = Boolean(feedback.archivedAt);
+  const otherCategory = feedback.category === "design" ? "technical" : "design";
   const createdAt = formatDate(feedback.createdAt);
 
   return (
@@ -66,6 +75,43 @@ export default function AdminFeedbackCard({ feedback, onDelete, onOpenImage }) {
           </View>
         )}
       </View>
+
+      {(onMove || onArchive) && (
+        <View style={styles.actionsRow}>
+          {onMove && !isArchived && (
+            <Pressable
+              style={({ pressed }) => [styles.actionButton, (pressed || busy) && styles.actionButtonPressed]}
+              onPress={() => onMove(feedback, otherCategory)}
+              disabled={busy}
+              accessibilityRole="button"
+            >
+              <Feather
+                name={otherCategory === "design" ? "pen-tool" : "cpu"}
+                size={s(14)}
+                color={COLORS.softGold}
+              />
+              <Text style={styles.actionText}>
+                {otherCategory === "design" ? "Zu Design" : "Zu Technisch"}
+              </Text>
+            </Pressable>
+          )}
+          {onArchive && (
+            <Pressable
+              style={({ pressed }) => [styles.actionButton, (pressed || busy) && styles.actionButtonPressed]}
+              onPress={() => onArchive(feedback, !isArchived)}
+              disabled={busy}
+              accessibilityRole="button"
+            >
+              <Feather name={isArchived ? "rotate-ccw" : "archive"} size={s(14)} color={COLORS.softGold} />
+              <Text style={styles.actionText}>
+                {isArchived
+                  ? `Wiederherstellen (${feedback.category === "design" ? "Design" : "Technisch"})`
+                  : "Archivieren"}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {onDelete && (
         <Pressable
@@ -156,6 +202,31 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: sf(13),
     fontWeight: "600",
+  },
+  actionsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: s(8),
+    marginTop: sv(14),
+  },
+  actionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: s(6),
+    paddingHorizontal: s(12),
+    paddingVertical: sv(8),
+    borderRadius: s(999),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+    backgroundColor: "rgba(212,175,55,0.08)",
+  },
+  actionButtonPressed: {
+    opacity: 0.6,
+  },
+  actionText: {
+    color: COLORS.softGold,
+    fontSize: sf(13),
+    fontWeight: "800",
   },
   deleteButton: {
     marginTop: sv(14),
