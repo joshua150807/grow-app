@@ -291,6 +291,25 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
 - Tests: `tests/socialPosts.test.ts` (Abschnitt S22e), `tests/socialPosts.integration.test.ts` (echte Datenbank), `apps/mobile/features/social/postLocation.test.cjs`.
 - Gerätetest: Beitrag mit Ort „Gold Gym, Berlin“ teilen → Ort unter dem Namen, antippen öffnet Karten. Bearbeiten → anderen Ort → Fertig; dann ✕ → Fertig → Ort weg. Beitrag ohne Ort wie bisher.
 
+**S22f Story-Erstellung: Abgleich mit Instagram (Design und Bedienung)** (Wunsch 10.12.2026)  ✅ Code fertig – Gerätetest offen. Kein Backend, keine Migration. Foto verschieben/zoomen und „Erstellen“ brauchen `react-native-view-shot` (nativer Build); ohne bleibt es wie bisher.
+- Geprüft: Kamera, Editor, Text-Editor, Sticker-Fach, Ziehen/Löschen, Teilen. Gefunden und behoben:
+  - **Fotos aus der Galerie wurden hart auf 9:16 abgeschnitten** (Querformat verlor die Hälfte). Jetzt: ganzes Foto über einer unscharfen Kopie, mit einem Finger verschieben, mit zwei Fingern zoomen; nahe „füllt die Story“ rastet es ein. Eigene Kamerafotos und Fotos nahe 9:16 füllen die Story sofort. Beim Teilen wird die Fotoebene als 1080×1920-Bild gerendert (ohne Ebenen, die bleiben Daten und werden weiter geprüft), der Viewer zeigt es exakt so. Videos füllen die Story wie bisher.
+  - **„Erstellen“ (Aa) in der Kamera:** Story nur mit Text auf einem Grow-Farbverlauf (7 Verläufe, Werkzeug „Hintergrund“ wechselt). Text-Editor öffnet sofort, Textfarbe passt zum Hintergrund; leer kann sie nicht geteilt werden.
+  - Angetippte/gezogene Ebene kommt nach vorne. Über dem Papierkorb wird sie kleiner und blasser.
+  - Kleine Sticker lassen sich leichter greifen und zoomen (größerer Greifbereich).
+  - Text-Editor: Tippen neben den Text = Fertig.
+  - Sticker-Fach mit **Suche** (Sticker-Namen und deutsche Emoji-Begriffe, z. B. „kaffee“, „herz“), bleibt über der Tastatur.
+  - Kamera: Bedienhinweis verschwindet nach 4 Sekunden statt die Vorschau dauerhaft zu verdecken.
+- Bewusst nicht drin (Grund): **Musik** (Lizenz, S17c) · **GIFs** (externer Dienst mit API-Schlüssel und eigener Moderation) · **Foto-Sticker** und **Textanimationen/weitere Schriften** (neue Ebenen-Typen bzw. Schriften brauchen API-Änderung, eigenes Ticket) · **AR-Effekte, Boomerang, Layout, Freihändig** (eigene Kamera-Features, eigenes Ticket) · **letztes Galeriefoto als Vorschau in der Kamera** (Android: Fotozugriff ist bei uns gesperrt).
+- Tests: `apps/mobile/features/social/storyEditor.test.cjs`.
+- Gerätetest (nativer Build):
+  1. Kamera: Hinweis verschwindet nach ~4 s. „Aa Erstellen“ → Verlauf + Tastatur; Text schreiben; „Hintergrund“ wechselt den Verlauf; leer sind Teilen-Knöpfe ausgegraut; teilen → Viewer zeigt Verlauf + Text.
+  2. Querformat-Foto aus der Galerie → ganz sichtbar mit unscharfem Rand; verschieben, zoomen, fast bildschirmfüllend loslassen → rastet ein. Teilen → Viewer zeigt genau diesen Ausschnitt, Texte an derselben Stelle.
+  3. Kamerafoto → füllt die Story wie bisher.
+  4. Zwei Texte übereinander → hinteren antippen/ziehen → liegt vorn. Auf den Papierkorb ziehen → wird klein und blass, loslassen löscht.
+  5. Text-Editor: neben den Text tippen → übernommen. Sticker-Fach: „kaffee“ → ☕, „umfr“ → Umfrage, „xyz“ → „Nichts gefunden.“
+  6. Alte App-Version mit OTA: Fotos füllen die Story wie bisher, kein „Erstellen“, sonst alles wie vorher.
+
 **Danach noch offen**
 - **Musik** bleibt bei S17c (Lizenz).
 - **Countdown-Erinnerung** („Erinnere mich“) bräuchte Push-Benachrichtigungen zum Endzeitpunkt – eigenes Ticket.

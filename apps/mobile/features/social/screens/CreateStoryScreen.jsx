@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -34,8 +33,8 @@ import {
   SliderComposer,
 } from '../components/StoryMoreComposers';
 import { StoryCaption } from '../components/StoryOverlayLayer';
-import PostVideo from '../components/PostVideo';
 import StoryCamera from '../components/StoryCamera';
+import StoryMediaLayer from '../components/StoryMediaLayer';
 import StoryEditorToolbar from '../components/StoryEditorToolbar';
 import StoryShareSheet from '../components/StoryShareSheet';
 import StoryStickerTray from '../components/StoryStickerTray';
@@ -43,6 +42,7 @@ import StoryTextEditor from '../components/StoryTextEditor';
 import { pickerNeedsBase64 } from '../services/mediaUpload';
 import { deleteMediaUpload } from '../services/postApi';
 import { savePhotoFromView, saveVideo } from '../services/saveStory';
+import { canRenderStory, renderStoryMedia } from '../services/storyRender';
 import { createStory } from '../services/storyApi';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import {
@@ -70,6 +70,16 @@ import {
 } from '../utils/storyState';
 import { undoStroke } from '../utils/drawing';
 import { canDraw, canSave, canUseCamera } from '../utils/nativeCapabilities';
+import {
+  canvasAsset,
+  canvasTextColor,
+  coverTransform,
+  defaultTransform,
+  isCanvasAsset,
+  needsRender,
+  nextGradient,
+  transformSignature,
+} from '../utils/storyMedia';
 
 const BOTTOM_BAR = sv(66);
 const NO_GUIDES = { x: false, y: false };
@@ -85,6 +95,9 @@ const NO_GUIDES = { x: false, y: false };
  * on the right (more behind the chevron), tap the story to write, centre guides with snapping,
  * bin at the bottom while dragging, share via "Deine Story" / "Enge Freunde" or the arrow sheet.
  * Every full-screen panel sits below the status bar (safe area); nothing hides behind the notch.
+ * S22f: photos that are not 9:16 are shown whole over a blurred copy and can be moved and zoomed
+ * (rendered to 1080×1920 on share); "Erstellen" in the camera starts a text-only story on a
+ * gradient; layers come to the front when touched and shrink over the bin.
  */
 export default function CreateStoryScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -106,6 +119,9 @@ export default function CreateStoryScreen() {
   const [capturing, setCapturing] = useState(false);
   const [drawAvailable] = useState(() => canDraw());
   const [cameraAvailable] = useState(() => canUseCamera());
+  const [renderAvailable] = useState(() => canRenderStory());
+  const [transform, setTransform] = useState(null);
+  const mediaRef = useRef(null);
   const insets = useSafeAreaInsets();
   const { avatarUrl, username } = useProfile();
   const boxRef = useRef(null);
@@ -138,12 +154,15 @@ export default function CreateStoryScreen() {
     }
     dropUpload();
     setAsset(picked);
-  }, [dropUpload]);
+    // Without view-shot the photo cannot be rendered, so it fills the story like before.
+    setTransform(renderAvailable ? defaultTransform(picked) : coverTransform(picked));
+  }, [dropUpload, renderAvailable]);
 
   /** Back to the camera with an empty editor (S17a). */
   const backToCamera = useCallback(() => {
     dropUpload();
     setAsset(null);
+    setTransform(null);
     setOverlays([]);
     setStrokes([]);
     setCaption('');
@@ -230,7 +249,14 @@ export default function CreateStoryScreen() {
 
   const dragState = useCallback((id, active) => {
     setDragging(active ? id : null);
-    if (active) return;
+    if (active) {
+      // The touched layer comes to the front, like in the big story apps.
+      setOverlays((list) => {
+        const index = list.findIndex((overlay) => overlay.id === id);
+        return index < 0 || index === list.length - 1 ? list : [...list.slice(0, index), ...list.slice(index + 1), list[index]];
+      });
+      return;
+    }
     guidesRef.current = NO_GUIDES;
     setGuides(NO_GUIDES);
     // Dropped on the bin at the bottom centre: remove the layer.
@@ -244,12 +270,21 @@ export default function CreateStoryScreen() {
   const overBin = isOverBin(dragged);
   useEffect(() => { if (overBin) void triggerHaptic(HAPTIC_TYPE.medium); }, [overBin]);
 
-  const openTextEditor = useCallback((overlay = null) => {
+  const openTextEditor = useCallback((overlay = null, base = asset) => {
     setToolsOpen(false);
     setEditing(overlay
       ? { align: 'center', scale: 1, ...overlay }
-      : { id: null, type: 'text', text: '', color: '#FFFFFF', font: 'classic', background: 'none', align: 'center', scale: 1 });
-  }, []);
+      : { id: null, type: 'text', text: '', color: isCanvasAsset(base) ? canvasTextColor(base) : '#FFFFFF', font: 'classic', background: 'none', align: 'center', scale: 1 });
+  }, [asset]);
+
+  /** S22f: "Erstellen" — a story without photo: gradient background, straight into writing. */
+  const startCanvas = useCallback(() => {
+    const canvas = canvasAsset(0);
+    dropUpload();
+    setAsset(canvas);
+    setTransform(null);
+    openTextEditor(null, canvas);
+  }, [dropUpload, openTextEditor]);
 
   const addEmoji = useCallback((emoji) => {
     setTrayOpen(false);
@@ -349,9 +384,16 @@ export default function CreateStoryScreen() {
     setToolsOpen(false);
     setBusy(true);
     try {
+      // S22f: a moved/zoomed photo or a text-only story is rendered first; the upload is cached per look.
+      const canvas = isCanvasAsset(asset);
+      const render = canvas || (!isVideoAsset(asset) && renderAvailable && needsRender(transform, asset));
+      const signature = canvas ? `canvas:${asset.gradient}` : render ? transformSignature(transform) : 'raw';
+      if (uploadRef.current && uploadRef.current.signature !== signature) dropUpload();
       if (!uploadRef.current) {
         setStep('upload');
-        uploadRef.current = await uploadMedia(asset, { purpose: 'story', onStep: (value) => setStep(value) });
+        const source = render ? await renderStoryMedia(mediaRef) : asset;
+        const upload = await uploadMedia(source, { purpose: 'story', onStep: (value) => setStep(value) });
+        uploadRef.current = { ...upload, signature };
       }
       setStep('publish');
       const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(allOverlays()), audience });
@@ -370,12 +412,14 @@ export default function CreateStoryScreen() {
         setStrokes([]);
         setCaption('');
       }
-      Alert.alert('Story nicht geteilt', getCommunityErrorMessage(err, 'Die Story konnte nicht geteilt werden. Bitte versuch es erneut.'));
+      Alert.alert('Story nicht geteilt', err?.code === 'STORY_RENDER_FAILED'
+        ? err.message
+        : getCommunityErrorMessage(err, 'Die Story konnte nicht geteilt werden. Bitte versuch es erneut.'));
     } finally {
       setBusy(false);
       setStep(null);
     }
-  }, [allOverlays, asset, busy]);
+  }, [allOverlays, asset, busy, dropUpload, renderAvailable, transform]);
 
   const close = useCallback(() => {
     if (busy) return;
@@ -395,6 +439,7 @@ export default function CreateStoryScreen() {
         onPickLibrary={() => { void choose('library'); }}
         onClose={() => router.back()}
         onSwitchToPost={() => router.replace('/social/create-post')}
+        onCreate={renderAvailable ? startCanvas : undefined}
       />
     );
   }
@@ -424,12 +469,16 @@ export default function CreateStoryScreen() {
   }
 
   const video = isVideoAsset(asset);
+  const canvas = isCanvasAsset(asset);
   const full = layerCount >= MAX_STORY_OVERLAYS;
+  // A text-only story needs something on it before it can be shared.
+  const shareBlocked = busy || (canvas && layerCount === 0);
   const chrome = !dragging && !brush && !capturing && !busy;
   const runTool = (action) => () => { setToolsOpen(false); action(); };
   const tools = [
     { key: 'text', label: 'Text', text: 'Aa', onPress: () => openTextEditor(), disabled: busy || full },
     { key: 'sticker', label: 'Sticker', icon: 'happy-outline', onPress: runTool(() => setTrayOpen(true)), disabled: busy || full },
+    canvas ? { key: 'background', label: 'Hintergrund', icon: 'color-palette-outline', onPress: () => { setAsset(nextGradient); void triggerHaptic(HAPTIC_TYPE.selection); }, disabled: busy } : null,
     drawAvailable ? { key: 'draw', label: 'Zeichnen', icon: 'brush-outline', onPress: runTool(startDrawing), disabled: busy || (!strokes.length && full) } : null,
     canSave(video ? 'video' : 'image') ? { key: 'save', label: 'Speichern', icon: 'download-outline', onPress: runTool(saveToDevice), disabled: busy, busy: saving } : null,
     { key: 'media', label: 'Anderes Foto/Video', icon: 'images-outline', onPress: runTool(() => { void choose('library'); }), disabled: busy },
@@ -443,18 +492,19 @@ export default function CreateStoryScreen() {
       <View style={{ height: insets.top }} />
       <View style={[styles.stage, { width: boxWidth, height: boxHeight }]}>
         <View ref={boxRef} collapsable={false} style={[styles.box, { width: boxWidth, height: boxHeight }]}>
-          {video ? (
-            <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={boxWidth} height={boxHeight} playing={!busy} />
-          ) : (
-            <Image source={{ uri: asset.uri }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
-          )}
-          {/* Tap on the story (not on a layer) to write, like the big story apps. */}
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => openTextEditor()}
-            disabled={busy || full || Boolean(brush)}
-            accessibilityRole="button"
-            accessibilityLabel="Tippen, um Text zu schreiben"
+          {/* Tap on the story (not on a layer) to write; drag/pinch moves and zooms a photo (S22f). */}
+          <StoryMediaLayer
+            ref={mediaRef}
+            asset={asset}
+            transform={transform}
+            onTransform={setTransform}
+            adjustable={renderAvailable && !video && !canvas && !busy && !brush && !capturing}
+            width={boxWidth}
+            height={boxHeight}
+            playing={!busy}
+            onTap={() => openTextEditor()}
+            tapDisabled={busy || full || Boolean(brush)}
+            placeholder={canvas && layerCount === 0 && !editing && !capturing ? 'Tippen, um zu schreiben' : null}
           />
           {strokes.length ? <StoryDrawingLayer strokes={strokes} width={boxWidth} height={boxHeight} /> : null}
           {caption && composer?.type !== 'caption' ? <StoryCaption text={caption} boxWidth={boxWidth} /> : null}
@@ -478,6 +528,7 @@ export default function CreateStoryScreen() {
               width={boxWidth}
               height={boxHeight}
               onChange={(patch) => moveLayer(overlay.id, patch)}
+              overBin={dragging === overlay.id && overBin}
               onTap={() => tapOverlay(overlay)}
               onDragState={(active) => dragState(overlay.id, active)}
             />
@@ -524,8 +575,8 @@ export default function CreateStoryScreen() {
       <View style={[styles.bottomBar, { height: BOTTOM_BAR, marginBottom: insets.bottom }, (dragging || brush) && styles.hidden]}>
         <Pressable
           onPress={() => share('everyone')}
-          disabled={busy}
-          style={({ pressed }) => [styles.audience, (pressed || busy) && styles.pressed]}
+          disabled={shareBlocked}
+          style={({ pressed }) => [styles.audience, (pressed || shareBlocked) && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="In deiner Story teilen"
         >
@@ -535,8 +586,8 @@ export default function CreateStoryScreen() {
         <Pressable
           onPress={() => share('close_friends')}
           onLongPress={() => router.push('/social/close-friends')}
-          disabled={busy}
-          style={({ pressed }) => [styles.audience, (pressed || busy) && styles.pressed]}
+          disabled={shareBlocked}
+          style={({ pressed }) => [styles.audience, (pressed || shareBlocked) && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Nur mit engen Freunden teilen"
           accessibilityHint="Lange drücken, um die Liste zu bearbeiten"
@@ -546,8 +597,8 @@ export default function CreateStoryScreen() {
         </Pressable>
         <Pressable
           onPress={() => setShareOpen(true)}
-          disabled={busy}
-          style={({ pressed }) => [styles.send, (pressed || busy) && styles.pressed]}
+          disabled={shareBlocked}
+          style={({ pressed }) => [styles.send, (pressed || shareBlocked) && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Teilen-Optionen"
         >

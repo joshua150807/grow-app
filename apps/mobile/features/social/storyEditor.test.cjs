@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const test = require('node:test');
+const { loadModule } = require('../community/testUtils/loadModule.cjs');
+
+const media = loadModule(path.resolve(__dirname, './utils/storyMedia.js'));
+const drawing = loadModule(path.resolve(__dirname, './utils/drawing.js'));
+const state = loadModule(path.resolve(__dirname, './utils/storyState.js'), { './drawing': drawing });
+
+const close = (a, b) => Math.abs(a - b) < 1e-9;
+
+test('S22f: gallery photos are shown whole, camera shots and 9:16 photos fill the story', () => {
+  const landscape = { width: 4000, height: 3000 };
+  assert.deepEqual(media.defaultTransform(landscape), { scale: 1, tx: 0, ty: 0 });
+  assert.ok(close(media.coverScale(landscape), (4 / 3) / (9 / 16)));
+  assert.deepEqual(media.defaultTransform({ ...landscape, source: 'camera' }), media.coverTransform(landscape));
+  const nearlyStory = { width: 1080, height: 1800 };
+  assert.deepEqual(media.defaultTransform(nearlyStory), media.coverTransform(nearlyStory));
+  assert.equal(media.needsRender(media.defaultTransform(landscape), landscape), true);
+  assert.equal(media.needsRender(media.coverTransform(landscape), landscape), false);
+  assert.equal(media.coverScale({ width: 1080, height: 1920 }), 1);
+});
+
+test('S22f: media rect, pan and pinch stay within sensible limits', () => {
+  const photo = { width: 3000, height: 3000 };
+  const rect = media.mediaRect({ scale: 1, tx: 0, ty: 0 }, photo, 360, 640);
+  assert.deepEqual(rect, { x: 0, y: 140, width: 360, height: 360 });
+  const moved = media.panTransform({ scale: 1, tx: 0, ty: 0 }, 36, -64, 360, 640, photo);
+  assert.ok(close(moved.tx, 0.1) && close(moved.ty, -0.1));
+  const far = media.panTransform({ scale: 1, tx: 0, ty: 0 }, 9999, 9999, 360, 640, photo);
+  assert.deepEqual([far.tx, far.ty], [0.5, 0.5]);
+  assert.equal(media.pinchTransform({ scale: 1, tx: 0, ty: 0 }, 0.1, photo).scale, media.MIN_MEDIA_SCALE);
+  const max = media.coverScale(photo) * media.MAX_MEDIA_ZOOM;
+  assert.ok(close(media.pinchTransform({ scale: 1, tx: 0, ty: 0 }, 100, photo).scale, max));
+  // Ending a pinch close to "fills the story" snaps onto it.
+  const cover = media.coverTransform(photo);
+  assert.deepEqual(media.snapToCover({ scale: cover.scale * 1.03, tx: 0.01, ty: -0.01 }, photo), cover);
+  const kept = { scale: cover.scale * 1.3, tx: 0.2, ty: 0 };
+  assert.equal(media.snapToCover(kept, photo), kept);
+  assert.notEqual(media.transformSignature(kept), media.transformSignature(cover));
+  assert.equal(media.transformSignature(null), 'none');
+});
+
+test('S22f: text-only stories cycle Grow gradients and pick readable text', () => {
+  const canvas = media.canvasAsset(0);
+  assert.equal(media.isCanvasAsset(canvas), true);
+  assert.equal(media.isCanvasAsset({ uri: 'x' }), false);
+  assert.deepEqual([canvas.width, canvas.height], [1080, 1920]);
+  let current = canvas;
+  for (let index = 0; index < media.CANVAS_GRADIENTS.length; index += 1) current = media.nextGradient(current);
+  assert.equal(current.gradient, 0);
+  assert.equal(media.canvasAsset(-1).gradient, media.CANVAS_GRADIENTS.length - 1);
+  assert.equal(media.canvasTextColor(media.canvasAsset(0)), '#FFFFFF');
+  const light = media.CANVAS_GRADIENTS.findIndex(([top]) => top === '#F4E7C5');
+  assert.equal(media.canvasTextColor(media.canvasAsset(light)), '#111111');
+  assert.ok(state.TEXT_COLORS.includes('#111111'));
+});
+
+test('S22f: rendering the media layer uses view-shot at 1080×1920', async () => {
+  const calls = [];
+  const render = loadModule(path.resolve(__dirname, './services/storyRender.js'), {
+    '../utils/nativeCapabilities': { loadViewShot: () => null },
+    '../utils/storyMedia': media,
+    './mediaUpload': { pickerNeedsBase64: () => false },
+  });
+  const viewShot = { captureRef: async (ref, options) => { calls.push(options); return options.result === 'base64' ? 'QUJD' : 'file:///tmp/story.jpg'; } };
+  const asset = await render.renderStoryMedia({ current: {} }, { viewShot, needsBase64: false });
+  assert.deepEqual(calls, [{ format: 'jpg', quality: 0.92, width: 1080, height: 1920, result: 'tmpfile' }]);
+  assert.deepEqual(asset, { uri: 'file:///tmp/story.jpg', width: 1080, height: 1920, type: 'image', mimeType: 'image/jpeg', fileName: 'grow-story.jpg' });
+  const withBase64 = await render.renderStoryMedia({ current: {} }, { viewShot, needsBase64: true });
+  assert.equal(withBase64.base64, 'QUJD');
+  assert.equal(render.canRenderStory(viewShot), true);
+  assert.equal(render.canRenderStory(null), false);
+  await assert.rejects(render.renderStoryMedia({ current: null }, { viewShot }), { code: 'STORY_RENDER_FAILED' });
+  await assert.rejects(render.renderStoryMedia({ current: {} }, { viewShot: { captureRef: async () => { throw new Error('x'); } } }), { code: 'STORY_RENDER_FAILED' });
+});
+
+test('S22f: sticker search finds sticker names and German emoji words', () => {
+  const tiles = [{ type: 'poll', label: 'Umfrage', keywords: 'abstimmung' }, { type: 'location', label: 'Standort', keywords: 'ort' }];
+  assert.deepEqual(state.searchStickers('', tiles).emojis, state.STORY_EMOJIS);
+  assert.deepEqual(state.searchStickers('abstimm', tiles).tiles.map((tile) => tile.type), ['poll']);
+  assert.deepEqual(state.searchStickers('STAND', tiles).tiles.map((tile) => tile.type), ['location']);
+  assert.deepEqual(state.searchStickers('kaffee', tiles).emojis, ['☕']);
+  assert.ok(state.searchStickers('herz', tiles).emojis.includes('❤️'));
+  assert.deepEqual(state.searchStickers('🔥', tiles).emojis, ['🔥']);
+  assert.deepEqual(state.searchStickers('xyz', tiles), { tiles: [], emojis: [] });
+  for (const emoji of state.STORY_EMOJIS) assert.ok(state.EMOJI_KEYWORDS[emoji], `keywords for ${emoji}`);
+});

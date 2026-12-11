@@ -9,7 +9,11 @@ import { OverlayContent } from './StoryOverlayLayer';
  * One editor layer (S12): drag with one finger, pinch to scale, twist to rotate, tap to edit.
  * Gestures run on the JS thread (runOnJS) and write the layer data directly; no pixels are baked.
  */
-export default function DraggableOverlay({ overlay, width, height, onChange, onTap, onDragState }) {
+// S22f: small stickers are hard to pinch; the gestures start a bit outside the layer, too.
+const HIT_SLOP = { horizontal: 24, vertical: 24 };
+
+/** `overBin`: the layer is dragged over the bin; it shrinks and fades like in the big story apps. */
+export default function DraggableOverlay({ overlay, width, height, onChange, onTap, onDragState, overBin = false }) {
   // Separate start values: a pinch starting mid-drag must not reset the drag origin.
   const startPosition = useRef({ x: overlay.x, y: overlay.y });
   const startScale = useRef(overlay.scale);
@@ -17,6 +21,7 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
 
   const pan = Gesture.Pan()
     .runOnJS(true)
+    .hitSlop(HIT_SLOP)
     .onStart(() => { startPosition.current = { x: overlay.x, y: overlay.y }; onDragState?.(true); })
     .onUpdate((event) => {
       onChange({
@@ -28,11 +33,13 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
 
   const pinch = Gesture.Pinch()
     .runOnJS(true)
+    .hitSlop(HIT_SLOP)
     .onStart(() => { startScale.current = overlay.scale; })
     .onUpdate((event) => onChange({ scale: clampScale(startScale.current * event.scale) }));
 
   const rotate = Gesture.Rotation()
     .runOnJS(true)
+    .hitSlop(HIT_SLOP)
     .onStart(() => { startRotation.current = overlay.rotation; })
     .onUpdate((event) => onChange({ rotation: normalizeRotation(startRotation.current + (event.rotation * 180) / Math.PI) }));
 
@@ -43,7 +50,7 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
   return (
     <View style={[styles.anchor, { left: overlay.x * width - width * 0.45, top: overlay.y * height, width: width * 0.9 }]} pointerEvents="box-none">
       <GestureDetector gesture={gesture}>
-        <View style={[styles.hit, { transform: [{ scale: overlay.scale }, { rotate: `${overlay.rotation}deg` }] }]}>
+        <View style={[styles.hit, overBin && styles.overBin, { transform: [{ scale: overlay.scale * (overBin ? 0.55 : 1) }, { rotate: `${overlay.rotation}deg` }] }]}>
           <OverlayContent overlay={overlay} boxWidth={width} />
         </View>
       </GestureDetector>
@@ -54,4 +61,5 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
 const styles = StyleSheet.create({
   anchor: { position: 'absolute', height: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   hit: { padding: 8 },
+  overBin: { opacity: 0.6 },
 });

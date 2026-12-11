@@ -39,6 +39,29 @@ export const STORY_EMOJIS = [
   '😍', '🥳', '😎', '🤩', '🥹', '😅', '🤔', '😤', '🙏', '💯', '⚡', '🚀', '🌱', '🌞', '🌙', '🏆',
   '🥇', '📈', '🧠', '💡', '📚', '☕', '🍎', '🥑', '🚴', '🏊', '⚽', '🎵', '📍', '🎉', '💚', '👀',
 ];
+/** S22f: German search words for the sticker tray search (emoji → words). */
+export const EMOJI_KEYWORDS = {
+  '🔥': 'feuer heiß fire', '💪': 'stark muskel kraft', '🏋️': 'gym hantel training gewichte', '🏃': 'laufen joggen rennen',
+  '🧘': 'yoga meditation ruhe', '🥗': 'salat essen gesund', '💧': 'wasser trinken', '😴': 'schlaf müde', '✅': 'erledigt haken done',
+  '🎯': 'ziel fokus', '🙌': 'hände jubel yeah', '❤️': 'herz liebe rot', '😂': 'lachen lustig', '😮': 'wow staunen', '👏': 'klatschen applaus',
+  '⭐': 'stern', '😍': 'verliebt herzaugen', '🥳': 'party feiern', '😎': 'cool sonnenbrille', '🤩': 'begeistert stern', '🥹': 'gerührt rührend',
+  '😅': 'puh schweiß', '🤔': 'denken hmm', '😤': 'entschlossen wütend', '🙏': 'danke bitte beten', '💯': 'hundert perfekt', '⚡': 'blitz energie',
+  '🚀': 'rakete start', '🌱': 'wachsen pflanze grow', '🌞': 'sonne morgen', '🌙': 'mond nacht', '🏆': 'pokal sieg gewinnen',
+  '🥇': 'gold medaille erster', '📈': 'fortschritt wachstum chart', '🧠': 'gehirn kopf lernen', '💡': 'idee licht', '📚': 'bücher lesen lernen',
+  '☕': 'kaffee', '🍎': 'apfel obst', '🥑': 'avocado', '🚴': 'fahrrad rad', '🏊': 'schwimmen', '⚽': 'fußball sport', '🎵': 'musik note',
+  '📍': 'ort pin standort', '🎉': 'party konfetti feiern', '💚': 'herz grün', '👀': 'augen schauen',
+};
+
+/** Sticker types and emojis matching a search (labels and words, case-insensitive). */
+export function searchStickers(query, tiles, emojis = STORY_EMOJIS) {
+  const term = `${query ?? ''}`.trim().toLowerCase();
+  if (!term) return { tiles, emojis };
+  return {
+    tiles: tiles.filter((tile) => `${tile.label} ${tile.keywords ?? ''}`.toLowerCase().includes(term)),
+    emojis: emojis.filter((emoji) => emoji === term || (EMOJI_KEYWORDS[emoji] ?? '').includes(term)),
+  };
+}
+
 /** Text size in the editor (overlay scale). */
 export const MIN_TEXT_SCALE = 0.6;
 export const MAX_TEXT_SCALE = 2.6;

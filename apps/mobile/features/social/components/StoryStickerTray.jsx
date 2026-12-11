@@ -1,39 +1,61 @@
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
-import { STORY_EMOJIS, timeLabel } from '../utils/storyState';
+import { searchStickers, timeLabel } from '../utils/storyState';
 
 /**
  * Sticker sheet of the story editor: sticker tiles that look like the sticker they add, then emojis.
  * `onSticker(type)` for every sticker type (S17b, S22b), `onEmoji(emoji)` for an emoji.
+ * S22f: search field on top (sticker names and German emoji words).
  */
 export default function StoryStickerTray({ onClose, onSticker, onEmoji }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const [query, setQuery] = useState('');
   const tiles = [
-    { type: 'time', label: 'Uhrzeit', content: <Text style={styles.timeTile}>{timeLabel()}</Text> },
-    { type: 'mention', label: '@Erwähnung', content: <Text style={styles.tileGold}>@ERWÄHNUNG</Text> },
-    { type: 'poll', label: 'Umfrage', content: <TileWithIcon icon="stats-chart" text="UMFRAGE" /> },
-    { type: 'question', label: 'Frage', content: <TileWithIcon icon="help-circle" text="FRAGEN" /> },
-    { type: 'location', label: 'Standort', content: <TileWithIcon icon="location-sharp" text="STANDORT" /> },
-    { type: 'link', label: 'Link', content: <TileWithIcon icon="link" text="LINK" /> },
-    { type: 'hashtag', label: 'Hashtag', content: <Text style={styles.tileGold}>#HASHTAG</Text> },
-    { type: 'quiz', label: 'Quiz', content: <TileWithIcon icon="school" text="QUIZ" /> },
-    { type: 'slider', label: 'Emoji-Regler', content: <Text style={styles.sliderTile}>😍 ━━━</Text> },
-    { type: 'countdown', label: 'Countdown', content: <TileWithIcon icon="hourglass" text="COUNTDOWN" /> },
+    { type: 'time', label: 'Uhrzeit', keywords: 'zeit time', content: <Text style={styles.timeTile}>{timeLabel()}</Text> },
+    { type: 'mention', label: '@Erwähnung', keywords: 'person markieren erwähnen', content: <Text style={styles.tileGold}>@ERWÄHNUNG</Text> },
+    { type: 'poll', label: 'Umfrage', keywords: 'abstimmung poll', content: <TileWithIcon icon="stats-chart" text="UMFRAGE" /> },
+    { type: 'question', label: 'Frage', keywords: 'fragen antwort', content: <TileWithIcon icon="help-circle" text="FRAGEN" /> },
+    { type: 'location', label: 'Standort', keywords: 'ort platz location', content: <TileWithIcon icon="location-sharp" text="STANDORT" /> },
+    { type: 'link', label: 'Link', keywords: 'url webseite', content: <TileWithIcon icon="link" text="LINK" /> },
+    { type: 'hashtag', label: 'Hashtag', keywords: '#', content: <Text style={styles.tileGold}>#HASHTAG</Text> },
+    { type: 'quiz', label: 'Quiz', keywords: 'rätsel frage', content: <TileWithIcon icon="school" text="QUIZ" /> },
+    { type: 'slider', label: 'Emoji-Regler', keywords: 'slider bewertung', content: <Text style={styles.sliderTile}>😍 ━━━</Text> },
+    { type: 'countdown', label: 'Countdown', keywords: 'timer datum termin', content: <TileWithIcon icon="hourglass" text="COUNTDOWN" /> },
   ];
+  const found = searchStickers(query, tiles);
 
   return (
-    <View style={styles.backdrop}>
+    <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Sticker schließen" />
       <View style={[styles.sheet, { maxHeight: height * 0.72, paddingBottom: insets.bottom + sv(8) }]}>
         <View style={styles.handle} />
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.search}>
+          <Ionicons name="search" size={s(16)} color="rgba(255,255,255,0.6)" />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Suchen"
+            placeholderTextColor="rgba(255,255,255,0.5)"
+            style={styles.searchInput}
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Sticker suchen"
+          />
+          {query ? (
+            <Pressable onPress={() => setQuery('')} hitSlop={s(8)} accessibilityRole="button" accessibilityLabel="Suche löschen">
+              <Ionicons name="close-circle" size={s(16)} color="rgba(255,255,255,0.6)" />
+            </Pressable>
+          ) : null}
+        </View>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <View style={styles.tiles}>
-            {tiles.map((tile) => (
+            {found.tiles.map((tile) => (
               <Pressable
                 key={tile.type}
                 onPress={() => onSticker(tile.type)}
@@ -45,9 +67,10 @@ export default function StoryStickerTray({ onClose, onSticker, onEmoji }) {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.section}>Emojis</Text>
+          {found.emojis.length ? <Text style={styles.section}>Emojis</Text> : null}
+          {!found.tiles.length && !found.emojis.length ? <Text style={styles.empty}>Nichts gefunden.</Text> : null}
           <View style={styles.emojis}>
-            {STORY_EMOJIS.map((emoji) => (
+            {found.emojis.map((emoji) => (
               <Pressable
                 key={emoji}
                 onPress={() => onEmoji(emoji)}
@@ -61,7 +84,7 @@ export default function StoryStickerTray({ onClose, onSticker, onEmoji }) {
           </View>
         </ScrollView>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -79,6 +102,12 @@ const styles = StyleSheet.create({
   sheet: { backgroundColor: 'rgba(28,28,30,0.97)', borderTopLeftRadius: s(22), borderTopRightRadius: s(22) },
   handle: { alignSelf: 'center', width: s(40), height: s(5), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.35)', marginVertical: sv(10) },
   content: { paddingHorizontal: s(14), paddingBottom: sv(12) },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: s(8), marginHorizontal: s(14), marginBottom: sv(14),
+    height: s(38), borderRadius: s(12), paddingHorizontal: s(12), backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  searchInput: { flex: 1, color: COLORS.white, fontSize: sf(15), paddingVertical: 0 },
+  empty: { color: COLORS.textDim, fontSize: sf(14), textAlign: 'center', marginTop: sv(16) },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', rowGap: sv(14) },
   tileCell: { width: '33.33%', alignItems: 'center' },
   tile: {

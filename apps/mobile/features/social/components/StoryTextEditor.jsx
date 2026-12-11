@@ -38,7 +38,9 @@ export default function StoryTextEditor({ value, boxWidth, onChange, onDone }) {
       style={[styles.screen, { paddingTop: insets.top + sv(8) }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.top}>
+      {/* S22f: tapping next to the text finishes, like in the big story apps. */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={onDone} accessibilityLabel="Fertig" accessibilityRole="button" />
+      <View style={styles.top} pointerEvents="box-none">
         <View style={styles.topTools}>
           <Pressable
             onPress={() => set({ align: next(TEXT_ALIGNS, value.align ?? 'center') })}
@@ -78,9 +80,9 @@ export default function StoryTextEditor({ value, boxWidth, onChange, onDone }) {
         </Pressable>
       </View>
 
-      <View style={styles.body}>
+      <View style={styles.body} pointerEvents="box-none">
         <SizeSlider value={textScaleToSlider(scale)} onChange={(position) => set({ scale: sliderToTextScale(position) })} />
-        <View style={styles.inputWrap}>
+        <View style={styles.inputWrap} pointerEvents="box-none">
           <TextInput
             value={value.text}
             onChangeText={(text) => set({ text })}
