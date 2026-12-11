@@ -26,6 +26,8 @@ const MIGRATION = new URL('../../../supabase/migrations/20261222120000_community
 const ROLLBACK = new URL('../../../docs/community/rollback_community_chat_images.sql', import.meta.url);
 // B5 builds on B4: rolled back first and applied again afterwards.
 const VOICE_MIGRATION = new URL('../../../supabase/migrations/20261223120000_community_voice_messages.sql', import.meta.url);
+const GIF_MIGRATION = new URL('../../../supabase/migrations/20261224120000_community_chat_gifs.sql', import.meta.url);
+const GIF_ROLLBACK = new URL('../../../docs/community/rollback_community_chat_gifs.sql', import.meta.url);
 const VOICE_ROLLBACK = new URL('../../../docs/community/rollback_community_voice_messages.sql', import.meta.url);
 
 describe('community photos and albums (PostgreSQL)', () => {
@@ -224,6 +226,7 @@ describe('community photos and albums (PostgreSQL)', () => {
   it('rolls back cleanly and can be applied again', async () => {
     const chat = await direct(userA, userB);
     await sendImages(userA, chat, [await upload(userA)], 'Hallo');
+    await pool.query(await readFile(GIF_ROLLBACK, 'utf8'));
     await pool.query(await readFile(VOICE_ROLLBACK, 'utf8'));
     await pool.query(await readFile(ROLLBACK, 'utf8'));
     try {
@@ -232,6 +235,7 @@ describe('community photos and albums (PostgreSQL)', () => {
     } finally {
       await pool.query(await readFile(MIGRATION, 'utf8'));
       await pool.query(await readFile(VOICE_MIGRATION, 'utf8'));
+      await pool.query(await readFile(GIF_MIGRATION, 'utf8'));
     }
   });
 });

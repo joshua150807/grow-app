@@ -9,7 +9,7 @@ export type MessagePushRecipient = PushRecipient & { username?: string | null; n
 
 export type MessagePushContext = {
   id: string;
-  kind: 'text' | 'video_share' | 'post_share' | 'story_reply' | 'image' | 'voice';
+  kind: 'text' | 'video_share' | 'post_share' | 'story_reply' | 'image' | 'voice' | 'gif';
   body: string | null;
   /** B4: photos of an image message. */
   image_count?: number | null;
@@ -113,7 +113,7 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
         left join public.messages as quoted on quoted.id = message.reply_to_id
         where message.id = $1
           and message.deleted_at is null
-          and message.kind in ('text', 'video_share', 'post_share', 'story_reply', 'image', 'voice')
+          and message.kind in ('text', 'video_share', 'post_share', 'story_reply', 'image', 'voice', 'gif')
           and message.sender_id is not null
       `, [messageId]);
       return result.rows[0] ?? null;

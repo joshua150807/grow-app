@@ -29,6 +29,7 @@ export const LATER_COMMUNITY_MIGRATIONS = [
   '20261221120000_community_chat_states.sql',
   '20261222120000_community_chat_images.sql',
   '20261223120000_community_voice_messages.sql',
+  '20261224120000_community_chat_gifs.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */
@@ -96,7 +97,7 @@ const TEARDOWN_SQL = `
   drop table if exists public.follows, public.social_profile_settings cascade;
   drop table if exists public.post_comments, public.post_likes, public.post_media, public.posts cascade;
   drop table if exists public.moderation_checks, public.social_media_uploads cascade;
-  drop table if exists public.community_voice_plays, public.community_message_voice cascade;
+  drop table if exists public.community_message_gifs, public.community_voice_plays, public.community_message_voice cascade;
   drop table if exists public.community_message_images, public.community_chat_states cascade;
   drop table if exists public.community_member_preferences, public.community_pinned_messages, public.community_message_edits cascade;
   drop table if exists public.community_hidden_messages, public.community_message_reactions cascade;

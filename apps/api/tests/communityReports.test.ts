@@ -303,3 +303,20 @@ describe('B4: reported photo messages', () => {
     await server.close();
   });
 });
+
+describe('B6: reported GIF messages', () => {
+  it('shows the GIPHY link as preview and ignores foreign links', async () => {
+    const gifRow = { ...reportRow, snapshot: { body: 'GIF', gif_url: 'https://media2.giphy.com/media/abc/200w.gif' } };
+    const evilRow = { ...reportRow, id: '99999999-9999-4999-8999-999999999999', snapshot: { body: 'GIF', gif_url: 'https://evil.test/x.gif' } };
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repository({ listReports: vi.fn(async () => [gifRow, evilRow]) }), async (id) => roles[id] ?? null, null, vi.fn(async () => [])),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(list.json().reports[0].preview_urls).toEqual(['https://media2.giphy.com/media/abc/200w.gif']);
+    expect(list.json().reports[1].preview_urls).toEqual([]);
+    await server.close();
+  });
+});

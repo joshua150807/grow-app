@@ -3,8 +3,9 @@ import { getPgPool } from '../../db/client.js';
 import { callCommunityFunction } from './dbFunctions.js';
 import type { KeysetCursor } from './cursor.js';
 import type { ConversationView, NotifyLevel, SendMessageInput } from './conversationSchemas.js';
+import type { GifItem } from './gifProvider.js';
 
-export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply' | 'image' | 'voice';
+export type MessageKind = 'text' | 'video_share' | 'system' | 'post_share' | 'story_reply' | 'image' | 'voice' | 'gif';
 
 export type LastMessagePayload = {
   id: string;
@@ -91,6 +92,20 @@ export type MessageRow = {
   images?: MessageImageRow[] | null;
   /** B5: recording of a voice message. */
   voice?: MessageVoiceRow | null;
+  /** B6: GIPHY GIF or sticker. */
+  gif?: MessageGifRow | null;
+};
+
+/** B6: GIPHY item of a gif message (links point at GIPHY's media hosts). */
+export type MessageGifRow = {
+  gif_id: string;
+  media_type: 'gif' | 'sticker';
+  title: string | null;
+  url: string;
+  preview_url: string;
+  large_url: string;
+  width: number;
+  height: number;
 };
 
 /** B5: recording of a voice message; played_by_peer already applies the read-receipt rule. */
@@ -197,6 +212,8 @@ export type ConversationRepository = {
   releaseRecalledImages(messageId: string): Promise<ReleasedUploadRow[]>;
   /** B5: recipient played a voice message ("angehört"); true when newly recorded. */
   markVoicePlayed(userId: string, conversationId: string, messageId: string): Promise<boolean>;
+  /** B6: sends a GIF or sticker the backend loaded from GIPHY. */
+  sendGif(userId: string, conversationId: string, clientMessageId: string, gif: GifItem): Promise<SendMessageResult>;
   /** B2b */
   editMessage(userId: string, conversationId: string, messageId: string, body: string): Promise<{ changed: boolean }>;
   forwardMessage(userId: string, messageId: string, targetConversationId: string, clientMessageId: string): Promise<SendMessageResult>;
@@ -352,7 +369,8 @@ const MESSAGE_SELECT = `
     message.edited_at is not null as edited,
     message.forwarded,
     message_images.items as images,
-    message_voice.payload as voice
+    message_voice.payload as voice,
+    message_gif.payload as gif
   from public.messages as message
   left join public.profiles as sender on sender.id = message.sender_id
   left join public.videos as video on video.id = message.video_id
@@ -416,7 +434,21 @@ const MESSAGE_SELECT = `
     from public.community_message_voice as voice
     join public.social_media_uploads as upload on upload.id = voice.upload_id
     where voice.message_id = message.id
-  ) as message_voice on true`;
+  ) as message_voice on true
+  left join lateral (
+    select jsonb_build_object(
+      'gif_id', gif.gif_id,
+      'media_type', gif.media_type,
+      'title', gif.title,
+      'url', gif.url,
+      'preview_url', gif.preview_url,
+      'large_url', gif.large_url,
+      'width', gif.width,
+      'height', gif.height
+    ) as payload
+    from public.community_message_gifs as gif
+    where message.kind = 'gif' and gif.message_id = message.id
+  ) as message_gif on true`;
 
 export function createConversationRepository(db: Queryable | null = null): ConversationRepository {
   const pool = () => db ?? getPgPool();
@@ -635,6 +667,7 @@ export function createConversationRepository(db: Queryable | null = null): Conve
     },
 
     async sendMessage(userId, conversationId, input) {
+      if (input.kind === 'gif') throw new Error('GIF messages go through sendGif');
       if (input.kind === 'voice') {
         return rpc<SendMessageResult>('community_send_voice', {
           input_user_id: userId,
@@ -717,6 +750,23 @@ export function createConversationRepository(db: Queryable | null = null): Conve
         returning upload.id, upload.object_key, upload.display_key, upload.thumb_key
       `, [messageId]);
       return [...result.rows, ...voice.rows];
+    },
+
+    async sendGif(userId, conversationId, clientMessageId, gif) {
+      return rpc<SendMessageResult>('community_insert_gif_message', {
+        input_user_id: userId,
+        input_conversation_id: conversationId,
+        input_client_message_id: clientMessageId,
+        input_gif_id: gif.id,
+        input_media_type: gif.type,
+        input_title: gif.title,
+        input_url: gif.url,
+        input_preview_url: gif.preview_url,
+        input_large_url: gif.large_url,
+        input_width: gif.width,
+        input_height: gif.height,
+        input_forwarded: false,
+      });
     },
 
     async markVoicePlayed(userId, conversationId, messageId) {

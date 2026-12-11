@@ -21,6 +21,8 @@ const userC = '33333333-3333-4333-8333-333333333333';
 const asUser = (id: string) => ({ id, email: null, role: 'authenticated' });
 const noAvatars = async () => new Map<string, string>();
 const MIGRATION = new URL('../../../supabase/migrations/20261223120000_community_voice_messages.sql', import.meta.url);
+const GIF_MIGRATION = new URL('../../../supabase/migrations/20261224120000_community_chat_gifs.sql', import.meta.url);
+const GIF_ROLLBACK = new URL('../../../docs/community/rollback_community_chat_gifs.sql', import.meta.url);
 const ROLLBACK = new URL('../../../docs/community/rollback_community_voice_messages.sql', import.meta.url);
 
 describe('community voice messages (PostgreSQL)', () => {
@@ -233,6 +235,7 @@ describe('community voice messages (PostgreSQL)', () => {
   it('rolls back cleanly and can be applied again', async () => {
     const chat = await direct(userA, userB);
     await sendVoice(userA, chat, await recording(userA));
+    await pool.query(await readFile(GIF_ROLLBACK, 'utf8'));
     await pool.query(await readFile(ROLLBACK, 'utf8'));
     try {
       const gone = await pool.query(`select to_regclass('public.community_message_voice') as voice,
@@ -241,6 +244,7 @@ describe('community voice messages (PostgreSQL)', () => {
       expect(gone.rows[0]).toEqual({ voice: null, messages: 0, uploads: 0 });
     } finally {
       await pool.query(await readFile(MIGRATION, 'utf8'));
+      await pool.query(await readFile(GIF_MIGRATION, 'utf8'));
     }
   });
 });

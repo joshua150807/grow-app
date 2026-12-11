@@ -223,6 +223,13 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     return reply.code(204).send();
   });
 
+  // B6: GIF picker (GIPHY through the backend; the key never reaches the app).
+  app.get('/gifs/status', { preHandler: base }, async () => ({ gifs: { enabled: getService().gifsEnabled() } }));
+
+  app.get('/gifs', { preHandler: limited('community.gifs', 60, MINUTE) }, async (request) => (
+    getService().listGifs(request.auth.user!, request.query)
+  ));
+
   // B2b: edit (own text, 15 minutes), forward (up to 5 chats), pin (up to 3 per chat).
   app.patch('/conversations/:id/messages/:messageId', { preHandler: limited('community.messages.edit', 30, MINUTE) }, async (request) => ({
     message: await getService().editMessage(request.auth.user!, request.params, request.body),

@@ -71,7 +71,20 @@ export const sendMessageSchema = z.discriminatedUnion('kind', [
     upload_id: uuidSchema,
     waveform: z.array(z.number().int().min(0).max(100)).max(64).default([]),
   }).strict(),
+  // B6: a GIPHY GIF or sticker; the backend loads it from GIPHY itself.
+  z.object({
+    client_message_id: clientMessageIdSchema,
+    kind: z.literal('gif'),
+    gif_id: z.string().regex(/^[A-Za-z0-9]{1,64}$/),
+  }).strict(),
 ]);
+
+/** B6: GIF picker (trending without q, search with q). */
+export const gifQuerySchema = z.object({
+  type: z.enum(['gif', 'sticker']).default('gif'),
+  q: z.string().trim().max(50).optional(),
+  cursor: z.string().regex(/^\d{1,4}$/).optional(),
+});
 
 export const GROUP_MAX_MEMBERS = 20;
 const groupTitleSchema = z.string().trim().min(1).max(50);

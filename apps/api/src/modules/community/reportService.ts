@@ -234,6 +234,10 @@ export function createReportService(
       const ids = Array.isArray(row.snapshot?.image_upload_ids)
         ? (row.snapshot.image_upload_ids as unknown[]).filter((id): id is string => typeof id === 'string')
         : [];
+      // B6: GIFs are public GIPHY links; shown as they are (only GIPHY media hosts).
+      const gifUrl = typeof row.snapshot?.gif_url === 'string' && /^https:\/\/(media\d*|i)\.giphy\.com\//.test(row.snapshot.gif_url)
+        ? row.snapshot.gif_url : null;
+      if (gifUrl) return { ...row, preview_urls: [gifUrl] };
       const voiceId = typeof row.snapshot?.voice_upload_id === 'string' ? row.snapshot.voice_upload_id : null;
       if (voiceId && messageImagePreviews) {
         try {

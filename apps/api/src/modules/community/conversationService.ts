@@ -26,6 +26,7 @@ import {
   messageParamsSchema,
   membershipSchema,
   sendMessageSchema,
+  gifQuerySchema,
   editMessageSchema,
   forwardSchema,
   pinSchema,
@@ -35,6 +36,8 @@ import {
 } from './conversationSchemas.js';
 import { decodeOptionalCursor, encodeCursor } from './cursor.js';
 import { voiceFallbackText, type ChatVoiceView } from './chatVoice.js';
+import { createGiphyProvider, type GifPage, type GifProvider } from './gifProvider.js';
+import { config } from '../../config/index.js';
 import {
   createChatMediaFiles,
   imageFallbackText,
@@ -145,6 +148,8 @@ export type MessageView = {
   caption: string | null;
   /** B5 (additive): recording of a voice message; body carries "🎤 Sprachnachricht (0:12)". */
   voice: ChatVoiceView | null;
+  /** B6 (additive): GIPHY GIF or sticker; body carries "GIF" / "Sticker". */
+  gif: ChatGifView | null;
 };
 
 export type SharedPostPreview = {
@@ -192,6 +197,10 @@ export type ConversationService = {
   deleteMessage(user: AuthUser, params: unknown): Promise<void>;
   /** B5: the caller played a voice message ("angehört"). */
   markVoicePlayed(user: AuthUser, params: unknown): Promise<{ changed: boolean }>;
+  /** B6: whether GIFs are set up (GIPHY key present). */
+  gifsEnabled(): boolean;
+  /** B6: GIF picker: trending without q, search with q (fixed content rating). */
+  listGifs(user: AuthUser, query: unknown): Promise<GifPage>;
   createGroup(user: AuthUser, body: unknown): Promise<ConversationDetails>;
   renameGroup(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
   addGroupMembers(user: AuthUser, params: unknown, body: unknown): Promise<ConversationDetails>;
@@ -200,7 +209,18 @@ export type ConversationService = {
 };
 
 export const UNREAD_CONVERSATION_CAP = 99;
-const FORWARDABLE_KINDS = new Set<MessageKind>(['text', 'video_share', 'post_share', 'image', 'voice']);
+const FORWARDABLE_KINDS = new Set<MessageKind>(['text', 'video_share', 'post_share', 'image', 'voice', 'gif']);
+
+export type ChatGifView = {
+  id: string;
+  type: 'gif' | 'sticker';
+  title: string | null;
+  url: string;
+  preview_url: string;
+  large_url: string;
+  width: number;
+  height: number;
+};
 export const CHANGES_PAGE_SIZE = 100;
 export const UNREAD_TOTAL_CAP = 999;
 
@@ -293,6 +313,18 @@ export function toMessageView(row: MessageRow): MessageView {
     images: [],
     caption: row.kind === 'image' && !row.deleted ? row.body : null,
     voice: null,
+    gif: row.kind === 'gif' && !row.deleted && row.gif
+      ? {
+        id: row.gif.gif_id,
+        type: row.gif.media_type === 'sticker' ? 'sticker' : 'gif',
+        title: row.gif.title,
+        url: row.gif.url,
+        preview_url: row.gif.preview_url,
+        large_url: row.gif.large_url,
+        width: row.gif.width,
+        height: row.gif.height,
+      }
+      : null,
   };
 }
 
@@ -310,7 +342,13 @@ export function createConversationService(
   resolvePostPreviews: SharedPostPreviewResolver | null = null,
   resolveStoryPreviews: SharedStoryPreviewResolver | null = null,
   mediaFiles: ChatMediaFiles | null | undefined = undefined,
+  gifProvider: GifProvider | null | undefined = undefined,
 ): ConversationService {
+  // B6: GIPHY; tests pass their own provider.
+  let gifs: GifProvider | null | undefined = gifProvider;
+  const getGifs = () => (gifs === undefined
+    ? (gifs = createGiphyProvider({ apiKey: config.GIPHY_API_KEY, rating: config.GIPHY_RATING }))
+    : gifs);
   // B4: photo URLs and recall clean-up; tests pass null (no storage).
   let media: ChatMediaFiles | null | undefined = mediaFiles;
   const getMedia = () => (media === undefined ? (media = createChatMediaFiles()) : media);
@@ -563,7 +601,16 @@ export function createConversationService(
     async sendMessage(user, params, body) {
       const { id } = conversationParamsSchema.parse(params);
       const input = sendMessageSchema.parse(body);
-      const result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
+      let result;
+      if (input.kind === 'gif') {
+        // The backend loads the item itself (fixed rating); the app only names the GIPHY id.
+        const provider = getGifs();
+        if (!provider?.enabled) throw new AppError(503, 'GIF_UNAVAILABLE', 'GIFs are not available right now.');
+        const gif = await provider.get(input.gif_id);
+        result = await guard(() => repository.sendGif(user.id, id, input.client_message_id, gif), SEND_CONTEXT);
+      } else {
+        result = await guard(() => repository.sendMessage(user.id, id, input), SEND_CONTEXT);
+      }
       const row = await repository.getMessage(user.id, result.message_id);
       if (!row) throw new AppError(404, 'MESSAGE_NOT_FOUND', 'Message not found.');
       const [message] = await withStoryPreviews(user.id, await withPostPreviews(user.id, await toViews([row], user.id)));
@@ -691,6 +738,19 @@ export function createConversationService(
       } catch {
         // The message is recalled either way; leftover files go with the owner's account clean-up.
       }
+    },
+
+    gifsEnabled() {
+      return Boolean(getGifs()?.enabled);
+    },
+
+    async listGifs(_user, query) {
+      const input = gifQuerySchema.parse(query);
+      const provider = getGifs();
+      if (!provider?.enabled) throw new AppError(503, 'GIF_UNAVAILABLE', 'GIFs are not available right now.');
+      return input.q
+        ? provider.search(input.type, input.q, input.cursor ?? null)
+        : provider.trending(input.type, input.cursor ?? null);
     },
 
     async markVoicePlayed(user, params) {

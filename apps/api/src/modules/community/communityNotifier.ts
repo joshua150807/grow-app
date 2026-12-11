@@ -142,6 +142,7 @@ export function createCommunityNotifier(
         : context.kind === 'story_reply' ? storyReplyPushText(context.body)
         : context.kind === 'image' ? (context.body ? `📷 ${truncatePushText(context.body)}` : imageFallbackText(context.image_count))
         : context.kind === 'voice' ? voiceFallbackText(context.voice_duration_ms)
+        : context.kind === 'gif' ? (context.body === 'Sticker' ? 'hat einen Sticker gesendet' : 'hat ein GIF gesendet')
         : truncatePushText(context.body ?? '');
       const isGroup = context.conversation_type === 'group';
 
@@ -163,6 +164,7 @@ export function createCommunityNotifier(
         : context.kind === 'post_share' ? 'deinen geteilten Beitrag'
         : context.kind === 'image' && !context.body ? 'dein Foto'
         : context.kind === 'voice' ? 'deine Sprachnachricht'
+        : context.kind === 'gif' ? (context.body === 'Sticker' ? 'deinen Sticker' : 'dein GIF')
         : context.body ? `„${truncatePushText(context.body, 40)}“` : 'deine Nachricht';
       const text = `${at(context.actor_username)} hat mit ${emoji} auf ${quoted} reagiert`;
       const isGroup = context.conversation_type === 'group';

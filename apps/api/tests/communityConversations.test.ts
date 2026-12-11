@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { AppError } from '../src/errors/appError.js';
 import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier } from '../src/auth/types.js';
 import type { ConversationRepository, ConversationRow, MessageRow } from '../src/modules/community/conversationRepository.js';
@@ -98,6 +99,7 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     setChatState: vi.fn(async () => ({ pinned: true, archived: false })),
     releaseRecalledImages: vi.fn(async () => []),
     markVoicePlayed: vi.fn(async () => true),
+    sendGif: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     ...overrides,
   };
 }
@@ -814,5 +816,92 @@ describe('B5: voice messages', () => {
     expect((await voiceApp(repo).inject({ method: 'POST', url: played })).statusCode).toBe(401);
     const missing = repository({ markVoicePlayed: vi.fn(async () => { throw { code: 'P0002' }; }) });
     expect((await voiceApp(missing).inject({ method: 'POST', url: played, headers })).statusCode).toBe(404);
+  });
+});
+
+describe('B6: GIFs and stickers', () => {
+  const url = `/v1/conversations/${conversationId}/messages`;
+  const item = {
+    id: 'abc123', type: 'gif' as const, title: 'Party', url: 'https://media.giphy.com/media/abc123/200w.gif', width: 200, height: 150,
+    preview_url: 'https://media.giphy.com/media/abc123/200w_d.gif', large_url: 'https://media.giphy.com/media/abc123/giphy.gif',
+  };
+  const provider = (overrides: Record<string, unknown> = {}) => ({
+    enabled: true,
+    trending: vi.fn(async () => ({ gifs: [item], next_cursor: '24' })),
+    search: vi.fn(async () => ({ gifs: [], next_cursor: null })),
+    get: vi.fn(async () => item),
+    ...overrides,
+  });
+  const gifApp = (repo: ConversationRepository, gifs: ReturnType<typeof provider> | null = provider()) => buildApp({
+    authTokenVerifier: verify,
+    communityEnabled: true,
+    rateLimit: { disabled: true },
+    conversationService: createConversationService(repo, signAvatars, null, null, null, gifs),
+  });
+  const gifRow = () => messageRow({
+    kind: 'gif', body: 'GIF',
+    gif: { gif_id: 'abc123', media_type: 'gif', title: 'Party', url: item.url, preview_url: item.preview_url, large_url: item.large_url, width: 200, height: 150 },
+  });
+
+  it('loads the GIF from GIPHY itself and sends it', async () => {
+    const repo = repository({ getMessage: vi.fn(async () => gifRow()) });
+    const gifs = provider();
+    const response = await gifApp(repo, gifs).inject({ method: 'POST', url, headers, payload: { client_message_id: 'client-0001', kind: 'gif', gif_id: 'abc123' } });
+    expect(response.statusCode).toBe(201);
+    expect(gifs.get).toHaveBeenCalledWith('abc123');
+    expect(repo.sendGif).toHaveBeenCalledWith(me.id, conversationId, 'client-0001', item);
+    expect(repo.sendMessage).not.toHaveBeenCalled();
+    expect(response.json().message).toMatchObject({
+      kind: 'gif', body: 'GIF',
+      gif: { id: 'abc123', type: 'gif', title: 'Party', url: item.url, preview_url: item.preview_url, large_url: item.large_url, width: 200, height: 150 },
+    });
+  });
+
+  it.each([
+    [{ client_message_id: 'client-0001', kind: 'gif' }],
+    [{ client_message_id: 'client-0001', kind: 'gif', gif_id: '../../x' }],
+    [{ client_message_id: 'client-0001', kind: 'gif', gif_id: 'abc', url: 'https://evil.test/x.gif' }],
+  ])('rejects invalid GIF payloads %#', async (payload) => {
+    const repo = repository();
+    expect((await gifApp(repo).inject({ method: 'POST', url, headers, payload })).statusCode).toBe(400);
+    expect(repo.sendGif).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 without a key and passes GIPHY refusals on', async () => {
+    const repo = repository();
+    const off = await gifApp(repo, provider({ enabled: false })).inject({ method: 'POST', url, headers, payload: { client_message_id: 'client-0001', kind: 'gif', gif_id: 'abc' } });
+    expect(off.statusCode).toBe(503);
+    expect(off.json().error.code).toBe('GIF_UNAVAILABLE');
+    const refused = provider({ get: vi.fn(async () => { throw new AppError(422, 'GIF_NOT_ALLOWED', 'no'); }) });
+    const response = await gifApp(repo, refused).inject({ method: 'POST', url, headers, payload: { client_message_id: 'client-0001', kind: 'gif', gif_id: 'abc' } });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error.code).toBe('GIF_NOT_ALLOWED');
+    expect(repo.sendGif).not.toHaveBeenCalled();
+  });
+
+  it('serves the picker: status, trending, search and validation', async () => {
+    const gifs = provider();
+    const app = gifApp(repository(), gifs);
+    expect((await app.inject({ method: 'GET', url: '/v1/gifs/status', headers })).json()).toEqual({ gifs: { enabled: true } });
+    const trending = await app.inject({ method: 'GET', url: '/v1/gifs?type=sticker&cursor=24', headers });
+    expect(trending.json()).toEqual({ gifs: [item], next_cursor: '24' });
+    expect(gifs.trending).toHaveBeenCalledWith('sticker', '24');
+    await app.inject({ method: 'GET', url: '/v1/gifs?q=party', headers });
+    expect(gifs.search).toHaveBeenCalledWith('gif', 'party', null);
+    expect((await app.inject({ method: 'GET', url: '/v1/gifs?type=video', headers })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/v1/gifs' })).statusCode).toBe(401);
+    const disabled = gifApp(repository(), provider({ enabled: false }));
+    expect((await disabled.inject({ method: 'GET', url: '/v1/gifs/status', headers })).json()).toEqual({ gifs: { enabled: false } });
+    expect((await disabled.inject({ method: 'GET', url: '/v1/gifs', headers })).statusCode).toBe(503);
+  });
+
+  it('rate limits the picker at 60 requests per minute', async () => {
+    const app = buildApp({
+      authTokenVerifier: verify, communityEnabled: true, rateLimit: { disabled: false },
+      conversationService: createConversationService(repository(), signAvatars, null, null, null, provider()),
+    });
+    let last = 0;
+    for (let i = 0; i < 61; i += 1) last = (await app.inject({ method: 'GET', url: '/v1/gifs', headers })).statusCode;
+    expect(last).toBe(429);
   });
 });
