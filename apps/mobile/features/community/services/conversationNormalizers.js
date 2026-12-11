@@ -1,6 +1,6 @@
 import { CommunityResponseError, normalizeUserSummary } from './communityNormalizers';
 
-const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply', 'image']);
+const KINDS = new Set(['text', 'video_share', 'system', 'post_share', 'story_reply', 'image', 'voice']);
 const IMAGE_STATES = new Set(['visible', 'sensitive', 'removed']);
 
 // B4: photos of an album message. Unknown states count as 'sensitive' (blurred), never as visible.
@@ -20,6 +20,21 @@ function normalizeImages(raw) {
         state,
       };
     });
+}
+
+// B5: recording of a voice message. Waveform bars stay within 0..100 (at most 64).
+function normalizeVoice(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string') return null;
+  const durationMs = Number.isFinite(raw.duration_ms) && raw.duration_ms > 0 ? Math.round(raw.duration_ms) : 0;
+  return {
+    id: raw.id,
+    url: nullableText(raw.url),
+    durationMs,
+    waveform: Array.isArray(raw.waveform)
+      ? raw.waveform.slice(0, 64).map((bar) => (Number.isFinite(bar) ? Math.max(0, Math.min(100, Math.round(bar))) : 0))
+      : [],
+    played: raw.played === true,
+  };
 }
 
 function nullableText(value) {
@@ -145,6 +160,8 @@ export function normalizeMessage(raw) {
     // B4: album photos and caption (body holds the caption or "📷 Foto" for older builds).
     images: kind === 'image' && !raw.deleted ? normalizeImages(raw.images) : [],
     caption: kind === 'image' && !raw.deleted ? nullableText(raw.caption) : null,
+    // B5: voice recording (body holds "🎤 Sprachnachricht (0:12)" for older builds).
+    voice: kind === 'voice' && !raw.deleted ? normalizeVoice(raw.voice) : null,
     // B2b (additive)
     edited: raw.deleted ? false : raw.edited === true,
     forwarded: raw.forwarded === true,

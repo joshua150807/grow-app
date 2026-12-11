@@ -13,6 +13,7 @@ import AttachMenu from './AttachMenu';
 import ImageSendPreview from './ImageSendPreview';
 import ScheduleMessageSheet from './ScheduleMessageSheet';
 import UserAvatar from './UserAvatar';
+import VoiceRecordControls from './VoiceRecordControls';
 
 export const MESSAGE_MAX_LENGTH = 2000;
 const COUNTER_THRESHOLD = 1800;
@@ -21,6 +22,7 @@ const COUNTER_THRESHOLD = 1800;
  * `editing` (B2b): { id, text } of an own message; the field holds its text and send saves it.
  * `mentionCandidates` (B2b, groups): members offered after "@".
  * `onSendImages` (B4): "+" opens Kamera / Fotos; the preview sends (assets, caption).
+ * `onSendVoice` (B5): with an empty field the send button is the hold-to-record mic.
  */
 export default function ChatComposer({
   onSend,
@@ -34,6 +36,7 @@ export default function ChatComposer({
   onCancelEdit = null,
   mentionCandidates = null,
   onSendImages = null,
+  onSendVoice = null,
   recipientLabel = null,
 }) {
   const [text, setText] = useState('');
@@ -93,6 +96,9 @@ export default function ChatComposer({
     if (onSendImages?.(assets, caption) !== false) setPickedAssets([]);
   };
   const canSend = !disabledReason && text.trim().length > 0;
+  // B5: the mic replaces the send button while the field is empty (not while editing).
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const showMic = Boolean(onSendVoice) && !editing && (!text.trim().length || recordingVoice);
 
   if (disabledReason) {
     return (
@@ -218,6 +224,9 @@ export default function ChatComposer({
           <Text style={styles.counter}>{MESSAGE_MAX_LENGTH - text.length}</Text>
         ) : null}
       </View>
+      {showMic ? (
+        <VoiceRecordControls onSend={onSendVoice} onRecordingChange={setRecordingVoice} />
+      ) : (
       <Pressable
         onPress={handleSend}
         onLongPress={onSchedule && !editing ? handleLongPress : undefined}
@@ -233,6 +242,7 @@ export default function ChatComposer({
       >
         <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={s(22)} color="#1A1206" />
       </Pressable>
+      )}
       {onSendImages ? (
         <>
           <AttachMenu visible={attachOpen} onClose={() => setAttachOpen(false)} onPick={pickImages} />

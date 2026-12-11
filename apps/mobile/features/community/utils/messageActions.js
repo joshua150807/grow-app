@@ -125,10 +125,11 @@ export function canEdit(message, currentUserId, now = Date.now()) {
   return created !== null && now - created < EDIT_WINDOW_MS;
 }
 
-/** Text, Seed, post and photo messages; story replies and system messages stay in their chat. */
+/** Text, Seed, post, photo and (B5) voice messages; story replies and system messages stay in their chat. */
 export function canForward(message) {
   if (message?.kind === 'image' && !(message.images ?? []).some((image) => image.state !== 'removed')) return false;
-  return canInteract(message) && ['text', 'video_share', 'post_share', 'image'].includes(message.kind);
+  if (message?.kind === 'voice' && !message.voice?.url) return false;
+  return canInteract(message) && ['text', 'video_share', 'post_share', 'image', 'voice'].includes(message.kind);
 }
 
 /** Direct chats: both. Groups: owner and admins. */

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
@@ -23,6 +24,7 @@ function snapshotText(report) {
   const snapshot = report.snapshot ?? {};
   if (report.targetType === 'message') {
     if (snapshot.kind === 'video_share') return 'Geteiltes Video';
+    if (snapshot.kind === 'voice') return 'Sprachnachricht';
     if (snapshot.kind === 'image') {
       const count = Array.isArray(snapshot.image_upload_ids) ? snapshot.image_upload_ids.length : 0;
       const label = count > 1 ? `${count} Fotos` : 'Foto';
@@ -41,6 +43,38 @@ function snapshotText(report) {
     return snapshot.type === 'group' ? `Gruppe „${snapshot.title ?? ''}“ · ${snapshot.member_count ?? '?'} Mitglieder` : 'Direktchat';
   }
   return snapshot.bio ? `Bio: ${snapshot.bio}` : 'Profil';
+}
+
+function formatSeconds(value) {
+  const total = Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** B5: admins can listen to a reported voice message. */
+function ReportVoicePlayer({ url }) {
+  const player = useAudioPlayer(url);
+  const status = useAudioPlayerStatus(player);
+  const toggle = async () => {
+    if (status.playing) {
+      player.pause();
+      return;
+    }
+    try {
+      await setAudioModeAsync({ playsInSilentMode: true });
+    } catch {
+      // ignore
+    }
+    if (status.didJustFinish || (status.duration && status.currentTime >= status.duration)) await player.seekTo(0);
+    player.play();
+  };
+  return (
+    <Pressable onPress={toggle} style={styles.voice} accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause' : 'Sprachnachricht anhören'}>
+      <Feather name={status.playing ? 'pause' : 'play'} size={s(18)} color={COLORS.gold} />
+      <Text style={styles.voiceText}>
+        Sprachnachricht anhören · {formatSeconds(status.currentTime)} / {formatSeconds(status.duration)}
+      </Text>
+    </Pressable>
+  );
 }
 
 export default function AdminReportCard({ report, busy, onAction }) {
@@ -72,6 +106,7 @@ export default function AdminReportCard({ report, busy, onAction }) {
           ))}
         </ScrollView>
       ) : null}
+      {report.audioUrl ? <ReportVoicePlayer url={report.audioUrl} /> : null}
       {report.note ? <Text style={styles.note}>Notiz: {report.note}</Text> : null}
 
       <View style={styles.meta}>
@@ -126,6 +161,18 @@ function ActionButton({ label, icon, danger = false, onPress, disabled }) {
 }
 
 const styles = StyleSheet.create({
+  voice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginTop: sv(8),
+    paddingHorizontal: s(12),
+    paddingVertical: sv(8),
+    borderRadius: s(12),
+    borderWidth: 1,
+    borderColor: 'rgba(231,201,138,0.4)',
+  },
+  voiceText: { color: COLORS.white, fontSize: sf(13), marginLeft: s(8) },
   card: {
     borderRadius: s(20),
     backgroundColor: 'rgba(255,255,255,0.045)',

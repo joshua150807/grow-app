@@ -6,11 +6,13 @@ import { s, sv, sf } from '../../../constants/layout';
 import { formatMessageTime } from '../utils/chatFormat';
 import { QUICK_REACTIONS } from '../data/emojiCatalog';
 import { imagePreviewText } from '../utils/chatImages';
+import { voicePreviewText } from '../utils/chatVoice';
 
 function previewText(message) {
   if (message.kind === 'video_share') return 'Seed';
   if (message.kind === 'post_share') return 'Beitrag';
   if (message.kind === 'image') return imagePreviewText(message.caption);
+  if (message.kind === 'voice') return voicePreviewText(message.voice?.durationMs);
   return message.body ?? '';
 }
 

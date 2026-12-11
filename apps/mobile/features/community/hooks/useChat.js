@@ -15,13 +15,17 @@ import {
   unpinMessage,
   markConversationRead,
   removeMessageReaction,
+  markVoicePlayed,
   sendImageMessage,
   sendTextMessage,
+  sendVoiceMessage,
   setMessageReaction,
 } from '../services/conversationApi';
 import { deleteMediaUpload } from '../../social/services/postApi';
 import { uploadImage } from '../../social/services/mediaUpload';
 import { blockedNotice, localImages, uploadAlbum } from '../utils/chatImages';
+import { uploadVoiceRecording } from '../services/chatVoiceUpload';
+import { voicePreviewText } from '../utils/chatVoice';
 import { emitInboxChanged } from '../services/inboxStore';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import {
@@ -65,6 +69,8 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
   // B4: photo albums being uploaded / sent, by client message id (kept for retries).
   const imageJobsRef = useRef(new Map());
   const imageRefreshRef = useRef(new Map());
+  // B5: recordings being uploaded / sent, by client message id (kept for retries).
+  const voiceJobsRef = useRef(new Map());
   const onMarkedReadRef = useRef(onMarkedRead);
   onMarkedReadRef.current = onMarkedRead;
 
@@ -305,6 +311,67 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     return true;
   }, [currentUserId, deliverImages, setMessages]);
 
+  // B5: upload the recording (unless done) → send. Keeps running when the chat is closed.
+  const deliverVoice = useCallback(async (clientMessageId) => {
+    const job = voiceJobsRef.current.get(clientMessageId);
+    if (!job) return;
+    try {
+      if (!job.uploadId) {
+        const upload = await uploadVoiceRecording(job.uri);
+        job.uploadId = upload.id;
+      }
+      const message = await sendVoiceMessage(conversationId, { clientMessageId, uploadId: job.uploadId, waveform: job.waveform });
+      voiceJobsRef.current.delete(clientMessageId);
+      emitInboxChanged();
+      if (!mountedRef.current) return;
+      setMessages((current) => mergeMessages(current, [message]));
+    } catch (error) {
+      // An upload that can no longer be used (expired, already sent) is uploaded again on retry.
+      if (error?.code === 'CHAT_VOICE_UNUSABLE') job.uploadId = null;
+      if (!mountedRef.current) return;
+      setMessages((current) => markMessageStatus(current, clientMessageId, 'failed'));
+      setActionError(getCommunityErrorMessage(error, 'Sprachnachricht konnte nicht gesendet werden.'));
+      if (CONVERSATION_REFRESH_CODES.has(error?.code)) void refreshConversation();
+    }
+  }, [conversationId, mountedRef, refreshConversation, setMessages]);
+
+  /** B5: send a recording { uri, durationMs, waveform }; shown at once and playable locally. */
+  const sendVoice = useCallback((recording) => {
+    if (!recording?.uri || !(recording.durationMs > 0)) return false;
+    const clientMessageId = createClientMessageId();
+    const waveform = Array.isArray(recording.waveform) ? recording.waveform : [];
+    localOrderRef.current += 1;
+    const optimistic = {
+      ...createOptimisticMessage({
+        clientMessageId,
+        body: voicePreviewText(recording.durationMs),
+        sender: currentUserId ? { id: currentUserId, username: null } : null,
+        localOrder: localOrderRef.current,
+      }),
+      kind: 'voice',
+      voice: { id: null, url: recording.uri, durationMs: recording.durationMs, waveform, played: false },
+    };
+    voiceJobsRef.current.set(clientMessageId, { uri: recording.uri, waveform, uploadId: null });
+    setActionError(null);
+    setMessages((current) => mergeMessages(current, [optimistic]));
+    void deliverVoice(clientMessageId);
+    return true;
+  }, [currentUserId, deliverVoice, setMessages]);
+
+  /** B5: a received voice message started playing ("angehört"); shown at once. */
+  const markPlayed = useCallback(async (message) => {
+    if (!message?.id || message.status !== 'sent' || message.kind !== 'voice') return;
+    if (!currentUserId || message.sender?.id === currentUserId || message.voice?.played) return;
+    setMessages((current) => current.map((item) => (
+      item.id === message.id && item.voice ? { ...item, voice: { ...item.voice, played: true } } : item
+    )));
+    try {
+      await markVoicePlayed(conversationId, message.id);
+    } catch (error) {
+      logger.debug('[Chat] Mark played failed:', error?.code ?? 'UNKNOWN');
+    }
+  }, [conversationId, currentUserId, setMessages]);
+
   /**
    * B4: photo links live 15 minutes. When one fails to load, the page around the message is
    * loaded again (fresh links); at most every 30 seconds per message.
@@ -340,9 +407,14 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
       else setMessages((current) => markMessageStatus(current, message.clientMessageId, 'failed'));
       return;
     }
+    if (message.kind === 'voice') {
+      if (voiceJobsRef.current.has(message.clientMessageId)) void deliverVoice(message.clientMessageId);
+      else setMessages((current) => markMessageStatus(current, message.clientMessageId, 'failed'));
+      return;
+    }
     // Same client id: the backend stores the message at most once.
     void deliver(message.clientMessageId, message.body, message.replyTo?.id ?? null);
-  }, [deliver, setMessages]);
+  }, [deliver, deliverImages, deliverVoice, setMessages]);
 
   const discard = useCallback((message) => {
     setMessages((current) => current.filter((item) => item.id !== message.id));
@@ -351,6 +423,11 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     if (job) {
       imageJobsRef.current.delete(message.clientMessageId);
       for (const uploadId of job.done.values()) void deleteMediaUpload(uploadId).catch(() => null);
+    }
+    const voiceJob = message?.clientMessageId ? voiceJobsRef.current.get(message.clientMessageId) : null;
+    if (voiceJob) {
+      voiceJobsRef.current.delete(message.clientMessageId);
+      if (voiceJob.uploadId) void deleteMediaUpload(voiceJob.uploadId).catch(() => null);
     }
   }, [setMessages]);
 
@@ -556,6 +633,8 @@ export function useChat(conversationId, { currentUserId, active = true, onMarked
     loadOlder,
     send,
     sendImages,
+    sendVoice,
+    markPlayed,
     refreshImages,
     retry,
     discard,

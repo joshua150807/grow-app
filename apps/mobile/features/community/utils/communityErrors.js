@@ -21,6 +21,8 @@ const MESSAGES = {
   EDIT_WINDOW_OVER: 'Nachrichten lassen sich nur 15 Minuten nach dem Senden bearbeiten.',
   CHAT_PIN_LIMIT: 'Du kannst bis zu 3 Chats anpinnen.',
   CHAT_IMAGE_UNUSABLE: 'Ein Foto konnte nicht verwendet werden. Tippe auf die Nachricht, um es erneut zu senden.',
+  CHAT_VOICE_UNUSABLE: 'Die Sprachnachricht konnte nicht verwendet werden. Tippe auf die Nachricht, um es erneut zu versuchen.',
+  MEDIA_AUDIO_TOO_LONG: 'Sprachnachrichten dürfen höchstens 10 Minuten lang sein.',
   SCHEDULED_MESSAGE_NOT_FOUND: 'Diese geplante Nachricht wurde schon gesendet oder gelöscht.',
   SCHEDULED_MESSAGE_LIMIT: 'Du hast schon 50 geplante Nachrichten. Lösche eine, um eine neue zu planen.',
   VIDEO_NOT_FOUND: 'Dieses Video ist nicht mehr verfügbar.',

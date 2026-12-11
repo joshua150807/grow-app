@@ -50,6 +50,8 @@ import { rememberEmoji } from '../services/recentEmojis';
 import { communityStyles } from '../styles/communityStyles';
 import { formatMessageTime, getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
 import { viewableImages } from '../utils/chatImages';
+import { nextVoiceInRun } from '../utils/chatVoice';
+import { stopVoice } from '../services/voicePlayer';
 import { formatActivity, messageReceipt, newestOwnMessageId } from '../utils/chatStatus';
 import { canCopy, copyText } from '../utils/clipboard';
 import {
@@ -177,6 +179,14 @@ export default function ChatScreen() {
   const { refreshImages } = chat;
   const handleImageError = useCallback((message) => { void refreshImages(message); }, [refreshImages]);
   const handleSendImages = useCallback((assets, caption) => chat.sendImages(assets, caption), [chat]);
+  // B5: voice messages. One player for the app; the next recording of the same sender follows.
+  const handleSendVoice = useCallback((recording) => chat.sendVoice(recording), [chat]);
+  const { messagesRef: chatMessagesRef, markPlayed } = chat;
+  const voicePlayback = useMemo(() => ({
+    getNext: (messageId) => nextVoiceInRun(chatMessagesRef.current, messageId),
+    onStart: (message) => { void markPlayed(message); },
+  }), [chatMessagesRef, markPlayed]);
+  useEffect(() => () => stopVoice(), [conversationId]);
   // Fresh links reach an open viewer too.
   const viewerMessage = viewer ? chat.messages.find((item) => item.id === viewer.messageId) : null;
   useEffect(() => {
@@ -302,7 +312,7 @@ export default function ChatScreen() {
         onPress: () => { close(); void chat.setPinned(heldMessage.id, !pinned); },
       });
     }
-    if (heldMessage.body && canCopy()) {
+    if (heldMessage.body && heldMessage.kind !== 'voice' && canCopy()) {
       list.push({ key: 'copy', icon: 'copy-outline', label: 'Kopieren', onPress: () => { close(); void copyText(heldMessage.body); } });
     }
     if (heldMine) {
@@ -494,11 +504,12 @@ export default function ChatScreen() {
           onOpenImage={handleOpenImage}
           onRevealImage={handleRevealImage}
           onImageError={handleImageError}
+          voicePlayback={voicePlayback}
         />
         </SwipeToReply>
       </View>
     );
-  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, mentionNames, readLabelId, startReply, revealedImageIds, handleOpenImage, handleRevealImage, handleImageError]);
+  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, mentionNames, readLabelId, startReply, revealedImageIds, handleOpenImage, handleRevealImage, handleImageError, voicePlayback]);
 
   // Newest at the bottom of the inverted list: shown as its header.
   const typingUserId = typingUserIds[0] ?? null;
@@ -639,6 +650,7 @@ export default function ChatScreen() {
               onCancelEdit={() => setEditTarget(null)}
               mentionCandidates={mentionCandidates}
               onSendImages={interactive ? handleSendImages : null}
+              onSendVoice={interactive ? handleSendVoice : null}
               recipientLabel={isGroup ? getConversationTitle(conversation) : (conversation.peer?.username ? `@${conversation.peer.username}` : null)}
             />
           </>

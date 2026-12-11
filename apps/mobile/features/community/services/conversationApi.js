@@ -80,6 +80,14 @@ export function sendImageMessage(conversationId, { clientMessageId, uploadIds, c
   }, normalizeSentMessage);
 }
 
+/** B5: voice message from a confirmed chat audio upload, with its waveform (0..100, at most 64 bars). */
+export function sendVoiceMessage(conversationId, { clientMessageId, uploadId, waveform = [] }) {
+  return requestApiV1(`${conversationPath(conversationId)}/messages`, {
+    method: 'POST',
+    body: { client_message_id: clientMessageId, kind: 'voice', upload_id: uploadId, waveform: Array.isArray(waveform) ? waveform.slice(0, 64) : [] },
+  }, normalizeSentMessage);
+}
+
 // B2a: changes of loaded messages (recalls, reactions) since a changes cursor.
 export function getMessageChanges(conversationId, since) {
   return requestApiV1(`${conversationPath(conversationId)}/messages/changes`, { query: { since } }, normalizeMessageChanges);
@@ -97,6 +105,11 @@ export function removeMessageReaction(conversationId, messageId) {
 
 export function getMessageReactions(conversationId, messageId) {
   return requestApiV1(`${messagePath(conversationId, messageId)}/reactions`, {}, normalizeReactionList);
+}
+
+/** B5: the voice message was played ("angehört"). */
+export function markVoicePlayed(conversationId, messageId) {
+  return requestApiV1(`${messagePath(conversationId, messageId)}/played`, { method: 'POST' }, ignore);
 }
 
 export function hideMessageForMe(conversationId, messageId) {
