@@ -18,6 +18,7 @@ export const SOCIAL_MIGRATIONS = [
   '20261216120000_social_story_stickers.sql',
   '20261217120000_social_story_sticker_responses.sql',
   '20261218120000_social_post_location.sql',
+  '20261219120000_social_story_photo_stickers.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */
@@ -79,6 +80,7 @@ const TEARDOWN_SQL = `
       execute 'drop function if exists ' || fn.signature || ' cascade';
     end loop;
   end $$;
+  drop table if exists public.story_photo_stickers cascade;
   drop table if exists public.story_sticker_responses cascade;
   drop table if exists public.story_poll_votes, public.story_question_answers, public.story_mentions cascade;
   drop table if exists public.close_friends, public.social_mentions, public.post_tags cascade;

@@ -11,7 +11,7 @@ import { searchStickers, timeLabel } from '../utils/storyState';
  * Sticker sheet of the story editor: sticker tiles that look like the sticker they add, then emojis.
  * `onSticker(type)` for every sticker type (S17b, S22b), `onEmoji(emoji)` for an emoji.
  * S22f: search field on top (sticker names and German emoji words).
- * S22g: `photo` adds the photo sticker tile (only where the story picture can be rendered).
+ * S22g: `photo` adds the photo sticker tile.
  */
 export default function StoryStickerTray({ onClose, onSticker, onEmoji, photo = false }) {
   const insets = useSafeAreaInsets();

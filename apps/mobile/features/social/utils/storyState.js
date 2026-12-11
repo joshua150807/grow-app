@@ -35,7 +35,10 @@ export const TEXT_COLORS = ['#FFFFFF', '#111111', '#E7C98A', '#FF5A5F', '#FF9F43
 export const TEXT_FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'];
 /** S22g: text animations (the API checks the same list); 'none' is never sent. */
 export const TEXT_ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'];
-/** S22g: photo stickers are drawn into the story picture on share (they never reach the API as a layer). */
+/**
+ * S22g: photo stickers. On photo stories they are drawn into the story picture on share; on video
+ * stories (and builds that cannot render) each is uploaded and sent as a layer with its upload id.
+ */
 export const MAX_PHOTO_STICKERS = 5;
 export const PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'];
 export const TEXT_BACKGROUNDS = ['none', 'solid', 'soft'];
@@ -359,13 +362,25 @@ export function moveOverlay(overlay, dx, dy, width, height) {
 const round = (value, digits = 4) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 /** What the API stores: layer data without local ids, rounded, within the API's limits. */
-export function toApiOverlays(list) {
-  // S22g: photo stickers are part of the rendered story picture, not layers.
-  return (Array.isArray(list) ? list : []).filter((item) => item?.type !== 'photo').slice(0, MAX_STORY_OVERLAYS).map((item) => {
+/**
+ * Layers for the API. S22g: `photoUploads` maps a photo sticker's id to its upload id; photo
+ * stickers without one (drawn into the picture) are left out. Photo layers come first, so they lie
+ * under every other layer, as in the editor.
+ */
+export function toApiOverlays(list, { photoUploads = null } = {}) {
+  const items = Array.isArray(list) ? list : [];
+  const photos = items.filter((item) => item?.type === 'photo' && photoUploads?.[item.id]);
+  const others = items.filter((item) => item?.type !== 'photo');
+  return [...photos, ...others].slice(0, MAX_STORY_OVERLAYS).map((item) => {
     // S17b-2: a drawing covers the whole story and has no position of its own.
     if (item.type === 'drawing') return { type: 'drawing', strokes: toApiDrawing(item.strokes) };
     const base = { x: round(clampUnit(item.x)), y: round(clampUnit(item.y)), scale: round(clampScale(item.scale), 3), rotation: round(normalizeRotation(item.rotation), 2) };
     switch (item.type) {
+      case 'photo': return {
+        type: 'photo', upload_id: photoUploads[item.id],
+        shape: PHOTO_SHAPES.includes(item.shape) ? item.shape : 'rounded',
+        ratio: round(Math.min(2, Math.max(0.5, Number(item.ratio) || 1)), 3), ...base,
+      };
       case 'emoji': return { type: 'emoji', emoji: item.emoji, ...base };
       case 'time': return { type: 'time', label: item.label, style: item.style === 'pill' ? 'pill' : 'digital', ...base };
       case 'mention': return { type: 'mention', user_id: item.userId, username: item.username, ...base };
@@ -391,6 +406,7 @@ export function toApiOverlays(list) {
     }
   }).filter((item) => {
     switch (item.type) {
+      case 'photo': return typeof item.upload_id === 'string' && item.upload_id.length > 0;
       case 'emoji': return Boolean(item.emoji);
       case 'time': return /^([01]\d|2[0-3]):[0-5]\d$/.test(item.label ?? '');
       case 'mention': return Boolean(item.user_id && item.username);
@@ -445,7 +461,27 @@ export function createPhotoOverlay(asset) {
   const width = Number(asset.width);
   const height = Number(asset.height);
   const ratio = width > 0 && height > 0 ? Math.min(1.6, Math.max(0.6, width / height)) : 1;
-  return { id: localId(), type: 'photo', uri: asset.uri, ratio: round(ratio, 3), shape: 'rounded', x: 0.5, y: 0.4, scale: 1, rotation: 0 };
+  // `source` is kept for uploading the sticker (video stories); it never goes to the API.
+  const source = {
+    uri: asset.uri, width: width || null, height: height || null, type: 'image',
+    mimeType: asset.mimeType ?? null, fileName: asset.fileName ?? null, ...(asset.base64 ? { base64: asset.base64 } : {}),
+  };
+  return { id: localId(), type: 'photo', uri: asset.uri, ratio: round(ratio, 3), shape: 'rounded', source, x: 0.5, y: 0.4, scale: 1, rotation: 0 };
+}
+
+/**
+ * S22g: which photo sticker uploads to keep: those of stickers still on the story with the same
+ * picture. Returns { keep: {stickerId: upload}, drop: [uploadId] }.
+ */
+export function reusePhotoUploads(cache, list) {
+  const current = new Map(photoStickers(list).map((item) => [item.id, item.uri]));
+  const keep = {};
+  const drop = [];
+  for (const [stickerId, upload] of Object.entries(cache ?? {})) {
+    if (current.get(stickerId) === upload.uri) keep[stickerId] = upload;
+    else drop.push(upload.id);
+  }
+  return { keep, drop };
 }
 
 /** Size of a photo sticker at scale 1: square for circle and heart, else the photo's ratio. */

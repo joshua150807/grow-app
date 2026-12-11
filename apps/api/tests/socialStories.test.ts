@@ -1162,3 +1162,88 @@ describe('S22g: more fonts and text animations', () => {
     }
   });
 });
+
+describe('S22g: photo stickers on video stories', () => {
+  const at = { x: 0.4, y: 0.3 };
+  const photoA = 'abababab-abab-4bab-8bab-abababababab';
+  const photoB = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+  const photo = (id: string, extra: Record<string, unknown> = {}) => ({ type: 'photo', upload_id: id, shape: 'circle', ratio: 1.2, ...at, ...extra });
+  const create = (setup: Setup, overlays: unknown[]) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays },
+  });
+
+  it('passes the sticker uploads to the repository and stores the layer', async () => {
+    const repo = repository();
+    const response = await create({ repo }, [photo(photoA), photo(photoB, { shape: 'heart' }), { type: 'text', text: 'Hi', ...at }]);
+    expect(response.statusCode).toBe(201);
+    const input = (repo.createStory as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(input.photoUploadIds).toEqual([photoA, photoB]);
+    expect(input.overlays[0]).toEqual({ type: 'photo', upload_id: photoA, shape: 'circle', ratio: 1.2, x: 0.4, y: 0.3, scale: 1, rotation: 0 });
+  });
+
+  it('refuses too many, doubled, foreign-shaped or story-media stickers', async () => {
+    const ids = ['11111111-aaaa-4aaa-8aaa-000000000001', '11111111-aaaa-4aaa-8aaa-000000000002', '11111111-aaaa-4aaa-8aaa-000000000003',
+      '11111111-aaaa-4aaa-8aaa-000000000004', '11111111-aaaa-4aaa-8aaa-000000000005', '11111111-aaaa-4aaa-8aaa-000000000006'];
+    for (const overlays of [
+      ids.map((id) => photo(id)),
+      [photo(photoA), photo(photoA)],
+      [photo(uploadId)],
+      [photo('not-a-uuid')],
+      [photo(photoA, { shape: 'star' })],
+      [photo(photoA, { ratio: 5 })],
+      [photo(photoA, { url: 'https://evil.example/x.jpg' })],
+    ]) {
+      const repo = repository();
+      const response = await create({ repo }, overlays);
+      expect(response.statusCode).toBe(400);
+      expect(repo.createStory).not.toHaveBeenCalled();
+    }
+  });
+
+  it('maps an unusable or blocked sticker upload to the media error', async () => {
+    for (const reason of ['invalid_upload', 'blocked_media'] as const) {
+      const repo = repository({ createStory: vi.fn(async () => ({ ok: false as const, reason })) });
+      const response = await create({ repo }, [photo(photoA)]);
+      expect(response.statusCode).toBe(422);
+      expect(response.json().error.code).toBe('POST_MEDIA_INVALID');
+    }
+  });
+
+  it('gives viewers a signed link instead of the upload id and drops removed stickers', async () => {
+    const row = storyRow({
+      kind: 'video', object_key: 'social/v.mp4', display_key: null, thumb_key: null, poster_key: 'social/p.jpg',
+      overlays: [photo(photoA, { scale: 1, rotation: 0 }), photo(photoB, { scale: 1, rotation: 0 })] as StoryRow['overlays'],
+      photo_keys: { [photoA]: 'social/a_d.jpg' },
+    });
+    const repo = repository({ listActiveStories: vi.fn(async () => [row]) });
+    const response = await app({ repo }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(response.statusCode).toBe(200);
+    const overlays = response.json().stories[0].overlays;
+    expect(overlays).toEqual([{ type: 'photo', url: 'https://r2/get/social/a_d.jpg', shape: 'circle', ratio: 1.2, x: 0.4, y: 0.3, scale: 1, rotation: 0 }]);
+    expect(JSON.stringify(response.json())).not.toContain(photoA);
+  });
+
+  it('shows the stickers in the admin queue and deletes their files with the story', async () => {
+    const queueRepo = repository({
+      listQueue: vi.fn(async () => [{
+        ...storyRow({ status: 'pending_review', kind: 'video', object_key: 'social/v.mp4', display_key: null, thumb_key: null, poster_key: 'social/p.jpg', photo_keys: { [photoA]: 'social/a_d.jpg' } }),
+        upload_id: uploadId, categories: [],
+      }]),
+      countQueue: vi.fn(async () => 1),
+    });
+    const queue = await adminApp(queueRepo).inject({ method: 'GET', url: '/v1/admin/social/moderation', headers: adminHeaders });
+    expect(queue.json().items[0].preview_urls).toEqual(['https://r2/get/social/p.jpg', 'https://r2/get/social/a_d.jpg']);
+
+    const store = storage();
+    const repo = repository({
+      deleteStory: vi.fn(async () => ({
+        object_key: 'social/v.mp4', display_key: null, thumb_key: null,
+        stickers: [{ object_key: 'social/a.jpg', display_key: 'social/a_d.jpg', thumb_key: null }],
+      })),
+    });
+    expect((await app({ repo, store }).inject({ method: 'DELETE', url: `/v1/social/stories/${storyId}`, headers })).statusCode).toBe(204);
+    expect(store.deleteObject).toHaveBeenCalledWith('social/v.mp4');
+    expect(store.deleteObject).toHaveBeenCalledWith('social/a.jpg');
+    expect(store.deleteObject).toHaveBeenCalledWith('social/a_d.jpg');
+  });
+});

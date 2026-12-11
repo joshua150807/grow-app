@@ -133,6 +133,7 @@ test('S22g: photo stickers stay in the editor, limited, and change the render ke
   assert.deepEqual(state.photoStickerSize({ ...photo, shape: 'circle' }, 300), { width: 126, height: 126 });
 
   const text = state.createTextOverlay('Hi');
+  // Drawn into the picture (no upload): not a layer.
   assert.deepEqual(state.toApiOverlays([photo, text]).map((item) => item.type), ['text']);
 
   let list = [];
@@ -146,4 +147,29 @@ test('S22g: photo stickers stay in the editor, limited, and change the render ke
   assert.notEqual(state.photoSignature([{ ...photo, x: 0.7 }]), before);
   assert.notEqual(state.photoSignature([{ ...photo, shape: 'heart' }]), before);
   assert.deepEqual(state.PHOTO_SHAPES, ['rounded', 'circle', 'frame', 'heart']);
+});
+
+test('S22g: photo stickers of video stories go to the API with their upload id, under every layer', () => {
+  const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
+  const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/drawing': drawing });
+  const text = state.createTextOverlay('Hi');
+  const photo = { ...state.createPhotoOverlay({ uri: 'file:///a.jpg', width: 1000, height: 800, base64: 'abc', mimeType: 'image/jpeg' }), shape: 'heart', x: 0.3 };
+  assert.deepEqual(photo.source, { uri: 'file:///a.jpg', width: 1000, height: 800, type: 'image', mimeType: 'image/jpeg', fileName: null, base64: 'abc' });
+  const api = state.toApiOverlays([text, photo], { photoUploads: { [photo.id]: 'upload-1' } });
+  assert.deepEqual(api.map((item) => item.type), ['photo', 'text']);
+  assert.deepEqual(api[0], { type: 'photo', upload_id: 'upload-1', shape: 'heart', ratio: 1.25, x: 0.3, y: 0.4, scale: 1, rotation: 0 });
+  assert.equal('source' in api[0] || 'uri' in api[0], false);
+
+  // Viewer: signed https links only; the shape and ratio are kept in range.
+  const shown = stories.normalizeOverlay({ ...api[0], upload_id: undefined, url: 'https://r2.example/a_d.jpg', ratio: 9 });
+  assert.deepEqual(shown, { type: 'photo', uri: 'https://r2.example/a_d.jpg', shape: 'heart', ratio: 2, x: 0.3, y: 0.4, scale: 1, rotation: 0 });
+  assert.equal(stories.normalizeOverlay({ ...api[0], url: 'file:///etc/passwd' }), null);
+  assert.equal(stories.normalizeOverlay({ ...api[0] }), null);
+  assert.equal(stories.normalizeOverlay({ ...api[0], url: 'https://x/y.jpg', shape: 'star' }).shape, 'rounded');
+
+  // Uploads are reused while the sticker shows the same photo; others are dropped.
+  const cache = { [photo.id]: { id: 'upload-1', uri: 'file:///a.jpg' }, gone: { id: 'upload-2', uri: 'file:///b.jpg' } };
+  assert.deepEqual(state.reusePhotoUploads(cache, [photo, text]), { keep: { [photo.id]: cache[photo.id] }, drop: ['upload-2'] });
+  assert.deepEqual(state.reusePhotoUploads(cache, [{ ...photo, uri: 'file:///c.jpg' }]).drop, ['upload-1', 'upload-2']);
+  assert.deepEqual(state.reusePhotoUploads({}, [photo]), { keep: {}, drop: [] });
 });

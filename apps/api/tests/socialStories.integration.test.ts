@@ -475,6 +475,7 @@ describe('social stories (PostgreSQL)', () => {
   it('rollback removes stories and video support and allows re-applying', async () => {
     await post();
     const video = await readyUpload(author, 'pending_review', { video: true });
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_close_friends.sql', import.meta.url), 'utf8'));
@@ -493,6 +494,7 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261217120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261219120000_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
     expect((await post()).status).toBe('published');
   });
 
@@ -549,5 +551,81 @@ describe('social stories (PostgreSQL)', () => {
     for (const role of ['anon', 'authenticated'] as const) {
       await expect(inRole(pool, role, author, (client) => client.query('select * from public.close_friends'))).rejects.toThrow(/permission denied/);
     }
+  });
+
+  describe('S22g photo stickers', () => {
+    const photoLayer = (uploadId: string) => ({ type: 'photo' as const, upload_id: uploadId, shape: 'circle' as const, ratio: 1, x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+    const videoStory = async (photoIds: string[], ownerId = author) => stories.createStory({
+      authorId: ownerId, uploadId: await readyUpload(ownerId, 'approved', { video: true }),
+      overlays: photoIds.map(photoLayer), overlayOutcome: null, photoUploadIds: photoIds,
+    });
+
+    it('attaches own image uploads, signs them for viewers and refuses foreign, used or video uploads', async () => {
+      const photo = await readyUpload();
+      const created = await videoStory([photo]);
+      // Approved video and approved sticker: published right away; the sticker is attached and linked.
+      expect(created).toMatchObject({ ok: true, status: 'published' });
+      if (!created.ok) throw new Error('not created');
+      const { rows } = await pool.query(`select attached_at is not null as attached from public.social_media_uploads where id = $1`, [photo]);
+      expect(rows[0].attached).toBe(true);
+      const row = await stories.getStory(author, created.storyId);
+      expect(row?.photo_keys).toEqual({ [photo]: `social/${author}/${photo}_d.jpg` });
+
+      expect(await videoStory([photo])).toEqual({ ok: false, reason: 'invalid_upload' });
+      expect(await videoStory([await readyUpload(stranger)])).toEqual({ ok: false, reason: 'invalid_upload' });
+      expect(await videoStory([await readyUpload(author, 'approved', { video: true })])).toEqual({ ok: false, reason: 'invalid_upload' });
+      expect(await videoStory([await readyUpload(author, 'approved', { purpose: 'post' })])).toEqual({ ok: false, reason: 'invalid_upload' });
+      expect(await videoStory([await readyUpload(author, 'blocked')])).toEqual({ ok: false, reason: 'blocked_media' });
+      // A refused story attaches nothing.
+      const spare = await readyUpload();
+      expect(await videoStory([spare, await readyUpload(stranger)])).toEqual({ ok: false, reason: 'invalid_upload' });
+      expect((await pool.query(`select attached_at from public.social_media_uploads where id = $1`, [spare])).rows[0].attached_at).toBeNull();
+    });
+
+    it('holds a photo story with an unchecked sticker; approval releases both, removal voids both', async () => {
+      const held = await readyUpload(author, 'pending_review');
+      const result = await stories.createStory({
+        authorId: author, uploadId: await readyUpload(), overlays: [photoLayer(held)], overlayOutcome: null, photoUploadIds: [held],
+      });
+      expect(result).toMatchObject({ ok: true, status: 'pending_review' });
+      if (!result.ok) throw new Error('not created');
+      await stories.applyDecision(result.storyId, admin, 'approve', null);
+      expect((await pool.query(`select moderation_status from public.social_media_uploads where id = $1`, [held])).rows[0].moderation_status).toBe('approved');
+
+      const photo = await readyUpload();
+      const second = await videoStory([photo]);
+      if (!second.ok) throw new Error('not created');
+      // Removal from a report (published story).
+      const files = { files: await stories.removeStory(second.storyId, admin, null) };
+      expect(files?.files?.stickers).toEqual([expect.objectContaining({ object_key: `social/${author}/${photo}.jpg`, display_key: `social/${author}/${photo}_d.jpg` })]);
+      expect((await pool.query(`select status from public.social_media_uploads where id = $1`, [photo])).rows[0].status).toBe('deleted');
+      expect((await stories.getStory(author, second.storyId))?.photo_keys ?? null).toBeNull();
+    });
+
+    it('deleting the story voids the stickers and drops the links; the table stays backend-only', async () => {
+      const photo = await readyUpload();
+      const created = await videoStory([photo]);
+      if (!created.ok) throw new Error('not created');
+      const files = await stories.deleteStory(created.storyId, author);
+      expect(files?.stickers).toHaveLength(1);
+      const { rows } = await pool.query(`select (select count(*)::int from public.story_photo_stickers) as links,
+        (select status from public.social_media_uploads where id = $1) as status`, [photo]);
+      expect(rows[0]).toEqual({ links: 0, status: 'deleted' });
+      for (const role of ['anon', 'authenticated'] as const) {
+        expect(await errorCode(inRole(pool, role, author, (client) => client.query('select * from public.story_photo_stickers')))).toBe('42501');
+      }
+    });
+
+    it('rollback strips photo layers and voids the stickers; re-applying works', async () => {
+      const photo = await readyUpload();
+      const created = await videoStory([photo]);
+      if (!created.ok) throw new Error('not created');
+      await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
+      const { rows } = await pool.query(`select to_regclass('public.story_photo_stickers') as links,
+        (select overlays from public.stories where id = $1) as overlays,
+        (select status from public.social_media_uploads where id = $2) as status`, [created.storyId, photo]);
+      expect(rows[0]).toEqual({ links: null, overlays: [], status: 'deleted' });
+      await pool.query(await readFile(new URL('../../../supabase/migrations/20261219120000_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
+    });
   });
 });

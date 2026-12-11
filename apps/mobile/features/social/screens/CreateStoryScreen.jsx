@@ -40,7 +40,7 @@ import StoryEditorToolbar from '../components/StoryEditorToolbar';
 import StoryShareSheet from '../components/StoryShareSheet';
 import StoryStickerTray from '../components/StoryStickerTray';
 import StoryTextEditor from '../components/StoryTextEditor';
-import { pickerNeedsBase64 } from '../services/mediaUpload';
+import { pickerNeedsBase64, uploadImage } from '../services/mediaUpload';
 import { deleteMediaUpload } from '../services/postApi';
 import { savePhotoFromView, saveVideo } from '../services/saveStory';
 import { canRenderStory, renderStoryMedia } from '../services/storyRender';
@@ -69,6 +69,7 @@ import {
   photoSignature,
   photoStickers,
   removeOverlay,
+  reusePhotoUploads,
   snapDrag,
   stickerProblem,
   toApiOverlays,
@@ -105,8 +106,9 @@ const NO_GUIDES = { x: false, y: false };
  * (rendered to 1080×1920 on share); "Erstellen" in the camera starts a text-only story on a
  * gradient; layers come to the front when touched and shrink over the bin.
  * S22g: more fonts and text animations; photo stickers (rounded, circle, polaroid, heart — tap to
- * change) that are drawn into the story picture on share, under every other layer. So they go
- * through the same image check as the story itself and need no storage of their own.
+ * change), always under every other layer. On photo stories they are drawn into the story picture
+ * on share (same image check as the story). On video stories, or without view-shot, each sticker is
+ * uploaded as its own image (checked by the server) and shared as a layer with its upload id.
  */
 export default function CreateStoryScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -138,6 +140,9 @@ export default function CreateStoryScreen() {
   const boxRef = useRef(null);
   const uploadRef = useRef(null);
   const postedRef = useRef(false);
+  // S22g: uploads of photo stickers (video stories): sticker id → { id, uri }; and those a story used.
+  const photoUploadsRef = useRef({});
+  const usedPhotosRef = useRef(new Set());
   const guidesRef = useRef(NO_GUIDES);
 
   // 9:16 box as large as the screen allows below the status bar and above the share bar. Layers are
@@ -148,6 +153,35 @@ export default function CreateStoryScreen() {
 
   useEffect(() => () => {
     if (!postedRef.current && uploadRef.current) void deleteMediaUpload(uploadRef.current.id).catch(() => null);
+    for (const upload of Object.values(photoUploadsRef.current)) {
+      if (!usedPhotosRef.current.has(upload.id)) void deleteMediaUpload(upload.id).catch(() => null);
+    }
+  }, []);
+
+  const dropPhotoUploads = useCallback(() => {
+    for (const upload of Object.values(photoUploadsRef.current)) void deleteMediaUpload(upload.id).catch(() => null);
+    photoUploadsRef.current = {};
+  }, []);
+
+  /** S22g: uploads the photo stickers that have no upload yet; returns { stickerId: uploadId }. */
+  const uploadPhotoStickers = useCallback(async (list) => {
+    const { keep, drop } = reusePhotoUploads(photoUploadsRef.current, list);
+    for (const id of drop) void deleteMediaUpload(id).catch(() => null);
+    photoUploadsRef.current = keep;
+    for (const sticker of photoStickers(list)) {
+      if (photoUploadsRef.current[sticker.id]) continue;
+      try {
+        const upload = await uploadImage(sticker.source ?? { uri: sticker.uri, type: 'image' }, { purpose: 'story' });
+        photoUploadsRef.current = { ...photoUploadsRef.current, [sticker.id]: { id: upload.id, uri: sticker.uri } };
+      } catch (err) {
+        if (err?.code === 'MEDIA_BLOCKED') {
+          setOverlays((current) => removeOverlay(current, sticker.id));
+          err.photoSticker = true;
+        }
+        throw err;
+      }
+    }
+    return Object.fromEntries(Object.entries(photoUploadsRef.current).map(([stickerId, upload]) => [stickerId, upload.id]));
   }, []);
 
   const dropUpload = useCallback(() => {
@@ -165,8 +199,6 @@ export default function CreateStoryScreen() {
     }
     dropUpload();
     setAsset(picked);
-    // S22g: photo stickers are drawn into a picture; a video has none, so they go.
-    if (isVideoAsset(picked)) setOverlays((list) => list.filter((overlay) => overlay.type !== 'photo'));
     // Without view-shot the photo cannot be rendered, so it fills the story like before.
     setTransform(renderAvailable ? defaultTransform(picked) : coverTransform(picked));
   }, [dropUpload, renderAvailable]);
@@ -174,6 +206,7 @@ export default function CreateStoryScreen() {
   /** Back to the camera with an empty editor (S17a). */
   const backToCamera = useCallback(() => {
     dropUpload();
+    dropPhotoUploads();
     setAsset(null);
     setTransform(null);
     setOverlays([]);
@@ -185,7 +218,7 @@ export default function CreateStoryScreen() {
     setTrayOpen(false);
     setToolsOpen(false);
     setShareOpen(false);
-  }, [dropUpload]);
+  }, [dropPhotoUploads, dropUpload]);
 
   const choose = useCallback(async (source) => {
     try {
@@ -312,7 +345,7 @@ export default function CreateStoryScreen() {
         Alert.alert('Berechtigung nötig', 'Bitte erlaube Grow den Zugriff auf deine Fotos, um ein Foto als Sticker einzufügen.');
         return;
       }
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, exif: false });
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85, exif: false, base64: pickerNeedsBase64() });
       if (result.canceled || !result.assets?.[0]) return;
       const made = createPhotoOverlay(result.assets[0]);
       if (made) setOverlays((list) => (stickerProblem(list, 'photo') ? list : addOverlay(list, made)));
@@ -420,9 +453,11 @@ export default function CreateStoryScreen() {
     setBusy(true);
     try {
       // S22f: a moved/zoomed photo or a text-only story is rendered first; the upload is cached per look.
-      // S22g: photo stickers are drawn into that picture, so they need a render, too.
+      // S22g: on photo stories photo stickers are drawn into that picture, so they need a render, too;
+      // on video stories (or without view-shot) they are uploaded one by one and sent as layers.
       const canvas = isCanvasAsset(asset);
-      const photos = photoSignature(overlays);
+      const bake = !isVideoAsset(asset) && renderAvailable;
+      const photos = bake ? photoSignature(overlays) : '';
       const render = canvas || (!isVideoAsset(asset) && renderAvailable && (Boolean(photos) || needsRender(transform, asset)));
       const look = canvas ? `canvas:${asset.gradient}` : render ? transformSignature(transform) : 'raw';
       const signature = photos ? `${look}#${photos}` : look;
@@ -444,9 +479,15 @@ export default function CreateStoryScreen() {
         const upload = await uploadMedia(source, { purpose: 'story', onStep: (value) => setStep(value) });
         uploadRef.current = { ...upload, signature };
       }
+      let photoUploads = null;
+      if (!bake && photoStickers(overlays).length > 0) {
+        setStep('upload');
+        photoUploads = await uploadPhotoStickers(overlays);
+      }
       setStep('publish');
-      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(allOverlays()), audience });
+      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(allOverlays(), { photoUploads }), audience });
       postedRef.current = true;
+      usedPhotosRef.current = new Set(Object.values(photoUploads ?? {}));
       if (story.status === 'pending_review') {
         Alert.alert('Story wird geprüft', isVideoAsset(asset)
           ? 'Videos prüft unser Team, bevor andere sie sehen. Deine Story läuft ab der Freigabe 24 Stunden.'
@@ -454,6 +495,10 @@ export default function CreateStoryScreen() {
       }
       router.back();
     } catch (err) {
+      if (err?.photoSticker) {
+        Alert.alert('Foto-Sticker entfernt', 'Ein Foto verstößt gegen die Community-Regeln und wurde von deiner Story entfernt. Du kannst sie jetzt teilen.');
+        return;
+      }
       if (err?.code === 'MEDIA_BLOCKED') {
         uploadRef.current = null;
         setAsset(null);
@@ -468,7 +513,7 @@ export default function CreateStoryScreen() {
       setBusy(false);
       setStep(null);
     }
-  }, [allOverlays, asset, busy, dropUpload, overlays, renderAvailable, transform]);
+  }, [allOverlays, asset, busy, dropUpload, overlays, renderAvailable, transform, uploadPhotoStickers]);
 
   const close = useCallback(() => {
     if (busy) return;
@@ -568,7 +613,7 @@ export default function CreateStoryScreen() {
             onTap={() => openTextEditor()}
             tapDisabled={busy || full || Boolean(brush)}
             placeholder={canvas && layerCount === 0 && !editing && !capturing ? 'Tippen, um zu schreiben' : null}
-            photos={photoLayers}
+            photos={video ? null : photoLayers}
             showPhotos={baking}
           />
           {/* S22g: photo stickers lie under the drawing and every other layer, as in the shared picture. */}
@@ -662,7 +707,7 @@ export default function CreateStoryScreen() {
         </Pressable>
       </View>
 
-      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} photo={renderAvailable && !video} /> : null}
+      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} photo /> : null}
 
       {shareOpen ? (
         <StoryShareSheet

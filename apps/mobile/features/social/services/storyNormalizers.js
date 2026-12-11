@@ -5,6 +5,7 @@ const STATUSES = new Set(['published', 'pending_review']);
 // S22g: same lists as TEXT_FONTS / TEXT_ANIMATIONS in utils/storyState (kept here, no import cycle).
 const FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'];
 const ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'];
+const PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'];
 
 function text(value) {
   return typeof value === 'string' && value.trim() ? value : null;
@@ -53,6 +54,17 @@ export function normalizeOverlay(raw) {
     };
   }
   if (raw.type === 'emoji' && text(raw.emoji)) return { ...base, type: 'emoji', emoji: raw.emoji };
+  // S22g: photo sticker of a video story (signed link from the API).
+  if (raw.type === 'photo' && typeof raw.url === 'string' && /^https:\/\//i.test(raw.url)) {
+    const ratio = Number(raw.ratio);
+    return {
+      ...base,
+      type: 'photo',
+      uri: raw.url,
+      shape: PHOTO_SHAPES.includes(raw.shape) ? raw.shape : 'rounded',
+      ratio: Number.isFinite(ratio) ? Math.min(2, Math.max(0.5, ratio)) : 1,
+    };
+  }
   // S17b stickers.
   if (raw.type === 'time' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw.label ?? '')) {
     return { ...base, type: 'time', label: raw.label, style: raw.style === 'pill' ? 'pill' : 'digital' };

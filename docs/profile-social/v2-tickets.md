@@ -310,23 +310,33 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   5. Text-Editor: neben den Text tippen → übernommen. Sticker-Fach: „kaffee“ → ☕, „umfr“ → Umfrage, „xyz“ → „Nichts gefunden.“
   6. Alte App-Version mit OTA: Fotos füllen die Story wie bisher, kein „Erstellen“, sonst alles wie vorher.
 
-**S22g Foto-Sticker, weitere Schriften, Textanimationen** (Wunsch 11.12.2026)  ✅ Code fertig – Gerätetest offen. Keine Migration.
+**S22g Foto-Sticker, weitere Schriften, Textanimationen** (Wunsch 11.12.2026; Foto-Sticker auf Videos nachgezogen)  ✅ Code fertig – Gerätetest offen. Migration `20261219120000` (Foto-Sticker auf Videos).
 - **Schriften:** 6 neue (Schreibschrift, Marker, Schreibmaschine, Schmal, Elegant, Neon), insgesamt 10. Es sind Systemschriften des Geräts (iOS: Snell Roundhand, Marker Felt, American Typewriter, Avenir Next Condensed, Didot, Avenir Next; Android: die passenden System-Familien). Es werden keine Schriftdateien ausgeliefert, deshalb geht das auch per OTA. „Neon“ leuchtet in der gewählten Farbe (weiß → pink).
 - **Textanimationen:** Tippen, Pop, Einblenden, Puls, Wackeln, Schweben, oder keine. Neuer Knopf oben im Text-Editor; die Leiste zeigt die gewählte Animation live. Der Text bewegt sich im Editor und im Viewer. Beim Speichern aufs Gerät und bei „Bewegung reduzieren“ (Bedienungshilfen) steht er still.
-- **Foto-Sticker:** Kachel „Foto“ im Sticker-Fach → Foto aus der Galerie. Es lässt sich verschieben, zoomen und drehen; Antippen wechselt die Form (abgerundet → Kreis → Polaroid → Herz). Höchstens 5 pro Story. Beim Teilen wird es **ins Story-Bild eingerechnet**, unter allen anderen Ebenen (der Editor zeigt es genauso).
-  - Warum so: Das Foto läuft durch dieselbe Bildprüfung wie die Story selbst. Es braucht keinen eigenen Speicherplatz, keine neue Tabelle und keine eigene Freigabe.
-  - Grenzen: Es braucht `react-native-view-shot` (nativer Build). Bei **Video-Storys** gibt es keine Foto-Sticker, denn ein Video lässt sich nicht so rendern; beim Wechsel auf ein Video fallen sie weg. Das Herz braucht `react-native-svg` (ohne: nur die anderen Formen).
-- API: Text-Ebene `font` kennt die neuen Werte, dazu optional `animation` (`none|typewriter|pop|fade|pulse|wobble|float`). Die App schickt `animation` nur, wenn eine gewählt ist.
-- **Reihenfolge:** API vor dem App-Update (OTA). Die alte API lehnt die neuen Schriften und Animationen ab. Alte App-Versionen zeigen neue Schriften als „Klassisch“ und den Text ohne Animation; die Story geht nicht verloren.
-- Tests: `apps/api/tests/socialStories.test.ts` (Abschnitt S22g), `apps/mobile/features/social/storyEditor.test.cjs`.
+- **Foto-Sticker:** Kachel „Foto“ im Sticker-Fach → Foto aus der Galerie. Es lässt sich verschieben, zoomen und drehen; Antippen wechselt die Form (abgerundet → Kreis → Polaroid → Herz). Höchstens 5 pro Story. Foto-Sticker liegen immer unter allen anderen Ebenen und unter der Zeichnung (Editor und Viewer gleich).
+  - **Foto-Storys** (mit `react-native-view-shot`): Beim Teilen wird der Sticker **ins Story-Bild eingerechnet**. Er läuft durch dieselbe Bildprüfung wie die Story und braucht keinen eigenen Speicher. Alte App-Versionen sehen ihn auch.
+  - **Video-Storys** (und Builds ohne view-shot): Jeder Sticker wird als **eigenes Bild hochgeladen** (Zweck „story“, dieselbe KI-Bildprüfung wie jedes Bild) und als Ebene `{ type: "photo", upload_id, shape, ratio }` geteilt.
+    - Das Backend prüft in derselben Transaktion wie die Story: eigener Upload, Bild, bereit, noch nicht benutzt, nicht das Story-Video selbst.
+    - Ein blockiertes Bild lehnt die ganze Story ab; die App entfernt dann nur diesen Sticker und sagt Bescheid. Ein noch ungeprüftes Bild hält die Story zur Prüfung zurück; die Admin-Freigabe gibt auch die Sticker frei. Admins sehen die Sticker-Bilder in der Moderationsliste.
+    - Löschen, Admin-Entfernen und Konto-Löschen nehmen die Sticker-Dateien mit.
+    - Zuschauer bekommen statt der Upload-ID einen signierten Link (1 Stunde, wie das Story-Medium).
+    - Alte App-Versionen zeigen Foto-Sticker auf Videos nicht (unbekannte Ebene), die Story selbst schon.
+  - Das Herz braucht `react-native-svg` (ohne: nur die anderen Formen).
+- API: Text-Ebene `font` kennt die neuen Werte, dazu optional `animation` (`none|typewriter|pop|fade|pulse|wobble|float`). Die App schickt `animation` nur, wenn eine gewählt ist. Neue Ebene `photo` (siehe oben), höchstens 5, jede Upload-ID nur einmal.
+- Migration: `supabase/migrations/20261219120000_social_story_photo_stickers.sql`. Die neue Tabelle `story_photo_stickers` (Story ↔ Sticker-Upload) ist backend-only: RLS an, keine Rechte für App-Clients. **Vor dem Deploy der API ausführen** (die API liest die Tabelle in jeder Story-Abfrage). Kontrolle: `select to_regclass('public.story_photo_stickers');` → nicht leer.
+- **Reihenfolge:** Migration → API → App-Update (OTA). Die alte API lehnt die neuen Schriften, Animationen und Foto-Ebenen ab. Alte App-Versionen zeigen neue Schriften als „Klassisch“ und den Text ohne Animation; die Story geht nicht verloren.
+- Rollback: `docs/profile-social/rollback_social_story_photo_stickers.sql` (vorher alte API deployen; läuft vor allen älteren Social-Rollbacks). Entfernt Foto-Ebenen aus Storys und entwertet die Sticker-Uploads.
+- Tests: `apps/api/tests/socialStories.test.ts` (Abschnitte S22g), `apps/api/tests/socialStories.integration.test.ts` (S22g, echte Datenbank: Prüfung, Freigabe, Entfernen, Löschen, backend-only, Rollback), `apps/mobile/features/social/storyEditor.test.cjs`.
 - Gerätetest (nativer Build, iOS und Android):
   1. Text-Editor: alle 10 Schriften durchtippen → jede sieht anders aus (Android: Schreibschrift/Marker je nach Gerät). Neon mit Weiß und mit Gold.
   2. Animation „Tippen“ wählen → Fertig → Text tippt sich in der Story ein, die Box springt nicht. Alle Animationen kurz ansehen. Teilen → Viewer spielt sie. „Speichern“ → Bild zeigt ganzen Text.
   3. iOS „Bewegung reduzieren“ an → Text steht still.
   4. Sticker → Foto → Galeriefoto erscheint; ziehen, zoomen, drehen; Antippen wechselt die Form inkl. Herz. Text darüber legen. Teilen → Viewer zeigt das Foto genau an der Stelle, unter dem Text.
   5. Story mit Foto-Sticker auf einem Verlauf („Erstellen“) teilen → klappt.
-  6. Video wählen → keine Foto-Kachel im Sticker-Fach.
-  7. Alte App-Version: eine Story mit neuer Schrift und Animation ansehen → klassische Schrift, steht still, sonst normal.
+  6. **Video-Story** mit zwei Foto-Stickern (Kreis + Herz) und Text darüber teilen → Viewer zeigt beide an der Stelle, unter dem Text, das Video läuft. Story löschen → klappt.
+  7. Video-Story mit einem auffälligen Foto als Sticker → Hinweis „Foto-Sticker entfernt“, Sticker ist weg, erneut teilen klappt.
+  8. Admin: Video-Story mit Sticker in der Moderationsliste → Vorschau zeigt Poster und Sticker-Bild.
+  9. Alte App-Version: eine Story mit neuer Schrift und Animation ansehen → klassische Schrift, steht still, sonst normal. Video-Story mit Foto-Sticker → Video ohne Sticker.
 
 **Danach noch offen**
 - **Musik** bleibt bei S17c (Lizenz).

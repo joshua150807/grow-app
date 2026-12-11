@@ -14,7 +14,7 @@ import { createFollowRepository, type FollowRepository, type SocialProfileRow } 
 import { canViewContent } from './followService.js';
 import { deleteUploadFiles } from './mediaUploadService.js';
 import type { FileKeys } from './postRepository.js';
-import { createStoryRepository, type StoryRepository, type StoryRow } from './storyRepository.js';
+import { createStoryRepository, type StoryFiles, type StoryRepository, type StoryRow } from './storyRepository.js';
 import { createStoryStickerRepository, type StoryStickerRepository } from './storyStickerRepository.js';
 import { canTag, createTagRepository, type TagRepository } from './tagRepository.js';
 import {
@@ -40,6 +40,7 @@ import {
   quizAnswerSchema,
   sliderVoteSchema,
   MAX_COUNTDOWN_DAYS,
+  photoUploadIds,
   type CloseFriend,
   type QuizOverlay,
   type ResponseSticker,
@@ -225,6 +226,26 @@ export function overlaysForViewer(overlays: StoryOverlay[] | null | undefined, r
   });
 }
 
+/**
+ * S22g: photo stickers reach viewers as signed links; the upload id stays on the server. A sticker
+ * whose upload is gone (removed) is left out.
+ */
+export async function photoOverlaysForViewer(
+  overlays: StoryOverlay[],
+  keys: Record<string, string> | null | undefined,
+  sign: (key: string) => Promise<string | null>,
+): Promise<Story['overlays']> {
+  const views = await Promise.all(overlays.map(async (overlay) => {
+    if (overlay.type !== 'photo') return overlay;
+    const key = keys?.[overlay.upload_id];
+    const url = key ? await sign(key) : null;
+    if (!url) return null;
+    const { upload_id: _hidden, ...rest } = overlay;
+    return { ...rest, url };
+  }));
+  return views.filter((view): view is NonNullable<typeof view> => view !== null);
+}
+
 /** S22b: a countdown must end in the future, at most a year ahead. */
 export function countdownProblem(overlays: StoryOverlay[], now = Date.now()): string | null {
   for (const overlay of overlays) {
@@ -294,7 +315,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
         width: row.width,
         height: row.height,
       },
-      overlays: overlaysForViewer(row.overlays, isOwn || row.my_quiz_answer != null),
+      overlays: await photoOverlaysForViewer(overlaysForViewer(row.overlays, isOwn || row.my_quiz_answer != null), row.photo_keys, sign),
       status: row.status,
       created_at: row.created_at,
       expires_at: row.expires_at,
@@ -439,12 +460,16 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
     }
   }
 
-  async function removeFiles(files: FileKeys | null) {
-    if (!storageOrNull || !files || !files.object_key) return;
-    try {
-      await deleteUploadFiles(storageOrNull, files);
-    } catch {
-      warn({ event: 'social_story_files_delete_failed' }, 'Story files could not be deleted');
+  async function removeFiles(files: StoryFiles | null) {
+    if (!storageOrNull || !files) return;
+    // S22g: photo stickers are deleted with the story.
+    const all: FileKeys[] = [files, ...(files.stickers ?? [])].filter((item) => Boolean(item.object_key));
+    for (const item of all) {
+      try {
+        await deleteUploadFiles(storageOrNull, item);
+      } catch {
+        warn({ event: 'social_story_files_delete_failed' }, 'Story files could not be deleted');
+      }
     }
   }
 
@@ -479,6 +504,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
         overlayOutcome,
         audience: input.audience,
         mentionIds: checked.mentionIds,
+        photoUploadIds: photoUploadIds(checked.overlays),
       }));
       if (!result.ok) {
         throw new AppError(422, 'POST_MEDIA_INVALID', result.reason === 'blocked_media'
@@ -697,6 +723,8 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       const storyItems: StoryQueueItem[] = await Promise.all(rows.map(async (row) => {
           const preview = await sign(row.kind === 'video' ? row.poster_key ?? row.thumb_key : row.display_key ?? row.object_key);
           const video = row.kind === 'video' ? await sign(row.display_key ?? row.object_key) : null;
+          // S22g: the admin sees the photo stickers, too (they are released with the story).
+          const photos = await Promise.all(Object.values(row.photo_keys ?? {}).map((key) => sign(key)));
           return {
             id: row.id,
             target_type: 'story' as const,
@@ -704,7 +732,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
             owner: { id: row.author_id, username: row.author_username },
             text: overlayText(row.overlays ?? []),
             categories: row.categories ?? [],
-            preview_urls: preview ? [preview] : [],
+            preview_urls: [preview, ...photos].filter((url): url is string => Boolean(url)),
             video_urls: video ? [video] : [],
             created_at: row.created_at,
           };

@@ -7,6 +7,9 @@ import type { StoryAudience, StoryOverlay, StoryStatus } from './storySchemas.js
 
 type Queryable = Pick<pg.Pool, 'query' | 'connect'>;
 
+/** S22g: the story's files plus those of its photo stickers (video stories). */
+export type StoryFiles = FileKeys & { stickers?: FileKeys[] };
+
 export type StoryRow = {
   id: string;
   author_id: string;
@@ -35,6 +38,8 @@ export type StoryRow = {
   my_slider_value?: number | null;
   slider_average?: number | null;
   slider_count?: number;
+  /** S22g: upload id → display key of the story's photo stickers (only uploads still there). */
+  photo_keys?: Record<string, string> | null;
   created_at: string;
   expires_at: string;
   is_active: boolean;
@@ -86,6 +91,8 @@ export type CreateStoryInput = {
   audience?: StoryAudience;
   /** S17b: people mentioned with an @ sticker (already checked by the service). */
   mentionIds?: string[];
+  /** S22g: uploads used as photo stickers; checked and attached here, like the story media. */
+  photoUploadIds?: string[];
 };
 
 export type CreateStoryResult =
@@ -111,7 +118,7 @@ export type StoryRepository = {
   listViewers(storyId: string, cursor: KeysetCursor | null, limit: number): Promise<ViewerRow[]>;
   listArchive(authorId: string, cursor: KeysetCursor | null, limit: number): Promise<StoryRow[]>;
   /** Deletes the author's story; returns the files to remove, null if not theirs. */
-  deleteStory(storyId: string, authorId: string): Promise<FileKeys | null>;
+  deleteStory(storyId: string, authorId: string): Promise<StoryFiles | null>;
   listHighlights(ownerId: string): Promise<HighlightRow[]>;
   getHighlight(highlightId: string): Promise<HighlightRow | null>;
   /** Published stories of a highlight, in the order they were posted. */
@@ -125,9 +132,9 @@ export type StoryRepository = {
   deleteHighlight(highlightId: string, ownerId: string): Promise<boolean>;
   listQueue(limit: number, offset: number): Promise<StoryQueueRow[]>;
   countQueue(): Promise<number>;
-  applyDecision(storyId: string, adminId: string, action: 'approve' | 'remove', note: string | null): Promise<{ author_id: string; files: FileKeys | null } | null>;
+  applyDecision(storyId: string, adminId: string, action: 'approve' | 'remove', note: string | null): Promise<{ author_id: string; files: StoryFiles | null } | null>;
   /** Admin removal from a report, whatever the status. */
-  removeStory(storyId: string, adminId: string, note: string | null): Promise<FileKeys | null>;
+  removeStory(storyId: string, adminId: string, note: string | null): Promise<StoryFiles | null>;
   /** S17d: the owner's close friends list, newest first. */
   listCloseFriends(ownerId: string): Promise<CloseFriendRow[]>;
   countCloseFriends(ownerId: string): Promise<number>;
@@ -213,6 +220,10 @@ const STORY_SELECT = `
       where response.story_id = story.id and response.sticker = 'slider') as slider_average,
     (select count(*)::int from public.story_sticker_responses as response
       where response.story_id = story.id and response.sticker = 'slider') as slider_count,
+    (select jsonb_object_agg(sticker_upload.id, sticker_upload.display_key)
+       from public.story_photo_stickers as sticker
+       join public.social_media_uploads as sticker_upload on sticker_upload.id = sticker.upload_id
+      where sticker.story_id = story.id and sticker_upload.status = 'ready' and sticker_upload.display_key is not null) as photo_keys,
     story.created_at::text as created_at,
     story.expires_at::text as expires_at,
     (story.status = 'published' and story.expires_at > now()) as is_active,
@@ -233,7 +244,7 @@ const STORY_SELECT = `
   join public.social_media_uploads as upload on upload.id = story.upload_id
 `;
 
-async function removeStoryFiles(client: Pick<pg.PoolClient, 'query'>, storyId: string): Promise<FileKeys | null> {
+async function removeStoryFiles(client: Pick<pg.PoolClient, 'query'>, storyId: string): Promise<StoryFiles | null> {
   const files = await client.query<FileKeys>(
     `update public.social_media_uploads as upload
      set status = 'deleted', deleted_at = now(), moderation_status = 'blocked'
@@ -242,7 +253,18 @@ async function removeStoryFiles(client: Pick<pg.PoolClient, 'query'>, storyId: s
      returning upload.object_key, upload.display_key, upload.thumb_key, upload.poster_key`,
     [storyId],
   );
-  return files.rows[0] ?? null;
+  // S22g: photo stickers go with their story.
+  const stickers = await client.query<FileKeys>(
+    `update public.social_media_uploads as upload
+     set status = 'deleted', deleted_at = now(), moderation_status = 'blocked'
+     from public.story_photo_stickers as sticker
+     where sticker.story_id = $1 and sticker.upload_id = upload.id and upload.status <> 'deleted'
+     returning upload.object_key, upload.display_key, upload.thumb_key, upload.poster_key`,
+    [storyId],
+  );
+  const main = files.rows[0] ?? null;
+  if (!stickers.rows.length) return main;
+  return { ...(main ?? { object_key: '', display_key: null, thumb_key: null }), stickers: stickers.rows };
 }
 
 export function createStoryRepository(db: Queryable | null = null): StoryRepository {
@@ -274,7 +296,25 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
         if (!upload) return { ok: false, reason: 'invalid_upload' } as const;
         if (upload.moderation_status === 'blocked') return { ok: false, reason: 'blocked_media' } as const;
 
-        const status: StoryStatus = upload.moderation_status === 'approved' && (!input.overlayOutcome || input.overlayOutcome.decision === 'approved')
+        // S22g: photo stickers must be own, unused, ready images, like the story media itself.
+        const photoIds = [...new Set(input.photoUploadIds ?? [])];
+        let photosApproved = true;
+        if (photoIds.length > 0) {
+          const photos = await client.query<{ id: string; moderation_status: string }>(
+            `select id, moderation_status from public.social_media_uploads
+             where id = any($1::uuid[]) and id <> $3 and owner_id = $2 and purpose = 'story' and kind = 'image'
+               and status = 'ready' and attached_at is null and display_key is not null
+             order by id
+             for update`,
+            [photoIds, input.authorId, input.uploadId],
+          );
+          if (photos.rows.length !== photoIds.length) return { ok: false, reason: 'invalid_upload' } as const;
+          if (photos.rows.some((photo) => photo.moderation_status === 'blocked')) return { ok: false, reason: 'blocked_media' } as const;
+          photosApproved = photos.rows.every((photo) => photo.moderation_status === 'approved');
+        }
+
+        const status: StoryStatus = upload.moderation_status === 'approved' && photosApproved
+          && (!input.overlayOutcome || input.overlayOutcome.decision === 'approved')
           ? 'published'
           : 'pending_review';
         const inserted = await client.query<{ id: string }>(
@@ -283,6 +323,13 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
         );
         const storyId = inserted.rows[0]!.id;
         await client.query(`update public.social_media_uploads set attached_at = now() where id = $1`, [input.uploadId]);
+        if (photoIds.length > 0) {
+          await client.query(`update public.social_media_uploads set attached_at = now() where id = any($1::uuid[])`, [photoIds]);
+          await client.query(
+            `insert into public.story_photo_stickers (story_id, upload_id) select $1, unnest($2::uuid[])`,
+            [storyId, photoIds],
+          );
+        }
         if (input.mentionIds && input.mentionIds.length > 0) {
           await client.query(
             `insert into public.story_mentions (story_id, user_id)
@@ -568,6 +615,13 @@ export function createStoryRepository(db: Queryable | null = null): StoryReposit
             [storyId],
           );
           await client.query(`update public.social_media_uploads set moderation_status = 'approved' where id = $1`, [story.upload_id]);
+          // S22g: the admin saw the photo stickers with the story.
+          await client.query(
+            `update public.social_media_uploads as upload set moderation_status = 'approved'
+             from public.story_photo_stickers as sticker
+             where sticker.story_id = $1 and sticker.upload_id = upload.id and upload.status = 'ready'`,
+            [storyId],
+          );
         } else {
           await client.query(`update public.stories set status = 'removed' where id = $1`, [storyId]);
           files = await removeStoryFiles(client, storyId);

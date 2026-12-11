@@ -39,6 +39,9 @@ export const MAX_SLIDER_QUESTION = 80;
 /** S22g: text fonts and animations (the app maps each font to a system font of the device). */
 export const STORY_TEXT_FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'] as const;
 export const STORY_TEXT_ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'] as const;
+/** S22g: photo stickers on video stories (each its own checked image upload). */
+export const MAX_STORY_PHOTOS = 5;
+export const STORY_PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'] as const;
 
 /** Quick reactions offered in the viewer; a reply with exactly one of these reads as a reaction. */
 export const STORY_REACTIONS = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'] as const;
@@ -171,6 +174,22 @@ export const sliderOverlaySchema = z.object({
 }).strict();
 
 /**
+ * S22g: photo sticker. `upload_id` names an own, unused image upload (purpose story); the server
+ * checks it when the story is created. Viewers get a signed `url` instead of the upload id.
+ */
+export const photoOverlaySchema = z.object({
+  type: z.literal('photo'),
+  upload_id: uuidSchema,
+  shape: z.enum(STORY_PHOTO_SHAPES).default('rounded'),
+  /** Width / height of the photo (rounded and frame keep it; circle and heart are square). */
+  ratio: z.number().finite().min(0.5).max(2).default(1),
+  ...common,
+}).strict();
+
+/** What a viewer gets for a photo sticker: a signed link instead of the upload id. */
+export type PhotoOverlayView = Omit<z.infer<typeof photoOverlaySchema>, 'upload_id'> & { url: string };
+
+/**
  * S17b-2: freehand drawing over the whole story. Points are flat [x, y, x, y, …] pairs relative
  * to the story box (0..1); width is relative to the box width.
  */
@@ -203,11 +222,13 @@ export const overlaySchema = z.union([
   locationOverlaySchema,
   quizOverlaySchema,
   sliderOverlaySchema,
+  photoOverlaySchema,
 ]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
 export type PollOverlay = z.infer<typeof pollOverlaySchema>;
 export type QuizOverlay = z.infer<typeof quizOverlaySchema>;
 export type SliderOverlay = z.infer<typeof sliderOverlaySchema>;
+export type PhotoOverlay = z.infer<typeof photoOverlaySchema>;
 /** S22b: stickers people answer with a number (quiz: option index, slider: 0-100). */
 export type ResponseSticker = 'quiz' | 'slider';
 
@@ -223,6 +244,14 @@ export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCt
   }
   if (count('hashtag') > MAX_STORY_HASHTAGS) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_HASHTAGS} hashtags per story.`, path: ['overlays'] });
+  }
+  // S22g
+  const photos = overlays.flatMap((overlay) => (overlay.type === 'photo' ? [overlay.upload_id] : []));
+  if (photos.length > MAX_STORY_PHOTOS) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_PHOTOS} photo stickers per story.`, path: ['overlays'] });
+  }
+  if (new Set(photos).size !== photos.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Each photo can be used once.', path: ['overlays'] });
   }
   const mentions = overlays.flatMap((overlay) => (overlay.type === 'mention' ? [overlay.user_id] : []));
   if (mentions.length > MAX_STORY_MENTIONS) {
@@ -242,7 +271,17 @@ export const createStorySchema = z.object({
   upload_id: uuidSchema,
   overlays: z.array(overlaySchema).max(MAX_STORY_OVERLAYS).default([]),
   audience: z.enum(STORY_AUDIENCES).default('everyone'),
-}).strict().superRefine((value, ctx) => checkStickerLimits(value.overlays, ctx));
+}).strict().superRefine((value, ctx) => {
+  checkStickerLimits(value.overlays, ctx);
+  if (value.overlays.some((overlay) => overlay.type === 'photo' && overlay.upload_id === value.upload_id)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'The story media cannot be a photo sticker.', path: ['overlays'] });
+  }
+});
+
+/** S22g: the upload ids of the photo stickers of a story, in layer order. */
+export function photoUploadIds(overlays: StoryOverlay[] | null | undefined): string[] {
+  return (overlays ?? []).flatMap((overlay) => (overlay.type === 'photo' ? [overlay.upload_id] : []));
+}
 
 export const pollVoteSchema = z.object({ option: z.number().int().min(0).max(MAX_POLL_OPTIONS - 1) }).strict();
 /** S22b */
@@ -291,7 +330,8 @@ export type Story = {
   id: string;
   author: StoryAuthor;
   media: StoryMedia;
-  overlays: StoryOverlay[];
+  /** S22g: photo layers carry `url` instead of `upload_id`. */
+  overlays: Array<Exclude<StoryOverlay, PhotoOverlay> | PhotoOverlayView>;
   /** Only the author ever sees anything but "published". */
   status: StoryStatus;
   created_at: string;

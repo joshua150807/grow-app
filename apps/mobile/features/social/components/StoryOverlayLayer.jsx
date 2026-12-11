@@ -87,24 +87,28 @@ export default function StoryOverlayLayer({ overlays, width, height, interaction
   // S17b-2: the drawing lies under all other layers, so stickers stay tappable.
   const drawing = overlays.find((overlay) => overlay.type === 'drawing');
   const caption = overlays.find((overlay) => overlay.type === 'caption');
+  const positioned = overlays.filter((overlay) => !UNPOSITIONED.has(overlay.type));
+  const renderLayer = (overlay, index) => (
+    <View
+      key={overlay.id ?? `${overlay.type}-${index}`}
+      pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
+      style={[styles.anchor, { left: overlay.x * width - width * 0.45, top: overlay.y * height, width: width * 0.9 }]}
+    >
+      <View
+        pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
+        style={{ transform: [{ scale: overlay.scale ?? 1 }, { rotate: `${overlay.rotation ?? 0}deg` }] }}
+      >
+        <OverlayContent overlay={overlay} boxWidth={width} interaction={interaction} still={still} />
+      </View>
+    </View>
+  );
   return (
     <View pointerEvents={interaction ? 'box-none' : 'none'} style={StyleSheet.absoluteFill}>
+      {/* S22g: photo stickers (video stories) lie under the drawing and every other layer, as in the editor. */}
+      {positioned.filter((overlay) => overlay.type === 'photo').map(renderLayer)}
       {drawing ? <StoryDrawingLayer strokes={drawing.strokes} width={width} height={height} /> : null}
       {caption ? <StoryCaption text={caption.text} boxWidth={width} /> : null}
-      {overlays.filter((overlay) => !UNPOSITIONED.has(overlay.type)).map((overlay, index) => (
-        <View
-          key={overlay.id ?? index}
-          pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
-          style={[styles.anchor, { left: overlay.x * width - width * 0.45, top: overlay.y * height, width: width * 0.9 }]}
-        >
-          <View
-            pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
-            style={{ transform: [{ scale: overlay.scale ?? 1 }, { rotate: `${overlay.rotation ?? 0}deg` }] }}
-          >
-            <OverlayContent overlay={overlay} boxWidth={width} interaction={interaction} still={still} />
-          </View>
-        </View>
-      ))}
+      {positioned.filter((overlay) => overlay.type !== 'photo').map(renderLayer)}
     </View>
   );
 }
