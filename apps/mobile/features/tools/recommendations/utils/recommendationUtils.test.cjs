@@ -58,7 +58,7 @@ test('legacy saved ids from the previous version still exist', () => {
 
 test('every type has entries and the catalog has the expected size', () => {
   const counts = utils.countByType(RECOMMENDATIONS);
-  assert.deepEqual(counts, { book: 25, podcast: 10, youtube: 20, doku: 5, product: 3 });
+  assert.deepEqual(counts, { book: 25, podcast: 10, youtube: 13, doku: 5, product: 3 });
 });
 
 test('ids match the backend rating format and titles are unique', () => {
@@ -154,6 +154,13 @@ test('topic filter keeps only items of that topic and "all" keeps everything', (
   assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), RECOMMENDATIONS.length);
   assert.equal(utils.isValidTopic(RECOMMENDATION_TOPICS, 'finance'), true);
   assert.equal(utils.isValidTopic(RECOMMENDATION_TOPICS, 'nope'), false);
+});
+
+test('every YouTube video has a verified link and a length', () => {
+  for (const item of RECOMMENDATIONS.filter((entry) => entry.type === 'youtube')) {
+    assert.ok(item.url, `${item.id} braucht einen Link`);
+    assert.ok(item.durationLabel, `${item.id} braucht eine Länge`);
+  }
 });
 
 test('linked recommendations use https YouTube watch urls', () => {
