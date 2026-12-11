@@ -29,6 +29,10 @@ export const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,241,210,0.22)',
     marginBottom: sv(6),
   },
+  dragArea: {
+    paddingHorizontal: s(20),
+    paddingBottom: sv(4),
+  },
   sheetContent: {
     paddingHorizontal: s(20),
     paddingTop: sv(8),
@@ -38,7 +42,40 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingTop: sv(4),
+  },
+  closeButton: {
+    width: s(44),
+    height: s(44),
+    marginRight: -s(10),
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: s(22),
+  },
+  closeButtonPressed: {
+    backgroundColor: 'rgba(255,241,210,0.08)',
+  },
+  readingTimeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(4),
+  },
+  linkButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: s(8),
+    minHeight: sv(46),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: REC_THEME.borderGoldStrong,
+    backgroundColor: 'rgba(231,201,138,0.08)',
     marginBottom: sv(16),
+  },
+  linkButtonText: {
+    color: REC_THEME.gold,
+    fontSize: sf(14),
+    fontWeight: '900',
   },
   typePill: {
     flexDirection: 'row',

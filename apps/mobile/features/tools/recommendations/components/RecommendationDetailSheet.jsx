@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Dimensions, Linking, Modal, PanResponder, Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import PressableScale from '../../../../components/ui/PressableScale';
@@ -16,6 +16,58 @@ import { ratingStyles } from '../styles/recommendationCardStyles';
 
 const COVER_WIDTH = s(104);
 const COVER_HEIGHT = s(150);
+// Swipe down this far (or fast) on the top area to close the sheet.
+const CLOSE_DISTANCE = 110;
+const CLOSE_VELOCITY = 0.9;
+
+const READING_TIME_INFO =
+  'Die Lesezeit ist ein Richtwert: Sie basiert auf dem Umfang des Buchs und einem durchschnittlichen '
+  + 'Lesetempo von etwa 200–250 Wörtern pro Minute. Wer schneller liest oder Abschnitte überspringt, ist '
+  + 'früher fertig. Wer Notizen macht und Übungen mitmacht, braucht länger.';
+
+const LINK_LABELS = {
+  youtube: 'Auf YouTube ansehen',
+  podcast: 'Podcast anhören',
+  doku: 'Ansehen',
+};
+
+function openExternalLink(url) {
+  Linking.openURL(url).catch(() => {});
+}
+
+/** Drag-to-close for the sheet; returns the animated offset and the handlers for the drag area. */
+function useSwipeToClose(visible, onClose) {
+  const translateY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (visible) translateY.setValue(0);
+  }, [visible, translateY]);
+
+  const panResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderMove: (_, gesture) => {
+      translateY.setValue(Math.max(0, gesture.dy));
+    },
+    onPanResponderRelease: (_, gesture) => {
+      if (gesture.dy > CLOSE_DISTANCE || gesture.vy > CLOSE_VELOCITY) {
+        Animated.timing(translateY, {
+          toValue: Dimensions.get('window').height,
+          duration: 180,
+          useNativeDriver: true,
+        }).start(() => onCloseRef.current?.());
+        return;
+      }
+      Animated.spring(translateY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(translateY, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+    },
+  }), [translateY]);
+
+  return { translateY, panHandlers: panResponder.panHandlers };
+}
 
 export default function RecommendationDetailSheet({
   item,
@@ -31,6 +83,10 @@ export default function RecommendationDetailSheet({
   const typeConfig = item ? getRecommendationTypeConfig(RECOMMENDATION_TYPES, item.type) : null;
   const [scoreInfoFor, setScoreInfoFor] = useState(null);
   const scoreInfoOpen = Boolean(item) && scoreInfoFor === item.id;
+  const [readingInfoFor, setReadingInfoFor] = useState(null);
+  const readingInfoOpen = Boolean(item) && readingInfoFor === item.id;
+  const { translateY, panHandlers } = useSwipeToClose(Boolean(item), onClose);
+  const linkLabel = item?.url ? (LINK_LABELS[item.type] ?? 'Öffnen') : null;
 
   return (
     <Modal visible={!!item} transparent animationType="slide" onRequestClose={onClose}>
@@ -38,10 +94,10 @@ export default function RecommendationDetailSheet({
         <Pressable style={styles.backdropPress} onPress={onClose} accessibilityLabel="Schließen" />
 
         {item ? (
-          <View style={styles.sheet}>
-            <View style={styles.handle} />
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
+          <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
+            {/* Fixed top area: drag it down to close. */}
+            <View style={styles.dragArea} {...panHandlers}>
+              <View style={styles.handle} />
               <View style={styles.headerRow}>
                 <View style={styles.typePill}>
                   <Ionicons name={typeConfig.icon} size={12} color={REC_THEME.pillText} />
@@ -49,10 +105,19 @@ export default function RecommendationDetailSheet({
                     {typeConfig.label} · {item.category}
                   </Text>
                 </View>
-                <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Schließen">
+                <Pressable
+                  onPress={onClose}
+                  hitSlop={12}
+                  style={({ pressed }) => [styles.closeButton, pressed && styles.closeButtonPressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Schließen"
+                >
                   <Ionicons name="close" size={s(24)} color={REC_THEME.text} />
                 </Pressable>
               </View>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
 
               <View style={styles.introRow}>
                 <RecommendationCover item={item} width={COVER_WIDTH} height={COVER_HEIGHT} />
@@ -84,9 +149,44 @@ export default function RecommendationDetailSheet({
 
               <View style={styles.metaRow}>
                 <MetaPill icon="trending-up-outline" label={item.level} />
-                <MetaPill icon="time-outline" label={item.duration} />
+                {item.type === 'book' ? (
+                  <Pressable
+                    onPress={() => setReadingInfoFor(readingInfoOpen ? null : item.id)}
+                    hitSlop={8}
+                    style={styles.readingTimeButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Lesezeit ${item.duration}, Erklärung ${readingInfoOpen ? 'ausblenden' : 'anzeigen'}`}
+                  >
+                    <MetaPill icon="time-outline" label={item.duration} />
+                    <Ionicons
+                      name={readingInfoOpen ? 'information-circle' : 'information-circle-outline'}
+                      size={16}
+                      color={REC_THEME.gold}
+                    />
+                  </Pressable>
+                ) : (
+                  <MetaPill icon="time-outline" label={item.duration} />
+                )}
                 {item.badge ? <MetaPill icon="flame-outline" label={item.badge} /> : null}
               </View>
+
+              {readingInfoOpen ? (
+                <View style={styles.whyCard}>
+                  <View style={styles.sectionHeader}>
+                    <Ionicons name="information-circle" size={15} color={REC_THEME.gold} />
+                    <Text style={styles.sectionTitle}>Wie entsteht die Lesezeit?</Text>
+                  </View>
+                  <Text style={styles.bodyText}>{READING_TIME_INFO}</Text>
+                </View>
+              ) : null}
+
+              {linkLabel ? (
+                <PressableScale onPress={() => openExternalLink(item.url)} style={styles.linkButton} haptic="light">
+                  <Ionicons name={item.type === 'youtube' ? 'logo-youtube' : 'open-outline'} size={18} color={REC_THEME.gold} />
+                  <Text style={styles.linkButtonText}>{linkLabel}</Text>
+                  <Ionicons name="open-outline" size={14} color={REC_THEME.textMuted} />
+                </PressableScale>
+              ) : null}
 
               <View style={styles.whyCard}>
                 <View style={styles.sectionHeader}>
@@ -133,7 +233,7 @@ export default function RecommendationDetailSheet({
                 </Text>
               </PressableScale>
             </ScrollView>
-          </View>
+          </Animated.View>
         ) : null}
       </View>
     </Modal>
