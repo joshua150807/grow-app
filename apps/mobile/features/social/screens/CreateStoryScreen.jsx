@@ -75,6 +75,9 @@ const STICKERS = [
  * S17b-2: freehand drawing (one layer under the others) and saving to the device (needs the
  * native build that ships react-native-svg / view-shot / media-library; hidden in older builds).
  */
+// Share buttons and the hint line below the picture.
+const STORY_BOTTOM_AREA = sv(118);
+
 export default function CreateStoryScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [asset, setAsset] = useState(null);
@@ -105,7 +108,13 @@ export default function CreateStoryScreen() {
   }, []);
 
   // 9:16 box that fits the screen; the viewer uses the same box, so layers land in the same place.
-  const boxWidth = Math.min(screenWidth, (screenHeight - sv(170)) * (9 / 16));
+  // The 9:16 picture uses all height between the safe areas except the share buttons below;
+  // the tool bar floats over its top edge (like Instagram) instead of taking space. It used
+  // to subtract a fixed amount, so on some phones the picture grew over the tool bar.
+  const boxWidth = Math.min(
+    screenWidth,
+    Math.max(0, screenHeight - insets.top - insets.bottom - STORY_BOTTOM_AREA) * (9 / 16),
+  );
   const boxHeight = boxWidth * (16 / 9);
 
   useEffect(() => () => {
@@ -358,52 +367,8 @@ export default function CreateStoryScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-      <View style={styles.topRow}>
-        <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel={cameraAvailable ? 'Zurück zur Kamera' : 'Schließen'}>
-          <Ionicons name="close" size={s(28)} color={COLORS.white} />
-        </Pressable>
-        <View style={styles.tools}>
-          <Pressable
-            onPress={() => openTextEditor()}
-            disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
-            style={styles.tool}
-            accessibilityRole="button"
-            accessibilityLabel="Text hinzufügen"
-          >
-            <Text style={styles.toolText}>Aa</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setEmojiOpen(true)}
-            disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
-            style={styles.tool}
-            accessibilityRole="button"
-            accessibilityLabel="Sticker oder Emoji hinzufügen"
-          >
-            <Ionicons name="happy-outline" size={s(22)} color={COLORS.white} />
-          </Pressable>
-          {drawAvailable ? (
-            <Pressable
-              onPress={startDrawing}
-              disabled={busy || (!strokes.length && layerCount >= MAX_STORY_OVERLAYS)}
-              style={styles.tool}
-              accessibilityRole="button"
-              accessibilityLabel="Zeichnen"
-            >
-              <Ionicons name="brush-outline" size={s(21)} color={COLORS.white} />
-            </Pressable>
-          ) : null}
-          {canSave(video ? 'video' : 'image') ? (
-            <Pressable onPress={saveToDevice} disabled={busy || saving} style={styles.tool} accessibilityRole="button" accessibilityLabel="Auf dem Gerät speichern">
-              {saving ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="download-outline" size={s(21)} color={COLORS.white} />}
-            </Pressable>
-          ) : null}
-          <Pressable onPress={() => choose('library')} disabled={busy} style={styles.tool} accessibilityRole="button" accessibilityLabel="Anderes Medium wählen">
-            <Ionicons name="swap-horizontal" size={s(22)} color={COLORS.white} />
-          </Pressable>
-        </View>
-      </View>
-
       <View style={styles.center}>
+        <View style={{ width: boxWidth, height: boxHeight }}>
         <View ref={boxRef} collapsable={false} style={[styles.box, { width: boxWidth, height: boxHeight }]}>
           {video ? (
             <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={boxWidth} height={boxHeight} playing={!busy} />
@@ -429,6 +394,54 @@ export default function CreateStoryScreen() {
               <Text style={styles.binText}>Zum Löschen hierher ziehen</Text>
             </View>
           ) : null}
+        </View>
+        {/* Tool bar over the picture (not part of the captured story image). */}
+        {!brush && !dragging ? (
+        <View style={styles.topRowOverlay}>
+          <Pressable onPress={close} hitSlop={s(10)} accessibilityRole="button" accessibilityLabel={cameraAvailable ? 'Zurück zur Kamera' : 'Schließen'}>
+            <Ionicons name="close" size={s(28)} color={COLORS.white} />
+          </Pressable>
+          <View style={styles.tools}>
+            <Pressable
+              onPress={() => openTextEditor()}
+              disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
+              style={styles.tool}
+              accessibilityRole="button"
+              accessibilityLabel="Text hinzufügen"
+            >
+              <Text style={styles.toolText}>Aa</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setEmojiOpen(true)}
+              disabled={busy || layerCount >= MAX_STORY_OVERLAYS}
+              style={styles.tool}
+              accessibilityRole="button"
+              accessibilityLabel="Sticker oder Emoji hinzufügen"
+            >
+              <Ionicons name="happy-outline" size={s(22)} color={COLORS.white} />
+            </Pressable>
+            {drawAvailable ? (
+              <Pressable
+                onPress={startDrawing}
+                disabled={busy || (!strokes.length && layerCount >= MAX_STORY_OVERLAYS)}
+                style={styles.tool}
+                accessibilityRole="button"
+                accessibilityLabel="Zeichnen"
+              >
+                <Ionicons name="brush-outline" size={s(21)} color={COLORS.white} />
+              </Pressable>
+            ) : null}
+            {canSave(video ? 'video' : 'image') ? (
+              <Pressable onPress={saveToDevice} disabled={busy || saving} style={styles.tool} accessibilityRole="button" accessibilityLabel="Auf dem Gerät speichern">
+                {saving ? <ActivityIndicator color={COLORS.white} /> : <Ionicons name="download-outline" size={s(21)} color={COLORS.white} />}
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => choose('library')} disabled={busy} style={styles.tool} accessibilityRole="button" accessibilityLabel="Anderes Medium wählen">
+              <Ionicons name="swap-horizontal" size={s(22)} color={COLORS.white} />
+            </Pressable>
+          </View>
+        </View>
+        ) : null}
         </View>
       </View>
 
@@ -588,8 +601,13 @@ const styles = StyleSheet.create({
   fullImage: { backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: COLORS.black },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(14), height: sv(52) },
+  topRowOverlay: {
+    position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', paddingHorizontal: s(10), paddingTop: sv(10), paddingBottom: sv(14),
+    borderTopLeftRadius: s(14), borderTopRightRadius: s(14), backgroundColor: 'rgba(0,0,0,0.22)',
+  },
   tools: { flexDirection: 'row', gap: s(10) },
-  tool: { width: s(40), height: s(40), borderRadius: s(20), backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
+  tool: { width: s(40), height: s(40), borderRadius: s(20), backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
   toolText: { color: COLORS.white, fontSize: sf(17), fontWeight: '900' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   box: { borderRadius: s(14), overflow: 'hidden', backgroundColor: COLORS.nearBlack },
