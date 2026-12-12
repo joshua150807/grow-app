@@ -47,13 +47,15 @@ export type CommunityUserProfile = CommunityUserWithRelationship & {
   blocked_by_me: boolean;
   /** B8: the viewer may open a chat (friends, an ordinary chat or a message request). */
   can_message: boolean;
+  /** B9: friends in common, with up to two names ("Gemeinsame Freunde: @a, @b und 3 weitere"). */
+  mutual_friends: { count: number; preview: string[] };
   is_self: boolean;
 };
 
 export type CommunitySocialService = {
   getCommunityState(user: AuthUser): Promise<CommunityState>;
   acceptTerms(user: AuthUser, body: unknown): Promise<CommunityState>;
-  searchUsers(user: AuthUser, query: unknown): Promise<Array<CommunityUserWithRelationship & { can_message: boolean }>>;
+  searchUsers(user: AuthUser, query: unknown): Promise<Array<CommunityUserWithRelationship & { can_message: boolean; mutual_friend_count: number }>>;
   getUser(user: AuthUser, params: unknown): Promise<CommunityUserProfile>;
   listFriends(user: AuthUser): Promise<Array<CommunityUserSummary & { friends_since: string }>>;
   listFriendRequests(user: AuthUser): Promise<{
@@ -139,6 +141,7 @@ export function createCommunitySocialService(
         relationship: relationshipFor(user.id, row),
         friendship_id: row.friendship_id,
         can_message: canMessage(user.id, row),
+        mutual_friend_count: row.mutual_friend_count ?? 0,
       }));
     },
 
@@ -154,6 +157,9 @@ export function createCommunitySocialService(
         friendship_id: row.friendship_id,
         blocked_by_me: row.blocked_by_me,
         can_message: canMessage(user.id, row),
+        mutual_friends: row.id === user.id
+          ? { count: 0, preview: [] }
+          : { count: row.mutual_friend_count ?? 0, preview: row.mutual_friends_preview ?? [] },
         is_self: row.id === user.id,
       };
     },

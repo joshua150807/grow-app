@@ -15,7 +15,9 @@ export const updateCommunitySettingsSchema = z.object({
   read_receipts: z.boolean().optional(),
   // B8: "Wer darf mir schreiben". Older builds never send it.
   message_permission: z.enum(MESSAGE_PERMISSIONS).optional(),
-}).strict().refine((input) => input.show_activity !== undefined || input.read_receipts !== undefined || input.message_permission !== undefined, {
+  // B9: "Mich anderen vorschlagen".
+  allow_suggestions: z.boolean().optional(),
+}).strict().refine((input) => Object.values(input).some((value) => value !== undefined), {
   message: 'At least one setting is required.',
 });
 

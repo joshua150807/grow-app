@@ -268,16 +268,29 @@ export function getConversationStatus(conversationId) {
 }
 
 // B1: "I am active" heartbeat; at most once a minute from the app.
+// B9: also sends the device time zone (e.g. Europe/Berlin) for "Aus deiner Region" suggestions.
 export function sendPresenceHeartbeat() {
-  return requestApiV1('/v1/community/presence', { method: 'POST' }, ignore);
+  const timeZone = deviceTimeZone();
+  const options = timeZone ? { method: 'POST', body: { time_zone: timeZone } } : { method: 'POST' };
+  return requestApiV1('/v1/community/presence', options, ignore);
+}
+
+export function deviceTimeZone() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === 'string' && zone.length > 0 && zone.length <= 64 ? zone : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getCommunitySettings() {
   return requestApiV1('/v1/community/settings', {}, normalizeCommunitySettings);
 }
 
-export function updateCommunitySettings({ showActivity, readReceipts, messagePermission } = {}) {
+export function updateCommunitySettings({ showActivity, readReceipts, messagePermission, allowSuggestions } = {}) {
   const body = {};
+  if (typeof allowSuggestions === 'boolean') body.allow_suggestions = allowSuggestions;
   if (typeof messagePermission === 'string') body.message_permission = messagePermission;
   if (typeof showActivity === 'boolean') body.show_activity = showActivity;
   if (typeof readReceipts === 'boolean') body.read_receipts = readReceipts;

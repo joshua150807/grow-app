@@ -119,7 +119,7 @@ describe('community social API', () => {
   it('validates search input and maps relationships with signed avatars', async () => {
     const repo = repository({
       searchUsers: vi.fn(async () => [
-        { id: otherId, username: 'bravo', avatar_path: `${otherId}/a.png`, friendship_id: requestId, friendship_status: 'pending' as const, requester_id: me.id, message_access: 'request' as const },
+        { id: otherId, username: 'bravo', avatar_path: `${otherId}/a.png`, friendship_id: requestId, friendship_status: 'pending' as const, requester_id: me.id, message_access: 'request' as const, mutual_friend_count: 2 },
       ]),
     });
     const server = app(repo);
@@ -139,6 +139,7 @@ describe('community social API', () => {
       relationship: 'outgoing_pending',
       friendship_id: requestId,
       can_message: true,
+      mutual_friend_count: 2,
     }]);
     await server.close();
   });

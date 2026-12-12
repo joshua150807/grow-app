@@ -68,9 +68,46 @@ export function normalizeSearchUsers(payload) {
         relationship: normalizeRelationship(raw.relationship),
         friendshipId: nullableText(raw.friendship_id),
         canMessage: canMessageFrom(raw),
+        mutualFriendCount: count(raw.mutual_friend_count),
       };
     })
     .filter(Boolean);
+}
+
+function count(value) {
+  return Number.isInteger(value) && value > 0 ? value : 0;
+}
+
+/** B9: "N gemeinsame Freunde" (preview: up to 2 usernames). Older backends: none. */
+function normalizeMutualSummary(raw) {
+  const preview = Array.isArray(raw?.preview) ? raw.preview.filter((name) => typeof name === 'string' && name) : [];
+  return { count: Math.max(count(raw?.count), preview.length), preview: preview.slice(0, 2) };
+}
+
+const SUGGESTION_REASONS = new Set(['mutual_friends', 'follows_you', 'group', 'nearby', 'new_people']);
+
+/** B9: GET /v1/community/people/suggestions. */
+export function normalizePeopleSuggestions(payload) {
+  if (!Array.isArray(payload?.suggestions)) throw new CommunityResponseError();
+  return payload.suggestions
+    .map((raw) => {
+      const user = normalizeUserSummary(raw?.user);
+      if (!user) return null;
+      return {
+        user,
+        reason: SUGGESTION_REASONS.has(raw.reason) ? raw.reason : 'new_people',
+        mutualCount: count(raw.mutual_count),
+        isPrivate: raw.is_private === true,
+      };
+    })
+    .filter(Boolean);
+}
+
+/** B9: GET /v1/users/:id/mutual-friends. */
+export function normalizeMutualFriends(payload) {
+  if (!Array.isArray(payload?.users)) throw new CommunityResponseError();
+  const users = payload.users.map(normalizeUserSummary).filter(Boolean);
+  return { count: Math.max(count(payload.count), users.length), users };
 }
 
 export function normalizeUserProfile(payload) {
@@ -85,6 +122,7 @@ export function normalizeUserProfile(payload) {
     blockedByMe: raw.blocked_by_me === true,
     canMessage: canMessageFrom(raw),
     isSelf: raw.is_self === true,
+    mutualFriends: raw.is_self === true ? { count: 0, preview: [] } : normalizeMutualSummary(raw.mutual_friends),
   };
 }
 

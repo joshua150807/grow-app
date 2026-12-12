@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { MUTUAL_FRIEND_IDS } from './peopleRepository.js';
 import { getPgPool } from '../../db/client.js';
 import { callCommunityFunction } from './dbFunctions.js';
 import { escapeLikePattern } from './communitySchemas.js';
@@ -15,9 +16,13 @@ export type UserRelationshipRow = UserRow & {
   requester_id: string | null;
   /** B8: community_message_access(viewer, user): 'friends' | 'direct' | 'request' | 'none'. */
   message_access?: 'friends' | 'direct' | 'request' | 'none';
+  /** B9: friends the viewer and this user have in common. */
+  mutual_friend_count?: number;
 };
 
 export type UserProfileRow = UserRelationshipRow & {
+  /** B9: up to two mutual friends' usernames for "Gemeinsame Freunde: …". */
+  mutual_friends_preview?: string[] | null;
   bio: string;
   blocked_by_me: boolean;
 };
@@ -114,7 +119,8 @@ export function createSocialRepository(db: Queryable | null = null): SocialRepos
           friendship.id as friendship_id,
           friendship.status as friendship_status,
           friendship.requester_id,
-          public.community_message_access($1, profile.id) as message_access
+          public.community_message_access($1, profile.id) as message_access,
+          (select count(*)::int from (${MUTUAL_FRIEND_IDS('$1::uuid', 'profile.id')}) as mutual) as mutual_friend_count
         from public.profiles as profile
         ${RELATIONSHIP_JOIN}
         where lower(profile.username) like $2 escape '\\'
@@ -149,6 +155,14 @@ export function createSocialRepository(db: Queryable | null = null): SocialRepos
           friendship.status as friendship_status,
           friendship.requester_id,
           public.community_message_access($1, profile.id) as message_access,
+          (select count(*)::int from (${MUTUAL_FRIEND_IDS('$1::uuid', 'profile.id')}) as mutual) as mutual_friend_count,
+          array(
+            select friend.username
+            from (${MUTUAL_FRIEND_IDS('$1::uuid', 'profile.id')}) as mutual
+            join public.profiles as friend on friend.id = mutual.id
+            order by lower(friend.username)
+            limit 2
+          ) as mutual_friends_preview,
           exists (
             select 1 from public.user_blocks as block
             where block.blocker_id = $1 and block.blocked_id = profile.id

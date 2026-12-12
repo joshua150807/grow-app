@@ -139,6 +139,15 @@ export default function ChatPrivacyCard({ cardStyle }) {
         loading={loading}
         onChange={(value) => { void save({ readReceipts: value }); }}
       />
+      <View style={styles.divider} />
+      <SwitchRow
+        label="Mich anderen vorschlagen"
+        hint="Du kannst bei anderen unter „Vorschläge für dich“ erscheinen, z. B. bei Freunden deiner Freunde oder Leuten aus deiner Region. Gefunden werden über die Suche kannst du weiterhin."
+        value={settings?.allowSuggestions}
+        disabled={locked}
+        loading={loading}
+        onChange={(value) => { void save({ allowSuggestions: value }); }}
+      />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );

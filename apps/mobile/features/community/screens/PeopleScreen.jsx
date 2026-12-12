@@ -19,11 +19,15 @@ import TitleBar from '../components/ui/TitleBar';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useFriendsOverview } from '../hooks/useFriendsOverview';
 import { useMessageRequests } from '../hooks/useMessageRequests';
+import { usePeopleSuggestions } from '../hooks/usePeopleSuggestions';
 import { useRelationshipActions } from '../hooks/useRelationshipActions';
 import { useUserSearch } from '../hooks/useUserSearch';
 import { communityStyles } from '../styles/communityStyles';
 import { formatConversationTime, getLastMessagePreview } from '../utils/chatFormat';
+import { formatMutualCount, getSuggestionReasonLabel } from '../utils/peopleSuggestions';
 import { applyRelationshipResult, getRelationshipAction } from '../utils/relationshipActions';
+import { useFollowActions } from '../../social/hooks/useFollowActions';
+import { getFollowAction } from '../../social/utils/followState';
 
 const TABS = new Set(['friends', 'discover', 'requests']);
 
@@ -32,7 +36,7 @@ function matches(username, query) {
   return !needle || String(username ?? '').toLowerCase().includes(needle);
 }
 
-function PersonRow({ user, subtitle, onPress, right }) {
+function PersonRow({ user, subtitle, onPress, right, avatarSize = s(48), subtitleLines = 1 }) {
   return (
     <GlowCard
       onPress={onPress}
@@ -42,13 +46,47 @@ function PersonRow({ user, subtitle, onPress, right }) {
       contentStyle={styles.rowContent}
       accessibilityLabel={`Profil von ${user.username}`}
     >
-      <RingedAvatar uri={user.avatarUrl} username={user.username} size={s(48)} />
+      <RingedAvatar uri={user.avatarUrl} username={user.username} size={avatarSize} />
       <View style={styles.rowText}>
         <Text style={styles.rowTitle} numberOfLines={1}>{user.username}</Text>
-        <Text style={styles.rowSubtitle} numberOfLines={1}>{subtitle ?? `@${user.username}`}</Text>
+        <Text style={styles.rowSubtitle} numberOfLines={subtitleLines}>{subtitle ?? `@${user.username}`}</Text>
       </View>
       {right ?? <Ionicons name="chevron-forward" size={s(20)} color="#A39CA8" />}
     </GlowCard>
+  );
+}
+
+function SuggestionRow({ suggestion, busy, onFollow, onDismiss }) {
+  const { user } = suggestion;
+  const follow = getFollowAction(suggestion.followStatus, { followsYou: suggestion.reason === 'follows_you' });
+  return (
+    <PersonRow
+      user={user}
+      subtitle={getSuggestionReasonLabel(suggestion)}
+      avatarSize={s(42)}
+      subtitleLines={2}
+      onPress={() => router.push(`/user/${user.id}`)}
+      right={(
+        <View style={styles.inline}>
+          <GoldButton
+            label={follow.label}
+            size="sm"
+            variant={follow.key === 'follow' ? 'outline' : 'ghost'}
+            busy={busy}
+            onPress={onFollow}
+          />
+          <Pressable
+            onPress={onDismiss}
+            hitSlop={s(10)}
+            style={styles.dismiss}
+            accessibilityRole="button"
+            accessibilityLabel={`${user.username} nicht mehr vorschlagen`}
+          >
+            <Ionicons name="close" size={s(18)} color="#A39CA8" />
+          </Pressable>
+        </View>
+      )}
+    />
   );
 }
 
@@ -85,12 +123,15 @@ export default function PeopleScreen() {
   const messageRequests = useMessageRequests();
   const actions = useRelationshipActions();
   const search = useUserSearch();
+  const people = usePeopleSuggestions();
+  const followActions = useFollowActions();
   const showFriendsLoading = useDelayedLoading(overview.loading && !overview.loaded);
 
   useFocusEffect(
     useCallback(() => {
       void overview.reload({ silent: overview.loaded });
       void messageRequests.reload();
+      void people.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
   );
@@ -131,7 +172,17 @@ export default function PeopleScreen() {
     if (result) search.updateResult(user.id, (current) => applyRelationshipResult(current, action.key, result));
   }, [actions, search]);
 
-  const error = overview.error || messageRequests.error || actions.error || (tab === 'discover' ? search.error : null);
+  const handleSuggestionFollow = useCallback(async (suggestion) => {
+    const next = await followActions.toggle({
+      id: suggestion.user.id,
+      username: suggestion.user.username,
+      followStatus: suggestion.followStatus,
+      isPrivate: suggestion.isPrivate,
+    });
+    if (next) people.setFollowStatus(suggestion.user.id, next);
+  }, [followActions, people]);
+
+  const error = followActions.error || overview.error || messageRequests.error || actions.error || (tab === 'discover' ? search.error : null);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top']}>
@@ -167,7 +218,7 @@ export default function PeopleScreen() {
 
         <ErrorBanner
           message={error}
-          onDismiss={() => { overview.setError(null); messageRequests.setError(null); actions.setError(null); }}
+          onDismiss={() => { followActions.setError(null); overview.setError(null); messageRequests.setError(null); actions.setError(null); }}
         />
 
         {tab === 'friends' ? (
@@ -194,8 +245,22 @@ export default function PeopleScreen() {
 
         {tab === 'discover' ? (
           <View>
-            {search.hint || !search.searchedQuery ? (
+            {(query.trim() && (search.hint || !search.searchedQuery)) || (!query.trim() && people.loaded && people.suggestions.length === 0) ? (
               <Text style={styles.hint}>{search.hint || 'Gib mindestens 3 Zeichen eines Benutzernamens ein.'}</Text>
+            ) : null}
+            {!query.trim() && people.suggestions.length ? (
+              <View>
+                <SectionHeader title="Vorschläge für dich" />
+                {people.suggestions.map((suggestion) => (
+                  <SuggestionRow
+                    key={suggestion.user.id}
+                    suggestion={suggestion}
+                    busy={followActions.busyIds.has(suggestion.user.id)}
+                    onFollow={() => handleSuggestionFollow(suggestion)}
+                    onDismiss={() => people.dismiss(suggestion.user.id)}
+                  />
+                ))}
+              </View>
             ) : null}
             {search.searchedQuery && !search.loading && search.results.length === 0 && !search.error ? (
               <ToolStateCard
@@ -211,6 +276,8 @@ export default function PeopleScreen() {
                 <PersonRow
                   key={user.id}
                   user={user}
+                  subtitle={formatMutualCount(user.mutualFriendCount) ?? undefined}
+                  subtitleLines={2}
                   onPress={() => router.push(`/user/${user.id}`)}
                   right={(
                     <GoldButton
@@ -339,6 +406,7 @@ const styles = StyleSheet.create({
   rowSubtitle: { color: '#BDB6C2', fontSize: sf(14), marginTop: sv(2) },
   preview: { color: '#EDE7F0', fontSize: sf(14), marginTop: sv(4), marginRight: s(8) },
   inline: { flexDirection: 'row', alignItems: 'center' },
+  dismiss: { marginLeft: s(8), padding: s(4) },
   flex: { flex: 1 },
   time: { color: '#C9C2CE', fontSize: sf(13), marginLeft: s(8) },
   requestCard: { marginBottom: sv(14) },

@@ -429,6 +429,8 @@ export function normalizeCommunitySettings(payload) {
     readReceipts: settings.read_receipts !== false,
     // B8: "Wer darf mir schreiben" (older backends: everybody who may write today, i.e. 'everyone').
     messagePermission: MESSAGE_PERMISSIONS.includes(settings.message_permission) ? settings.message_permission : 'everyone',
+    // B9: "Mich anderen vorschlagen" (default on).
+    allowSuggestions: settings.allow_suggestions !== false,
   };
 }
 
