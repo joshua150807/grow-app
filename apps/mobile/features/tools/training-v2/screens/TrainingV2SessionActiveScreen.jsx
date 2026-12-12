@@ -12,7 +12,8 @@ import {
   findLastSetForSessionSet, hasSessionProgress, parseSessionRepsInput, parseSessionWeightInput, sessionProgressSummary,
   sessionSetPlaceholders,
 } from '../models/trainingV2SessionModel';
-import { getTrainingV2LastExerciseNote, getTrainingV2LastExerciseSets } from '../services/trainingV2Api';
+import { getTrainingV2ExerciseProgress, getTrainingV2LastExerciseNote, getTrainingV2LastExerciseSets } from '../services/trainingV2Api';
+import { loadNewTrainingRecords } from '../utils/trainingV2NewRecords';
 import {
   adjustRestTimerEndsAt, elapsedRestSeconds, formatRestTimer, isRestTimerFinished, remainingRestSeconds,
 } from '../models/trainingV2SessionTimer';
@@ -281,6 +282,8 @@ export default function TrainingV2SessionActiveScreen() {
   const bypassLeaveGuardRef = useRef(false);
   // Shown after "Training abschließen" succeeded; the screen is left once it is dismissed.
   const [showCompletion, setShowCompletion] = useState(false);
+  // New personal records of the saved training (null = still checking / not available).
+  const [newRecords, setNewRecords] = useState(null);
 
   // The single guard for every way this screen can be left — header "Zurück", Android
   // hardware back, and an interactive iOS swipe all funnel through the same native-stack
@@ -370,11 +373,28 @@ export default function TrainingV2SessionActiveScreen() {
       <CompletionCelebration
         visible
         title="Training abgeschlossen!"
+        message={newRecords?.length ? 'Stark! Heute hast du neue Bestleistungen aufgestellt.' : undefined}
         onClose={() => {
           setShowCompletion(false);
           leaveAfterSave();
         }}
-      />
+      >
+        {newRecords?.length ? (
+          <View style={styles.newRecordsBox}>
+            <Text style={styles.newRecordsTitle}>
+              🏆 {newRecords.length === 1 ? '1 neuer PR' : `${newRecords.length} neue PRs`}
+            </Text>
+            {newRecords.map((record) => (
+              <View key={record.exerciseId} style={styles.newRecordRow}>
+                <Text style={styles.newRecordName}>{record.name}</Text>
+                {record.lines.map((line) => (
+                  <Text key={line} style={styles.newRecordLine}>{line}</Text>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </CompletionCelebration>
     );
   }
 
@@ -385,11 +405,26 @@ export default function TrainingV2SessionActiveScreen() {
 
   const finishSave = async (status) => {
     clearSaveError();
+    const exerciseIds = draft.exercises.map((exercise) => exercise.exerciseId);
     const outcome = await save(status);
     if (outcome.queued) showQueuedNotice();
     if (outcome.ok) {
-      if (status === 'completed') setShowCompletion(true);
-      else leaveAfterSave();
+      if (status === 'completed') {
+        setNewRecords(null);
+        setShowCompletion(true);
+        // Saved online: check which of today's values are new personal records.
+        if (outcome.session?.id) {
+          loadNewTrainingRecords(
+            outcome.session.id,
+            exerciseIds,
+            (exerciseId) => getTrainingV2ExerciseProgress(exerciseId, { period: 'all' }),
+          )
+            .then(setNewRecords)
+            .catch(() => setNewRecords([]));
+        }
+      } else {
+        leaveAfterSave();
+      }
     }
   };
 

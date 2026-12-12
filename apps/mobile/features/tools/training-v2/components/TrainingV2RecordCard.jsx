@@ -4,16 +4,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
 import { styles } from '../styles/trainingV2Styles';
+import { recordWeightText } from '../utils/trainingV2RecordText';
 
 const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 const shortDate = value => new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }).format(new Date(value));
-const loadSuffix = { per_hand: ' pro Hand', per_side: ' pro Seite' };
-
-// Weight as the user logged it for this exercise's load type (added weight shows as "+x kg").
-export function recordWeightText(weightKg, loadType) {
-  if (weightKg === null || weightKg === undefined) return 'Körpergewicht';
-  return `${loadType === 'added_weight_only' ? '+' : ''}${number.format(weightKg)} kg${loadSuffix[loadType] ?? ''}`;
-}
+export { recordWeightText };
 
 // Only two personal bests per exercise: heaviest weight and most repetitions in one work set.
 // Most reps ties go to the heavier weight, then to the more recent set.

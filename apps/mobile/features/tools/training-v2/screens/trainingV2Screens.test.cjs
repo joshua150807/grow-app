@@ -553,7 +553,7 @@ test('a leave attempt while a save is already in flight is blocked silently (no 
   const leaveAfterSave = session.slice(session.indexOf('const leaveAfterSave'), session.indexOf('if (showCompletion)'));
   assert.match(leaveAfterSave, /bypassLeaveGuardRef\.current = true;\s*router\.back\(\);/);
   const finishSave = session.slice(session.indexOf('const finishSave'), session.indexOf('const { completedSets, totalSets }'));
-  assert.match(finishSave, /if \(outcome\.ok\) \{\s*if \(status === 'completed'\) setShowCompletion\(true\);\s*else leaveAfterSave\(\);\s*\}/);
+  assert.match(finishSave, /if \(outcome\.ok\) \{\s*if \(status === 'completed'\) \{[\s\S]*?setShowCompletion\(true\);[\s\S]*?\} else \{\s*leaveAfterSave\(\);\s*\}\s*\}/);
   assert.equal((session.match(/bypassLeaveGuardRef\.current = true/g) ?? []).length, 1, 'the bypass ref is set from exactly one place');
 });
 
