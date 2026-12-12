@@ -104,6 +104,27 @@ describe('community notifier', () => {
     expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: '🎤 Sprachnachricht (1:15)' });
   });
 
+  it('marks replies to a note and pushes the first like (B7)', async () => {
+    const repo = pushRepository({
+      getMessageContext: vi.fn(async () => ({
+        id: messageId, kind: 'text' as const, body: 'Bin dabei!', note_reply: true, conversation_id: conversationId,
+        sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+      })),
+    });
+    const client = pushClient();
+    const notifier = createCommunityNotifier(repo, client);
+    await notifier.notifyNewMessage(messageId);
+    expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: 'Antwort auf deine Notiz: Bin dabei!' });
+
+    await notifier.notifyNoteLike(me.id, otherId);
+    expect(repo.getUserTokensUnlessBlocked).toHaveBeenCalledWith(otherId, me.id);
+    expect(client.send.mock.calls[1]![0][0]).toMatchObject({
+      title: 'Deine Notiz', body: '@alpha gefällt deine Notiz.', data: { type: 'note_like', user_id: me.id }, channelId: 'social',
+    });
+    await notifier.notifyNoteLike(me.id, me.id);
+    expect(client.send).toHaveBeenCalledTimes(2);
+  });
+
   it('describes GIFs and stickers (B6)', async () => {
     for (const [body, expected] of [['GIF', 'hat ein GIF gesendet'], ['Sticker', 'hat einen Sticker gesendet']] as const) {
       const repo = pushRepository({
@@ -256,6 +277,7 @@ function spyNotifier(): CommunityNotifier & Record<string, ReturnType<typeof vi.
     notifyNewReport: vi.fn(async () => undefined),
     notifyModerationQueued: vi.fn(async () => undefined),
     notifySocialActivity: vi.fn(async () => undefined),
+    notifyNoteLike: vi.fn(async () => undefined),
   };
 }
 

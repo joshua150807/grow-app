@@ -134,6 +134,7 @@ function notifier(): CommunityNotifier {
     notifyNewReport: vi.fn(async () => undefined),
     notifyModerationQueued: vi.fn(async () => undefined),
     notifySocialActivity: vi.fn(async () => undefined),
+    notifyNoteLike: vi.fn(async () => undefined),
   };
 }
 

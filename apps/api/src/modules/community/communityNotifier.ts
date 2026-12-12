@@ -17,6 +17,8 @@ export type CommunityNotifier = {
   notifyModerationQueued(decision: 'pending_review' | 'blocked'): Promise<void>;
   /** Social-Profil pushes (S14). Likes are not pushed one by one (scope); callers pass them anyway. */
   notifySocialActivity(event: SocialActivityEvent): Promise<void>;
+  /** B7: "… gefällt deine Notiz" (only the first like of a person per note). */
+  notifyNoteLike(actorId: string, recipientId: string): Promise<void>;
 };
 
 export type SocialActivityEvent =
@@ -66,6 +68,7 @@ const TARGET_LABELS: Record<string, string> = {
   post: 'Beitrag',
   comment: 'Kommentar',
   story: 'Story',
+  note: 'Notiz',
 };
 
 /** Story replies (S18a): "reagierte auf deine Story: 🔥" or the reply text. */
@@ -143,6 +146,7 @@ export function createCommunityNotifier(
         : context.kind === 'image' ? (context.body ? `📷 ${truncatePushText(context.body)}` : imageFallbackText(context.image_count))
         : context.kind === 'voice' ? voiceFallbackText(context.voice_duration_ms)
         : context.kind === 'gif' ? (context.body === 'Sticker' ? 'hat einen Sticker gesendet' : 'hat ein GIF gesendet')
+        : context.note_reply ? `Antwort auf deine Notiz: ${truncatePushText(context.body ?? '', 70)}`
         : truncatePushText(context.body ?? '');
       const isGroup = context.conversation_type === 'group';
 
@@ -235,6 +239,19 @@ export function createCommunityNotifier(
       }));
     }),
 
+    notifyNoteLike: (actorId, recipientId) => safely('community_push_note_like_failed', async () => {
+      if (actorId === recipientId) return;
+      const recipients = await repository.getUserTokensUnlessBlocked(recipientId, actorId);
+      if (!recipients.length) return;
+      const username = await repository.getUsername(actorId);
+      await deliver(recipients, () => ({
+        title: 'Deine Notiz',
+        body: `${at(username)} gefällt deine Notiz.`,
+        data: { type: 'note_like', user_id: actorId },
+        channelId: 'social',
+      }));
+    }),
+
     // No content and no user in the push, only that the queue needs a look.
     notifyModerationQueued: (decision) => safely('social_push_moderation_failed', async () => {
       const recipients = await repository.getAdminTokens();
@@ -260,4 +277,5 @@ export const silentNotifier: CommunityNotifier = {
   notifyNewReport: async () => undefined,
   notifyModerationQueued: async () => undefined,
   notifySocialActivity: async () => undefined,
+  notifyNoteLike: async () => undefined,
 };

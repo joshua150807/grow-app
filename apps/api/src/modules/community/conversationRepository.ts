@@ -94,6 +94,14 @@ export type MessageRow = {
   voice?: MessageVoiceRow | null;
   /** B6: GIPHY GIF or sticker. */
   gif?: MessageGifRow | null;
+  /** B7: quote of the note this message replies to. */
+  note?: MessageNoteRow | null;
+};
+
+/** B7: the note text as it was when the reply was sent, and whose note it was. */
+export type MessageNoteRow = {
+  user_id: string;
+  body: string;
 };
 
 /** B6: GIPHY item of a gif message (links point at GIPHY's media hosts). */
@@ -370,7 +378,8 @@ const MESSAGE_SELECT = `
     message.forwarded,
     message_images.items as images,
     message_voice.payload as voice,
-    message_gif.payload as gif
+    message_gif.payload as gif,
+    message_note.payload as note
   from public.messages as message
   left join public.profiles as sender on sender.id = message.sender_id
   left join public.videos as video on video.id = message.video_id
@@ -448,7 +457,12 @@ const MESSAGE_SELECT = `
     ) as payload
     from public.community_message_gifs as gif
     where message.kind = 'gif' and gif.message_id = message.id
-  ) as message_gif on true`;
+  ) as message_gif on true
+  left join lateral (
+    select jsonb_build_object('user_id', quote.note_user_id, 'body', quote.note_body) as payload
+    from public.community_message_note_quotes as quote
+    where message.kind = 'text' and quote.message_id = message.id
+  ) as message_note on true`;
 
 export function createConversationRepository(db: Queryable | null = null): ConversationRepository {
   const pool = () => db ?? getPgPool();

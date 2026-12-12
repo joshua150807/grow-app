@@ -150,6 +150,8 @@ export type MessageView = {
   voice: ChatVoiceView | null;
   /** B6 (additive): GIPHY GIF or sticker; body carries "GIF" / "Sticker". */
   gif: ChatGifView | null;
+  /** B7 (additive): the note this text message replies to (text as it was then). */
+  note: { user_id: string; body: string } | null;
 };
 
 export type SharedPostPreview = {
@@ -325,6 +327,7 @@ export function toMessageView(row: MessageRow): MessageView {
         height: row.gif.height,
       }
       : null,
+    note: !row.deleted && row.note ? { user_id: row.note.user_id, body: row.note.body } : null,
   };
 }
 

@@ -24,6 +24,8 @@ export type MessagePushContext = {
   request_status?: 'pending' | 'accepted' | 'declined' | null;
   /** B2b: author of the quoted message (replies reach "Erwähnungen" members). */
   reply_to_sender_id?: string | null;
+  /** B7: the text message replies to a note ("Antwort auf deine Notiz"). */
+  note_reply?: boolean | null;
 };
 
 /** B2a: reaction push; the recipient is the author of the message. */
@@ -106,7 +108,10 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           ) end as image_count,
           case when message.kind = 'voice' then (
             select voice.duration_ms from public.community_message_voice as voice where voice.message_id = message.id
-          ) end as voice_duration_ms
+          ) end as voice_duration_ms,
+          exists (
+            select 1 from public.community_message_note_quotes as quote where quote.message_id = message.id
+          ) as note_reply
         from public.messages as message
         join public.conversations as conversation on conversation.id = message.conversation_id
         left join public.profiles as sender on sender.id = message.sender_id

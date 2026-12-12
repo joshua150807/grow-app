@@ -13,7 +13,7 @@ export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence
 export const REPORT_STATUSES = ['open', 'reviewed', 'actioned', 'dismissed'] as const;
 
 export const createReportSchema = z.object({
-  target_type: z.enum(['user', 'message', 'conversation', 'post', 'comment', 'story']),
+  target_type: z.enum(['user', 'message', 'conversation', 'post', 'comment', 'story', 'note']),
   target_id: uuidSchema,
   reason: z.enum(REPORT_REASONS),
   note: z.string().trim().max(1000).optional(),
@@ -35,9 +35,10 @@ export const reviewReportSchema = z.object({
   path: ['suspend_days'],
 });
 
-export type ReportTargetType = 'user' | 'message' | 'conversation' | 'post' | 'comment' | 'story';
-export type SocialReportTargetType = 'post' | 'comment' | 'story';
-const SOCIAL_TARGET_TYPES = new Set<string>(['post', 'comment', 'story']);
+export type ReportTargetType = 'user' | 'message' | 'conversation' | 'post' | 'comment' | 'story' | 'note';
+/** B7: notes are resolved and removed like social content (backend checks, no community RPC). */
+export type SocialReportTargetType = 'post' | 'comment' | 'story' | 'note';
+const SOCIAL_TARGET_TYPES = new Set<string>(['post', 'comment', 'story', 'note']);
 export const isSocialReportTarget = (type: string): type is SocialReportTargetType => SOCIAL_TARGET_TYPES.has(type);
 
 /**
@@ -301,7 +302,7 @@ export function createReportService(
         const current = await repository.getReport(id);
         if (!current) throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
         if (!isSocialReportTarget(current.target_type) || !socialTargets) {
-          throw new AppError(400, 'BAD_REQUEST', 'Only posts, comments and stories can be removed here.');
+          throw new AppError(400, 'BAD_REQUEST', 'Only posts, comments, stories and notes can be removed here.');
         }
         // Already gone counts as removed; the report is closed either way.
         await socialTargets.remove(user.id, current.target_type, current.target_id, input.resolution_note ?? null);

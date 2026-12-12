@@ -214,6 +214,24 @@ describe('social content reports (S7)', () => {
     await server.close();
   });
 
+  it('reports notes through the social targets (B7)', async () => {
+    const repo = repository();
+    const targets = socialTargets({ resolve: vi.fn(async () => ({ target_user_id: authorId, snapshot: { note_body: 'Abendrunde?' } })) });
+    const server = socialApp(repo, targets);
+    const response = await server.inject({
+      method: 'POST', url: '/v1/reports', headers: auth('user'),
+      payload: { target_type: 'note', target_id: postId, reason: 'harassment' },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(targets.resolve).toHaveBeenCalledWith(user.id, 'note', postId);
+    expect(repo.createSocialReport).toHaveBeenCalledWith(
+      user.id,
+      { target_type: 'note', target_id: postId, reason: 'harassment' },
+      { target_user_id: authorId, snapshot: { note_body: 'Abendrunde?' } },
+    );
+    await server.close();
+  });
+
   it('answers 404 for content the reporter may not see, and without social targets', async () => {
     for (const targets of [socialTargets({ resolve: vi.fn(async () => null) }), null]) {
       const repo = repository();
