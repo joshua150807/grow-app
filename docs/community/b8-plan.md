@@ -1,6 +1,6 @@
 # B8 – Nachrichten von allen als Nachrichtenanfrage
 
-Stand: 12.12.2026 (umgesetzt, wartet auf Abnahme) · Branch: `claude/peaceful-ritchie-yfm0zc`
+Stand: 12.12.2026 (fertig, abgenommen 12.12.) · Branch: `claude/peaceful-ritchie-yfm0zc`
 
 ## Ziel
 Jede Person darf dir schreiben. Wer nicht mit dir befreundet ist, landet zuerst in den **Nachrichtenanfragen**, wo du annimmst, löschst, blockierst oder meldest. Eine neue Einstellung **„Wer darf mir schreiben: Alle / Leute, denen ich folge / Nur Freunde“** legt fest, wer das darf. Standard ist „Alle“ (Entscheidung vom 09.12.).
