@@ -33,6 +33,9 @@
         "CFBundleAllowMixedLocalizations": true
       }
     },
+    "androidNavigationBar": {
+      "enforceContrast": false
+    },
     "android": {
       "edgeToEdgeEnabled": true,
       "permissions": [

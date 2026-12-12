@@ -22,9 +22,6 @@ import { triggerHaptic } from '../../lib/haptics';
 const SAMSUNG_LARGE_NAV_INSET_THRESHOLD = 32;
 // Community replaces the feedback tab when enabled; feedback stays reachable as a route.
 const COMMUNITY_ENABLED = isCommunityEnabled();
-const IS_SAMSUNG_ANDROID =
-  Platform.OS === 'android' &&
-  String(Platform.constants?.Manufacturer ?? '').toLowerCase() === 'samsung';
 
 function TabIcon({ name, color, size, focused, badge = false }) {
   return (
@@ -129,14 +126,10 @@ export default function TabsLayout() {
   const hasLargeAndroidNavigationInset =
     Platform.OS === 'android' && insets.bottom > SAMSUNG_LARGE_NAV_INSET_THRESHOLD;
 
-  // Preserve the tested Samsung handling while giving other Android devices
-  // with a large system-navigation inset only a minimal visual lift.
-  const tabBarBottom =
-    IS_SAMSUNG_ANDROID && hasLargeAndroidNavigationInset
-      ? insets.bottom
-      : hasLargeAndroidNavigationInset
-        ? sv(6)
-        : 1;
+  // With a 3-button / large Android navigation bar the tab bar sits right above it
+  // (as on Samsung) instead of underneath. app.json turns off the light contrast scrim
+  // Android draws behind that bar (androidNavigationBar.enforceContrast = false).
+  const tabBarBottom = hasLargeAndroidNavigationInset ? insets.bottom : 1;
 
   return (
     <Tabs
