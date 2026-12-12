@@ -130,6 +130,8 @@ export const styles = StyleSheet.create({
     borderRadius: s(12), paddingHorizontal: s(10), paddingVertical: sv(8),
   },
   recordStatHeader: { flexDirection: 'row', alignItems: 'center', gap: s(4) },
+  restFeedButton: { marginTop: sv(14), paddingVertical: sv(10), paddingHorizontal: s(16) },
+  restFeedButtonText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '700', textDecorationLine: 'underline', textAlign: 'center' },
   newRecordsBox: { width: '100%', borderRadius: s(16), borderWidth: 1, borderColor: COLORS.goldBorder, backgroundColor: 'rgba(212,175,55,0.08)', padding: s(14), marginTop: -sv(14), marginBottom: sv(24), gap: sv(10) },
   newRecordsTitle: { color: COLORS.gold, fontSize: sf(15), fontWeight: '900', textAlign: 'center' },
   newRecordRow: { gap: sv(2) },

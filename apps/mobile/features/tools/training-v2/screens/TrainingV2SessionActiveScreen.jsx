@@ -3,7 +3,7 @@ import {
   ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useNavigation, usePreventRemove } from '@react-navigation/native';
+import { useIsFocused, useNavigation, usePreventRemove } from '@react-navigation/native';
 
 import CompletionCelebration from '../../../../components/ui/CompletionCelebration';
 import { COLORS } from '../../../../constants/colors';
@@ -14,6 +14,7 @@ import {
 } from '../models/trainingV2SessionModel';
 import { getTrainingV2ExerciseProgress, getTrainingV2LastExerciseNote, getTrainingV2LastExerciseSets } from '../services/trainingV2Api';
 import { loadNewTrainingRecords } from '../utils/trainingV2NewRecords';
+import { clearActiveTraining, setActiveTraining, updateActiveTraining } from '../services/activeTrainingStore';
 import {
   adjustRestTimerEndsAt, elapsedRestSeconds, formatRestTimer, isRestTimerFinished, remainingRestSeconds,
 } from '../models/trainingV2SessionTimer';
@@ -146,7 +147,7 @@ function useRestTimerTick(restTimer, draft, dismissTimer) {
   return nowMs;
 }
 
-function RestTimerOverlay({ draft, restTimer, nowMs, setTimerEndsAt, dismissTimer }) {
+function RestTimerOverlay({ draft, restTimer, nowMs, setTimerEndsAt, dismissTimer, onOpenFeed }) {
   const exercise = draft.exercises[restTimer.exerciseIndex];
   const set = exercise.sets[restTimer.setIndex];
   const remainingSeconds = remainingRestSeconds(restTimer.endsAt, nowMs);
@@ -175,6 +176,11 @@ function RestTimerOverlay({ draft, restTimer, nowMs, setTimerEndsAt, dismissTime
       <Pressable accessibilityRole="button" onPress={skip} style={styles.restSkipButton}>
         <Text style={styles.restSkipButtonText}>Überspringen</Text>
       </Pressable>
+      {onOpenFeed ? (
+        <Pressable accessibilityRole="button" onPress={onOpenFeed} style={styles.restFeedButton}>
+          <Text style={styles.restFeedButtonText}>Während der Pause in den Feed</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -272,6 +278,30 @@ export default function TrainingV2SessionActiveScreen() {
       body: restExerciseName ? `Weiter mit ${restExerciseName}.` : 'Weiter mit dem nächsten Satz.',
     },
   }));
+  // While this training is open, other tabs show a bar with the rest timer that leads back
+  // here (e.g. watching the feed during a Satzpause). Switching tabs keeps this screen open.
+  const isFocused = useIsFocused();
+  const restEndsAt = restTimer?.endsAt ?? null;
+  const returnToTrainingRef = useRef(null);
+  if (!returnToTrainingRef.current) {
+    returnToTrainingRef.current = () => navigation.getParent()?.navigate('tools');
+  }
+  const hasDraft = Boolean(draft);
+  useEffect(() => {
+    if (!hasDraft) return undefined;
+    const returnToTraining = returnToTrainingRef.current;
+    setActiveTraining({ restEndsAt: null, returnToTraining });
+    return () => clearActiveTraining(returnToTraining);
+  }, [hasDraft]);
+  useEffect(() => {
+    // Ended while away: keep the old end time so the bar can say "Satzpause vorbei".
+    if (restEndsAt !== null || isFocused) updateActiveTraining({ restEndsAt });
+  }, [restEndsAt, isFocused]);
+  const openFeedDuringRest = () => {
+    Keyboard.dismiss();
+    navigation.getParent()?.navigate('index');
+  };
+
   const lastNotes = useLastExerciseNotes(draft ? draft.exercises.map((exercise) => exercise.exerciseId) : []);
   const lastSets = useLastExerciseSets(draft ? draft.exercises.map((exercise) => exercise.exerciseId) : []);
 
@@ -512,6 +542,7 @@ export default function TrainingV2SessionActiveScreen() {
       </KeyboardAvoidingView>
       {restTimer ? (
         <RestTimerOverlay
+          onOpenFeed={openFeedDuringRest}
           draft={draft}
           dismissTimer={dismissTimer}
           nowMs={nowMs}

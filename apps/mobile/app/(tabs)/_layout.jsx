@@ -17,6 +17,8 @@ import { useCommunityPush } from '../../features/community/push/useCommunityPush
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
+import ActiveTrainingPill from '../../features/tools/training-v2/components/ActiveTrainingPill';
+import { getActiveTraining, TRAINING_SESSION_PATH } from '../../features/tools/training-v2/services/activeTrainingStore';
 
 
 const SAMSUNG_LARGE_NAV_INSET_THRESHOLD = 32;
@@ -132,6 +134,7 @@ export default function TabsLayout() {
   const tabBarBottom = hasLargeAndroidNavigationInset ? insets.bottom : 1;
 
   return (
+    <>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -193,6 +196,10 @@ export default function TabsLayout() {
         name="tools"
         listeners={{
           tabPress: (event) => {
+            // An open training (e.g. left for the feed during a Satzpause) is shown again
+            // instead of resetting the Tools tab, which would close it.
+            if (getActiveTraining() && !pathname.startsWith('/tools')) return;
+
             event.preventDefault();
 
             if (pathname !== '/tools') {
@@ -218,5 +225,10 @@ export default function TabsLayout() {
       />
       <Tabs.Screen name="saved-feed" options={{ href: null }} />
     </Tabs>
+    <ActiveTrainingPill
+      hidden={pathname === TRAINING_SESSION_PATH}
+      bottom={tabBarBottom + sv(68) + sv(12)}
+    />
+    </>
   );
 };
