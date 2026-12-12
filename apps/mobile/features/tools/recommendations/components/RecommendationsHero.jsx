@@ -14,7 +14,14 @@ const FADE_STEPS = StyleSheet.create({
   s5: { opacity: 0.92 },
 });
 
-export default function RecommendationsHero({ savedCount, viewedCount, completedCount, onPressSaved }) {
+export default function RecommendationsHero({
+  savedCount,
+  viewedCount,
+  completedCount,
+  onPressSaved,
+  onPressViewed,
+  onPressCompleted,
+}) {
   return (
     <View style={styles.hero}>
       {/* Hintergrundbild so beschnitten, dass der Kompass rechts oben sitzt */}
@@ -50,21 +57,33 @@ export default function RecommendationsHero({ savedCount, viewedCount, completed
             <Ionicons name="chevron-forward" size={14} color={REC_THEME.gold} />
           </Pressable>
           <View style={styles.statDivider} />
-          <View style={styles.statItem}>
+          <Pressable
+            onPress={onPressViewed}
+            hitSlop={12}
+            style={({ pressed }) => [styles.statItem, pressed && styles.statItemPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`${viewedCount} angesehen, angesehene Empfehlungen öffnen`}
+          >
             <Ionicons name="eye-outline" size={17} color={REC_THEME.gold} />
             <View>
               <Text style={styles.statValue}>{viewedCount}</Text>
               <Text style={styles.statLabel}>Angesehen</Text>
             </View>
-          </View>
+          </Pressable>
           <View style={styles.statDivider} />
-          <View style={styles.statItem}>
+          <Pressable
+            onPress={onPressCompleted}
+            hitSlop={12}
+            style={({ pressed }) => [styles.statItem, pressed && styles.statItemPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={`${completedCount} erledigt, erledigte Empfehlungen öffnen`}
+          >
             <Ionicons name="checkmark-circle-outline" size={17} color={REC_THEME.gold} />
             <View>
               <Text style={styles.statValue}>{completedCount}</Text>
               <Text style={styles.statLabel}>Erledigt</Text>
             </View>
-          </View>
+          </Pressable>
         </View>
       </View>
     </View>

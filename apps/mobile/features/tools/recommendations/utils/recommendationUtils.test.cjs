@@ -168,3 +168,19 @@ test('linked recommendations use https YouTube watch urls', () => {
     assert.match(item.url, /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/, item.id);
   }
 });
+
+test('viewed and completed lists show only known recommendations', () => {
+  const utils = loadEsModule('./recommendationUtils');
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  assert.equal(utils.isValidFilter([], utils.FILTER_VIEWED), true);
+  assert.equal(utils.isValidFilter([], utils.FILTER_COMPLETED), true);
+  assert.deepEqual(
+    utils.filterRecommendations(items, utils.FILTER_VIEWED, [], { viewedIds: ['c', 'removed-video', 'a'] }).map((i) => i.id),
+    ['a', 'c'],
+  );
+  assert.deepEqual(
+    utils.filterRecommendations(items, utils.FILTER_COMPLETED, ['a'], { completedIds: ['b'] }).map((i) => i.id),
+    ['b'],
+  );
+  assert.deepEqual(utils.filterRecommendations(items, utils.FILTER_SAVED, ['b']).map((i) => i.id), ['b']);
+});

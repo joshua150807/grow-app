@@ -9,6 +9,9 @@ import { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES } from '..
 import {
   FILTER_ALL,
   FILTER_SAVED,
+  FILTER_VIEWED,
+  FILTER_COMPLETED,
+  filterRecommendations,
   countByTopic,
   countByType,
   getFeaturedRecommendations,
@@ -68,17 +71,28 @@ export default function RecommendationsScreen() {
     [markViewed]
   );
 
+  // Counted from the current catalogue so removed items (e.g. deleted videos) are not counted.
+  const libraryCounts = useMemo(() => ({
+    saved: filterRecommendations(RECOMMENDATIONS, FILTER_SAVED, savedIds).length,
+    viewed: filterRecommendations(RECOMMENDATIONS, FILTER_VIEWED, [], { viewedIds }).length,
+    completed: filterRecommendations(RECOMMENDATIONS, FILTER_COMPLETED, [], { completedIds }).length,
+  }), [completedIds, savedIds, viewedIds]);
+
   const closeDetail = useCallback(() => setSelectedId(null), []);
   const openSaved = useCallback(() => openCategory(FILTER_SAVED), []);
+  const openViewed = useCallback(() => openCategory(FILTER_VIEWED), []);
+  const openCompleted = useCallback(() => openCategory(FILTER_COMPLETED), []);
 
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <RecommendationsHero
-          savedCount={savedIds.length}
-          viewedCount={viewedIds.length}
-          completedCount={completedIds.length}
+          savedCount={libraryCounts.saved}
+          viewedCount={libraryCounts.viewed}
+          completedCount={libraryCounts.completed}
           onPressSaved={openSaved}
+          onPressViewed={openViewed}
+          onPressCompleted={openCompleted}
         />
 
         <CategoryTiles types={RECOMMENDATION_TYPES} counts={COUNTS} onPressType={openCategory} />

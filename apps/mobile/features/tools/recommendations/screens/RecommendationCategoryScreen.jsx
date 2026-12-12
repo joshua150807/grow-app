@@ -10,6 +10,8 @@ import { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES } from '..
 import {
   FILTER_ALL,
   FILTER_SAVED,
+  FILTER_VIEWED,
+  FILTER_COMPLETED,
   SORT_MODES,
   TOPIC_ALL,
   countByTopic,
@@ -46,7 +48,33 @@ const FILTER_CHIPS = [
   })),
   { key: FILTER_ALL, label: 'Alle', icon: 'grid', inactiveIcon: 'grid-outline' },
   { key: FILTER_SAVED, label: 'Gemerkt', icon: 'bookmark', inactiveIcon: 'bookmark-outline' },
+  { key: FILTER_VIEWED, label: 'Angesehen', icon: 'eye', inactiveIcon: 'eye-outline' },
+  { key: FILTER_COMPLETED, label: 'Erledigt', icon: 'checkmark-circle', inactiveIcon: 'checkmark-circle-outline' },
 ];
+
+const SECTION_TITLES = {
+  [FILTER_SAVED]: 'Deine gemerkten Empfehlungen',
+  [FILTER_VIEWED]: 'Von dir angesehen',
+  [FILTER_COMPLETED]: 'Von dir erledigt',
+};
+
+const LIBRARY_EMPTY_STATES = {
+  [FILTER_SAVED]: {
+    icon: 'bookmark-outline',
+    title: 'Noch nichts gemerkt',
+    subtitle: 'Merke dir Bücher, Podcasts, Videos oder Produkte, die du später ansehen möchtest.',
+  },
+  [FILTER_VIEWED]: {
+    icon: 'eye-outline',
+    title: 'Noch nichts angesehen',
+    subtitle: 'Sobald du eine Empfehlung öffnest, findest du sie hier wieder.',
+  },
+  [FILTER_COMPLETED]: {
+    icon: 'checkmark-circle-outline',
+    title: 'Noch nichts erledigt',
+    subtitle: 'Markiere Empfehlungen als erledigt, wenn du sie gelesen, gehört oder gesehen hast.',
+  },
+};
 
 function goBack() {
   if (router.canGoBack()) {
@@ -65,17 +93,23 @@ export default function RecommendationCategoryScreen({ initialFilter, initialTop
   );
   const [sortMode, setSortMode] = useState(SORT_MODES.score.key);
   const [selectedId, setSelectedId] = useState(null);
-  const { savedIds, completedIds, toggleSaved, toggleCompleted, markViewed } = useRecommendationLibrary();
+  const { savedIds, completedIds, viewedIds, toggleSaved, toggleCompleted, markViewed } = useRecommendationLibrary();
   const { enabled: ratingsEnabled, ratingsById, setRating } = useRecommendationRatings();
 
   const counts = useMemo(
-    () => ({ ...TYPE_COUNTS, [FILTER_ALL]: RECOMMENDATIONS.length, [FILTER_SAVED]: savedIds.length }),
-    [savedIds.length]
+    () => ({
+      ...TYPE_COUNTS,
+      [FILTER_ALL]: RECOMMENDATIONS.length,
+      [FILTER_SAVED]: filterRecommendations(RECOMMENDATIONS, FILTER_SAVED, savedIds).length,
+      [FILTER_VIEWED]: filterRecommendations(RECOMMENDATIONS, FILTER_VIEWED, [], { viewedIds }).length,
+      [FILTER_COMPLETED]: filterRecommendations(RECOMMENDATIONS, FILTER_COMPLETED, [], { completedIds }).length,
+    }),
+    [completedIds, savedIds, viewedIds]
   );
 
   const typeFilteredItems = useMemo(
-    () => filterRecommendations(RECOMMENDATIONS, filter, savedIds),
-    [filter, savedIds]
+    () => filterRecommendations(RECOMMENDATIONS, filter, savedIds, { viewedIds, completedIds }),
+    [completedIds, filter, savedIds, viewedIds]
   );
 
   // Themen-Chips zeigen nur Themen, die es in der gewählten Art (Bücher, Videos …) gibt.
@@ -200,7 +234,7 @@ export default function RecommendationCategoryScreen({ initialFilter, initialTop
 
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
-          {filter === FILTER_SAVED ? 'Deine gemerkten Empfehlungen' : 'Empfehlungen für dich'}
+          {SECTION_TITLES[filter] ?? 'Empfehlungen für dich'}
         </Text>
         <Pressable onPress={toggleSort} hitSlop={8} style={styles.sortButton}>
           <Text style={styles.sortLabel}>
@@ -213,11 +247,11 @@ export default function RecommendationCategoryScreen({ initialFilter, initialTop
   );
 
   const emptyState =
-    filter === FILTER_SAVED ? (
+    LIBRARY_EMPTY_STATES[filter] && topic === TOPIC_ALL ? (
       <ToolStateCard
-        icon="bookmark-outline"
-        title="Noch nichts gemerkt"
-        subtitle="Merke dir Bücher, Podcasts, Videos oder Produkte, die du später ansehen möchtest."
+        icon={LIBRARY_EMPTY_STATES[filter].icon}
+        title={LIBRARY_EMPTY_STATES[filter].title}
+        subtitle={LIBRARY_EMPTY_STATES[filter].subtitle}
         actionLabel="Alle Empfehlungen ansehen"
         onAction={() => setFilter(FILTER_ALL)}
       />
