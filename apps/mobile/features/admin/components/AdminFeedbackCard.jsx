@@ -33,7 +33,8 @@ export default function AdminFeedbackCard({
         <Text style={styles.dateText}>{createdAt}</Text>
       </View>
 
-      <Text style={styles.message}>
+      {/* selectable: long press opens the system "Kopieren" menu (no extra native module). */}
+      <Text style={styles.message} selectable>
         {feedback.message || "Keine Nachricht vorhanden."}
       </Text>
 
