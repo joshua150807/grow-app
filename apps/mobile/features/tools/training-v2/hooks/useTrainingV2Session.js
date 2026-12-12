@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   buildTrainingV2SessionPayload, completeSessionSet, createTrainingV2SessionDraft, getSessionSetInputIssue, getTrainingV2SessionSaveIssue,
-  isDefinitiveTrainingV2SessionRejection, recordRestSecondsForSet, sessionSetInputIssueMessage, setRestTimer,
+  isDefinitiveTrainingV2SessionRejection, recordRestSecondsForSet, sessionProgressSummary, sessionSetInputIssueMessage, setRestTimer,
   stampSessionEndedAt, uncompleteSessionSet, unlockRejectedTrainingV2SessionDraft, updateExerciseNote, updateSessionSetInput,
 } from '../models/trainingV2SessionModel';
 import { getTrainingV2Plan, resolveTrainingV2ExerciseNames } from '../services/trainingV2Api';
@@ -108,6 +108,12 @@ export function useTrainingV2Session(planId, unitId) {
       }
       const { state, plannedRestSeconds } = completeSessionSet(current, exerciseIndex, setIndex, { completedAt: now().toISOString(), lastSet });
       plannedRest = plannedRestSeconds;
+      // After the last set there is no next set to rest for: the screen asks whether to finish.
+      const { completedSets, totalSets } = sessionProgressSummary(state);
+      if (totalSets > 0 && completedSets === totalSets) {
+        plannedRest = null;
+        return setRestTimer(state, null);
+      }
       return setRestTimer(state, { endsAt: now().getTime() + plannedRestSeconds * 1000, plannedSeconds: plannedRestSeconds, exerciseIndex, setIndex });
     });
     return plannedRest;

@@ -336,6 +336,29 @@ export default function TrainingV2SessionActiveScreen() {
     );
   });
 
+  // Asks once when the last open set was just confirmed (instead of starting a Satzpause).
+  // Not on load: a draft that is already complete when the screen opens does not trigger it.
+  const finishSaveRef = useRef(null);
+  const previousCompletedSetsRef = useRef(null);
+  const progress = draft ? sessionProgressSummary(draft) : null;
+  const completedSetCount = progress?.completedSets ?? null;
+  const totalSetCount = progress?.totalSets ?? 0;
+  useEffect(() => {
+    const previous = previousCompletedSetsRef.current;
+    previousCompletedSetsRef.current = completedSetCount;
+    if (previous === null || completedSetCount === null || draft?.pendingSave || locked) return;
+    if (totalSetCount === 0 || completedSetCount !== totalSetCount || previous >= totalSetCount) return;
+    Keyboard.dismiss();
+    Alert.alert(
+      'Letzter Satz geschafft 💪',
+      'Alle Sätze sind erledigt. Möchtest du das Training jetzt abschließen?',
+      [
+        { text: 'Weiter trainieren', style: 'cancel' },
+        { text: 'Training abschließen', onPress: () => finishSaveRef.current?.('completed') },
+      ],
+    );
+  }, [completedSetCount, totalSetCount, draft?.pendingSave, locked]);
+
   const leaveAfterSave = () => {
     bypassLeaveGuardRef.current = true;
     router.back();
@@ -369,6 +392,8 @@ export default function TrainingV2SessionActiveScreen() {
       else leaveAfterSave();
     }
   };
+
+  finishSaveRef.current = finishSave;
 
   const { completedSets, totalSets } = sessionProgressSummary(draft);
 
