@@ -153,11 +153,22 @@ export function useDeepWorkSession() {
       const expectedUserId = isDeepWorkSyncEnabled()
         ? await assertCurrentOwner(snapshot)
         : undefined;
-      const result = await finalizeDeepWorkSession({
-        session: snapshot,
-        expectedUserId,
-        ...options,
-      });
+      let result;
+      try {
+        result = await finalizeDeepWorkSession({
+          session: snapshot,
+          expectedUserId,
+          ...options,
+        });
+      } catch (error) {
+        // Another path may already have finished this session (e.g. loading it after the app
+        // returns from background writes a 'restored' completion). Loading the saved session
+        // completes a pending completion; if nothing is left, the session is done and the
+        // screen must not stay stuck in "running".
+        const saved = await getSavedDeepWorkSession(expectedUserId);
+        if (saved) throw error;
+        result = null;
+      }
       if (isDeepWorkSyncEnabled()) {
         triggerDeepWorkSyncForCurrentUser().catch((error) => {
           logger.debug('[DeepWorkSync] Immediate sync failed:', error?.code ?? 'UNKNOWN');
@@ -257,6 +268,10 @@ export function useDeepWorkSession() {
       if (event === 'INITIAL_SESSION' && !nextSession) return;
       const nextUserId = nextSession?.user?.id || null;
       const snapshot = latestSessionRef.current;
+      // Token refreshes for the same user (e.g. when the app returns from background) must not
+      // reload the session: that would complete an expired session a second time in parallel
+      // with the ticker and block "Beenden" / a new timer.
+      if ((snapshot.ownerUserId || null) === nextUserId && snapshot.phase !== 'idle') return;
       if ((snapshot.ownerUserId || null) !== nextUserId) {
         clearTicker();
         latestSessionRef.current = {

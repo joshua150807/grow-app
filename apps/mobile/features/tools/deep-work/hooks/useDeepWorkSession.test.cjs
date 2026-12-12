@@ -271,3 +271,44 @@ test('successful local finalization immediately triggers background sync', async
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(harness.getSyncTriggers(), 1);
 });
+
+test('finalization conflict counts as done when the session was already completed elsewhere', async () => {
+  const harness = loadHook({
+    enabled: true,
+    session: { user: { id: 'user-a' } },
+    savedSession: null,
+    finalizeImpl: () => {
+      const error = new Error('conflict');
+      error.code = 'DEEP_WORK_COMPLETION_INTENT_CONFLICT';
+      throw error;
+    },
+  });
+  harness.refs[5].current = {
+    phase: 'running', remaining: 0, totalMinutes: 1, taskName: 'Task', category: 'Fokus',
+    endTimestamp: Date.now() - 1000, ownerUserId: 'user-a', clientSessionId: 'stable-client-id',
+    startedAt: '2026-07-19T10:00:00.000Z', completionIntent: null,
+  };
+  await harness.result.endSession();
+  assert.equal(harness.finalized.length, 1);
+  assert.deepEqual(harness.restoreOwners, ['user-a']);
+  assert.equal(harness.getSyncTriggers(), 1);
+});
+
+test('token refresh for the same user does not reload (and re-finalize) a running session', async () => {
+  const harness = loadHook({
+    enabled: true,
+    session: { user: { id: 'user-a' } },
+    executeEffects: true,
+    savedSession: null,
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  const readsBefore = harness.restoreOwners.length;
+  harness.refs[5].current = {
+    ...harness.refs[5].current,
+    phase: 'running', ownerUserId: 'user-a', clientSessionId: 'stable-client-id',
+    endTimestamp: Date.now() - 1000,
+  };
+  harness.emitAuthChange({ user: { id: 'user-a' } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.restoreOwners.length, readsBefore);
+});
