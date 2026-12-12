@@ -5,6 +5,8 @@ const MESSAGES = {
   FRIEND_REQUEST_NOT_FOUND: 'Diese Anfrage gibt es nicht mehr.',
   FRIENDSHIP_CONFLICT: 'Ihr seid schon befreundet oder es gibt bereits eine Anfrage.',
   NOT_FRIENDS: 'Das geht nur mit Freunden.',
+  MESSAGES_NOT_ALLOWED: 'Diese Person nimmt gerade keine Nachrichten an.',
+  MESSAGE_REQUEST_LIMIT: 'Du kannst weiterschreiben, sobald deine Anfrage angenommen ist.',
   STORY_REPLIES_OFF: 'Diese Person hat Antworten auf ihre Stories eingeschränkt.',
   MESSAGE_REQUEST_NOT_FOUND: 'Diese Anfrage gibt es nicht mehr.',
   // S17b: story stickers

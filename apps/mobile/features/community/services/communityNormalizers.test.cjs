@@ -17,13 +17,13 @@ test('normalizes search users, drops broken rows and unknown relationships', () 
   const users = normalizers.normalizeSearchUsers({
     users: [
       { id: userId, username: 'bravo', avatar_url: 'https://x/a.png', relationship: 'incoming_pending', friendship_id: 'f1' },
-      { id: 'u2', username: 'charlie', avatar_url: '', relationship: 'hacked' },
+      { id: 'u2', username: 'charlie', avatar_url: '', relationship: 'hacked', can_message: true },
       { id: 3, username: 'broken' },
     ],
   });
   assert.deepEqual(users, [
-    { id: userId, username: 'bravo', avatarUrl: 'https://x/a.png', relationship: 'incoming_pending', friendshipId: 'f1' },
-    { id: 'u2', username: 'charlie', avatarUrl: null, relationship: 'none', friendshipId: null },
+    { id: userId, username: 'bravo', avatarUrl: 'https://x/a.png', relationship: 'incoming_pending', friendshipId: 'f1', canMessage: false },
+    { id: 'u2', username: 'charlie', avatarUrl: null, relationship: 'none', friendshipId: null, canMessage: true },
   ]);
   assert.throws(() => normalizers.normalizeSearchUsers({}));
 });
@@ -35,6 +35,9 @@ test('normalizes a user profile', () => {
   assert.equal(profile.blockedByMe, true);
   assert.equal(profile.relationship, 'friends');
   assert.equal(profile.bio, 'Hi');
+  // B8: without can_message (older backend) only friends can be messaged.
+  assert.equal(profile.canMessage, true);
+  assert.equal(normalizers.normalizeUserProfile({ user: { id: userId, username: 'x', relationship: 'none', can_message: false } }).canMessage, false);
   assert.throws(() => normalizers.normalizeUserProfile({ user: { id: userId } }));
 });
 

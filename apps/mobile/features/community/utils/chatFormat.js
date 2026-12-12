@@ -52,8 +52,30 @@ export function getLastMessagePreview(conversation, currentUserId) {
   return `${prefix}${(last.bodyPreview || '').replace(/\s+/g, ' ').trim()}`;
 }
 
-export function getSendDisabledReason(conversation) {
-  if (!conversation || conversation.canSend) return null;
+/** B8: hint above the input while my own request waits (null otherwise). */
+export function getOwnRequestHint(conversation, remaining) {
+  const request = conversation?.request;
+  if (!request || request.status !== 'pending' || !request.fromMe || request.closed) return null;
+  if (typeof remaining !== 'number' || remaining <= 0) return null;
+  const name = conversation.peer?.username ? `@${conversation.peer.username}` : 'Die Person';
+  const left = remaining === 1 ? 'Noch 1 Nachricht möglich.' : `Noch ${remaining} Nachrichten möglich.`;
+  return `Anfrage gesendet · ${name} sieht deine Nachrichten, sobald die Anfrage angenommen ist. ${left}`;
+}
+
+export function getSendDisabledReason(conversation, { requestRemaining } = {}) {
+  if (!conversation) return null;
+  // B8: my own open request: up to 3 text messages while the other person allows it.
+  const request = conversation.request;
+  if (request?.status === 'pending' && request.fromMe) {
+    const name = conversation.peer?.username ? `@${conversation.peer.username}` : 'Die Person';
+    if (request.closed) return `${name} nimmt gerade keine Nachrichten an.`;
+    const remaining = typeof requestRemaining === 'number' ? requestRemaining : request.remaining;
+    if (typeof remaining === 'number') {
+      if (remaining <= 0) return `Du kannst weiterschreiben, sobald ${name} deine Anfrage annimmt.`;
+      if (conversation.canSend) return null;
+    }
+  }
+  if (conversation.canSend) return null;
   // S18b message requests.
   if (conversation.request?.status === 'pending') {
     return conversation.request.fromMe

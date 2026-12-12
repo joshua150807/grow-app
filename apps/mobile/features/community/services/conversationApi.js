@@ -276,8 +276,9 @@ export function getCommunitySettings() {
   return requestApiV1('/v1/community/settings', {}, normalizeCommunitySettings);
 }
 
-export function updateCommunitySettings({ showActivity, readReceipts } = {}) {
+export function updateCommunitySettings({ showActivity, readReceipts, messagePermission } = {}) {
   const body = {};
+  if (typeof messagePermission === 'string') body.message_permission = messagePermission;
   if (typeof showActivity === 'boolean') body.show_activity = showActivity;
   if (typeof readReceipts === 'boolean') body.read_receipts = readReceipts;
   return requestApiV1('/v1/community/settings', { method: 'PATCH', body }, normalizeCommunitySettings);

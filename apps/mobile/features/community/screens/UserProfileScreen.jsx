@@ -260,7 +260,7 @@ export default function UserProfileScreen() {
                   variant={action.key === 'cancel' || action.disabled ? 'secondary' : 'primary'}
                   onPress={handleRelationship}
                 />
-                {user.relationship === 'friends' ? (
+                {user.canMessage && !user.blockedByMe ? (
                   <PillButton
                     label="Nachricht"
                     icon="chatbubble-ellipses-outline"

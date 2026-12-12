@@ -30,7 +30,7 @@ export default function MessageRequestBar({ conversation, onAccepted, onGone, on
   const accept = useCallback(() => run('accept', () => acceptMessageRequest(conversation.id), onAccepted), [conversation, onAccepted, run]);
 
   const decline = useCallback(() => {
-    Alert.alert('Anfrage löschen?', `${username} erfährt davon nichts. Antwortet die Person später wieder auf eine Story, kommt eine neue Anfrage.`, [
+    Alert.alert('Anfrage löschen?', `${username} erfährt davon nichts. Eine neue Anfrage von dieser Person kommt frühestens in 30 Tagen. Willst du gar nichts mehr von ihr hören, blockiere sie.`, [
       { text: 'Abbrechen', style: 'cancel' },
       { text: 'Löschen', style: 'destructive', onPress: () => { void run('decline', () => declineMessageRequest(conversation.id), onGone); } },
     ]);
@@ -48,7 +48,7 @@ export default function MessageRequestBar({ conversation, onAccepted, onGone, on
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>{username} möchte dir schreiben</Text>
-      <Text style={styles.hint}>Ihr seid nicht befreundet. Nimmst du an, könnt ihr chatten, ohne befreundet zu sein.</Text>
+      <Text style={styles.hint}>Ihr seid nicht befreundet. Nimmst du an, könnt ihr chatten, ohne befreundet zu sein. Bis dahin sieht {username} nicht, ob du die Nachrichten gelesen hast.</Text>
       <View style={styles.row}>
         <Action label="Blockieren" tone="danger" onPress={block} busy={busy === 'block'} disabled={Boolean(busy)} />
         <Action label="Löschen" onPress={decline} busy={busy === 'decline'} disabled={Boolean(busy)} />

@@ -176,7 +176,7 @@ export default function CommunityHomeScreen() {
       return;
     }
     Alert.alert('Neu', undefined, [
-      { text: 'Neuer Chat', onPress: () => router.push({ pathname: '/community/people', params: { tab: 'friends' } }) },
+      { text: 'Neuer Chat', onPress: () => router.push('/community/new-chat') },
       { text: 'Neue Gruppe', onPress: () => router.push('/community/group-create') },
       { text: 'Abbrechen', style: 'cancel' },
     ]);

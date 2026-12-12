@@ -64,7 +64,7 @@ export default function MessageRequestsScreen() {
         {showLoading ? (
           <ToolStateCard loading title="Anfragen werden geladen" />
         ) : !loading && requests.length === 0 && !error ? (
-          <ToolStateCard icon="mail-open-outline" title="Keine Anfragen" subtitle="Hier landen Story-Antworten von Personen, die nicht deine Freunde sind." />
+          <ToolStateCard icon="mail-open-outline" title="Keine Anfragen" subtitle="Hier landen Nachrichten und Story-Antworten von Personen, die nicht deine Freunde sind." />
         ) : (
           requests.map((conversation) => (
             <ConversationRow

@@ -49,7 +49,7 @@ import { applyChatState, mutedUntilFor } from '../utils/chatListState';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { rememberEmoji } from '../services/recentEmojis';
 import { communityStyles } from '../styles/communityStyles';
-import { formatMessageTime, getConversationTitle, getSendDisabledReason } from '../utils/chatFormat';
+import { formatMessageTime, getConversationTitle, getOwnRequestHint, getSendDisabledReason } from '../utils/chatFormat';
 import { viewableImages } from '../utils/chatImages';
 import { nextVoiceInRun } from '../utils/chatVoice';
 import { stopVoice } from '../services/voicePlayer';
@@ -108,9 +108,17 @@ export default function ChatScreen() {
   const showLoading = useDelayedLoading(chat.loading && !chat.conversation, 300);
   const conversation = chat.conversation;
   const isGroup = conversation?.type === 'group';
+  // B8: my own open request allows a few text messages; count the ones sent since the last load.
+  const ownRequest = conversation?.request?.status === 'pending' && conversation.request.fromMe ? conversation.request : null;
+  const [requestSends, setRequestSends] = useState({ request: null, count: 0 });
+  const sentIntoRequest = ownRequest && requestSends.request === ownRequest ? requestSends.count : 0;
+  const requestRemaining = ownRequest && typeof ownRequest.remaining === 'number'
+    ? Math.max(0, ownRequest.remaining - sentIntoRequest)
+    : null;
   const disabledReason = conversation?.removed
     ? 'Du bist nicht mehr Mitglied dieses Chats.'
-    : getSendDisabledReason(conversation);
+    : getSendDisabledReason(conversation, { requestRemaining });
+  const requestHint = !disabledReason ? getOwnRequestHint(conversation, requestRemaining) : null;
 
   // B1: read receipts, online status and "typing" (docs/community/b1-plan.md).
   const live = Boolean(conversation) && !conversation?.removed;
@@ -151,9 +159,12 @@ export default function ChatScreen() {
     if (sent) {
       typing.resetTyping();
       setReplyTarget(null);
+      if (ownRequest) {
+        setRequestSends((current) => ({ request: ownRequest, count: (current.request === ownRequest ? current.count : 0) + 1 }));
+      }
     }
     return sent;
-  }, [chat, editTarget, replyTarget, typing]);
+  }, [chat, editTarget, ownRequest, replyTarget, typing]);
 
   // B4: photos. Unsure photos stay blurred until tapped (per chat visit); the viewer pages the album.
   const [revealedImageIds, setRevealedImageIds] = useState(() => new Set());
@@ -642,10 +653,16 @@ export default function ChatScreen() {
         ) : conversation ? (
           <>
             {!disabledReason ? <ScheduledMessagesBar items={pendingScheduled} onCancel={scheduled.cancel} /> : null}
+            {requestHint ? (
+              <View style={styles.requestHint} accessibilityRole="text">
+                <Ionicons name="paper-plane-outline" size={s(15)} color={COLORS.softGold} />
+                <Text style={styles.requestHintText}>{requestHint}</Text>
+              </View>
+            ) : null}
             <ChatComposer
               onSend={handleSend}
               onTyping={typing.notifyTyping}
-              onSchedule={scheduled.schedule}
+              onSchedule={ownRequest ? null : scheduled.schedule}
               disabledReason={disabledReason}
               placeholder={isGroup ? 'Nachricht an die Gruppe …' : 'Nachricht …'}
               replyTo={replyBar}
@@ -796,5 +813,24 @@ const styles = StyleSheet.create({
   },
   bannerWrap: {
     paddingHorizontal: s(12),
+  },
+  requestHint: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: s(8),
+    marginHorizontal: s(12),
+    marginBottom: sv(6),
+    paddingHorizontal: s(12),
+    paddingVertical: sv(8),
+    borderRadius: s(14),
+    backgroundColor: 'rgba(212, 175, 55, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.22)',
+  },
+  requestHintText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: sf(12.5),
+    lineHeight: sf(17),
   },
 });

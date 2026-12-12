@@ -319,7 +319,13 @@ export function normalizeConversation(raw) {
     pinnedAt: null,
     description: type === 'group' ? nullableText(raw.description) : null,
     request: raw.request && typeof raw.request === 'object'
-      ? { status: raw.request.status === 'accepted' ? 'accepted' : 'pending', fromMe: raw.request.from_me === true }
+      ? {
+        status: raw.request.status === 'accepted' ? 'accepted' : 'pending',
+        fromMe: raw.request.from_me === true,
+        // B8 (own open requests): text messages left until accepted, and whether it is closed.
+        ...(typeof raw.request.remaining === 'number' ? { remaining: Math.max(0, Math.floor(raw.request.remaining)) } : {}),
+        ...(raw.request.closed === true ? { closed: true } : {}),
+      }
       : null,
     members: Array.isArray(raw.members)
       ? raw.members
@@ -421,5 +427,9 @@ export function normalizeCommunitySettings(payload) {
   return {
     showActivity: settings.show_activity !== false,
     readReceipts: settings.read_receipts !== false,
+    // B8: "Wer darf mir schreiben" (older backends: everybody who may write today, i.e. 'everyone').
+    messagePermission: MESSAGE_PERMISSIONS.includes(settings.message_permission) ? settings.message_permission : 'everyone',
   };
 }
+
+export const MESSAGE_PERMISSIONS = ['everyone', 'following', 'friends'];

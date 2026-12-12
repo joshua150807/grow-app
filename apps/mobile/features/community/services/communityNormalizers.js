@@ -50,6 +50,12 @@ export function normalizeCommunityState(payload) {
   };
 }
 
+/** B8: older backends send no can_message; there only friends can write. */
+function canMessageFrom(raw) {
+  if (typeof raw.can_message === 'boolean') return raw.can_message;
+  return normalizeRelationship(raw.relationship) === 'friends';
+}
+
 export function normalizeSearchUsers(payload) {
   if (!Array.isArray(payload?.users)) throw new CommunityResponseError();
 
@@ -61,6 +67,7 @@ export function normalizeSearchUsers(payload) {
         ...user,
         relationship: normalizeRelationship(raw.relationship),
         friendshipId: nullableText(raw.friendship_id),
+        canMessage: canMessageFrom(raw),
       };
     })
     .filter(Boolean);
@@ -76,6 +83,7 @@ export function normalizeUserProfile(payload) {
     relationship: normalizeRelationship(raw.relationship),
     friendshipId: nullableText(raw.friendship_id),
     blockedByMe: raw.blocked_by_me === true,
+    canMessage: canMessageFrom(raw),
     isSelf: raw.is_self === true,
   };
 }

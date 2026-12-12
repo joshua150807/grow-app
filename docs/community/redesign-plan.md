@@ -40,7 +40,7 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | B5 | Sprachnachrichten | fertig (abgenommen 11.12.) ([Plan](./b5-plan.md)) |
 | B6 | GIFs (Anbieter mit Key nur im Backend, Jugendschutz-Filter) | fertig (abgenommen 11.12.) ([Plan](./b6-plan.md)) |
 | B7 | Notiz-Blase über dem Avatar („Abendrunde?“) | fertig (abgenommen 12.12.) ([Plan](./b7-plan.md)) |
-| B8 | Nachrichten von allen als Nachrichtenanfrage + Einstellung „Wer darf mir schreiben“ | Plan liegt vor, Fragen offen ([Plan](./b8-plan.md)) |
+| B8 | Nachrichten von allen als Nachrichtenanfrage + Einstellung „Wer darf mir schreiben“ | umgesetzt, wartet auf Abnahme ([Plan](./b8-plan.md)) |
 | B9 | Gemeinsame Freunde, Menschen entdecken (Vorschläge) | offen |
 | B10 | Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken | offen |
 
