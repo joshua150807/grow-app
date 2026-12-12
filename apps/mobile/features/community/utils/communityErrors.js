@@ -24,6 +24,8 @@ const MESSAGES = {
   CHAT_VOICE_UNUSABLE: 'Die Sprachnachricht konnte nicht verwendet werden. Tippe auf die Nachricht, um es erneut zu versuchen.',
   GIF_UNAVAILABLE: 'GIFs sind gerade nicht verfügbar. Bitte versuch es später erneut.',
   GIF_NOT_ALLOWED: 'Dieses GIF kann nicht gesendet werden.',
+  NOTE_NOT_FOUND: 'Diese Notiz ist nicht mehr verfügbar.',
+  NOTE_NOT_ALLOWED: 'Diese Notiz kann so nicht geteilt werden. Links und bestimmte Wörter sind nicht erlaubt.',
   MEDIA_AUDIO_TOO_LONG: 'Sprachnachrichten dürfen höchstens 10 Minuten lang sein.',
   SCHEDULED_MESSAGE_NOT_FOUND: 'Diese geplante Nachricht wurde schon gesendet oder gelöscht.',
   SCHEDULED_MESSAGE_LIMIT: 'Du hast schon 50 geplante Nachrichten. Lösche eine, um eine neue zu planen.',

@@ -39,6 +39,7 @@ function snapshotText(report) {
     return snapshot.body ? `Kommentar: „${snapshot.body}“` : 'Kommentar';
   }
   if (report.targetType === 'story') return 'Story';
+  if (report.targetType === 'note') return snapshot.note_body ? `Notiz: „${snapshot.note_body}“` : 'Notiz';
   if (report.targetType === 'conversation') {
     return snapshot.type === 'group' ? `Gruppe „${snapshot.title ?? ''}“ · ${snapshot.member_count ?? '?'} Mitglieder` : 'Direktchat';
   }
@@ -82,7 +83,7 @@ export default function AdminReportCard({ report, busy, onAction }) {
   const canDeleteMessage = report.targetType === 'message' && !report.snapshot?.deleted;
   const suspended = Boolean(report.targetUserSuspendedUntil);
   const [revealed, setRevealed] = useState(false);
-  const socialTarget = ['post', 'comment', 'story'].includes(report.targetType);
+  const socialTarget = ['post', 'comment', 'story', 'note'].includes(report.targetType);
   const canRemoveContent = socialTarget && report.resolutionAction !== 'remove_content';
 
   return (

@@ -17,6 +17,9 @@ export function getNotificationRoute(data) {
       return '/community/requests';
     case 'friend_accepted':
       return isId(data.user_id) ? `/user/${data.user_id}` : '/community';
+    // B7: a heart on the own note opens the chats tab with the note row.
+    case 'note_like':
+      return '/community';
     case 'admin_report':
       return '/admin-reports';
     case 'admin_moderation':

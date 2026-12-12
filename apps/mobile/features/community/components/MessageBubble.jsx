@@ -298,6 +298,21 @@ function MessageBubble({
         unavailableText="Beitrag nicht verfügbar"
       />
     );
+  } else if (message.kind === 'text' && message.note) {
+    // B7: answer to a note, with the note as it was then.
+    body = (
+      <View style={styles.storyBlock} accessibilityLabel={`Antwort auf die Notiz „${message.note.body}“`}>
+        <View style={styles.quoteBar} />
+        <View style={styles.flexShrink}>
+          <Text style={styles.storyLabel}>
+            {mine ? 'Du hast auf die Notiz geantwortet' : message.note.userId === currentUserId ? 'Antwort auf deine Notiz' : 'Antwort auf eine Notiz'}
+          </Text>
+          <View style={styles.noteQuote}>
+            <Text style={styles.noteQuoteText} numberOfLines={3}>{message.note.body}</Text>
+          </View>
+        </View>
+      </View>
+    );
   } else if (message.kind === 'story_reply') {
     // S18a: the story above the reply, like a quote. Tappable while it still runs.
     body = (
@@ -636,6 +651,16 @@ const styles = StyleSheet.create({
   quoteBar: { width: 2, borderRadius: 1, backgroundColor: COLORS.gold, marginRight: s(10) },
   flexShrink: { flexShrink: 1 },
   storyLabel: { color: COLORS.gold, fontSize: sf(13), marginBottom: sv(6) },
+  noteQuote: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: s(12),
+    paddingVertical: sv(6),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: 'rgba(231,201,138,0.45)',
+    backgroundColor: '#221829',
+  },
+  noteQuoteText: { color: '#F2ECF4', fontSize: sf(14), fontWeight: '600' },
   storyGone: { color: '#B8B0BE', fontSize: sf(14) },
   storyThumbWrap: {
     width: s(110),

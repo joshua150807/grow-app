@@ -27,6 +27,7 @@ import StoryTray from '../../social/components/StoryTray';
 import { getConversationTitle } from '../utils/chatFormat';
 import { getActivity, getActivitySeenAt, hasUnseenActivity } from '../../social/services/activityApi';
 import { useSocialAvailability } from '../../social/socialAvailability';
+import { useProfile } from '../../profile/hooks/useProfile';
 
 const FEED_INSET = s(16);
 
@@ -43,6 +44,8 @@ export default function CommunityHomeScreen() {
   const [segment, setSegment] = useState('chats');
   const [chatSearch, setChatSearch] = useState('');
   const trayRef = useRef(null);
+  // B7: own avatar in the note sheet and next to the own note.
+  const { username: myUsername, avatarUrl: myAvatarUrl } = useProfile();
   const socialAvailable = useSocialAvailability() === true;
   const feedRef = useRef(null);
   const [scrollY, setScrollY] = useState(0);
@@ -97,10 +100,12 @@ export default function CommunityHomeScreen() {
     if (!socialAvailable && segment === 'feed') setSegment('chats');
   }, [segment, socialAvailable]);
 
+  const searching = chatSearch.trim().length > 0;
   // The moments row remounts when coming back from the feed tab.
   useEffect(() => {
-    if (termsAccepted && socialAvailable && segment === 'chats') void trayRef.current?.reload();
-  }, [segment, socialAvailable, termsAccepted]);
+    if (termsAccepted && segment === 'chats' && !searching) void trayRef.current?.reload();
+    // The row also remounts after the chat search is cleared.
+  }, [segment, socialAvailable, termsAccepted, searching]);
 
   const handleScroll = useCallback((event) => {
     if (!showFeed) return;
@@ -232,10 +237,11 @@ export default function CommunityHomeScreen() {
             />
             <ErrorBanner message={chats.error} onDismiss={() => chats.setError(null)} />
 
-            {socialAvailable && !chatQuery ? (
+            {/* B7: notes of friends live here (chats tab only); stories only with Social. */}
+            {!chatQuery ? (
               <View>
                 <SectionHeader title="Momente" style={localStyles.momentsHeader} />
-                <StoryTray ref={trayRef} horizontalInset={FEED_INSET} />
+                <StoryTray ref={trayRef} horizontalInset={FEED_INSET} showNotes showStories={socialAvailable} me={{ username: myUsername, avatarUrl: myAvatarUrl }} />
               </View>
             ) : null}
 

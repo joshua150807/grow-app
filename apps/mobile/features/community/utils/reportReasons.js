@@ -21,6 +21,7 @@ export const REPORT_TARGET_LABELS = {
   post: 'Beitrag',
   comment: 'Kommentar',
   story: 'Story',
+  note: 'Notiz',
 };
 
 export function getReportTitle(targetType) {
@@ -35,6 +36,8 @@ export function getReportTitle(targetType) {
       return 'Kommentar melden';
     case 'story':
       return 'Story melden';
+    case 'note':
+      return 'Notiz melden';
     default:
       return 'Profil melden';
   }

@@ -19,6 +19,7 @@ test('maps push data to routes and ignores unknown or malformed data', () => {
   assert.equal(routes.getNotificationRoute({ type: 'social_story_answer', story_id: conversationId }), `/social/stories/viewers/${conversationId}?question=1&tab=answers`);
   assert.equal(routes.getNotificationRoute({ type: 'social_story_answer' }), '/social/activity');
   assert.equal(routes.getNotificationRoute({ type: 'friend_accepted', user_id: conversationId }), `/user/${conversationId}`);
+  assert.equal(routes.getNotificationRoute({ type: 'note_like', user_id: conversationId }), '/community');
   assert.equal(routes.getNotificationRoute({ type: 'admin_report' }), '/admin-reports');
   assert.equal(routes.getNotificationRoute({ type: 'other' }), null);
   assert.equal(routes.getNotificationRoute(null), null);

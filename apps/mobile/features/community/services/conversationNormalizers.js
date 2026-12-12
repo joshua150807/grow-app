@@ -197,6 +197,10 @@ export function normalizeMessage(raw) {
     voice: kind === 'voice' && !raw.deleted ? normalizeVoice(raw.voice) : null,
     // B6: GIF or sticker (body holds "GIF" / "Sticker" for older builds).
     gif: kind === 'gif' && !raw.deleted ? normalizeGif(raw.gif) : null,
+    // B7: the note this text message replies to (text as it was then).
+    note: !raw.deleted && raw.note && typeof raw.note.user_id === 'string' && nullableText(raw.note.body)
+      ? { userId: raw.note.user_id, body: raw.note.body }
+      : null,
     // B2b (additive)
     edited: raw.deleted ? false : raw.edited === true,
     forwarded: raw.forwarded === true,
