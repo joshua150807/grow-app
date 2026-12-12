@@ -1,6 +1,6 @@
 # B7 – Notiz-Blase über dem Avatar
 
-Stand: 12.12.2026 (umgesetzt, wartet auf Abnahme) · Branch: `claude/peaceful-ritchie-yfm0zc`
+Stand: 12.12.2026 (fertig, abgenommen 12.12.) · Branch: `claude/peaceful-ritchie-yfm0zc`
 
 ## Ziel
 In der „Momente“-Leiste im Chats-Tab steht über dem Avatar eine kleine Sprechblase mit einer kurzen Notiz, z. B. „Abendrunde?“. Das funktioniert wie die Notizen bei Instagram: ein kurzer Satz, der nach 24 Stunden verschwindet. Andere antworten darauf per Chat. Es kommt keine neue native Abhängigkeit dazu, alles geht per OTA-Update.
