@@ -16,9 +16,10 @@ import { ratingStyles } from '../styles/recommendationCardStyles';
 
 const COVER_WIDTH = s(104);
 const COVER_HEIGHT = s(150);
-// Swipe down this far (or fast) on the top area to close the sheet.
-const CLOSE_DISTANCE = 110;
-const CLOSE_VELOCITY = 0.9;
+// Swipe down this far (or fast) to close the sheet. Lower values: one swipe is enough.
+const CLOSE_DISTANCE = 80;
+const CLOSE_VELOCITY = 0.5;
+const DRAG_START = 6;
 
 const READING_TIME_INFO =
   'Die Lesezeit ist ein Richtwert: Sie basiert auf dem Umfang des Buchs und einem durchschnittlichen '
@@ -35,18 +36,32 @@ function openExternalLink(url) {
   Linking.openURL(url).catch(() => {});
 }
 
-/** Drag-to-close for the sheet; returns the animated offset and the handlers for the drag area. */
+const isDownSwipe = (gesture) => gesture.dy > DRAG_START && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.2;
+
+/**
+ * Drag-to-close for the sheet. The top area always drags; the content drags too while it is
+ * scrolled to the top (a downward swipe there would otherwise only bounce the scroll view, which
+ * is why closing used to need several swipes). Returns the offset, the handlers for the whole
+ * sheet and the scroll handler for the content.
+ */
 function useSwipeToClose(visible, onClose) {
   const translateY = useRef(new Animated.Value(0)).current;
+  const scrollYRef = useRef(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    if (visible) translateY.setValue(0);
+    if (visible) {
+      translateY.setValue(0);
+      scrollYRef.current = 0;
+    }
   }, [visible, translateY]);
 
   const panResponder = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onMoveShouldSetPanResponder: (_, gesture) => isDownSwipe(gesture),
+    // Take the swipe away from the content scroll view only when it is at the top.
+    onMoveShouldSetPanResponderCapture: (_, gesture) => scrollYRef.current <= 0 && isDownSwipe(gesture),
+    onPanResponderTerminationRequest: () => false,
     onPanResponderMove: (_, gesture) => {
       translateY.setValue(Math.max(0, gesture.dy));
     },
@@ -66,7 +81,11 @@ function useSwipeToClose(visible, onClose) {
     },
   }), [translateY]);
 
-  return { translateY, panHandlers: panResponder.panHandlers };
+  const onContentScroll = (event) => {
+    scrollYRef.current = event.nativeEvent.contentOffset.y;
+  };
+
+  return { translateY, panHandlers: panResponder.panHandlers, onContentScroll };
 }
 
 export default function RecommendationDetailSheet({
@@ -85,7 +104,7 @@ export default function RecommendationDetailSheet({
   const scoreInfoOpen = Boolean(item) && scoreInfoFor === item.id;
   const [readingInfoFor, setReadingInfoFor] = useState(null);
   const readingInfoOpen = Boolean(item) && readingInfoFor === item.id;
-  const { translateY, panHandlers } = useSwipeToClose(Boolean(item), onClose);
+  const { translateY, panHandlers, onContentScroll } = useSwipeToClose(Boolean(item), onClose);
   const linkLabel = item?.url ? (LINK_LABELS[item.type] ?? 'Öffnen') : null;
 
   return (
@@ -94,9 +113,9 @@ export default function RecommendationDetailSheet({
         <Pressable style={styles.backdropPress} onPress={onClose} accessibilityLabel="Schließen" />
 
         {item ? (
-          <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]}>
-            {/* Fixed top area: drag it down to close. */}
-            <View style={styles.dragArea} {...panHandlers}>
+          <Animated.View style={[styles.sheet, { transform: [{ translateY }] }]} {...panHandlers}>
+            {/* Fixed top area; the whole sheet can be dragged down to close (content: from the top). */}
+            <View style={styles.dragArea}>
               <View style={styles.handle} />
               <View style={styles.headerRow}>
                 <View style={styles.typePill}>
@@ -117,7 +136,14 @@ export default function RecommendationDetailSheet({
               </View>
             </View>
 
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.sheetContent}
+              onScroll={onContentScroll}
+              scrollEventThrottle={16}
+              bounces={false}
+              overScrollMode="never"
+            >
 
               <View style={styles.introRow}>
                 <RecommendationCover item={item} width={COVER_WIDTH} height={COVER_HEIGHT} />
