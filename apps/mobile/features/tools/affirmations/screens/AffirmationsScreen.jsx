@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useEffect } from 'react';
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -55,6 +55,9 @@ export default function AffirmationsScreen() {
   const [saving, setSaving] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [suggestionsVisible, setSuggestionsVisible] = useState(false);
+  // Affirmations added in the open "Neue Affirmation" sheet (it stays open for the next one).
+  const [addedInSheet, setAddedInSheet] = useState(0);
+  const textInputRef = useRef(null);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
@@ -107,6 +110,7 @@ export default function AffirmationsScreen() {
     setEditingAffirmation(null);
     setForm(emptyForm);
     setSuggestionsVisible(false);
+    setAddedInSheet(0);
     setModalVisible(true);
   }, []);
 
@@ -162,6 +166,12 @@ export default function AffirmationsScreen() {
           text: cleanText,
           category: form.category,
         });
+        // Stay in the sheet so several affirmations can be added in a row; the category
+        // is kept, only the text is cleared.
+        setForm((current) => ({ ...current, text: '' }));
+        setAddedInSheet((count) => count + 1);
+        textInputRef.current?.focus();
+        return;
       }
 
       closeModal();
@@ -400,7 +410,18 @@ export default function AffirmationsScreen() {
               </View>
 
               <Text style={styles.inputLabel}>Dein Glaubenssatz</Text>
+              {!editingAffirmation && addedInSheet > 0 ? (
+                <View style={styles.addedNotice}>
+                  <Ionicons name="checkmark-circle" size={s(16)} color={COLORS.toolsGold ?? COLORS.gold} />
+                  <Text style={styles.addedNoticeText}>
+                    {addedInSheet === 1 ? '1 Affirmation hinzugefügt' : `${addedInSheet} Affirmationen hinzugefügt`}
+                    {' · '}schreib direkt die nächste
+                  </Text>
+                </View>
+              ) : null}
+
               <TextInput
+                ref={textInputRef}
                 value={form.text}
                 onChangeText={(text) => setForm((current) => ({ ...current, text }))}
                 placeholder="z. B. Ich handle auch ohne Motivation."
@@ -488,8 +509,16 @@ export default function AffirmationsScreen() {
                 disabled={!canSave}
                 style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
               >
-                <Text style={styles.saveButtonText}>{saving ? 'Speichert ...' : 'Speichern'}</Text>
+                <Text style={styles.saveButtonText}>
+                  {saving ? 'Speichert ...' : editingAffirmation ? 'Speichern' : 'Hinzufügen'}
+                </Text>
               </PressableScale>
+
+              {!editingAffirmation && addedInSheet > 0 ? (
+                <Pressable onPress={closeModal} style={styles.doneButton} hitSlop={8} accessibilityRole="button">
+                  <Text style={styles.doneButtonText}>Fertig</Text>
+                </Pressable>
+              ) : null}
             </ScrollView>
           </View>
         </KeyboardAvoidingView>

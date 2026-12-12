@@ -486,6 +486,29 @@ export const styles = StyleSheet.create({
     fontSize: sf(15),
     fontWeight: '900',
   },
+  addedNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+    marginBottom: sv(10),
+  },
+  addedNoticeText: {
+    flex: 1,
+    color: COLORS.toolsGold ?? COLORS.gold,
+    fontSize: sf(13),
+    fontWeight: '700',
+  },
+  doneButton: {
+    alignSelf: 'center',
+    marginTop: sv(12),
+    paddingHorizontal: s(20),
+    paddingVertical: sv(8),
+  },
+  doneButtonText: {
+    color: COLORS.softGold,
+    fontSize: sf(15),
+    fontWeight: '800',
+  },
   helpBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.58)',
