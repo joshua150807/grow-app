@@ -192,6 +192,7 @@ function loadSync() {
   return loadModule('./runSync.js', {
     './healthRuns': {},
     './runsApi': { importRuns: async () => { throw new Error('not used'); } },
+    './runPreferences': { loadTrackerAppId: async () => 'strava' },
   });
 }
 
@@ -293,4 +294,21 @@ test('platform modules load without native modules and report an outdated build'
     assert.deepEqual(await health.readRecentRuns(), [], file);
     assert.equal(health.openHealthSettings(), false, file);
   }
+});
+
+test('HealthKit distance in "meters" (workout proxy unit) is kept', () => {
+  const run = mapper.mapHealthKitWorkout({ ...healthKitWorkout, totalDistance: { unit: 'meters', quantity: 5012.34 } }, { now: NOW });
+  assert.equal(run.distance_meters, 5012.3);
+});
+
+test('of overlapping runs the one from the chosen tracker app is imported', () => {
+  const base = { source: 'apple_health', duration_seconds: 1800 };
+  const watch = { ...base, external_id: 'watch', source_app_name: 'Apple Watch von Max', source_app_id: 'com.apple.health.ABC',
+    started_at: '2026-12-02T07:00:00.000Z', ended_at: '2026-12-02T07:31:00.000Z', distance_meters: 5100 };
+  const strava = { ...base, external_id: 'strava', source_app_name: 'Strava', source_app_id: 'com.strava.stravaride',
+    started_at: '2026-12-02T07:00:30.000Z', ended_at: '2026-12-02T07:30:00.000Z', distance_meters: null };
+  const later = { ...watch, external_id: 'later', started_at: '2026-12-03T07:00:00.000Z', ended_at: '2026-12-03T07:30:00.000Z' };
+  assert.deepEqual(mapper.preferTrackerAppRuns([watch, strava, later], 'strava').map((run) => run.external_id), ['later', 'strava']);
+  // "Uhr / andere App": no app preference, the record with a distance wins.
+  assert.deepEqual(mapper.preferTrackerAppRuns([strava, watch], 'watch').map((run) => run.external_id), ['watch']);
 });

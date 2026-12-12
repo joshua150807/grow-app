@@ -43,16 +43,29 @@ export function lengthToMeters(quantity) {
     return null;
   }
   const value = quantity.quantity;
-  switch (String(quantity.unit || '').toLowerCase()) {
+  // HealthKit's workout proxy reports totalDistance as unit "meters"; samples use "m".
+  switch (String(quantity.unit || '').trim().toLowerCase()) {
     case 'm':
+    case 'meter':
+    case 'meters':
+    case 'metre':
+    case 'metres':
       return value;
     case 'km':
+    case 'kilometer':
+    case 'kilometers':
       return value * 1000;
     case 'mi':
+    case 'mile':
+    case 'miles':
       return value * 1609.344;
     case 'yd':
+    case 'yard':
+    case 'yards':
       return value * 0.9144;
     case 'ft':
+    case 'foot':
+    case 'feet':
       return value * 0.3048;
     default:
       return null;
@@ -137,6 +150,42 @@ export function mapHealthKitWorkout(workout, options) {
     duration_seconds: durationToSeconds(workout.duration),
     distance_meters: lengthToMeters(workout.totalDistance),
   }, options);
+}
+
+// How a tracker app shows up as the source of a Health record (bundle id / package / name).
+const TRACKER_SOURCE_PATTERNS = {
+  strava: /strava/i,
+  garmin: /garmin/i,
+  nike: /nike|plusgps/i,
+};
+
+export function isRunFromTrackerApp(run, trackerAppId) {
+  const pattern = TRACKER_SOURCE_PATTERNS[trackerAppId];
+  if (!pattern || !run) return false;
+  return pattern.test(run.source_app_id || '') || pattern.test(run.source_app_name || '');
+}
+
+function overlaps(a, b) {
+  return Date.parse(a.started_at) < Date.parse(b.ended_at) && Date.parse(b.started_at) < Date.parse(a.ended_at);
+}
+
+function runScore(run, trackerAppId) {
+  // Chosen app first, then a record that has a distance.
+  return (isRunFromTrackerApp(run, trackerAppId) ? 2 : 0) + (run.distance_meters ? 1 : 0);
+}
+
+/**
+ * One run is often recorded twice (e.g. the watch's own workout and Strava's). Of runs that
+ * overlap in time only one is kept: the one from the app chosen in Grow, else one with a
+ * distance. Runs that do not overlap stay as they are.
+ */
+export function preferTrackerAppRuns(runs, trackerAppId) {
+  const kept = [];
+  const sorted = [...runs].filter(Boolean).sort((a, b) => runScore(b, trackerAppId) - runScore(a, trackerAppId));
+  for (const run of sorted) {
+    if (!kept.some((other) => overlaps(run, other))) kept.push(run);
+  }
+  return kept.sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
 }
 
 export function androidAppName(packageName) {

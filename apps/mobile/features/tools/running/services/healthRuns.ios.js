@@ -50,7 +50,35 @@ export async function readRecentRuns({ since = importWindowStart(), now = Date.n
       date: { startDate: since instanceof Date ? since : new Date(since) },
     },
   });
-  return dedupeRuns(workouts.map((workout) => mapHealthKitWorkout(workout, { now })));
+  const runs = await Promise.all(workouts.map(async (workout) => {
+    const run = mapHealthKitWorkout(workout, { now });
+    if (!run || run.distance_meters) return run;
+    // Newer iOS versions often leave totalDistance empty; the workout statistics have it.
+    const meters = await readWorkoutDistance(workout);
+    return meters ? mapHealthKitWorkout({ ...toPlainWorkout(workout), totalDistance: { unit: 'm', quantity: meters } }, { now }) : run;
+  }));
+  return dedupeRuns(runs);
+}
+
+async function readWorkoutDistance(workout) {
+  try {
+    const stats = await workout.getStatistic?.(DISTANCE_TYPE, 'm');
+    const value = stats?.sumQuantity?.quantity;
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+  } catch (error) {
+    logger.debug('[Running] Workout distance statistic unavailable', error?.message);
+    return null;
+  }
+}
+
+function toPlainWorkout(workout) {
+  return {
+    uuid: workout.uuid,
+    sourceRevision: workout.sourceRevision,
+    startDate: workout.startDate,
+    endDate: workout.endDate,
+    duration: workout.duration,
+  };
 }
 
 export function openHealthSettings() {
