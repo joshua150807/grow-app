@@ -115,7 +115,7 @@ describe('community presence and read state (PostgreSQL)', () => {
     await service.updateSettings(asUser(userB), { read_receipts: true });
     await service.updateSettings(asUser(userA), { read_receipts: false });
     expect((await status(userA, conversationId)).read_state.last_read_by_others_at).toBeNull();
-    expect((await service.getSettings(asUser(userA))).settings).toEqual({ show_activity: true, read_receipts: false });
+    expect((await service.getSettings(asUser(userA))).settings).toEqual({ show_activity: true, read_receipts: false, message_permission: 'everyone' });
   });
 
   it('marks group messages read only when every current member has read them', async () => {

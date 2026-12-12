@@ -30,8 +30,8 @@ function readState(overrides: Partial<ReadStateRow> = {}): ReadStateRow {
 function repository(overrides: Partial<PresenceRepository> = {}): PresenceRepository {
   return {
     touch: vi.fn(async () => undefined),
-    getSettings: vi.fn(async () => ({ show_activity: true, read_receipts: true })),
-    updateSettings: vi.fn(async (_userId, input) => ({ show_activity: true, read_receipts: true, ...input })),
+    getSettings: vi.fn(async () => ({ show_activity: true, read_receipts: true, message_permission: 'everyone' as const })),
+    updateSettings: vi.fn(async (_userId, input) => ({ show_activity: true, read_receipts: true, message_permission: 'everyone' as const, ...input })),
     getReadState: vi.fn(async () => readState()),
     visibleActivity: vi.fn(async (_viewer: string, ids: string[]) => new Map(ids.map((id): [string, string] => [id, ACTIVE_AT]))),
     ...overrides,
@@ -91,19 +91,22 @@ describe('B1 presence routes', () => {
     const repo = repository();
     const server = app(repo);
     const read = await server.inject({ method: 'GET', url: '/v1/community/settings', headers });
-    expect(read.json()).toEqual({ settings: { show_activity: true, read_receipts: true } });
+    expect(read.json()).toEqual({ settings: { show_activity: true, read_receipts: true, message_permission: 'everyone' } });
 
     const update = await server.inject({ method: 'PATCH', url: '/v1/community/settings', headers, payload: { read_receipts: false } });
     expect(update.statusCode).toBe(200);
-    expect(update.json()).toEqual({ settings: { show_activity: true, read_receipts: false } });
+    expect(update.json()).toEqual({ settings: { show_activity: true, read_receipts: false, message_permission: 'everyone' } });
     expect(repo.updateSettings).toHaveBeenCalledWith(me.id, { read_receipts: false });
+
+    const permission = await server.inject({ method: 'PATCH', url: '/v1/community/settings', headers, payload: { message_permission: 'following' } });
+    expect(permission.json().settings.message_permission).toBe('following');
     await server.close();
   });
 
   it('rejects empty, unknown or wrongly typed settings', async () => {
     const repo = repository();
     const server = app(repo);
-    for (const payload of [{}, { show_activity: 'yes' }, { show_activity: true, admin: true }]) {
+    for (const payload of [{}, { show_activity: 'yes' }, { show_activity: true, admin: true }, { message_permission: 'nobody' }]) {
       const response = await server.inject({ method: 'PATCH', url: '/v1/community/settings', headers, payload });
       expect(response.statusCode).toBe(400);
     }

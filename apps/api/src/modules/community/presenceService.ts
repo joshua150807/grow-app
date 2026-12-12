@@ -4,6 +4,7 @@ import { AppError } from '../../errors/appError.js';
 import { conversationParamsSchema } from './conversationSchemas.js';
 import {
   createPresenceRepository,
+  MESSAGE_PERMISSIONS,
   type CommunitySettingsRow,
   type PresenceRepository,
   type ReadStateRow,
@@ -12,7 +13,9 @@ import {
 export const updateCommunitySettingsSchema = z.object({
   show_activity: z.boolean().optional(),
   read_receipts: z.boolean().optional(),
-}).strict().refine((input) => input.show_activity !== undefined || input.read_receipts !== undefined, {
+  // B8: "Wer darf mir schreiben". Older builds never send it.
+  message_permission: z.enum(MESSAGE_PERMISSIONS).optional(),
+}).strict().refine((input) => input.show_activity !== undefined || input.read_receipts !== undefined || input.message_permission !== undefined, {
   message: 'At least one setting is required.',
 });
 

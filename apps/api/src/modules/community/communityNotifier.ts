@@ -129,8 +129,12 @@ export function createCommunityNotifier(
       const context = await repository.getMessageContext(messageId);
       if (!context) return;
       const recipients = filterByNotifyLevel(context, await repository.getMessageRecipients(context.conversation_id, context.sender_id));
+      // B8: a request the recipient deleted stays silent.
+      if (context.request_status === 'declined') return;
       if (context.request_status === 'pending') {
         // Only the requester can write into an open request, so every recipient is the one asked.
+        // B8: one push per request; further messages wait in the request without a push.
+        if ((context.request_message_index ?? 1) > 1) return;
         await deliver(recipients, () => ({
           title: 'Neue Nachrichtenanfrage',
           body: `${at(context.sender_username)} möchte dir eine Nachricht senden.`,

@@ -333,9 +333,10 @@ describe('social stories (PostgreSQL)', () => {
     const requests = await chats.listRequests(author, 10);
     expect(requests).toEqual([expect.objectContaining({ id: conversationId, request_status: 'pending', request_from: stranger, can_send: false })]);
     expect(await chats.countRequests(author)).toBe(1);
-    // The sender sees the chat but cannot write freely; nobody can share posts or videos yet.
-    expect((await chats.listConversations(stranger, null, 10))[0]).toMatchObject({ id: conversationId, can_send: false });
-    expect(await errorCode(chats.sendMessage(stranger, conversationId, { client_message_id: 'req-0003:0', kind: 'text', body: 'hi' }))).toBe('GRNFR');
+    // B8: the sender may add up to 3 text messages; nobody can share posts or videos yet.
+    expect((await chats.listConversations(stranger, null, 10))[0]).toMatchObject({ id: conversationId, can_send: true, request_remaining: 3, request_closed: false });
+    expect(await chats.sendMessage(stranger, conversationId, { client_message_id: 'req-0003:0', kind: 'text', body: 'hi' })).toMatchObject({ inserted: true });
+    expect(await errorCode(chats.sendMessage(stranger, conversationId, { client_message_id: 'req-0003:1', kind: 'video_share', video_id: storyId }))).toBe('GRNFR');
     expect(await errorCode(chats.sendMessage(author, conversationId, { client_message_id: 'req-0004:0', kind: 'text', body: 'hi' }))).toBe('GRNFR');
     expect(await errorCode(send(author, conversationId, 'req-0005:0'))).toBeTruthy();
     // Only the recipient answers the request.
@@ -372,7 +373,14 @@ describe('social stories (PostgreSQL)', () => {
     // The sender still sees their chat (the decline is not shown to them).
     expect((await chats.listConversations(follower, null, 10)).map((row) => row.id)).toContain(conversationId);
 
-    // A later story reply turns it into a new request.
+    // B8: within 30 days a story reply stays in the deleted request, silently.
+    expect(await chats.openStoryRequest(follower, author)).toBe(conversationId);
+    expect((await chats.getConversation(author, conversationId))?.request_status).toBe('declined');
+    await chats.sendStoryReply(follower, conversationId, { client_message_id: 'dec-0002:0', story_id: storyId, body: 'Noch da?' });
+    expect(await chats.countRequests(author)).toBe(0);
+
+    // After 30 days a story reply turns it into a new request.
+    await pool.query(`update public.conversations set request_updated_at = now() - interval '31 days' where id = $1`, [conversationId]);
     expect(await chats.openStoryRequest(follower, author)).toBe(conversationId);
     expect((await chats.getConversation(author, conversationId))?.request_status).toBe('pending');
     expect(await chats.countRequests(author)).toBe(1);

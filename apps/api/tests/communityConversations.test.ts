@@ -67,6 +67,7 @@ function repository(overrides: Partial<ConversationRepository> = {}): Conversati
     listMessages: vi.fn(async () => [messageRow()]),
     getMessage: vi.fn(async () => messageRow()),
     getOrCreateDirect: vi.fn(async () => conversationId),
+    openMessageRequest: vi.fn(async () => conversationId),
     sendMessage: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     sendPostShare: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     sendStoryReply: vi.fn(async () => ({ message_id: messageId, inserted: true })),
@@ -191,7 +192,7 @@ describe('community conversations API', () => {
     const server = app(repo);
     const response = await server.inject({ method: 'POST', url: '/v1/conversations/direct', headers, payload: { user_id: peerId } });
     expect(response.statusCode).toBe(200);
-    expect(repo.getOrCreateDirect).toHaveBeenCalledWith(me.id, peerId);
+    expect(repo.openMessageRequest).toHaveBeenCalledWith(me.id, peerId);
     expect(response.json().conversation.members).toHaveLength(2);
     await server.close();
   });
@@ -201,8 +202,10 @@ describe('community conversations API', () => {
     ['GRBLK', 403, 'USER_BLOCKED'],
     ['P0002', 404, 'USER_NOT_FOUND'],
     ['GRTOS', 403, 'COMMUNITY_TERMS_REQUIRED'],
+    ['GRNMA', 403, 'MESSAGES_NOT_ALLOWED'],
+    ['GRRLM', 429, 'RATE_LIMITED'],
   ])('maps direct conversation errors %s', async (code, status, appCode) => {
-    const server = app(repository({ getOrCreateDirect: vi.fn(async () => { throw { code }; }) }));
+    const server = app(repository({ openMessageRequest: vi.fn(async () => { throw { code }; }) }));
     const response = await server.inject({ method: 'POST', url: '/v1/conversations/direct', headers, payload: { user_id: peerId } });
     expect(response.statusCode).toBe(status);
     expect(response.json().error.code).toBe(appCode);
@@ -450,11 +453,11 @@ describe('message requests (S18b)', () => {
   });
 
   it('marks ordinary chats, own requests and hides a decline from the sender', async () => {
-    const own = { ...conversationRow, request_status: 'declined' as const, request_from: me.id };
+    const own = { ...conversationRow, request_status: 'declined' as const, request_from: me.id, request_remaining: 2, request_closed: false };
     const repo = repository({ listConversations: vi.fn(async () => [conversationRow, own]) });
     const list = (await app(repo).inject({ method: 'GET', url: '/v1/conversations', headers })).json().conversations;
     expect(list[0].request).toBeNull();
-    expect(list[1].request).toEqual({ status: 'pending', from_me: true });
+    expect(list[1].request).toEqual({ status: 'pending', from_me: true, remaining: 2, closed: false });
   });
 
   it('accepts and declines; unknown requests answer 404', async () => {

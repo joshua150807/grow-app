@@ -45,13 +45,15 @@ export type CommunityState = {
 export type CommunityUserProfile = CommunityUserWithRelationship & {
   bio: string;
   blocked_by_me: boolean;
+  /** B8: the viewer may open a chat (friends, an ordinary chat or a message request). */
+  can_message: boolean;
   is_self: boolean;
 };
 
 export type CommunitySocialService = {
   getCommunityState(user: AuthUser): Promise<CommunityState>;
   acceptTerms(user: AuthUser, body: unknown): Promise<CommunityState>;
-  searchUsers(user: AuthUser, query: unknown): Promise<CommunityUserWithRelationship[]>;
+  searchUsers(user: AuthUser, query: unknown): Promise<Array<CommunityUserWithRelationship & { can_message: boolean }>>;
   getUser(user: AuthUser, params: unknown): Promise<CommunityUserProfile>;
   listFriends(user: AuthUser): Promise<Array<CommunityUserSummary & { friends_since: string }>>;
   listFriendRequests(user: AuthUser): Promise<{
@@ -74,6 +76,12 @@ export function relationshipFor(viewerId: string, row: Pick<UserRelationshipRow,
     return row.requester_id === viewerId ? 'outgoing_pending' : 'incoming_pending';
   }
   return 'none';
+}
+
+/** B8: older rows (and mocks) without message_access fall back to the friendship. */
+export function canMessage(viewerId: string, row: Pick<UserRelationshipRow, 'friendship_status' | 'requester_id' | 'message_access'>): boolean {
+  if (row.message_access) return row.message_access !== 'none';
+  return relationshipFor(viewerId, row) === 'friends';
 }
 
 function summary(row: UserRow, avatars: Map<string, string>): CommunityUserSummary {
@@ -130,6 +138,7 @@ export function createCommunitySocialService(
         ...summary(row, avatars),
         relationship: relationshipFor(user.id, row),
         friendship_id: row.friendship_id,
+        can_message: canMessage(user.id, row),
       }));
     },
 
@@ -144,6 +153,7 @@ export function createCommunitySocialService(
         relationship: relationshipFor(user.id, row),
         friendship_id: row.friendship_id,
         blocked_by_me: row.blocked_by_me,
+        can_message: canMessage(user.id, row),
         is_self: row.id === user.id,
       };
     },

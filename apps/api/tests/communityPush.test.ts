@@ -180,6 +180,22 @@ describe('community notifier', () => {
     expect(JSON.stringify(sent)).not.toContain('geheimer');
   });
 
+  it('pushes only the first message of a request and nothing into a deleted one (B8)', async () => {
+    const context = {
+      id: messageId, kind: 'text' as const, body: 'Hi', conversation_id: conversationId,
+      sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+    };
+    for (const [extra, expected] of [
+      [{ request_status: 'pending' as const, request_message_index: 1 }, 1],
+      [{ request_status: 'pending' as const, request_message_index: 2 }, 0],
+      [{ request_status: 'declined' as const, request_message_index: 1 }, 0],
+    ] as const) {
+      const client = pushClient();
+      await createCommunityNotifier(pushRepository({ getMessageContext: vi.fn(async () => ({ ...context, ...extra })) }), client).notifyNewMessage(messageId);
+      expect(client.send).toHaveBeenCalledTimes(expected);
+    }
+  });
+
   it('skips deleted messages, empty recipient lists and deletes invalid tokens', async () => {
     const client = pushClient({ sent: 0, failed: 1, invalidTokens: [TOKEN] });
     await createCommunityNotifier(pushRepository({ getMessageContext: vi.fn(async () => null) }), client).notifyNewMessage(messageId);

@@ -13,6 +13,8 @@ export type UserRelationshipRow = UserRow & {
   friendship_id: string | null;
   friendship_status: 'pending' | 'accepted' | null;
   requester_id: string | null;
+  /** B8: community_message_access(viewer, user): 'friends' | 'direct' | 'request' | 'none'. */
+  message_access?: 'friends' | 'direct' | 'request' | 'none';
 };
 
 export type UserProfileRow = UserRelationshipRow & {
@@ -111,7 +113,8 @@ export function createSocialRepository(db: Queryable | null = null): SocialRepos
           profile.avatar_path,
           friendship.id as friendship_id,
           friendship.status as friendship_status,
-          friendship.requester_id
+          friendship.requester_id,
+          public.community_message_access($1, profile.id) as message_access
         from public.profiles as profile
         ${RELATIONSHIP_JOIN}
         where lower(profile.username) like $2 escape '\\'
@@ -145,6 +148,7 @@ export function createSocialRepository(db: Queryable | null = null): SocialRepos
           friendship.id as friendship_id,
           friendship.status as friendship_status,
           friendship.requester_id,
+          public.community_message_access($1, profile.id) as message_access,
           exists (
             select 1 from public.user_blocks as block
             where block.blocker_id = $1 and block.blocked_id = profile.id

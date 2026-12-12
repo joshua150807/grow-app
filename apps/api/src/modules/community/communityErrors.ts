@@ -17,6 +17,8 @@ export const COMMUNITY_SQLSTATE = {
   CHAT_PIN_LIMIT: 'GRPIN',
   IMAGE_UNUSABLE: 'GRIMG',
   VOICE_UNUSABLE: 'GRAUD',
+  MESSAGES_NOT_ALLOWED: 'GRNMA',
+  MESSAGE_REQUEST_LIMIT: 'GRRQL',
 } as const;
 
 export type CommunityErrorContext = {
@@ -51,6 +53,10 @@ export function mapCommunityDbError(error: unknown, context: CommunityErrorConte
   switch (getSqlState(error)) {
     case COMMUNITY_SQLSTATE.NOT_FRIENDS:
       return new AppError(403, 'NOT_FRIENDS', 'This action requires an accepted friendship.');
+    case COMMUNITY_SQLSTATE.MESSAGES_NOT_ALLOWED:
+      return new AppError(403, 'MESSAGES_NOT_ALLOWED', 'This person does not accept messages right now.');
+    case COMMUNITY_SQLSTATE.MESSAGE_REQUEST_LIMIT:
+      return new AppError(403, 'MESSAGE_REQUEST_LIMIT', 'More messages are possible once the request is accepted.');
     case COMMUNITY_SQLSTATE.BLOCKED:
       return new AppError(403, 'USER_BLOCKED', 'You cannot interact with this person.');
     case COMMUNITY_SQLSTATE.MEMBER_LIMIT:

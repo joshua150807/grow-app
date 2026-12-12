@@ -40,6 +40,10 @@ export type ConversationRow = {
   last_message: LastMessagePayload | null;
   /** S18b: null for ordinary chats. Optional so older fixtures stay valid. */
   request_status?: 'pending' | 'accepted' | 'declined' | null;
+  /** B8: text messages the viewer may still send into their own open request. */
+  request_remaining?: number | null;
+  /** B8: the recipient no longer accepts messages from the viewer (own open request). */
+  request_closed?: boolean | null;
   request_from?: string | null;
   /** Group picture/description (community_group_profiles); optional for older fixtures. */
   group_avatar_path?: string | null;
@@ -189,6 +193,8 @@ export type ConversationRepository = {
   listMessages(userId: string, conversationId: string, page: MessagePage, limit: number): Promise<MessageRow[]>;
   getMessage(userId: string, messageId: string): Promise<MessageRow | null>;
   getOrCreateDirect(userId: string, otherUserId: string): Promise<string>;
+  /** B8: direct chat with anybody: the friends chat, an ordinary chat or an open request. */
+  openMessageRequest(userId: string, otherUserId: string): Promise<string>;
   sendMessage(userId: string, conversationId: string, input: SendMessageInput): Promise<SendMessageResult>;
   /** Shares a published post (S7); the caller checks that the sender may see it. */
   sendPostShare(userId: string, conversationId: string, input: { client_message_id: string; post_id: string; body?: string }): Promise<SendMessageResult>;
@@ -278,7 +284,11 @@ const CONVERSATION_SELECT = `
         where friendship.user_low = conversation.direct_user_low
           and friendship.user_high = conversation.direct_user_high
           and friendship.status = 'accepted'
-      ) or coalesce(conversation.request_status = 'accepted', false)) and not exists (
+      ) or coalesce(conversation.request_status = 'accepted', false)
+        -- B8: the requester may add text to their own open request (up to 3 messages).
+        or coalesce(conversation.request_status in ('pending', 'declined') and conversation.request_from = $1
+          and public.community_request_text_count(conversation.id, $1) < 3
+          and public.community_message_access($1, peer.id) <> 'none', false)) and not exists (
         select 1 from public.user_blocks as pair_block
         where (pair_block.blocker_id = conversation.direct_user_low and pair_block.blocked_id = conversation.direct_user_high)
            or (pair_block.blocker_id = conversation.direct_user_high and pair_block.blocked_id = conversation.direct_user_low)
@@ -290,6 +300,10 @@ const CONVERSATION_SELECT = `
     last_message.payload as last_message,
     conversation.request_status,
     conversation.request_from,
+    case when conversation.request_status in ('pending', 'declined') and conversation.request_from = $1
+      then greatest(0, 3 - public.community_request_text_count(conversation.id, $1)) end as request_remaining,
+    case when conversation.request_status in ('pending', 'declined') and conversation.request_from = $1
+      then public.community_message_access($1, peer.id) = 'none' end as request_closed,
     group_profile.avatar_path as group_avatar_path,
     group_profile.description as group_description,
     chat_state.pinned_at::text as pinned_at,
@@ -678,6 +692,10 @@ export function createConversationRepository(db: Queryable | null = null): Conve
 
     async getOrCreateDirect(userId, otherUserId) {
       return rpc<string>('community_get_or_create_direct', { input_user_id: userId, input_other_id: otherUserId });
+    },
+
+    async openMessageRequest(userId, otherUserId) {
+      return rpc<string>('community_open_message_request', { input_user_id: userId, input_other_id: otherUserId });
     },
 
     async sendMessage(userId, conversationId, input) {

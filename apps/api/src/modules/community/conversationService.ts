@@ -74,7 +74,14 @@ export type ConversationSummary = {
    * S18b message request: null for ordinary chats. The sender never learns about a decline,
    * so a declined request still reads "pending" for them.
    */
-  request: { status: 'pending' | 'accepted'; from_me: boolean } | null;
+  request: {
+    status: 'pending' | 'accepted';
+    from_me: boolean;
+    /** B8 (additive, own open requests only): text messages still possible until accepted. */
+    remaining?: number;
+    /** B8 (additive, own open requests only): the recipient no longer accepts messages. */
+    closed?: boolean;
+  } | null;
   /** Groups only: picture (signed URL) and description set by the group admin. */
   group_avatar_url?: string | null;
   description?: string | null;
@@ -428,7 +435,8 @@ export function createConversationService(
     if (!row.request_status || !row.request_from) return null;
     const fromMe = row.request_from === viewerId;
     if (row.request_status === 'accepted') return { status: 'accepted', from_me: fromMe };
-    return { status: 'pending', from_me: fromMe };
+    if (!fromMe) return { status: 'pending', from_me: false };
+    return { status: 'pending', from_me: true, remaining: row.request_remaining ?? 0, closed: row.request_closed === true };
   }
 
   function toSummary(row: ConversationRow, avatars: Map<string, string>, viewerId: string): ConversationSummary {
@@ -549,7 +557,9 @@ export function createConversationService(
 
     async getOrCreateDirect(user, body) {
       const input = createDirectConversationSchema.parse(body);
-      const conversationId = await guard(() => repository.getOrCreateDirect(user.id, input.user_id), {
+      // B8: friends get their chat; everybody else an ordinary chat or a message request,
+      // depending on the recipient's "Wer darf mir schreiben" (checked in the database).
+      const conversationId = await guard(() => repository.openMessageRequest(user.id, input.user_id), {
         notFound: { code: 'USER_NOT_FOUND', message: 'User not found.' },
       });
       return details(user.id, conversationId);

@@ -1,7 +1,11 @@
 import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 
-export type CommunitySettingsRow = { show_activity: boolean; read_receipts: boolean };
+export const MESSAGE_PERMISSIONS = ['everyone', 'following', 'friends'] as const;
+export type MessagePermission = (typeof MESSAGE_PERMISSIONS)[number];
+
+/** B1 switches; B8 adds "Wer darf mir schreiben". */
+export type CommunitySettingsRow = { show_activity: boolean; read_receipts: boolean; message_permission: MessagePermission };
 
 export type ReadStateRow = {
   type: 'direct' | 'group';
@@ -38,7 +42,7 @@ const ISO_CEIL_MS = (column: string) => `to_char(
     + case when ${column} > date_trunc('milliseconds', ${column}) then interval '1 millisecond' else interval '0' end)
   at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
 
-const DEFAULT_SETTINGS: CommunitySettingsRow = { show_activity: true, read_receipts: true };
+const DEFAULT_SETTINGS: CommunitySettingsRow = { show_activity: true, read_receipts: true, message_permission: 'everyone' };
 
 export const ACTIVITY_WINDOW = '24 hours';
 
@@ -56,21 +60,22 @@ export function createPresenceRepository(
 
     async getSettings(userId) {
       const result = await pool().query<CommunitySettingsRow>(`
-        select show_activity, read_receipts from public.community_user_settings where user_id = $1
+        select show_activity, read_receipts, message_permission from public.community_user_settings where user_id = $1
       `, [userId]);
       return result.rows[0] ?? { ...DEFAULT_SETTINGS };
     },
 
     async updateSettings(userId, input) {
       const result = await pool().query<CommunitySettingsRow>(`
-        insert into public.community_user_settings (user_id, show_activity, read_receipts)
-        values ($1, coalesce($2, true), coalesce($3, true))
+        insert into public.community_user_settings (user_id, show_activity, read_receipts, message_permission)
+        values ($1, coalesce($2, true), coalesce($3, true), coalesce($4, 'everyone'))
         on conflict (user_id) do update set
           show_activity = coalesce($2, public.community_user_settings.show_activity),
           read_receipts = coalesce($3, public.community_user_settings.read_receipts),
+          message_permission = coalesce($4, public.community_user_settings.message_permission),
           updated_at = now()
-        returning show_activity, read_receipts
-      `, [userId, input.show_activity ?? null, input.read_receipts ?? null]);
+        returning show_activity, read_receipts, message_permission
+      `, [userId, input.show_activity ?? null, input.read_receipts ?? null, input.message_permission ?? null]);
       return result.rows[0]!;
     },
 

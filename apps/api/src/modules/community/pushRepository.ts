@@ -22,6 +22,8 @@ export type MessagePushContext = {
   conversation_title: string | null;
   /** S18b: an open request gets a neutral push without the text. */
   request_status?: 'pending' | 'accepted' | 'declined' | null;
+  /** B8: position of this message among the sender's messages in the current request (1 = first). */
+  request_message_index?: number | null;
   /** B2b: author of the quoted message (replies reach "Erwähnungen" members). */
   reply_to_sender_id?: string | null;
   /** B7: the text message replies to a note ("Antwort auf deine Notiz"). */
@@ -102,6 +104,13 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
           conversation.type as conversation_type,
           conversation.title as conversation_title,
           conversation.request_status,
+          case when conversation.request_status in ('pending', 'declined') then (
+            select count(*)::int from public.messages as earlier
+            where earlier.conversation_id = message.conversation_id
+              and earlier.sender_id = message.sender_id
+              and earlier.created_at >= coalesce(conversation.request_started_at, '-infinity'::timestamptz)
+              and earlier.created_at <= message.created_at
+          ) end as request_message_index,
           quoted.sender_id as reply_to_sender_id,
           case when message.kind = 'image' then (
             select count(*)::int from public.community_message_images as album where album.message_id = message.id
