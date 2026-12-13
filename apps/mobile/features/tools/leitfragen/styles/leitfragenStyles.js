@@ -361,6 +361,27 @@ export const styles = StyleSheet.create({
     marginVertical: sv(14),
     marginHorizontal: s(30),
   },
+  readAloudButton: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+    marginTop: sv(12),
+    paddingVertical: sv(7),
+    paddingHorizontal: s(14),
+    borderRadius: sv(18),
+    borderWidth: 1,
+    borderColor: LEITFRAGEN_COLORS.goldLineSoft,
+    backgroundColor: LEITFRAGEN_COLORS.buttonFill,
+  },
+  readAloudButtonActive: {
+    borderColor: LEITFRAGEN_COLORS.goldLine,
+  },
+  readAloudText: {
+    color: COLORS.paleGold,
+    fontSize: sf(14),
+    fontWeight: '600',
+  },
   scenarioParagraphs: {
     gap: sv(10),
   },
@@ -634,5 +655,46 @@ export const styles = StyleSheet.create({
     color: COLORS.softGold,
     fontSize: sf(14),
     fontWeight: '700',
+  },
+
+  // --- Sperre (Face ID) ---
+  lockLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 10,
+  },
+  lockContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: s(32),
+    gap: sv(14),
+  },
+  lockIconCircle: {
+    width: s(88),
+    height: s(88),
+    borderRadius: s(44),
+    borderWidth: 1.5,
+    borderColor: LEITFRAGEN_COLORS.goldLine,
+    backgroundColor: LEITFRAGEN_COLORS.iconCircle,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...goldGlow,
+  },
+  lockTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(22),
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  lockText: {
+    color: COLORS.textMuted,
+    fontSize: sf(15),
+    lineHeight: sf(22),
+    textAlign: 'center',
+  },
+  lockError: {
+    color: COLORS.errorLight,
+    fontSize: sf(13),
+    textAlign: 'center',
   },
 });
