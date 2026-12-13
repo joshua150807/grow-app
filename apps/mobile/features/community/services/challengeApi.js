@@ -14,6 +14,11 @@ export function getChallenges(view = 'active') {
   return requestApiV1('/v1/community/challenges', { query: { view } }, normalizeChallengeList);
 }
 
+/** C3: the challenge(s) of a group chat; empty when none or not visible. */
+export function getChallengesForConversation(conversationId) {
+  return requestApiV1('/v1/community/challenges', { query: { conversation_id: conversationId } }, normalizeChallengeList);
+}
+
 export function getChallenge(id) {
   return requestApiV1(path(id), {}, normalizeChallengeDetail);
 }

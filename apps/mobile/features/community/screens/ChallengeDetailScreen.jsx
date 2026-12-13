@@ -226,6 +226,16 @@ export default function ChallengeDetailScreen() {
           />
         ) : null}
 
+        {joined && challenge.conversationId ? (
+          <GoldButton
+            label="Zum Gruppenchat"
+            icon="chatbubbles-outline"
+            variant="outline"
+            onPress={() => router.push(`/chat/${challenge.conversationId}`)}
+            style={styles.block}
+          />
+        ) : null}
+
         {joined && challenge.myProgress ? (
           <>
             <SectionHeader title="Dein Fortschritt" />

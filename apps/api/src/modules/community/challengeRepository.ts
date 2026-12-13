@@ -42,6 +42,34 @@ export type DailyValueRow = { challenge_id: string; user_id: string; day: string
 
 export type InviteCandidateRow = { id: string; eligible: boolean };
 
+/** C3: a challenge the background tick looks at (running, or ended with a pending end message). */
+export type TickChallengeRow = {
+  id: string;
+  kind: 'official' | 'private';
+  title: string;
+  metric: ChallengeMetric;
+  goal_type: ChallengeGoalType;
+  target: number;
+  starts_on: string;
+  ends_on: string;
+  today: string;
+  local_hour: number;
+  created_on: string;
+  conversation_id: string | null;
+  start_announced: boolean;
+  end_announced: boolean;
+  summary_on: string | null;
+};
+
+export type TickParticipantRow = {
+  user_id: string;
+  username: string;
+  joined_on: string;
+  goal_announced: boolean;
+};
+
+export type SystemEventExtra = Record<string, unknown>;
+
 export type CreateChallengeInput = {
   creatorId: string;
   title: string;
@@ -76,6 +104,21 @@ export type ChallengeRepository = {
   countSeats(challengeId: string): Promise<number>;
   join(challengeId: string, userId: string): Promise<void>;
   setStatus(challengeId: string, userId: string, from: ParticipantStatus[], to: ParticipantStatus): Promise<boolean>;
+  /** C3: challenges linked to a chat (any status of the viewer; the service filters visibility). */
+  listByConversation(viewerId: string, conversationId: string): Promise<ChallengeRow[]>;
+  /** C3: links or creates the challenge chat and adds the joiner (SQL function, never throws for chat problems). */
+  syncChat(challengeId: string, userId: string): Promise<string | null>;
+  /** C3 tick: running challenges plus ended ones whose end was not announced yet. */
+  listForTick(limit: number): Promise<TickChallengeRow[]>;
+  listTickParticipants(challengeId: string): Promise<TickParticipantRow[]>;
+  /** Claims return true only for the one caller that flipped the marker (safe with several instances). */
+  claimStart(challengeId: string): Promise<boolean>;
+  claimEnd(challengeId: string): Promise<boolean>;
+  claimSummary(challengeId: string, day: string): Promise<boolean>;
+  claimGoal(challengeId: string, userId: string): Promise<boolean>;
+  /** Marks today's reminder for every joined participant not reminded yet and returns them. */
+  claimReminders(challengeId: string, day: string): Promise<string[]>;
+  addSystemMessage(conversationId: string, type: string, actorId: string | null, extra: SystemEventExtra): Promise<string>;
 };
 
 const CHALLENGE_SELECT = `
@@ -322,6 +365,114 @@ export function createChallengeRepository(db: Pick<pg.Pool, 'query' | 'connect'>
         [challengeId, userId, from, to],
       );
       return (result.rowCount ?? 0) > 0;
+    },
+    async listByConversation(viewerId, conversationId) {
+      const result = await pool().query<ChallengeRow>(
+        `${CHALLENGE_SELECT} where c.conversation_id = $2 and c.cancelled_at is null order by c.ends_on desc limit 5`,
+        [viewerId, conversationId],
+      );
+      return result.rows;
+    },
+
+    async syncChat(challengeId, userId) {
+      const result = await pool().query<{ id: string | null }>(
+        'select public.community_challenge_sync_chat($1, $2) as id',
+        [challengeId, userId],
+      );
+      return result.rows[0]?.id ?? null;
+    },
+
+    async listForTick(limit) {
+      const result = await pool().query<TickChallengeRow>(
+        `select c.id, c.kind, c.title, c.metric, c.goal_type, c.target,
+                c.starts_on::text as starts_on, c.ends_on::text as ends_on,
+                (now() at time zone c.time_zone)::date::text as today,
+                extract(hour from now() at time zone c.time_zone)::int as local_hour,
+                (c.created_at at time zone c.time_zone)::date::text as created_on,
+                c.conversation_id,
+                c.start_announced_at is not null as start_announced,
+                c.end_announced_at is not null as end_announced,
+                c.summary_on::text as summary_on
+         from public.community_challenges as c
+         where c.cancelled_at is null
+           and c.starts_on <= (now() at time zone c.time_zone)::date
+           and (
+             c.ends_on >= (now() at time zone c.time_zone)::date
+             or (c.end_announced_at is null and c.conversation_id is not null
+                 and c.ends_on >= (now() at time zone c.time_zone)::date - 3)
+           )
+         order by c.ends_on
+         limit $1`,
+        [limit],
+      );
+      return result.rows;
+    },
+
+    async listTickParticipants(challengeId) {
+      const result = await pool().query<TickParticipantRow>(
+        `select p.user_id, person.username,
+                (p.joined_at at time zone c.time_zone)::date::text as joined_on,
+                p.goal_announced_at is not null as goal_announced
+         from public.community_challenge_participants as p
+         join public.community_challenges as c on c.id = p.challenge_id
+         join public.profiles as person on person.id = p.user_id
+         where p.challenge_id = $1 and p.status = 'joined'
+         order by person.username`,
+        [challengeId],
+      );
+      return result.rows;
+    },
+
+    async claimStart(challengeId) {
+      const result = await pool().query(
+        'update public.community_challenges set start_announced_at = now() where id = $1 and start_announced_at is null',
+        [challengeId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async claimEnd(challengeId) {
+      const result = await pool().query(
+        'update public.community_challenges set end_announced_at = now() where id = $1 and end_announced_at is null',
+        [challengeId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async claimSummary(challengeId, day) {
+      const result = await pool().query(
+        `update public.community_challenges set summary_on = $2::date
+         where id = $1 and (summary_on is null or summary_on < $2::date)`,
+        [challengeId, day],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async claimGoal(challengeId, userId) {
+      const result = await pool().query(
+        `update public.community_challenge_participants set goal_announced_at = now()
+         where challenge_id = $1 and user_id = $2 and status = 'joined' and goal_announced_at is null`,
+        [challengeId, userId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async claimReminders(challengeId, day) {
+      const result = await pool().query<{ user_id: string }>(
+        `update public.community_challenge_participants set reminder_on = $2::date
+         where challenge_id = $1 and status = 'joined' and (reminder_on is null or reminder_on < $2::date)
+         returning user_id`,
+        [challengeId, day],
+      );
+      return result.rows.map((row) => row.user_id);
+    },
+
+    async addSystemMessage(conversationId, type, actorId, extra) {
+      const result = await pool().query<{ id: string }>(
+        "select public.community_add_system_message($1, $2, $3, '{}'::uuid[], $4::jsonb) as id",
+        [conversationId, type, actorId, JSON.stringify(extra)],
+      );
+      return result.rows[0]!.id;
     },
   };
 }

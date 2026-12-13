@@ -136,6 +136,9 @@ function notifier(): CommunityNotifier {
     notifyModerationQueued: vi.fn(async () => undefined),
     notifySocialActivity: vi.fn(async () => undefined),
     notifyNoteLike: vi.fn(async () => undefined),
+    notifyChallengeInvite: vi.fn(async () => undefined),
+    notifyChallengeGoal: vi.fn(async () => undefined),
+    notifyChallengeReminder: vi.fn(async () => undefined),
   };
 }
 

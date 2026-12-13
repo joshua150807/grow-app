@@ -54,6 +54,8 @@ export type PushRepository = {
   getMessageContext(messageId: string): Promise<MessagePushContext | null>;
   getMessageRecipients(conversationId: string, senderId: string): Promise<MessagePushRecipient[]>;
   getUserTokensUnlessBlocked(userId: string, otherUserId: string): Promise<PushRecipient[]>;
+  /** C3: all devices of one user (reminders about the own progress). */
+  getUserTokens(userId: string): Promise<PushRecipient[]>;
   getUsername(userId: string): Promise<string | null>;
   getReportContext(reportId: string): Promise<ReportPushContext | null>;
   getAdminTokens(): Promise<PushRecipient[]>;
@@ -166,6 +168,14 @@ export function createPushRepository(db: Queryable | null = null): PushRepositor
         where token.user_id = $1
           and ${NOT_BLOCKED('$1', '$2')}
       `, [userId, otherUserId]);
+      return result.rows;
+    },
+
+    async getUserTokens(userId) {
+      const result = await pool().query<PushRecipient>(
+        'select token.user_id, token.token from public.push_tokens as token where token.user_id = $1',
+        [userId],
+      );
       return result.rows;
     },
 

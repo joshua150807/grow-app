@@ -42,6 +42,11 @@ export function getNotificationRoute(data) {
       return isId(data.user_id) ? `/social/stories/${data.user_id}` : '/social/activity';
     case 'social_story_answer':
       return isId(data.story_id) ? `/social/stories/viewers/${data.story_id}?question=1&tab=answers` : '/social/activity';
+    // C3: invitations, reached goals and reminders open the challenge.
+    case 'challenge_invite':
+    case 'challenge_goal':
+    case 'challenge_reminder':
+      return isId(data.challenge_id) ? `/community/challenge/${data.challenge_id}` : '/community';
     default:
       return null;
   }

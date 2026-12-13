@@ -1,3 +1,5 @@
+import { formatGoal } from './challengeFormat';
+
 function name(username) {
   return typeof username === 'string' && username ? `@${username}` : 'Jemand';
 }
@@ -42,7 +44,57 @@ export function formatSystemEvent(event, currentUserId) {
     case 'admin_removed':
       if (!isMe && targetIds.includes(currentUserId)) return `${actor} hat dir die Admin-Rolle genommen.`;
       return `${actor} ${has} ${joinNames(event.target_usernames)} die Admin-Rolle genommen.`;
+    // C3: challenge chat
+    case 'challenge_linked': {
+      const goal = challengeGoal(event);
+      return `Chat zur Challenge „${challengeTitle(event)}“${goal ? `: ${goal}` : ''}.`;
+    }
+    case 'challenge_joined':
+      return isMe ? 'Du machst bei der Challenge mit.' : `${actor} macht bei der Challenge mit.`;
+    case 'challenge_started':
+      return `🏁 Die Challenge „${challengeTitle(event)}“ startet heute. Viel Erfolg!`;
+    case 'challenge_goal':
+      return isMe ? '🎉 Du hast das Ziel erreicht!' : `🎉 ${actor} hat das Ziel erreicht!`;
+    case 'challenge_summary':
+      return formatChallengeSummary(event, currentUserId);
+    case 'challenge_ended': {
+      const done = Array.isArray(event.completed_usernames) ? event.completed_usernames : [];
+      const result = done.length ? `Geschafft: ${joinNames(done)}.` : 'Diesmal hat niemand das Ziel erreicht.';
+      return `🏁 „${challengeTitle(event)}“ ist vorbei. ${result}`;
+    }
     default:
       return 'Gruppe aktualisiert';
   }
+}
+
+function challengeTitle(event) {
+  return typeof event.challenge_title === 'string' && event.challenge_title ? event.challenge_title : 'Challenge';
+}
+
+function challengeGoal(event) {
+  if (!event.metric || !event.goal_type || !Number(event.target)) return null;
+  const goal = formatGoal({ metric: event.metric, goalType: event.goal_type, target: Number(event.target) });
+  const days = Number(event.days);
+  return days > 0 ? `${goal}, ${days} Tage` : goal;
+}
+
+/** C3: "📊 Tagesstand: Heute geschafft: @anna und @ben. Noch offen: 1." or the top of a total goal. */
+function formatChallengeSummary(event) {
+  if (Array.isArray(event.standings)) {
+    const top = event.standings
+      .filter((entry) => entry && typeof entry.username === 'string')
+      .map((entry) => `${name(entry.username)} ${Math.max(0, Math.round(Number(entry.percent) || 0))} %`);
+    return top.length ? `📊 Tagesstand: ${top.join(' · ')}` : '📊 Tagesstand: Noch keine Werte.';
+  }
+  const met = Array.isArray(event.met_usernames) ? event.met_usernames : [];
+  const open = Math.max(0, Number(event.open_count) || 0);
+  const done = met.length ? `Heute geschafft: ${joinNames(met)}.` : 'Heute hat es noch niemand geschafft.';
+  return open > 0 ? `📊 Tagesstand: ${done} Noch offen: ${open}.` : `📊 Tagesstand: ${done} Alle haben es geschafft! 💪`;
+}
+
+/** C3: system messages that belong to a challenge open it on tap. */
+export function getSystemEventChallengeId(event) {
+  return event && typeof event.type === 'string' && event.type.startsWith('challenge_') && typeof event.challenge_id === 'string'
+    ? event.challenge_id
+    : null;
 }

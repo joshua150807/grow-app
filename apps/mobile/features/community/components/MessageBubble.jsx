@@ -9,6 +9,7 @@ import { formatMessageTime } from '../utils/chatFormat';
 import { getVideoDisplayTitle } from '../utils/videoTitle';
 import { isStoryReaction } from '../../social/utils/storyReactions';
 import { reactionPill, replyPreviewText } from '../utils/messageActions';
+import { getSystemEventChallengeId } from '../utils/systemEvents';
 import { splitMentions } from '../../social/utils/mentions';
 import AlbumGrid from './AlbumGrid';
 import GifBubble from './GifBubble';
@@ -167,6 +168,7 @@ function MessageBubble({
   onPressVideo,
   onPressPost,
   onPressStory,
+  onPressChallenge,
   onPressAvatar,
   avatarUrl = null,
   receipt = null,
@@ -190,12 +192,22 @@ function MessageBubble({
   const pending = message.status === 'pending';
 
   if (message.kind === 'system') {
-    return (
-      <View style={styles.systemRow}>
-        <Ionicons name="people-outline" size={s(18)} color={COLORS.gold} />
+    // C3: challenge messages carry the challenge and open it on tap.
+    const challengeId = getSystemEventChallengeId(message.systemEvent);
+    const content = (
+      <>
+        <Ionicons name={challengeId ? 'trophy-outline' : 'people-outline'} size={s(18)} color={COLORS.gold} />
         <Text style={styles.systemText}>{systemText || 'Gruppe aktualisiert'}</Text>
-      </View>
+      </>
     );
+    if (challengeId && onPressChallenge) {
+      return (
+        <Pressable onPress={() => onPressChallenge(challengeId)} style={styles.systemRow} accessibilityRole="button" accessibilityHint="Öffnet die Challenge">
+          {content}
+        </Pressable>
+      );
+    }
+    return <View style={styles.systemRow}>{content}</View>;
   }
 
   const isReaction = message.kind === 'story_reply' && isStoryReaction(message.body);

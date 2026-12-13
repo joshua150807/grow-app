@@ -7,7 +7,7 @@ const { filterSuggestions, sortNewChatResults, newChatSubtitle } = loadModule(pa
 const format = loadModule(path.resolve(__dirname, './chatFormat.js'), {
   './messageMerge': loadModule(path.resolve(__dirname, './messageMerge.js')),
   './chatImages': loadModule(path.resolve(__dirname, './chatImages.js')),
-  './systemEvents': loadModule(path.resolve(__dirname, './systemEvents.js')),
+  './systemEvents': loadModule(path.resolve(__dirname, './systemEvents.js'), { './challengeFormat': loadModule(path.resolve(__dirname, './challengeFormat.js')) }),
   '../../social/utils/storyReactions': loadModule(path.resolve(__dirname, '../../social/utils/storyReactions.js')),
 });
 

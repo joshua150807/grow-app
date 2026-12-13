@@ -35,6 +35,7 @@ export const LATER_COMMUNITY_MIGRATIONS = [
   '20261227120000_community_people_suggestions.sql',
   '20261228120000_social_saved_posts_discover.sql',
   '20261229120000_community_challenges.sql',
+  '20261230120000_community_challenge_chat.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */

@@ -29,6 +29,7 @@ import MessageActionSheet from '../components/MessageActionSheet';
 import MessageBubble from '../components/MessageBubble';
 import MessageRequestBar from '../components/MessageRequestBar';
 import PinnedBar from '../components/PinnedBar';
+import ChallengeChatBar from '../components/challenges/ChallengeChatBar';
 import ReactionsSheet from '../components/ReactionsSheet';
 import ReportSheet from '../components/ReportSheet';
 import ScheduledMessagesBar from '../components/ScheduledMessagesBar';
@@ -67,6 +68,7 @@ import {
 } from '../utils/messageActions';
 import { formatDayLabel, runPosition, startsNewDay } from '../utils/messageDays';
 import { formatSystemEvent } from '../utils/systemEvents';
+import { useConversationChallenge } from '../hooks/useConversationChallenge';
 
 export default function ChatScreen() {
   const { conversationId: rawId } = useLocalSearchParams();
@@ -108,6 +110,9 @@ export default function ChatScreen() {
   const showLoading = useDelayedLoading(chat.loading && !chat.conversation, 300);
   const conversation = chat.conversation;
   const isGroup = conversation?.type === 'group';
+  // C3: challenge chats show the challenge under the header.
+  const linkedChallenge = useConversationChallenge(conversationId, isGroup && !conversation?.removed);
+  const openChallenge = useCallback((challengeId) => router.push(`/community/challenge/${challengeId}`), []);
   // B8: my own open request allows a few text messages; count the ones sent since the last load.
   const ownRequest = conversation?.request?.status === 'pending' && conversation.request.fromMe ? conversation.request : null;
   const [requestSends, setRequestSends] = useState({ request: null, count: 0 });
@@ -500,6 +505,7 @@ export default function ChatScreen() {
           showName={run.first}
           showAvatar={run.last}
           systemText={item.kind === 'system' ? formatSystemEvent(item.systemEvent, currentUserId) : null}
+          onPressChallenge={openChallenge}
           onLongPress={handleLongPress}
           onPressFailed={handleFailedPress}
           onPressVideo={handleVideoPress}
@@ -524,7 +530,7 @@ export default function ChatScreen() {
         </SwipeToReply>
       </View>
     );
-  }, [avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, mentionNames, readLabelId, startReply, revealedImageIds, handleOpenImage, handleRevealImage, handleImageError, voicePlayback]);
+  }, [openChallenge, avatarsById, canAct, chat.messages, currentUserId, handleAvatarPress, handleDoubleTap, handleFailedPress, handleLongPress, handlePostPress, handleReactionsPress, handleStoryPress, handleVideoPress, highlightId, isGroup, jumpToMessage, lastReadByOthersAt, mentionNames, readLabelId, startReply, revealedImageIds, handleOpenImage, handleRevealImage, handleImageError, voicePlayback]);
 
   // Newest at the bottom of the inverted list: shown as its header.
   const typingUserId = typingUserIds[0] ?? null;
@@ -588,6 +594,9 @@ export default function ChatScreen() {
           onJump={(pin) => { void jumpToMessage({ id: pin.messageId }); }}
           onUnpin={mayPin ? (pin) => { void chat.setPinned(pin.messageId, false); } : null}
         />
+      ) : null}
+      {linkedChallenge && isGroup && !conversation?.removed ? (
+        <ChallengeChatBar challenge={linkedChallenge} onPress={() => openChallenge(linkedChallenge.id)} />
       ) : null}
 
       <KeyboardAvoidingView

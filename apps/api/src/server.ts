@@ -1,6 +1,7 @@
 import { buildApp } from './app.js';
 import { config } from './config/index.js';
 import { closeDb } from './db/client.js';
+import { createChallengeTicker } from './modules/community/challengeTicker.js';
 import { createScheduledMessageDispatcher } from './modules/community/scheduledMessageService.js';
 
 const app = buildApp();
@@ -10,6 +11,9 @@ let isShuttingDown = false;
 // SKIP LOCKED in the claim query keeps several instances from sending a message twice.
 const SCHEDULED_MESSAGE_POLL_MS = 30_000;
 let scheduledMessageTimer: NodeJS.Timeout | null = null;
+// C3: challenge chat messages and reminders; claims in SQL keep several instances from sending twice.
+const CHALLENGE_TICK_MS = 5 * 60_000;
+let challengeTimer: NodeJS.Timeout | null = null;
 if (config.COMMUNITY_ENABLED) {
   const dispatcher = createScheduledMessageDispatcher({
     notifyNewMessage: (messageId) => app.communityNotifier.notifyNewMessage(messageId),
@@ -19,10 +23,20 @@ if (config.COMMUNITY_ENABLED) {
     dispatcher.tick().catch((error) => app.log.error({ error }, 'community_scheduled_message_tick_failed'));
   }, SCHEDULED_MESSAGE_POLL_MS);
   scheduledMessageTimer.unref();
+
+  const challengeTicker = createChallengeTicker({
+    notifier: app.communityNotifier,
+    log: (context, message) => app.log.warn(context, message),
+  });
+  challengeTimer = setInterval(() => {
+    challengeTicker.tick().catch((error) => app.log.error({ error }, 'community_challenge_tick_failed'));
+  }, CHALLENGE_TICK_MS);
+  challengeTimer.unref();
 }
 
 app.addHook('onClose', async () => {
   if (scheduledMessageTimer) clearInterval(scheduledMessageTimer);
+  if (challengeTimer) clearInterval(challengeTimer);
   await closeDb();
 });
 

@@ -56,3 +56,58 @@ Sie erscheinen als graue Zeile wie „@anna wurde hinzugefügt“:
 3. **Grow-Challenges ohne Chat:** Passt das? Später ginge eventuell ein großer, nur lesbarer Kanal.
 4. **Systemnachrichten:** Reichen die fünf oben? Oder zusätzlich abends ein kurzer Tagesstand, zum Beispiel „Heute geschafft: @anna, @ben“?
 5. **Erinnerungs-Push** („Dir fehlen heute noch 2.000 Schritte“, am Abend): jetzt mitmachen oder später?
+
+## Antworten (13.12.)
+1. Chat entsteht beim ersten Annehmen. Passt.
+2. Wer die Challenge verlässt, bleibt im Chat.
+3. Grow-Challenges ohne Chat. Passt.
+4. Tagesstand am Abend kommt mit dazu.
+5. Erinnerungs-Push gleich in C3.
+
+## Stand C3 (umgesetzt 13.12.)
+- **Migration** `20261230120000_community_challenge_chat.sql`, additiv:
+  - Merker `start_announced_at`, `end_announced_at`, `summary_on` an der Challenge.
+  - Merker `goal_announced_at`, `reminder_on` pro Person.
+  - Funktion `community_challenge_sync_chat`.
+  - Rückbau: `rollback_community_challenge_chat.sql`, läuft vor dem C1-Rückbau.
+- **Chat:**
+  - Beim ersten Annehmen einer eigenen Challenge wird eine vorhandene Gruppe mit genau dem Ersteller und allen Eingeladenen verknüpft, sonst entsteht „🏆 Titel“ mit dem Ersteller als Admin.
+  - Wer später annimmt, wird hinzugefügt. Das geht nur, wenn der Ersteller Admin der Gruppe ist; in einer verknüpften fremden Gruppe sind die Leute ohnehin schon drin.
+  - Klappt der Chat nicht (Sperre, Block, Gruppenlimit), funktioniert die Challenge trotzdem.
+  - Verlassen der Challenge ändert nichts am Chat.
+- **Systemnachrichten:**
+  - „Chat zur Challenge …“
+  - „@x macht bei der Challenge mit“
+  - „🏁 … startet heute“, nur bei späterem Start
+  - „🎉 @x hat das Ziel erreicht!“
+  - „📊 Tagesstand“ um 21 Uhr: bei Tageszielen, wer es heute geschafft hat; bei Gesamtzielen die Top 5 in Prozent
+  - „🏁 … ist vorbei. Geschafft: …“
+
+  Ein Tipp auf eine dieser Nachrichten öffnet die Challenge.
+- **Pushes:**
+  - Einladung: „@x fordert dich heraus: „Titel““.
+  - Ziel erreicht an den Chat, wie Chat-Pushes, also nicht bei stumm, archiviert oder „Nur Erwähnungen“.
+  - Erinnerung um 19 Uhr bei offenen Tageszielen, auch bei Grow-Challenges: „Dir fehlen heute noch 2.000 Schritte für „Titel““.
+  - Ein Tipp öffnet jeweils die Challenge.
+- **Takt:**
+  - Der Server prüft alle 5 Minuten, in der Zeitzone der Challenge.
+  - Jede Nachricht und jeder Push wird vorher in der Datenbank „beansprucht“, kommt also auch bei mehreren Servern nur einmal.
+- **App:**
+  - Challenge-Leiste unter dem Chat-Kopf mit Ring, Heute-Wert und Restzeit.
+  - Challenge-Karte in der Gruppeninfo.
+  - Knopf „Zum Gruppenchat“ auf der Challenge-Seite.
+  - Neue Texte für die Systemnachrichten.
+  - Alte App-Versionen zeigen bei den neuen Systemnachrichten „Gruppe aktualisiert“.
+- **API:** `GET /community/challenges?conversation_id=…` liefert die Challenge eines Chats, nur wenn man sie sehen darf.
+- **Tests:**
+  - API-Unit 1368 grün.
+  - Integration Community/Social 269 grün, davon neu 4 Tests: Chat beim ersten Annehmen, vorhandene Gruppe verknüpfen, Ziel und Tagesstand nur einmal, Erinnerungen, Start und Ende.
+  - Mobile 1227 grün.
+
+### Manuell testen (C3)
+1. Challenge mit zwei Freunden erstellen: Beide bekommen einen Einladungs-Push, ein Tipp öffnet die Challenge.
+2. Der erste nimmt an: Gruppe „🏆 Titel“ mit dir und ihm erscheint, mit „Chat zur Challenge …“ und „@x macht mit“. Der zweite nimmt an und wird hinzugefügt.
+3. Gibt es schon eine Gruppe mit genau euch dreien, wird diese verknüpft und keine neue angelegt.
+4. Gesamtziel erreichen: Innerhalb von 5 Minuten erscheint „🎉 … hat das Ziel erreicht!“, die anderen bekommen einen Push.
+5. Um 19 Uhr bei offenem Tagesziel: Erinnerungs-Push. Um 21 Uhr: „📊 Tagesstand“ im Chat. Beides einmal pro Tag.
+6. Challenge verlassen: Du bleibst im Chat.

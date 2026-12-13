@@ -4,9 +4,12 @@ import type { AuthTokenVerifier } from '../src/auth/types.js';
 import { buildHistory, computeProgress, rankEntries } from '../src/modules/community/challengeProgress.js';
 import type { ChallengeRepository, ChallengeRow } from '../src/modules/community/challengeRepository.js';
 import { createChallengeService } from '../src/modules/community/challengeService.js';
+import { summaryOf } from '../src/modules/community/challengeTicker.js';
+import { reminderText } from '../src/modules/community/challengeText.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const challengeId = '22222222-2222-4222-8222-222222222222';
+const conversationId = '33333333-3333-4333-8333-333333333333';
 const verify: AuthTokenVerifier = async (token) => (token === 'me' ? me : null);
 const headers = { authorization: 'Bearer me' };
 
@@ -33,6 +36,16 @@ function repository(overrides: Partial<ChallengeRepository> = {}): ChallengeRepo
     countSeats: vi.fn(async () => 1),
     join: vi.fn(async () => undefined),
     setStatus: vi.fn(async () => true),
+    listByConversation: vi.fn(async () => [row({ conversation_id: conversationId })]),
+    syncChat: vi.fn(async () => conversationId),
+    listForTick: vi.fn(async () => []),
+    listTickParticipants: vi.fn(async () => []),
+    claimStart: vi.fn(async () => true),
+    claimEnd: vi.fn(async () => true),
+    claimSummary: vi.fn(async () => true),
+    claimGoal: vi.fn(async () => true),
+    claimReminders: vi.fn(async () => []),
+    addSystemMessage: vi.fn(async () => 'message-1'),
     ...overrides,
   };
 }
@@ -130,5 +143,40 @@ describe('challenge routes (C1)', () => {
     expect((await app(repo).inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/leave`, headers })).statusCode).toBe(404);
     expect((await app().inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/decline`, headers })).statusCode).toBe(204);
     expect((await app().inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/invite`, headers, payload: { user_ids: [] } })).statusCode).toBe(400);
+  });
+});
+
+describe('challenge chat and texts (C3)', () => {
+  it('finds the challenge of a chat and still hides declined ones', async () => {
+    const response = await app().inject({ method: 'GET', url: `/v1/community/challenges?conversation_id=${conversationId}`, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().challenges).toHaveLength(1);
+    const declined = repository({ listByConversation: vi.fn(async () => [row({ my_status: 'declined' })]) });
+    expect((await app(declined).inject({ method: 'GET', url: `/v1/community/challenges?conversation_id=${conversationId}`, headers })).json().challenges).toEqual([]);
+    expect((await app().inject({ method: 'GET', url: '/v1/community/challenges?conversation_id=nope', headers })).statusCode).toBe(400);
+  });
+
+  it('syncs the chat only for private joins and never fails the join', async () => {
+    const repo = repository({ get: vi.fn(async () => row({ my_status: 'invited' })), syncChat: vi.fn(async () => { throw new Error('boom'); }) });
+    expect((await app(repo).inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/join`, headers })).statusCode).toBe(200);
+    expect(repo.syncChat).toHaveBeenCalledWith(challengeId, me.id);
+    const official = repository({ get: vi.fn(async () => row({ kind: 'official', my_status: null })) });
+    await app(official).inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/join`, headers });
+    expect(official.syncChat).not.toHaveBeenCalled();
+  });
+
+  it('builds reminder texts and the daily summary', () => {
+    expect(reminderText('steps', 2000, '10k')).toBe('Dir fehlen heute noch 2.000 Schritte für „10k“.');
+    expect(reminderText('deep_work_minutes', 90, 'Fokus')).toBe('Dir fehlen heute noch 1 Std. 30 Min. für „Fokus“.');
+    expect(reminderText('training_sessions', 1, 'Fit')).toBe('Dir fehlen heute noch 1 Training für „Fit“.');
+    const progress = (today: number, total: number, percent: number) => ({ today, total, days_met: 0, required_days: 7, percent, completed: false, missed: false });
+    const entries = [
+      { person: { user_id: 'a', username: 'anna', joined_on: '2026-12-10', goal_announced: false }, progress: progress(9000, 30000, 0.6) },
+      { person: { user_id: 'b', username: 'ben', joined_on: '2026-12-10', goal_announced: false }, progress: progress(4000, 45000, 0.9) },
+    ];
+    expect(summaryOf({ goal_type: 'daily', target: 8000, today: '2026-12-13' }, entries)).toEqual({ day: '2026-12-13', met_usernames: ['anna'], open_count: 1 });
+    expect(summaryOf({ goal_type: 'total', target: 50000, today: '2026-12-13' }, entries)).toEqual({
+      day: '2026-12-13', standings: [{ username: 'ben', percent: 90 }, { username: 'anna', percent: 60 }], people: 2,
+    });
   });
 });

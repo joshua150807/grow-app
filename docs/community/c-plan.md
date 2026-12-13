@@ -150,3 +150,6 @@ Nur App, per OTA; kein neues natives Paket, keine Migration.
 3. Annehmen beim Freund: Die Karte wandert nach „Laufend“, die Rangliste zeigt beide.
 4. Schritte sammeln und den Tab neu öffnen: Ring und „Heute“ steigen.
 5. Verlassen: Die Challenge verschwindet aus „Laufend“. Nach dem Ende steht sie unter „Abgeschlossen“ als „Verlassen“.
+
+## Stand C3
+Siehe [c3-plan.md](./c3-plan.md).

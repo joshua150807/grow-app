@@ -13,6 +13,7 @@ import {
   type DailyValueRow,
   type ParticipantStatus,
 } from './challengeRepository.js';
+import type { CommunityNotifier } from './communityNotifier.js';
 import { throwCommunityDbError } from './communityErrors.js';
 import { uuidParamsSchema, uuidSchema } from './communitySchemas.js';
 
@@ -49,7 +50,11 @@ export const createChallengeSchema = z.object({
   }
 });
 
-export const listChallengesQuerySchema = z.object({ view: z.enum(['active', 'invites', 'discover', 'done']).optional().default('active') }).strict();
+export const listChallengesQuerySchema = z.object({
+  view: z.enum(['active', 'invites', 'discover', 'done']).optional().default('active'),
+  /** C3: the challenge(s) linked to a group chat. */
+  conversation_id: uuidSchema.optional(),
+}).strict();
 export const inviteBodySchema = z.object({ user_ids: inviteIdsSchema.min(1) }).strict();
 
 type PersonView = { id: string; username: string; avatar_url: string | null };
@@ -116,7 +121,23 @@ function canSee(row: ChallengeRow): boolean {
 export function createChallengeService(
   repository: ChallengeRepository = createChallengeRepository(),
   signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
+  notifier: Pick<CommunityNotifier, 'notifyChallengeInvite'> | null = null,
+  log: (context: Record<string, unknown>, message: string) => void = () => undefined,
 ): ChallengeService {
+  /** Invitation pushes are fire-and-forget; the notifier never throws. */
+  function pushInvites(challengeId: string, inviterId: string, title: string, userIds: string[]) {
+    if (notifier && userIds.length > 0) void notifier.notifyChallengeInvite(challengeId, inviterId, title, userIds);
+  }
+
+  /** C3: the chat is a bonus; a failure here must never fail the join. */
+  async function syncChat(challengeId: string, userId: string) {
+    try {
+      await repository.syncChat(challengeId, userId);
+    } catch (error) {
+      log({ event: 'community_challenge_chat_failed', challengeId, error: error instanceof Error ? error.message : String(error) }, 'Challenge chat could not be linked');
+    }
+  }
+
   async function guard<T>(operation: () => Promise<T>): Promise<T> {
     try {
       return await operation();
@@ -218,8 +239,10 @@ export function createChallengeService(
 
   return {
     async list(user, query) {
-      const { view } = listChallengesQuerySchema.parse(query ?? {});
-      const rows = await repository.list(user.id, view, CHALLENGE_LIST_LIMIT);
+      const { view, conversation_id: conversationId } = listChallengesQuerySchema.parse(query ?? {});
+      const rows = conversationId
+        ? (await repository.listByConversation(user.id, conversationId)).filter(canSee)
+        : await repository.list(user.id, view, CHALLENGE_LIST_LIMIT);
       const mine = rows.filter((row) => row.my_status === 'joined').map((row) => row.id);
       const values = await repository.dailyValues(mine, [user.id]);
       const avatars = await signAvatars(rows.map((row) => row.creator_avatar_path));
@@ -257,7 +280,10 @@ export function createChallengeService(
           timeZone,
           rankingEnabled: input.ranking_enabled,
         });
-        if (invitees.length > 0) await repository.invite(id, user.id, invitees);
+        if (invitees.length > 0) {
+          await repository.invite(id, user.id, invitees);
+          pushInvites(id, user.id, input.title, invitees);
+        }
         return { challenge: await detail(user.id, id) };
       });
     },
@@ -271,6 +297,7 @@ export function createChallengeService(
         if (row.my_status !== 'joined') {
           await repository.assertCanAct(user.id);
           await repository.join(id, user.id);
+          if (row.kind === 'private') await syncChat(id, user.id);
         }
         return { challenge: await detail(user.id, id) };
       });
@@ -303,6 +330,7 @@ export function createChallengeService(
           throw new AppError(409, 'CHALLENGE_FULL', `A challenge has at most ${MAX_PRIVATE_PARTICIPANTS} people.`);
         }
         await repository.invite(id, user.id, invitees);
+        pushInvites(id, user.id, row.title, invitees);
         return { invited: invitees.length };
       });
     },

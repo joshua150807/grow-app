@@ -36,6 +36,7 @@ function pushRepository(overrides: Partial<PushRepository> = {}): PushRepository
     })),
     getMessageRecipients: vi.fn(async () => [{ user_id: otherId, token: TOKEN }, { user_id: otherId, token: TOKEN }]),
     getUserTokensUnlessBlocked: vi.fn(async () => [{ user_id: otherId, token: TOKEN }]),
+    getUserTokens: vi.fn(async () => [{ user_id: otherId, token: TOKEN }]),
     getUsername: vi.fn(async () => 'alpha'),
     getReportContext: vi.fn(async () => ({ id: messageId, target_type: 'message' as const, reason: 'harassment' })),
     getAdminTokens: vi.fn(async () => [{ user_id: otherId, token: TOKEN }]),
@@ -123,6 +124,31 @@ describe('community notifier', () => {
     });
     await notifier.notifyNoteLike(me.id, me.id);
     expect(client.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('pushes challenge invitations, reached goals and reminders (C3)', async () => {
+    const repo = pushRepository({
+      getMessageRecipients: vi.fn(async () => [
+        { user_id: otherId, token: TOKEN, notify_level: 'all' as const },
+        { user_id: me.id, token: 'ExponentPushToken[mentions]', notify_level: 'mentions' as const },
+      ]),
+    });
+    const client = pushClient();
+    const notifier = createCommunityNotifier(repo, client);
+    await notifier.notifyChallengeInvite('c1', me.id, '10k Woche', [otherId, me.id]);
+    expect(client.send).toHaveBeenCalledTimes(1);
+    expect(client.send.mock.calls[0]![0][0]).toMatchObject({
+      title: 'Neue Challenge', body: '@alpha fordert dich heraus: „10k Woche“', data: { type: 'challenge_invite', challenge_id: 'c1' },
+    });
+
+    await notifier.notifyChallengeGoal({ challengeId: 'c1', conversationId, title: '10k Woche', achieverId: me.id, achieverUsername: 'alpha' });
+    expect(repo.getMessageRecipients).toHaveBeenCalledWith(conversationId, me.id);
+    expect(client.send.mock.calls[1]![0]).toHaveLength(1);
+    expect(client.send.mock.calls[1]![0][0]).toMatchObject({ title: '🏆 10k Woche', body: '@alpha hat das Ziel erreicht! 🎉', data: { type: 'challenge_goal' } });
+
+    await notifier.notifyChallengeReminder({ challengeId: 'c1', userId: otherId, title: '10k Woche', body: 'Dir fehlen heute noch 2.000 Schritte für „10k Woche“.' });
+    expect(repo.getUserTokens).toHaveBeenCalledWith(otherId);
+    expect(client.send.mock.calls[2]![0][0]).toMatchObject({ data: { type: 'challenge_reminder', challenge_id: 'c1' } });
   });
 
   it('describes GIFs and stickers (B6)', async () => {
@@ -294,6 +320,9 @@ function spyNotifier(): CommunityNotifier & Record<string, ReturnType<typeof vi.
     notifyModerationQueued: vi.fn(async () => undefined),
     notifySocialActivity: vi.fn(async () => undefined),
     notifyNoteLike: vi.fn(async () => undefined),
+    notifyChallengeInvite: vi.fn(async () => undefined),
+    notifyChallengeGoal: vi.fn(async () => undefined),
+    notifyChallengeReminder: vi.fn(async () => undefined),
   };
 }
 

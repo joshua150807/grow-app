@@ -12,6 +12,7 @@ import { RingedAvatar } from '../components/ConversationRow';
 import ErrorBanner from '../components/ErrorBanner';
 import FriendPicker from '../components/FriendPicker';
 import ReportSheet from '../components/ReportSheet';
+import ChallengeCard from '../components/challenges/ChallengeCard';
 import SegmentedControl from '../components/SegmentedControl';
 import GlowCard from '../components/ui/GlowCard';
 import GoldButton from '../components/ui/GoldButton';
@@ -20,6 +21,7 @@ import SectionHeader from '../components/ui/SectionHeader';
 import TitleBar from '../components/ui/TitleBar';
 import { useCurrentUserId } from '../hooks/useCurrentUserId';
 import { useMountedRef } from '../hooks/useMountedRef';
+import { useConversationChallenge } from '../hooks/useConversationChallenge';
 import { getFriends } from '../services/communityApi';
 import {
   addGroupMembers,
@@ -55,6 +57,8 @@ export default function GroupSettingsScreen() {
   const mountedRef = useMountedRef();
   const navigation = useNavigation();
   const [group, setGroup] = useState(null);
+  // C3: the challenge of a challenge chat.
+  const linkedChallenge = useConversationChallenge(conversationId, true);
   const [loadError, setLoadError] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -328,6 +332,17 @@ export default function GroupSettingsScreen() {
                   </View>
                 </ListGroup>
               </View>
+            ) : null}
+
+            {linkedChallenge ? (
+              <>
+                <SectionHeader title="Challenge" />
+                <ChallengeCard
+                  variant={linkedChallenge.status === 'ended' ? 'done' : 'progress'}
+                  challenge={linkedChallenge}
+                  onPress={() => router.push(`/community/challenge/${linkedChallenge.id}`)}
+                />
+              </>
             ) : null}
 
             <SectionHeader title="Benachrichtigungen" />

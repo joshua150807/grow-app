@@ -7,7 +7,7 @@ const merge = loadModule(path.resolve(__dirname, './messageMerge.js'));
 const format = loadModule(path.resolve(__dirname, './chatFormat.js'), {
   './messageMerge': merge,
   './chatImages': loadModule(path.resolve(__dirname, './chatImages.js')),
-  './systemEvents': loadModule(path.resolve(__dirname, './systemEvents.js')),
+  './systemEvents': loadModule(path.resolve(__dirname, './systemEvents.js'), { './challengeFormat': loadModule(path.resolve(__dirname, './challengeFormat.js')) }),
   '../../social/utils/storyReactions': loadModule(path.resolve(__dirname, '../../social/utils/storyReactions.js')),
 });
 

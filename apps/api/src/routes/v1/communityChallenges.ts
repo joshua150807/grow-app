@@ -11,7 +11,12 @@ const HOUR = 60 * MINUTE;
 /** Phase C1: challenges with progress from steps, deep work and training. */
 export const communityChallengeRoutes: FastifyPluginAsync<CommunityChallengeRoutesOptions> = async (app, options) => {
   let runtimeService: ChallengeService | null = null;
-  const getService = () => options.challengeService ?? (runtimeService ??= createChallengeService());
+  const getService = () => options.challengeService ?? (runtimeService ??= createChallengeService(
+    undefined,
+    undefined,
+    app.communityNotifier,
+    (context, message) => app.log.warn(context, message),
+  ));
 
   const base = [app.requireCommunity, app.requireAuth];
   const limited = (name: string, max: number, windowMs: number) => [...base, app.rateLimit({ name, max, windowMs })];
