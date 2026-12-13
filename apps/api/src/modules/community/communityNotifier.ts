@@ -25,6 +25,10 @@ export type CommunityNotifier = {
   notifyChallengeGoal(event: { challengeId: string; conversationId: string; title: string; achieverId: string; achieverUsername: string }): Promise<void>;
   /** C3: evening reminder for a daily goal that is still open. */
   notifyChallengeReminder(event: { challengeId: string; userId: string; title: string; body: string }): Promise<void>;
+  /** C4: result the morning after the end ("geschafft", place, Grow Points). */
+  notifyChallengeResult(event: { challengeId: string; userId: string; title: string; body: string }): Promise<void>;
+  /** C4: a challenge was cancelled (creator, admin or after a report). */
+  notifyChallengeCancelled(challengeId: string, title: string, userIds: string[]): Promise<void>;
 };
 
 export type SocialActivityEvent =
@@ -297,6 +301,28 @@ export function createCommunityNotifier(
       }));
     }),
 
+    notifyChallengeResult: (event) => safely('community_push_challenge_result_failed', async () => {
+      const recipients = await repository.getUserTokens(event.userId);
+      await deliver(recipients, () => ({
+        title: `🏁 ${truncatePushText(event.title, 60)}`,
+        body: event.body,
+        data: { type: 'challenge_result', challenge_id: event.challengeId },
+        channelId: 'social',
+      }));
+    }),
+
+    notifyChallengeCancelled: (challengeId, title, userIds) => safely('community_push_challenge_cancelled_failed', async () => {
+      for (const userId of userIds) {
+        const recipients = await repository.getUserTokens(userId);
+        await deliver(recipients, () => ({
+          title: 'Challenge abgesagt',
+          body: `„${truncatePushText(title, 60)}“ findet nicht statt.`,
+          data: { type: 'challenge_cancelled', challenge_id: challengeId },
+          channelId: 'social',
+        }));
+      }
+    }),
+
     // No content and no user in the push, only that the queue needs a look.
     notifyModerationQueued: (decision) => safely('social_push_moderation_failed', async () => {
       const recipients = await repository.getAdminTokens();
@@ -326,4 +352,6 @@ export const silentNotifier: CommunityNotifier = {
   notifyChallengeInvite: async () => undefined,
   notifyChallengeGoal: async () => undefined,
   notifyChallengeReminder: async () => undefined,
+  notifyChallengeResult: async () => undefined,
+  notifyChallengeCancelled: async () => undefined,
 };

@@ -16,6 +16,7 @@ import TitleBar from '../components/ui/TitleBar';
 import { useFriendList } from '../hooks/useFriendList';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { createChallenge } from '../services/challengeApi';
+import { createAdminChallenge } from '../../admin/services/adminChallenges';
 import { communityStyles } from '../styles/communityStyles';
 import {
   CHALLENGE_METRICS,
@@ -23,11 +24,16 @@ import {
   MAX_CHALLENGE_PEOPLE,
   TARGET_PRESETS,
   TARGET_RANGES,
+  MAX_OFFICIAL_START_DELAY_DAYS,
+  challengeRewardPoints,
   defaultTarget,
   formatGoal,
   formatMetricValue,
+  formatShortDate,
   getMetric,
+  localDate,
   startOptions,
+  weekdayLabel,
   stepTarget,
   suggestTitle,
 } from '../utils/challengeFormat';
@@ -57,15 +63,28 @@ function StepButton({ icon, onPress, disabled, label }) {
   );
 }
 
-export default function ChallengeCreateScreen() {
+const ADMIN_START_PRESETS = [
+  { offset: 0, label: 'Heute' },
+  { offset: 1, label: 'Morgen' },
+  { offset: 7, label: 'In 1 Woche' },
+  { offset: 14, label: 'In 2 Wochen' },
+  { offset: 30, label: 'In 30 Tagen' },
+];
+
+/**
+ * C2 private challenge with friends; C4 `admin`: a Grow challenge for everybody from the admin
+ * dashboard (start up to 60 days ahead, no invitations, Grow Points fixed by duration).
+ */
+export default function ChallengeCreateScreen({ admin = false }) {
   const mountedRef = useMountedRef();
-  const { friends, loading, error: loadError, reload } = useFriendList();
+  const { friends, loading, error: loadError, reload } = useFriendList({ enabled: !admin });
   const [metric, setMetric] = useState('steps');
   const [goalType, setGoalType] = useState('daily');
   const [target, setTarget] = useState(() => defaultTarget('steps', 'daily'));
   const [days, setDays] = useState(7);
   const starts = useMemo(() => startOptions(), []);
   const [start, setStart] = useState('today');
+  const [startOffset, setStartOffset] = useState(1);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [ranking, setRanking] = useState(true);
@@ -94,12 +113,28 @@ export default function ChallengeCreateScreen() {
   const [min, max] = TARGET_RANGES[metric][goalType];
   const placeholder = suggestTitle({ metric, goalType, target, days });
   const startOption = starts.find((option) => option.key === start) ?? starts[0];
+  const adminStart = localDate(startOffset);
+  const rewardPoints = challengeRewardPoints(days);
 
   const handleCreate = useCallback(async () => {
     if (creating) return;
     setCreating(true);
     setError(null);
     try {
+      if (admin) {
+        await createAdminChallenge({
+          title: (title.trim() || placeholder).slice(0, 60),
+          description: description.trim(),
+          metric,
+          goalType,
+          target,
+          days,
+          startsOn: adminStart,
+          rankingEnabled: ranking,
+        });
+        if (mountedRef.current) router.back();
+        return;
+      }
       const challenge = await createChallenge({
         title: (title.trim() || placeholder).slice(0, 60),
         description: description.trim(),
@@ -113,15 +148,18 @@ export default function ChallengeCreateScreen() {
       });
       if (mountedRef.current) router.replace(`/community/challenge/${challenge.id}`);
     } catch (err) {
-      if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Challenge konnte nicht erstellt werden.'));
+      const message = admin && err?.code === 'CHALLENGE_START_INVALID'
+        ? `Der Start muss innerhalb der nächsten ${MAX_OFFICIAL_START_DELAY_DAYS} Tage liegen.`
+        : getCommunityErrorMessage(err, 'Challenge konnte nicht erstellt werden.');
+      if (mountedRef.current) setError(message);
     } finally {
       if (mountedRef.current) setCreating(false);
     }
-  }, [creating, days, description, goalType, metric, mountedRef, placeholder, ranking, selected, startOption, target, title]);
+  }, [admin, adminStart, creating, days, description, goalType, metric, mountedRef, placeholder, ranking, selected, startOption, target, title]);
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top']}>
-      <TitleBar title="Neue Challenge" onBack={() => router.back()} />
+      <TitleBar title={admin ? 'Grow-Challenge' : 'Neue Challenge'} onBack={() => router.back()} />
       <KeyboardAvoidingView style={communityStyles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={communityStyles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <SectionHeader title="Was zählt?" />
@@ -173,11 +211,29 @@ export default function ChallengeCreateScreen() {
             ))}
           </View>
           <Text style={styles.subLabel}>Start</Text>
-          <View style={styles.chips}>
-            {starts.map((option) => (
-              <Chip key={option.key} label={option.label} selected={option.key === start} onPress={() => setStart(option.key)} />
-            ))}
-          </View>
+          {admin ? (
+            <>
+              <View style={styles.stepper}>
+                <StepButton icon="remove" label="Früher" disabled={startOffset <= 0} onPress={() => setStartOffset((value) => Math.max(0, value - 1))} />
+                <View style={styles.stepValue}>
+                  <Text style={styles.startValue}>{weekdayLabel(adminStart)}, {formatShortDate(adminStart)}</Text>
+                  <Text style={styles.targetUnit}>{startOffset === 0 ? 'heute' : startOffset === 1 ? 'morgen' : `in ${startOffset} Tagen`}</Text>
+                </View>
+                <StepButton icon="add" label="Später" disabled={startOffset >= MAX_OFFICIAL_START_DELAY_DAYS} onPress={() => setStartOffset((value) => Math.min(MAX_OFFICIAL_START_DELAY_DAYS, value + 1))} />
+              </View>
+              <View style={styles.chips}>
+                {ADMIN_START_PRESETS.map((option) => (
+                  <Chip key={option.offset} label={option.label} selected={option.offset === startOffset} onPress={() => setStartOffset(option.offset)} />
+                ))}
+              </View>
+            </>
+          ) : (
+            <View style={styles.chips}>
+              {starts.map((option) => (
+                <Chip key={option.key} label={option.label} selected={option.key === start} onPress={() => setStart(option.key)} />
+              ))}
+            </View>
+          )}
 
           <SectionHeader title="Name" />
           <View style={styles.inputWrap}>
@@ -218,8 +274,18 @@ export default function ChallengeCreateScreen() {
             />
           </View>
 
-          <SectionHeader title="Freunde einladen" count={selected.size} />
-          {loading ? (
+          {admin ? (
+            <View style={styles.reward}>
+              <Ionicons name="trophy" size={s(22)} color={COLORS.gold} />
+              <View style={styles.switchText}>
+                <Text style={styles.rewardTitle}>{rewardPoints} Grow Points</Text>
+                <Text style={styles.switchHint}>Fest: 7 pro Tag für alle, die das Ziel schaffen. Keine Bonuspunkte für Plätze.</Text>
+              </View>
+            </View>
+          ) : null}
+
+          {admin ? null : <SectionHeader title="Freunde einladen" count={selected.size} />}
+          {admin ? null : loading ? (
             <ToolStateCard loading title="Freunde werden geladen" />
           ) : loadError ? (
             <ToolStateCard tone="error" icon="alert-circle-outline" title={loadError} actionLabel="Erneut versuchen" onAction={reload} />
@@ -231,10 +297,10 @@ export default function ChallengeCreateScreen() {
 
           <ErrorBanner message={error} onDismiss={() => setError(null)} />
           <Text style={styles.summary}>
-            {formatGoal({ metric, goalType, target })} · {days} Tage · Start {startOption.key === 'today' ? 'heute' : startOption.label}
+            {formatGoal({ metric, goalType, target })} · {days} Tage · Start {admin ? formatShortDate(adminStart) : startOption.key === 'today' ? 'heute' : startOption.label}
           </Text>
           <GoldButton
-            label={creating ? 'Wird erstellt …' : selected.size > 0 ? `Starten und ${selected.size} einladen` : 'Challenge starten'}
+            label={creating ? 'Wird erstellt …' : admin ? 'Grow-Challenge anlegen' : selected.size > 0 ? `Starten und ${selected.size} einladen` : 'Challenge starten'}
             icon="flag"
             onPress={handleCreate}
             busy={creating}
@@ -287,6 +353,12 @@ const styles = StyleSheet.create({
   switchText: { flex: 1 },
   switchLabel: { color: COLORS.textPrimary, fontSize: sf(15), fontWeight: '700' },
   switchHint: { color: COLORS.textDim, fontSize: sf(12.5), marginTop: sv(2) },
+  startValue: { color: COLORS.textPrimary, fontSize: sf(22), fontWeight: '900' },
+  reward: {
+    flexDirection: 'row', alignItems: 'center', gap: s(12), marginTop: sv(12),
+    padding: s(14), borderRadius: s(16), borderWidth: 1, borderColor: COLORS.goldBorder, backgroundColor: 'rgba(231,201,138,0.08)',
+  },
+  rewardTitle: { color: COLORS.softGold, fontSize: sf(16), fontWeight: '900' },
   summary: { color: COLORS.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(20) },
   create: { marginTop: sv(10) },
 });

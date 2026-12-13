@@ -63,5 +63,18 @@ test('formats challenge chat messages (C3)', () => {
   assert.equal(formatSystemEvent({ ...base, type: 'challenge_ended', completed_usernames: ['anna'] }, me), '🏁 „10k Woche“ ist vorbei. Geschafft: @anna.');
   assert.equal(formatSystemEvent({ ...base, type: 'challenge_ended', completed_usernames: [] }, me), '🏁 „10k Woche“ ist vorbei. Diesmal hat niemand das Ziel erreicht.');
   assert.equal(getSystemEventChallengeId({ ...base, type: 'challenge_goal' }), 'c1');
+});
+
+test('formats challenge results and cancellations (C4)', () => {
+  const base = { challenge_id: 'c1', challenge_title: '10k Woche' };
+  assert.equal(
+    formatSystemEvent({ ...base, type: 'challenge_ended', completed_usernames: ['anna'], podium: [{ username: 'anna', rank: 1 }, { username: 'ben', rank: 2 }, { username: 'carl', rank: 2 }] }, me),
+    '🏁 „10k Woche“ ist vorbei. Geschafft: @anna. 🥇 @anna · 🥈 @ben · 🥈 @carl',
+  );
+  assert.equal(formatSystemEvent({ ...base, type: 'challenge_ended', completed_usernames: [], podium: [] }, me), '🏁 „10k Woche“ ist vorbei. Diesmal hat niemand das Ziel erreicht.');
+  assert.equal(formatSystemEvent({ ...base, type: 'challenge_cancelled', actor_id: null }, me), 'Die Challenge „10k Woche“ wurde abgesagt.');
+  assert.equal(formatSystemEvent({ ...base, type: 'challenge_cancelled', actor_id: 'x', actor_username: 'anna' }, me), '@anna hat die Challenge „10k Woche“ abgesagt.');
+  assert.equal(formatSystemEvent({ ...base, type: 'challenge_cancelled', actor_id: me }, me), 'Du hast die Challenge „10k Woche“ abgesagt.');
+  assert.equal(getSystemEventChallengeId({ ...base, type: 'challenge_cancelled' }), 'c1');
   assert.equal(getSystemEventChallengeId({ type: 'renamed', challenge_id: 'c1' }), null);
 });

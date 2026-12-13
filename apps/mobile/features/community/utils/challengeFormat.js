@@ -121,6 +121,7 @@ function daysUntil(value, now = new Date()) {
 
 /** "Noch 5 Tage", "Letzter Tag", "Startet morgen", "Beendet". */
 export function formatTimeLeft(challenge, now = new Date()) {
+  if (challenge.status === 'cancelled') return 'Abgesagt';
   if (challenge.status === 'ended') return 'Beendet';
   if (challenge.status === 'upcoming') {
     const days = daysUntil(challenge.startsOn, now);
@@ -197,4 +198,56 @@ export function startOptions(now = new Date()) {
   const toMonday = ((8 - now.getDay()) % 7) || 7;
   if (toMonday > 1) options.push({ key: 'monday', label: `Montag, ${formatShortDate(localDate(toMonday, now))}`, offset: toMonday });
   return options.map((option) => ({ ...option, date: option.offset === 0 ? null : localDate(option.offset, now) }));
+}
+
+/** C4: Grow challenges give a fixed 7 Grow Points per day (same rule as the backend). */
+export const GROW_POINTS_PER_DAY = 7;
+export const MAX_OFFICIAL_START_DELAY_DAYS = 60;
+
+export function challengeRewardPoints(days) {
+  const count = Math.round(Number(days));
+  return Number.isFinite(count) && count > 0 ? count * GROW_POINTS_PER_DAY : 0;
+}
+
+export const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' };
+
+/** C4: "Platz 2" with a medal for 1–3, or null without ranking/result. */
+export function formatPlace(rank) {
+  const place = Number(rank);
+  if (!Number.isInteger(place) || place < 1) return null;
+  return MEDALS[place] ? `${MEDALS[place]} Platz ${place}` : `Platz ${place}`;
+}
+
+/** C4: status line of a done card: "Geschafft · 🥈 Platz 2 · +49 Punkte" (short, fits one line). */
+export function formatDoneLine(challenge) {
+  if (challenge.status === 'cancelled') return 'Abgesagt';
+  if (challenge.myStatus === 'left') return 'Verlassen';
+  const parts = [challenge.myProgress?.completed ? 'Geschafft' : 'Nicht geschafft'];
+  const place = challenge.rankingEnabled && challenge.participantCount > 1 ? formatPlace(challenge.myRank) : null;
+  if (place) parts.push(place);
+  if (challenge.myRewardPoints > 0) parts.push(`+${formatNumber(challenge.myRewardPoints)} Punkte`);
+  return parts.join(' · ');
+}
+
+/**
+ * C4: result card on an ended challenge. Before the results are booked (the morning after),
+ * place and points come from the live ranking and "pending" is true.
+ */
+export function getChallengeResult(challenge) {
+  if (challenge.status !== 'ended' || challenge.myStatus !== 'joined' || !challenge.myProgress) return null;
+  const completed = challenge.myProgress.completed;
+  const booked = challenge.myRewardPoints !== null && challenge.myRewardPoints !== undefined;
+  const liveRank = challenge.participants?.find((entry) => entry.isMe)?.rank ?? null;
+  const rank = challenge.rankingEnabled ? challenge.myRank ?? liveRank : null;
+  const people = challenge.participants?.length || challenge.participantCount;
+  let points = 0;
+  if (booked) points = challenge.myRewardPoints;
+  else if (completed && challenge.kind === 'official') points = challenge.rewardPoints;
+  return {
+    completed,
+    title: completed ? 'Geschafft 🏆' : 'Diesmal nicht',
+    place: rank && people > 1 ? `${formatPlace(rank)} von ${formatNumber(people)}` : null,
+    points,
+    pending: !booked && points > 0,
+  };
 }

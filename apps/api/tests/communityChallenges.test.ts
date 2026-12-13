@@ -4,20 +4,22 @@ import type { AuthTokenVerifier } from '../src/auth/types.js';
 import { buildHistory, computeProgress, rankEntries } from '../src/modules/community/challengeProgress.js';
 import type { ChallengeRepository, ChallengeRow } from '../src/modules/community/challengeRepository.js';
 import { createChallengeService } from '../src/modules/community/challengeService.js';
-import { summaryOf } from '../src/modules/community/challengeTicker.js';
-import { reminderText } from '../src/modules/community/challengeText.js';
+import { podiumOf, summaryOf } from '../src/modules/community/challengeTicker.js';
+import { reminderText, resultText } from '../src/modules/community/challengeText.js';
+import { challengeRewardPoints } from '../src/modules/growPoints/growPointRules.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const challengeId = '22222222-2222-4222-8222-222222222222';
 const conversationId = '33333333-3333-4333-8333-333333333333';
-const verify: AuthTokenVerifier = async (token) => (token === 'me' ? me : null);
+const verify: AuthTokenVerifier = async (token) => (token === 'me' ? me : token === 'admin' ? { id: '99999999-9999-4999-8999-999999999999', email: null, role: 'authenticated' } : null);
 const headers = { authorization: 'Bearer me' };
 
 const row = (overrides: Partial<ChallengeRow> = {}): ChallengeRow => ({
   id: challengeId, kind: 'private', creator_id: me.id, creator_username: 'me', creator_avatar_path: null,
   title: 'Laufen', description: '', metric: 'steps', goal_type: 'daily', target: 8000,
   starts_on: '2026-12-10', ends_on: '2026-12-16', today: '2026-12-12', ranking_enabled: true, conversation_id: null,
-  participant_count: 1, my_status: 'joined', my_joined_on: '2026-12-10', ...overrides,
+  participant_count: 1, my_status: 'joined', my_joined_on: '2026-12-10',
+  cancelled_at: null, cancel_reason: null, my_final_rank: null, my_reward_points: null, ...overrides,
 });
 
 function repository(overrides: Partial<ChallengeRepository> = {}): ChallengeRepository {
@@ -46,6 +48,14 @@ function repository(overrides: Partial<ChallengeRepository> = {}): ChallengeRepo
     claimGoal: vi.fn(async () => true),
     claimReminders: vi.fn(async () => []),
     addSystemMessage: vi.fn(async () => 'message-1'),
+    listForResults: vi.fn(async () => []),
+    claimResults: vi.fn(async () => true),
+    saveResult: vi.fn(async () => undefined),
+    listNotifyIds: vi.fn(async () => []),
+    cancel: vi.fn(async () => ({ id: challengeId, kind: 'private' as const, title: 'Laufen', conversation_id: null })),
+    listOfficial: vi.fn(async () => []),
+    createOfficial: vi.fn(async () => challengeId),
+    updateOfficial: vi.fn(async () => true),
     ...overrides,
   };
 }
@@ -55,9 +65,11 @@ function app(repo = repository(), communityEnabled = true) {
     authTokenVerifier: verify,
     communityEnabled,
     rateLimit: { disabled: true },
-    challengeService: createChallengeService(repo, async () => new Map()),
+    challengeService: createChallengeService(repo, async () => new Map(), null, () => undefined, async (id) => (id === adminId ? 'admin' : 'user')),
   });
 }
+
+const adminId = '99999999-9999-4999-8999-999999999999';
 
 describe('challenge progress (C1)', () => {
   const base = { target: 8000, startsOn: '2026-12-10', endsOn: '2026-12-16', joinedOn: '2026-12-10' };
@@ -171,12 +183,68 @@ describe('challenge chat and texts (C3)', () => {
     expect(reminderText('training_sessions', 1, 'Fit')).toBe('Dir fehlen heute noch 1 Training für „Fit“.');
     const progress = (today: number, total: number, percent: number) => ({ today, total, days_met: 0, required_days: 7, percent, completed: false, missed: false });
     const entries = [
-      { person: { user_id: 'a', username: 'anna', joined_on: '2026-12-10', goal_announced: false }, progress: progress(9000, 30000, 0.6) },
-      { person: { user_id: 'b', username: 'ben', joined_on: '2026-12-10', goal_announced: false }, progress: progress(4000, 45000, 0.9) },
+      { person: { user_id: 'a', username: 'anna', joined_on: '2026-12-10', goal_announced: false }, progress: progress(9000, 30000, 0.6), cappedDays: 0 },
+      { person: { user_id: 'b', username: 'ben', joined_on: '2026-12-10', goal_announced: false }, progress: progress(4000, 45000, 0.9), cappedDays: 0 },
     ];
     expect(summaryOf({ goal_type: 'daily', target: 8000, today: '2026-12-13' }, entries)).toEqual({ day: '2026-12-13', met_usernames: ['anna'], open_count: 1 });
     expect(summaryOf({ goal_type: 'total', target: 50000, today: '2026-12-13' }, entries)).toEqual({
       day: '2026-12-13', standings: [{ username: 'ben', percent: 90 }, { username: 'anna', percent: 60 }], people: 2,
     });
+  });
+});
+
+describe('challenge results, cancel and admin (C4)', () => {
+  const progress = (total: number, completed: boolean) => ({ today: 0, total, days_met: 0, required_days: 7, percent: 0, completed, missed: false });
+  const entry = (username: string, total: number) => ({
+    person: { user_id: username, username, joined_on: '2026-12-10', goal_announced: false }, progress: progress(total, false), cappedDays: 0,
+  });
+
+  it('fixes Grow Points by duration and writes the result push', () => {
+    expect([3, 7, 30].map(challengeRewardPoints)).toEqual([21, 49, 210]);
+    expect(resultText({ completed: true, rank: 1, points: 49, people: 4 })).toBe('Du hast es geschafft! 🏆 Platz 1 von 4. +49 Grow Points');
+    expect(resultText({ completed: true, rank: null, points: 0, people: 1 })).toBe('Du hast es geschafft! 🏆');
+    expect(resultText({ completed: false, rank: 3, points: 0, people: 3 })).toBe('Diesmal hat es nicht ganz gereicht. Platz 3 von 3. Beim nächsten Mal!');
+  });
+
+  it('names places 1–3 for the end message, shares tied places and stays empty without ranking', () => {
+    const entries = [entry('anna', 100), entry('ben', 300), entry('carl', 300), entry('dora', 50)];
+    expect(podiumOf(entries, { goal_type: 'total', ranking_enabled: true })).toEqual([
+      { username: 'ben', rank: 1 }, { username: 'carl', rank: 1 }, { username: 'anna', rank: 3 },
+    ]);
+    expect(podiumOf(entries, { goal_type: 'total', ranking_enabled: false })).toEqual([]);
+  });
+
+  it('cancels before the start only for the creator', async () => {
+    const upcoming = repository({ get: vi.fn(async () => row({ starts_on: '2026-12-14', ends_on: '2026-12-20' })) });
+    const response = await app(upcoming).inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/cancel`, headers });
+    expect(response.statusCode).toBe(204);
+    expect(upcoming.cancel).toHaveBeenCalledWith(challengeId, { by: me.id, reason: 'creator', beforeStartOnly: true, kind: 'private' });
+
+    const running = await app().inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/cancel`, headers });
+    expect(running.statusCode).toBe(409);
+    expect(running.json().error.code).toBe('CHALLENGE_ALREADY_STARTED');
+
+    const foreign = repository({ get: vi.fn(async () => row({ creator_id: adminId, starts_on: '2026-12-14', ends_on: '2026-12-20' })) });
+    const refused = await app(foreign).inject({ method: 'POST', url: `/v1/community/challenges/${challengeId}/cancel`, headers });
+    expect(refused.statusCode).toBe(403);
+    expect(foreign.cancel).not.toHaveBeenCalled();
+  });
+
+  it('admin routes need the admin role and take no points from the request', async () => {
+    const repo = repository({ get: vi.fn(async () => row({ kind: 'official', creator_id: null, starts_on: '2026-12-20', ends_on: '2026-12-26' })) });
+    const body = { title: 'Grow', metric: 'steps', goal_type: 'daily', target: 8000, days: 7, starts_on: '2026-12-20' };
+    for (const [method, url] of [['GET', '/v1/admin/community/challenges'], ['POST', '/v1/admin/community/challenges'], ['PATCH', `/v1/admin/community/challenges/${challengeId}`], ['POST', `/v1/admin/community/challenges/${challengeId}/cancel`]] as const) {
+      const response = await app(repo).inject({ method, url, headers, payload: method === 'GET' ? undefined : body });
+      expect(response.statusCode).toBe(403);
+    }
+    expect(repo.createOfficial).not.toHaveBeenCalled();
+
+    const adminHeaders = { authorization: 'Bearer admin' };
+    const created = await app(repo).inject({ method: 'POST', url: '/v1/admin/community/challenges', headers: adminHeaders, payload: body });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().challenge.reward_points).toBe(49);
+    expect(repo.createOfficial).toHaveBeenCalledWith(expect.objectContaining({ startsOn: '2026-12-20', endsOn: '2026-12-26' }));
+    const withPoints = await app(repo).inject({ method: 'POST', url: '/v1/admin/community/challenges', headers: adminHeaders, payload: { ...body, reward_points: 999 } });
+    expect(withPoints.statusCode).toBe(400);
   });
 });

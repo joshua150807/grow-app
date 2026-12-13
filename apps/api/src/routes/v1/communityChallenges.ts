@@ -43,6 +43,11 @@ export const communityChallengeRoutes: FastifyPluginAsync<CommunityChallengeRout
     return reply.code(204).send();
   });
 
+  app.post('/community/challenges/:id/cancel', { preHandler: membership }, async (request, reply) => {
+    await getService().cancel(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
   app.post('/community/challenges/:id/invite', { preHandler: limited('community.challenges.invite', 30, HOUR) }, async (request) => (
     getService().invite(request.auth.user!, request.params, request.body)
   ));

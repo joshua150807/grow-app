@@ -29,7 +29,14 @@ export type ChallengeRow = {
   participant_count: number;
   my_status: ParticipantStatus | null;
   my_joined_on: string | null;
+  /** C4 */
+  cancelled_at: string | null;
+  cancel_reason: CancelReason | null;
+  my_final_rank: number | null;
+  my_reward_points: number | null;
 };
+
+export type CancelReason = 'creator' | 'admin' | 'report';
 
 export type ParticipantRow = {
   user_id: string;
@@ -59,6 +66,7 @@ export type TickChallengeRow = {
   start_announced: boolean;
   end_announced: boolean;
   summary_on: string | null;
+  ranking_enabled?: boolean;
 };
 
 export type TickParticipantRow = {
@@ -69,6 +77,13 @@ export type TickParticipantRow = {
 };
 
 export type SystemEventExtra = Record<string, unknown>;
+
+/** C4: a finished challenge whose results (places, Grow Points, pushes) are not booked yet. */
+export type ResultChallengeRow = TickChallengeRow & { ranking_enabled: boolean; days_total: number };
+
+export type CreateOfficialInput = Omit<CreateChallengeInput, 'creatorId' | 'timeZone'>;
+
+export type CancelledChallenge = { id: string; kind: 'official' | 'private'; title: string; conversation_id: string | null };
 
 export type CreateChallengeInput = {
   creatorId: string;
@@ -119,6 +134,18 @@ export type ChallengeRepository = {
   /** Marks today's reminder for every joined participant not reminded yet and returns them. */
   claimReminders(challengeId: string, day: string): Promise<string[]>;
   addSystemMessage(conversationId: string, type: string, actorId: string | null, extra: SystemEventExtra): Promise<string>;
+  /** C4: ended, not cancelled, results not booked, from 8:00 the morning after (challenge zone). */
+  listForResults(limit: number, fromHour: number): Promise<ResultChallengeRow[]>;
+  claimResults(challengeId: string): Promise<boolean>;
+  saveResult(challengeId: string, userId: string, result: { rank: number | null; completed: boolean; points: number }): Promise<void>;
+  /** People to tell about a cancellation: invited or joined, except the one who cancelled. */
+  listNotifyIds(challengeId: string, exceptUserId: string | null): Promise<string[]>;
+  /** Cancels once; `beforeStartOnly` for creators. Returns null when nothing changed. */
+  cancel(challengeId: string, input: { by: string; reason: CancelReason; beforeStartOnly: boolean; kind?: 'official' | 'private' }): Promise<CancelledChallenge | null>;
+  listOfficial(viewerId: string, limit: number): Promise<ChallengeRow[]>;
+  createOfficial(input: CreateOfficialInput): Promise<string>;
+  /** Title/description of a Grow challenge that has not started yet. */
+  updateOfficial(challengeId: string, input: { title?: string; description?: string }): Promise<boolean>;
 };
 
 const CHALLENGE_SELECT = `
@@ -141,7 +168,11 @@ const CHALLENGE_SELECT = `
     (select count(*)::int from public.community_challenge_participants as p
       where p.challenge_id = c.id and p.status = 'joined') as participant_count,
     me.status as my_status,
-    (me.joined_at at time zone c.time_zone)::date::text as my_joined_on
+    (me.joined_at at time zone c.time_zone)::date::text as my_joined_on,
+    c.cancelled_at::text as cancelled_at,
+    c.cancel_reason,
+    me.final_rank as my_final_rank,
+    me.reward_points as my_reward_points
   from public.community_challenges as c
   left join public.profiles as creator on creator.id = c.creator_id
   left join public.community_challenge_participants as me on me.challenge_id = c.id and me.user_id = $1
@@ -384,7 +415,7 @@ export function createChallengeRepository(db: Pick<pg.Pool, 'query' | 'connect'>
 
     async listForTick(limit) {
       const result = await pool().query<TickChallengeRow>(
-        `select c.id, c.kind, c.title, c.metric, c.goal_type, c.target,
+        `select c.id, c.kind, c.title, c.metric, c.goal_type, c.target, c.ranking_enabled,
                 c.starts_on::text as starts_on, c.ends_on::text as ends_on,
                 (now() at time zone c.time_zone)::date::text as today,
                 extract(hour from now() at time zone c.time_zone)::int as local_hour,
@@ -473,6 +504,98 @@ export function createChallengeRepository(db: Pick<pg.Pool, 'query' | 'connect'>
         [conversationId, type, actorId, JSON.stringify(extra)],
       );
       return result.rows[0]!.id;
+    },
+    async listForResults(limit, fromHour) {
+      const result = await pool().query<ResultChallengeRow>(
+        `select c.id, c.kind, c.title, c.metric, c.goal_type, c.target, c.ranking_enabled,
+                c.starts_on::text as starts_on, c.ends_on::text as ends_on,
+                (c.ends_on - c.starts_on + 1) as days_total,
+                (now() at time zone c.time_zone)::date::text as today,
+                extract(hour from now() at time zone c.time_zone)::int as local_hour,
+                (c.created_at at time zone c.time_zone)::date::text as created_on,
+                c.conversation_id,
+                c.start_announced_at is not null as start_announced,
+                c.end_announced_at is not null as end_announced,
+                c.summary_on::text as summary_on
+         from public.community_challenges as c
+         where c.cancelled_at is null and c.results_at is null
+           and c.ends_on < (now() at time zone c.time_zone)::date
+           and c.ends_on >= (now() at time zone c.time_zone)::date - 7
+           and extract(hour from now() at time zone c.time_zone) >= $2
+         order by c.ends_on
+         limit $1`,
+        [limit, fromHour],
+      );
+      return result.rows;
+    },
+
+    async claimResults(challengeId) {
+      const result = await pool().query(
+        'update public.community_challenges set results_at = now() where id = $1 and results_at is null and cancelled_at is null',
+        [challengeId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async saveResult(challengeId, userId, input) {
+      await pool().query(
+        `update public.community_challenge_participants
+         set final_rank = $3, completed = $4, reward_points = $5, updated_at = now()
+         where challenge_id = $1 and user_id = $2`,
+        [challengeId, userId, input.rank, input.completed, input.points],
+      );
+    },
+
+    async listNotifyIds(challengeId, exceptUserId) {
+      const result = await pool().query<{ user_id: string }>(
+        `select user_id from public.community_challenge_participants
+         where challenge_id = $1 and status in ('invited', 'joined') and ($2::uuid is null or user_id <> $2::uuid)`,
+        [challengeId, exceptUserId],
+      );
+      return result.rows.map((row) => row.user_id);
+    },
+
+    async cancel(challengeId, input) {
+      const result = await pool().query<CancelledChallenge>(
+        `update public.community_challenges as c
+         set cancelled_at = now(), cancelled_by = $2, cancel_reason = $3
+         where c.id = $1 and c.cancelled_at is null
+           and ($4::boolean is false or c.starts_on > (now() at time zone c.time_zone)::date)
+           and ($5::text is null or c.kind = $5::text)
+         returning c.id, c.kind, c.title, c.conversation_id`,
+        [challengeId, input.by, input.reason, input.beforeStartOnly, input.kind ?? null],
+      );
+      return result.rows[0] ?? null;
+    },
+
+    async listOfficial(viewerId, limit) {
+      const result = await pool().query<ChallengeRow>(
+        `${CHALLENGE_SELECT} where c.kind = 'official' order by (c.cancelled_at is null) desc, c.ends_on desc limit $2`,
+        [viewerId, limit],
+      );
+      return result.rows;
+    },
+
+    async createOfficial(input) {
+      const result = await pool().query<{ id: string }>(
+        `insert into public.community_challenges
+           (kind, creator_id, title, description, metric, goal_type, target, starts_on, ends_on, time_zone, ranking_enabled)
+         values ('official', null, $1, $2, $3, $4, $5, $6::date, $7::date, 'Europe/Berlin', $8)
+         returning id`,
+        [input.title, input.description, input.metric, input.goalType, input.target, input.startsOn, input.endsOn, input.rankingEnabled],
+      );
+      return result.rows[0]!.id;
+    },
+
+    async updateOfficial(challengeId, input) {
+      const result = await pool().query(
+        `update public.community_challenges as c
+         set title = coalesce($2, c.title), description = coalesce($3, c.description)
+         where c.id = $1 and c.kind = 'official' and c.cancelled_at is null
+           and c.starts_on > (now() at time zone c.time_zone)::date`,
+        [challengeId, input.title ?? null, input.description ?? null],
+      );
+      return (result.rowCount ?? 0) > 0;
     },
   };
 }

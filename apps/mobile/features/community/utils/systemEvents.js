@@ -60,11 +60,26 @@ export function formatSystemEvent(event, currentUserId) {
     case 'challenge_ended': {
       const done = Array.isArray(event.completed_usernames) ? event.completed_usernames : [];
       const result = done.length ? `Geschafft: ${joinNames(done)}.` : 'Diesmal hat niemand das Ziel erreicht.';
-      return `🏁 „${challengeTitle(event)}“ ist vorbei. ${result}`;
+      const podium = formatPodium(event.podium);
+      return `🏁 „${challengeTitle(event)}“ ist vorbei. ${result}${podium ? ` ${podium}` : ''}`;
     }
+    case 'challenge_cancelled':
+      if (!event.actor_id) return `Die Challenge „${challengeTitle(event)}“ wurde abgesagt.`;
+      return isMe ? `Du hast die Challenge „${challengeTitle(event)}“ abgesagt.` : `${actor} hat die Challenge „${challengeTitle(event)}“ abgesagt.`;
     default:
       return 'Gruppe aktualisiert';
   }
+}
+
+const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' };
+
+/** C4: "🥇 @anna · 🥈 @ben · 🥉 @carl" (tied places share a medal). */
+function formatPodium(podium) {
+  if (!Array.isArray(podium)) return '';
+  return podium
+    .filter((entry) => entry && typeof entry.username === 'string' && MEDALS[entry.rank])
+    .map((entry) => `${MEDALS[entry.rank]} ${name(entry.username)}`)
+    .join(' · ');
 }
 
 function challengeTitle(event) {

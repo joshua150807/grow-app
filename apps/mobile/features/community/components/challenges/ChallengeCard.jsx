@@ -8,6 +8,7 @@ import GlowCard from '../ui/GlowCard';
 import GoldButton from '../ui/GoldButton';
 import ProgressRing from './ProgressRing';
 import {
+  formatDoneLine,
   formatGoal,
   formatNumber,
   formatPeriod,
@@ -23,6 +24,17 @@ export function KindBadge({ challenge }) {
     <View style={[styles.badge, official && styles.badgeOfficial]}>
       <Ionicons name={official ? 'sparkles' : 'lock-closed'} size={s(10)} color={official ? '#1A1206' : COLORS.softGold} />
       <Text style={[styles.badgeText, official && styles.badgeTextOfficial]}>{official ? 'GROW' : 'PRIVAT'}</Text>
+    </View>
+  );
+}
+
+/** C4: fixed Grow Points of a Grow challenge. */
+export function PointsPill({ challenge, style }) {
+  if (challenge.kind !== 'official' || !(challenge.rewardPoints > 0)) return null;
+  return (
+    <View style={[styles.points, style]} accessibilityLabel={`${challenge.rewardPoints} Grow Points`}>
+      <Ionicons name="trophy" size={s(11)} color={COLORS.gold} />
+      <Text style={styles.pointsText}>{formatNumber(challenge.rewardPoints)} Grow Points</Text>
     </View>
   );
 }
@@ -108,7 +120,10 @@ function DiscoverCard({ challenge, onPress, onJoin, busy }) {
           <Ionicons name={metric.icon} size={s(24)} color={COLORS.gold} />
         </View>
         <View style={styles.body}>
-          <KindBadge challenge={challenge} />
+          <View style={styles.titleRow}>
+            <KindBadge challenge={challenge} />
+            <PointsPill challenge={challenge} />
+          </View>
           <Text style={[styles.title, styles.titleSpaced]} numberOfLines={1}>{challenge.title}</Text>
           <Text style={styles.line} numberOfLines={1}>{formatGoal(challenge)}</Text>
         </View>
@@ -124,21 +139,20 @@ function DiscoverCard({ challenge, onPress, onJoin, busy }) {
 /** Finished challenge in the "Abgeschlossen" list. */
 function DoneCard({ challenge, onPress }) {
   const progress = challenge.myProgress;
-  const done = progress?.completed === true;
+  const cancelled = challenge.status === 'cancelled';
+  const done = !cancelled && progress?.completed === true;
   return (
     <GlowCard onPress={onPress} variant="plain" glow={false} seed={challenge.id} style={styles.card} contentStyle={styles.row} accessibilityRole="button" accessibilityLabel={`Challenge ${challenge.title}`}>
       <ProgressRing percent={progress?.percent ?? 0} done={done} dim={!done} size={s(52)} stroke={s(5)}>
-        <Ionicons name={done ? 'trophy' : 'flag-outline'} size={s(18)} color={done ? COLORS.closeFriends : COLORS.mutedGold} />
+        <Ionicons name={done ? 'trophy' : cancelled ? 'close' : 'flag-outline'} size={s(18)} color={done ? COLORS.closeFriends : COLORS.mutedGold} />
       </ProgressRing>
       <View style={styles.body}>
         <View style={styles.titleRow}>
           <KindBadge challenge={challenge} />
           <Text style={styles.title} numberOfLines={1}>{challenge.title}</Text>
         </View>
-        <Text style={styles.line} numberOfLines={1}>{formatGoal(challenge)}</Text>
-        <Text style={[styles.meta, done && styles.state]} numberOfLines={1}>
-          {challenge.myStatus === 'left' ? 'Verlassen' : done ? 'Geschafft' : 'Nicht geschafft'} · {formatPeriod(challenge)}
-        </Text>
+        <Text style={styles.line} numberOfLines={1}>{formatGoal(challenge)} · {formatPeriod(challenge)}</Text>
+        <Text style={[styles.meta, done && styles.state]} numberOfLines={1}>{formatDoneLine(challenge)}</Text>
       </View>
       <Ionicons name="chevron-forward" size={s(18)} color={COLORS.mutedGold} />
     </GlowCard>
@@ -172,6 +186,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(6), paddingVertical: sv(2), borderRadius: s(6),
     borderWidth: 1, borderColor: COLORS.goldBorder, backgroundColor: 'rgba(231,201,138,0.06)',
   },
+  points: {
+    flexDirection: 'row', alignItems: 'center', gap: s(4), paddingHorizontal: s(7), paddingVertical: sv(2),
+    borderRadius: s(6), backgroundColor: 'rgba(231,201,138,0.10)',
+  },
+  pointsText: { color: COLORS.softGold, fontSize: sf(11), fontWeight: '800' },
   badgeOfficial: { backgroundColor: COLORS.gold, borderColor: COLORS.gold },
   badgeText: { color: COLORS.softGold, fontSize: sf(9.5), fontWeight: '900', letterSpacing: 0.8 },
   badgeTextOfficial: { color: '#1A1206' },

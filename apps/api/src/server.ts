@@ -1,7 +1,7 @@
 import { buildApp } from './app.js';
 import { config } from './config/index.js';
 import { closeDb } from './db/client.js';
-import { createChallengeTicker } from './modules/community/challengeTicker.js';
+import { createChallengePointsGranter, createChallengeTicker } from './modules/community/challengeTicker.js';
 import { createScheduledMessageDispatcher } from './modules/community/scheduledMessageService.js';
 
 const app = buildApp();
@@ -27,6 +27,7 @@ if (config.COMMUNITY_ENABLED) {
   const challengeTicker = createChallengeTicker({
     notifier: app.communityNotifier,
     log: (context, message) => app.log.warn(context, message),
+    points: createChallengePointsGranter(),
   });
   challengeTimer = setInterval(() => {
     challengeTicker.tick().catch((error) => app.log.error({ error }, 'community_challenge_tick_failed'));

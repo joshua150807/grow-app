@@ -35,6 +35,7 @@ import { communityPresenceRoutes } from './communityPresence.js';
 import { communityNoteRoutes } from './communityNotes.js';
 import { communityPeopleRoutes } from './communityPeople.js';
 import { communityChallengeRoutes } from './communityChallenges.js';
+import { adminCommunityChallengeRoutes } from './adminCommunityChallenges.js';
 import type { ChallengeService } from '../../modules/community/challengeService.js';
 import type { PeopleService } from '../../modules/community/peopleService.js';
 import type { PresenceService } from '../../modules/community/presenceService.js';
@@ -159,6 +160,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     postService: options.postService,
     storyService: options.storyService,
     noteService: options.noteService,
+    challengeService: options.challengeService,
   });
   await app.register(communityPushRoutes, {
     pushTokenService: options.pushTokenService,
@@ -178,6 +180,9 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(socialActivityRoutes, {
     activityService: options.activityService,
+  });
+  await app.register(adminCommunityChallengeRoutes, {
+    challengeService: options.challengeService,
   });
   await app.register(adminSocialModerationRoutes, {
     mediaUploadService: options.mediaUploadService,

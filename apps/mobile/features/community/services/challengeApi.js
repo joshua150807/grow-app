@@ -53,3 +53,8 @@ export function declineChallenge(id) {
 export function inviteToChallenge(id, userIds) {
   return requestApiV1(path(id, 'invite'), { method: 'POST', body: { user_ids: userIds } }, normalizeInviteResult);
 }
+
+/** C4: the creator cancels an own challenge before it starts. */
+export function cancelChallenge(id) {
+  return requestApiV1(path(id, 'cancel'), { method: 'POST' }, ignore);
+}

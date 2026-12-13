@@ -4,7 +4,8 @@ import { CommunityResponseError, normalizeUserSummary } from './communityNormali
 const KINDS = new Set(['official', 'private']);
 const METRICS = new Set(['steps', 'deep_work_minutes', 'training_sessions']);
 const GOAL_TYPES = new Set(['daily', 'total']);
-const STATUSES = new Set(['upcoming', 'running', 'ended']);
+const STATUSES = new Set(['upcoming', 'running', 'ended', 'cancelled']);
+const CANCEL_REASONS = new Set(['creator', 'admin', 'report']);
 const MY_STATUSES = new Set(['invited', 'joined', 'declined', 'left']);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -59,6 +60,11 @@ export function normalizeChallenge(raw) {
     myStatus: MY_STATUSES.has(raw.my_status) ? raw.my_status : null,
     myProgress: normalizeChallengeProgress(raw.my_progress),
     conversationId: typeof raw.conversation_id === 'string' ? raw.conversation_id : null,
+    // C4: fixed Grow Points of Grow challenges, cancellation and the final result.
+    rewardPoints: count(raw.reward_points),
+    cancelReason: CANCEL_REASONS.has(raw.cancel_reason) ? raw.cancel_reason : null,
+    myRank: count(raw.my_rank) || null,
+    myRewardPoints: raw.my_reward_points === null || raw.my_reward_points === undefined ? null : count(raw.my_reward_points),
   };
 }
 

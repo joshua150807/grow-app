@@ -69,3 +69,19 @@ test('invite result counts invited people (C2)', () => {
   assert.deepEqual(normalizers.normalizeInviteResult({ invited: 2 }), { invited: 2 });
   assert.deepEqual(normalizers.normalizeInviteResult(null), { invited: 0 });
 });
+
+test('C4: reward points, cancellation and the booked result', () => {
+  const challenge = normalizers.normalizeChallenge({
+    ...RAW, kind: 'official', status: 'cancelled', reward_points: 49, cancel_reason: 'admin', my_rank: 2, my_reward_points: 0,
+  });
+  assert.equal(challenge.status, 'cancelled');
+  assert.equal(challenge.rewardPoints, 49);
+  assert.equal(challenge.cancelReason, 'admin');
+  assert.equal(challenge.myRank, 2);
+  assert.equal(challenge.myRewardPoints, 0);
+  const old = normalizers.normalizeChallenge(RAW);
+  assert.equal(old.rewardPoints, 0);
+  assert.equal(old.cancelReason, null);
+  assert.equal(old.myRank, null);
+  assert.equal(old.myRewardPoints, null);
+});

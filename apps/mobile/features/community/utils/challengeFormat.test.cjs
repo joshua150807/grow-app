@@ -86,3 +86,30 @@ test('start options skip a duplicate Monday (C2)', () => {
   assert.deepEqual(wednesday.map((option) => option.date), [null, '2026-12-17', '2026-12-21']);
   assert.equal(wednesday[2].label, 'Montag, 21.12.');
 });
+
+test('C4: fixed Grow Points, places with medals and the done line', () => {
+  assert.deepEqual([3, 7, 30, 0].map(format.challengeRewardPoints), [21, 49, 210, 0]);
+  assert.equal(format.formatPlace(1), '🥇 Platz 1');
+  assert.equal(format.formatPlace(4), 'Platz 4');
+  assert.equal(format.formatPlace(null), null);
+  const done = { ...base, status: 'ended', rankingEnabled: true, participantCount: 5, myStatus: 'joined', myProgress: { completed: true } };
+  assert.equal(format.formatDoneLine({ ...done, myRank: 2, myRewardPoints: 49 }), 'Geschafft · 🥈 Platz 2 · +49 Punkte');
+  assert.equal(format.formatDoneLine({ ...done, myProgress: { completed: false }, myRank: 4, myRewardPoints: 0 }), 'Nicht geschafft · Platz 4');
+  assert.equal(format.formatDoneLine({ ...done, rankingEnabled: false, myRank: 1, myRewardPoints: null }), 'Geschafft');
+  assert.equal(format.formatDoneLine({ ...done, status: 'cancelled' }), 'Abgesagt');
+  assert.equal(format.formatDoneLine({ ...done, myStatus: 'left' }), 'Verlassen');
+  assert.equal(format.formatTimeLeft({ ...base, status: 'cancelled' }), 'Abgesagt');
+});
+
+test('C4: result card uses booked results, else the live ranking with pending points', () => {
+  const ended = {
+    ...base, kind: 'official', status: 'ended', rankingEnabled: true, participantCount: 3, rewardPoints: 49,
+    myStatus: 'joined', myProgress: { completed: true }, myRank: null, myRewardPoints: null,
+    participants: [{ isMe: false, rank: 1 }, { isMe: true, rank: 2 }, { isMe: false, rank: 3 }],
+  };
+  assert.deepEqual(format.getChallengeResult(ended), { completed: true, title: 'Geschafft 🏆', place: '🥈 Platz 2 von 3', points: 49, pending: true });
+  assert.deepEqual(format.getChallengeResult({ ...ended, myRank: 1, myRewardPoints: 0 }), { completed: true, title: 'Geschafft 🏆', place: '🥇 Platz 1 von 3', points: 0, pending: false });
+  assert.deepEqual(format.getChallengeResult({ ...ended, kind: 'private', myProgress: { completed: false } }), { completed: false, title: 'Diesmal nicht', place: '🥈 Platz 2 von 3', points: 0, pending: false });
+  assert.equal(format.getChallengeResult({ ...ended, status: 'running' }), null);
+  assert.equal(format.getChallengeResult({ ...ended, myStatus: 'left' }), null);
+});

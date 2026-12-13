@@ -9,17 +9,25 @@ import {
   type ChallengeGoalType,
   type ChallengeMetric,
   type ChallengeRepository,
+  type CancelReason,
+  type CancelledChallenge,
   type ChallengeRow,
   type DailyValueRow,
   type ParticipantStatus,
 } from './challengeRepository.js';
 import type { CommunityNotifier } from './communityNotifier.js';
 import { throwCommunityDbError } from './communityErrors.js';
+import { challengeRewardPoints } from '../growPoints/growPointRules.js';
 import { uuidParamsSchema, uuidSchema } from './communitySchemas.js';
+import { requireAdminOrCeoFromProfile } from '../../auth/permissions.js';
+import { createProfileRoleLookup, type ProfileRoleLookup } from '../../auth/profileRoleRepository.js';
 
 export const CHALLENGE_LIST_LIMIT = 50;
 export const MAX_OPEN_CREATED_CHALLENGES = 10;
 export const MAX_START_DELAY_DAYS = 14;
+/** C4: Grow challenges can be planned further ahead. */
+export const MAX_OFFICIAL_START_DELAY_DAYS = 60;
+export const OFFICIAL_TIME_ZONE = 'Europe/Berlin';
 
 /** Allowed targets per metric and goal type (inclusive). */
 export const TARGET_RANGES: Record<ChallengeMetric, Record<ChallengeGoalType, [number, number]>> = {
@@ -50,6 +58,28 @@ export const createChallengeSchema = z.object({
   }
 });
 
+/** C4: Grow challenge from the admin dashboard; no invites, start required, points are fixed by duration. */
+export const createOfficialChallengeSchema = z.object({
+  title: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(300).optional().default(''),
+  metric: metricSchema,
+  goal_type: goalTypeSchema,
+  target: z.number().int().positive(),
+  days: z.number().int().min(3).max(30),
+  starts_on: dateSchema,
+  ranking_enabled: z.boolean().optional().default(true),
+}).strict().superRefine((input, context) => {
+  const [min, max] = TARGET_RANGES[input.metric][input.goal_type];
+  if (input.target < min || input.target > max) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['target'], message: `Target must be between ${min} and ${max}.` });
+  }
+});
+
+export const updateOfficialChallengeSchema = z.object({
+  title: z.string().trim().min(1).max(60).optional(),
+  description: z.string().trim().max(300).optional(),
+}).strict().refine((input) => input.title !== undefined || input.description !== undefined, { message: 'Nothing to update.' });
+
 export const listChallengesQuerySchema = z.object({
   view: z.enum(['active', 'invites', 'discover', 'done']).optional().default('active'),
   /** C3: the challenge(s) linked to a group chat. */
@@ -72,7 +102,13 @@ export type ChallengeView = {
   days_total: number;
   /** Days left including today; 0 once it has ended. */
   days_left: number;
-  status: 'upcoming' | 'running' | 'ended';
+  status: 'upcoming' | 'running' | 'ended' | 'cancelled';
+  /** C4: Grow Points for reaching the goal (Grow challenges only, fixed by duration). */
+  reward_points: number;
+  cancel_reason: CancelReason | null;
+  /** C4: final place and booked Grow Points once the results are in. */
+  my_rank: number | null;
+  my_reward_points: number | null;
   ranking_enabled: boolean;
   participant_count: number;
   creator: PersonView | null;
@@ -102,12 +138,24 @@ export type ChallengeService = {
   leave(user: AuthUser, params: unknown): Promise<void>;
   decline(user: AuthUser, params: unknown): Promise<void>;
   invite(user: AuthUser, params: unknown, body: unknown): Promise<{ invited: number }>;
+  /** C4: the creator cancels an own challenge before it starts. */
+  cancel(user: AuthUser, params: unknown): Promise<void>;
+  /** C4 reports: a private challenge the reporter can see and did not create. */
+  reportTarget(reporterId: string, challengeId: string): Promise<{ target_user_id: string; snapshot: Record<string, unknown> } | null>;
+  /** C4: admin cancels (report or dashboard). */
+  cancelAsAdmin(adminId: string, challengeId: string, reason: 'admin' | 'report', kind?: 'official' | 'private'): Promise<boolean>;
+  /** C4 admin dashboard (admin/CEO only, checked against profiles.role on every call). */
+  adminList(user: AuthUser): Promise<{ challenges: ChallengeView[]; today: string }>;
+  adminCreate(user: AuthUser, body: unknown): Promise<{ challenge: ChallengeView }>;
+  adminUpdate(user: AuthUser, params: unknown, body: unknown): Promise<{ challenge: ChallengeView }>;
+  adminCancel(user: AuthUser, params: unknown): Promise<void>;
 };
 
 const NOT_FOUND = () => new AppError(404, 'CHALLENGE_NOT_FOUND', 'Challenge not found.');
 const ENDED = () => new AppError(409, 'CHALLENGE_ENDED', 'This challenge has ended.');
 
 function statusOf(row: ChallengeRow): ChallengeView['status'] {
+  if (row.cancelled_at) return 'cancelled';
   if (row.today > row.ends_on) return 'ended';
   return row.today < row.starts_on ? 'upcoming' : 'running';
 }
@@ -121,12 +169,35 @@ function canSee(row: ChallengeRow): boolean {
 export function createChallengeService(
   repository: ChallengeRepository = createChallengeRepository(),
   signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
-  notifier: Pick<CommunityNotifier, 'notifyChallengeInvite'> | null = null,
+  notifier: Pick<CommunityNotifier, 'notifyChallengeInvite' | 'notifyChallengeCancelled'> | null = null,
   log: (context: Record<string, unknown>, message: string) => void = () => undefined,
+  lookupRole: ProfileRoleLookup = createProfileRoleLookup(),
 ): ChallengeService {
+  async function officialView(viewerId: string, challengeId: string): Promise<ChallengeView> {
+    const row = await repository.get(viewerId, challengeId);
+    if (!row || row.kind !== 'official') throw NOT_FOUND();
+    return toView(viewerId, row, [], new Map());
+  }
+
   /** Invitation pushes are fire-and-forget; the notifier never throws. */
   function pushInvites(challengeId: string, inviterId: string, title: string, userIds: string[]) {
     if (notifier && userIds.length > 0) void notifier.notifyChallengeInvite(challengeId, inviterId, title, userIds);
+  }
+
+  /** C4: chat line and push after a cancellation; best effort, the cancellation itself stands. */
+  async function afterCancel(cancelled: CancelledChallenge, actorId: string | null) {
+    try {
+      if (cancelled.conversation_id) {
+        await repository.addSystemMessage(cancelled.conversation_id, 'challenge_cancelled', actorId, {
+          challenge_id: cancelled.id,
+          challenge_title: cancelled.title,
+        });
+      }
+      const people = await repository.listNotifyIds(cancelled.id, actorId);
+      if (notifier && people.length > 0) void notifier.notifyChallengeCancelled(cancelled.id, cancelled.title, people);
+    } catch (error) {
+      log({ event: 'community_challenge_cancel_followup_failed', challengeId: cancelled.id, error: error instanceof Error ? error.message : String(error) }, 'Challenge cancel follow-up failed');
+    }
   }
 
   /** C3: the chat is a bonus; a failure here must never fail the join. */
@@ -177,7 +248,7 @@ export function createChallengeService(
       starts_on: row.starts_on,
       ends_on: row.ends_on,
       days_total: daysBetween(row.starts_on, row.ends_on) + 1,
-      days_left: status === 'ended' ? 0 : daysBetween(row.today < row.starts_on ? row.starts_on : row.today, row.ends_on) + 1,
+      days_left: status === 'ended' || status === 'cancelled' ? 0 : daysBetween(row.today < row.starts_on ? row.starts_on : row.today, row.ends_on) + 1,
       status,
       ranking_enabled: row.ranking_enabled,
       participant_count: row.participant_count,
@@ -188,6 +259,10 @@ export function createChallengeService(
       my_status: row.my_status,
       my_progress: joined ? computeProgress(progressFor(row, row.my_joined_on!, valuesFor(values, row.id, viewerId))) : null,
       conversation_id: row.my_status === 'joined' ? row.conversation_id : null,
+      reward_points: row.kind === 'official' ? challengeRewardPoints(daysBetween(row.starts_on, row.ends_on) + 1) : 0,
+      cancel_reason: row.cancel_reason ?? null,
+      my_rank: row.my_final_rank ?? null,
+      my_reward_points: row.my_reward_points ?? null,
     };
   }
 
@@ -293,7 +368,7 @@ export function createChallengeService(
       return guard(async () => {
         const row = await repository.get(user.id, id);
         if (!row || !canSee(row)) throw NOT_FOUND();
-        if (statusOf(row) === 'ended') throw ENDED();
+        if (statusOf(row) === 'ended' || statusOf(row) === 'cancelled') throw ENDED();
         if (row.my_status !== 'joined') {
           await repository.assertCanAct(user.id);
           await repository.join(id, user.id);
@@ -322,7 +397,7 @@ export function createChallengeService(
         if (row.kind !== 'private' || row.creator_id !== user.id || row.my_status !== 'joined') {
           throw new AppError(403, 'CHALLENGE_INVITE_NOT_ALLOWED', 'Only the creator can invite.');
         }
-        if (statusOf(row) === 'ended') throw ENDED();
+        if (statusOf(row) === 'ended' || statusOf(row) === 'cancelled') throw ENDED();
         await repository.assertCanAct(user.id);
         const invitees = await checkInvitees(user.id, userIds);
         const seats = await repository.countSeats(id);
@@ -333,6 +408,84 @@ export function createChallengeService(
         pushInvites(id, user.id, row.title, invitees);
         return { invited: invitees.length };
       });
+    },
+
+    async cancel(user, params) {
+      const { id } = uuidParamsSchema.parse(params);
+      const row = await repository.get(user.id, id);
+      if (!row || !canSee(row)) throw NOT_FOUND();
+      if (row.kind !== 'private' || row.creator_id !== user.id) {
+        throw new AppError(403, 'CHALLENGE_CANCEL_NOT_ALLOWED', 'Only the creator can cancel.');
+      }
+      if (statusOf(row) !== 'upcoming') {
+        throw new AppError(409, 'CHALLENGE_ALREADY_STARTED', 'Only challenges that have not started can be cancelled.');
+      }
+      const cancelled = await repository.cancel(id, { by: user.id, reason: 'creator', beforeStartOnly: true, kind: 'private' });
+      if (!cancelled) throw new AppError(409, 'CHALLENGE_ALREADY_STARTED', 'Only challenges that have not started can be cancelled.');
+      await afterCancel(cancelled, user.id);
+    },
+
+    async reportTarget(reporterId, challengeId) {
+      const row = await repository.get(reporterId, challengeId);
+      if (!row || !canSee(row) || row.kind !== 'private' || !row.creator_id || row.creator_id === reporterId) return null;
+      return { target_user_id: row.creator_id, snapshot: { title: row.title, description: row.description } };
+    },
+
+    async cancelAsAdmin(adminId, challengeId, reason, kind) {
+      const cancelled = await repository.cancel(challengeId, { by: adminId, reason, beforeStartOnly: false, kind });
+      if (!cancelled) return false;
+      await afterCancel(cancelled, null);
+      return true;
+    },
+
+    async adminList(user) {
+      await requireAdminOrCeoFromProfile(user, lookupRole);
+      const rows = await repository.listOfficial(user.id, 100);
+      const today = await repository.todayIn(OFFICIAL_TIME_ZONE);
+      return { challenges: await Promise.all(rows.map((row) => toView(user.id, row, [], new Map()))), today };
+    },
+
+    async adminCreate(user, body) {
+      await requireAdminOrCeoFromProfile(user, lookupRole);
+      const input = createOfficialChallengeSchema.parse(body);
+      const today = await repository.todayIn(OFFICIAL_TIME_ZONE);
+      if (input.starts_on < today || daysBetween(today, input.starts_on) > MAX_OFFICIAL_START_DELAY_DAYS) {
+        throw new AppError(400, 'CHALLENGE_START_INVALID', `The start must be within ${MAX_OFFICIAL_START_DELAY_DAYS} days.`);
+      }
+      const id = await repository.createOfficial({
+        title: input.title,
+        description: input.description,
+        metric: input.metric,
+        goalType: input.goal_type,
+        target: input.target,
+        startsOn: input.starts_on,
+        endsOn: addDays(input.starts_on, input.days - 1),
+        rankingEnabled: input.ranking_enabled,
+      });
+      log({ event: 'community_challenge_official_created', challengeId: id, adminId: user.id }, 'Grow challenge created');
+      return { challenge: await officialView(user.id, id) };
+    },
+
+    async adminUpdate(user, params, body) {
+      await requireAdminOrCeoFromProfile(user, lookupRole);
+      const { id } = uuidParamsSchema.parse(params);
+      const input = updateOfficialChallengeSchema.parse(body);
+      if (!(await repository.updateOfficial(id, input))) {
+        await officialView(user.id, id);
+        throw new AppError(409, 'CHALLENGE_ALREADY_STARTED', 'Only challenges that have not started can be edited.');
+      }
+      return { challenge: await officialView(user.id, id) };
+    },
+
+    async adminCancel(user, params) {
+      await requireAdminOrCeoFromProfile(user, lookupRole);
+      const { id } = uuidParamsSchema.parse(params);
+      const before = await officialView(user.id, id);
+      if (before.status === 'cancelled') return;
+      if (before.status === 'ended') throw ENDED();
+      const cancelled = await repository.cancel(id, { by: user.id, reason: 'admin', beforeStartOnly: false, kind: 'official' });
+      if (cancelled) await afterCancel(cancelled, null);
+      log({ event: 'community_challenge_official_cancelled', challengeId: id, adminId: user.id }, 'Grow challenge cancelled');
     },
   };
 }

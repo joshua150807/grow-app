@@ -10,12 +10,14 @@ import { createMessageImagePreviewer, createMessageImageReleaser } from '../../m
 import { createPostService, type PostService } from '../../modules/social/postService.js';
 import { createStoryService, type StoryService } from '../../modules/social/storyService.js';
 import { createNoteService, type NoteService } from '../../modules/community/noteService.js';
+import { createChallengeService, type ChallengeService } from '../../modules/community/challengeService.js';
 
 export type CommunityReportRoutesOptions = {
   reportService?: ReportService;
   postService?: PostService;
   storyService?: StoryService;
   noteService?: NoteService;
+  challengeService?: ChallengeService;
 };
 
 const MINUTE = 60_000;
@@ -29,24 +31,34 @@ export const communityReportRoutes: FastifyPluginAsync<CommunityReportRoutesOpti
   const storyService = () => options.storyService ?? (stories ??= createStoryService({ warn: (context, message) => app.log.warn(context, message) }));
   let notes: NoteService | null = null;
   const noteService = () => options.noteService ?? (notes ??= createNoteService());
+  let challenges: ChallengeService | null = null;
+  const challengeService = () => options.challengeService ?? (challenges ??= createChallengeService(
+    undefined,
+    undefined,
+    app.communityNotifier,
+    (context, message) => app.log.warn(context, message),
+  ));
   // Reports on posts, comments (S7) and stories (S9). New reports need Social switched on;
   // removing reported content keeps working for admins either way. Notes (B7) are community
   // content and do not need Social.
   const socialTargets: SocialReportTargets = {
     async resolve(reporterId, type, targetId) {
       if (type === 'note') return noteService().reportTarget(reporterId, targetId);
+      // C4: private challenges are community content like notes.
+      if (type === 'challenge') return challengeService().reportTarget(reporterId, targetId);
       if (!app.isSocialEnabled()) return null;
       if (type === 'story') return storyService().reportTarget(reporterId, targetId);
       return postService().reportTarget(reporterId, type, targetId);
     },
     async remove(adminId, type, targetId, note) {
       if (type === 'note') return noteService().removeAsAdmin(adminId, targetId, note);
+      if (type === 'challenge') return challengeService().cancelAsAdmin(adminId, targetId, 'report');
       if (type === 'post') return postService().removePostAsAdmin(adminId, targetId, note);
       if (type === 'comment') return postService().removeCommentAsAdmin(targetId);
       return storyService().removeAsAdmin(adminId, targetId, note);
     },
     async previewUrls(type, targetId, snapshot) {
-      if (type === 'note') return [];
+      if (type === 'note' || type === 'challenge') return [];
       if (type === 'story') return storyService().reportPreviewUrls(targetId);
       return postService().reportPreviewUrls(type, targetId, snapshot);
     },

@@ -40,6 +40,9 @@ function snapshotText(report) {
   }
   if (report.targetType === 'story') return 'Story';
   if (report.targetType === 'note') return snapshot.note_body ? `Notiz: „${snapshot.note_body}“` : 'Notiz';
+  if (report.targetType === 'challenge') {
+    return `Challenge „${snapshot.title ?? ''}“${snapshot.description ? ` · ${snapshot.description}` : ''}`;
+  }
   if (report.targetType === 'conversation') {
     return snapshot.type === 'group' ? `Gruppe „${snapshot.title ?? ''}“ · ${snapshot.member_count ?? '?'} Mitglieder` : 'Direktchat';
   }
@@ -83,7 +86,7 @@ export default function AdminReportCard({ report, busy, onAction }) {
   const canDeleteMessage = report.targetType === 'message' && !report.snapshot?.deleted;
   const suspended = Boolean(report.targetUserSuspendedUntil);
   const [revealed, setRevealed] = useState(false);
-  const socialTarget = ['post', 'comment', 'story', 'note'].includes(report.targetType);
+  const socialTarget = ['post', 'comment', 'story', 'note', 'challenge'].includes(report.targetType);
   const canRemoveContent = socialTarget && report.resolutionAction !== 'remove_content';
 
   return (
@@ -131,7 +134,7 @@ export default function AdminReportCard({ report, busy, onAction }) {
           <ActionButton label="Erledigt" icon="check" onPress={() => onAction(report, 'reviewed')} disabled={busy} />
         ) : null}
         {canRemoveContent ? (
-          <ActionButton label="Inhalt entfernen" icon="trash-2" danger onPress={() => onAction(report, 'remove_content')} disabled={busy} />
+          <ActionButton label={report.targetType === 'challenge' ? 'Challenge absagen' : 'Inhalt entfernen'} icon="trash-2" danger onPress={() => onAction(report, 'remove_content')} disabled={busy} />
         ) : null}
         {canDeleteMessage ? (
           <ActionButton label="Nachricht löschen" icon="trash-2" danger onPress={() => onAction(report, 'delete_message')} disabled={busy} />

@@ -105,7 +105,7 @@ Jedes Ticket wie bisher: Plan-Details, Umsetzung, Screenshots, Abnahme. Migratio
   - Wer nicht eingeladen ist oder abgelehnt hat, sieht eine eigene Challenge nicht (404).
   - Gesperrte Konten und Leute ohne angenommene Regeln können weder erstellen noch beitreten.
   - Blockierte Personen fehlen in der Teilnehmerliste.
-- **Grow-Challenges** lassen sich in C1 nur direkt in der Datenbank anlegen; das Admin-Dashboard dafür kommt mit C4.
+- **Grow-Challenges** lassen sich in C1 nur direkt in der Datenbank anlegen; seit C4 legen Admin/CEO sie im Admin-Dashboard an ([C4](./c4-plan.md)).
 - **Tests:** API-Unit 1364 grün (neu: Berechnung, Rangliste, Routen), Integration Community/Social 265 grün (neu: 9 Tests mit echten Schritten, Deep Work und Training).
 
 ### Manuell testen (nach C2 in der App, vorher per API)

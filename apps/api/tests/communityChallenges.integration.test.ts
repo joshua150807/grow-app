@@ -259,12 +259,14 @@ describe('community challenges (PostgreSQL, C1)', () => {
 
   it('rollback removes the tables and the migration applies again', async () => {
     const { readFile } = await import('node:fs/promises');
+    await pool.query(await readFile(new URL('../../../docs/community/rollback_community_challenge_results.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/community/rollback_community_challenge_chat.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/community/rollback_community_challenges.sql', import.meta.url), 'utf8'));
     const { rows } = await pool.query(`select to_regclass('public.community_challenges') as challenges`);
     expect(rows[0].challenges).toBeNull();
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261229120000_community_challenges.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261230120000_community_challenge_chat.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20261231120000_community_challenge_results.sql', import.meta.url), 'utf8'));
   });
 });
 

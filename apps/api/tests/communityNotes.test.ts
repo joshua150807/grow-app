@@ -52,6 +52,8 @@ function notifier(): CommunityNotifier & Record<string, ReturnType<typeof vi.fn>
     notifyChallengeInvite: vi.fn(async () => undefined),
     notifyChallengeGoal: vi.fn(async () => undefined),
     notifyChallengeReminder: vi.fn(async () => undefined),
+    notifyChallengeResult: vi.fn(async () => undefined),
+    notifyChallengeCancelled: vi.fn(async () => undefined),
   };
 }
 

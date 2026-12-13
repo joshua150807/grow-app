@@ -21,3 +21,12 @@ export function formatMetricValue(metric: ChallengeMetric, value: number): strin
 export function reminderText(metric: ChallengeMetric, missing: number, title: string): string {
   return `Dir fehlen heute noch ${formatMetricValue(metric, missing)} für „${title}“.`;
 }
+
+/** C4 result push: "Geschafft! Platz 2 von 5 · +49 Grow Points" or "Diesmal nicht geschafft …". */
+export function resultText({ completed, rank, points, people }: { completed: boolean; rank: number | null; points: number; people: number }): string {
+  const parts = [completed ? 'Du hast es geschafft! 🏆' : 'Diesmal hat es nicht ganz gereicht.'];
+  if (rank && people > 1) parts.push(`Platz ${rank} von ${people}.`);
+  if (points > 0) parts.push(`+${formatNumber(points)} Grow Points`);
+  else if (!completed) parts.push('Beim nächsten Mal!');
+  return parts.join(' ');
+}

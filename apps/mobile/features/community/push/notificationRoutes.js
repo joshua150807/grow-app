@@ -46,6 +46,9 @@ export function getNotificationRoute(data) {
     case 'challenge_invite':
     case 'challenge_goal':
     case 'challenge_reminder':
+    // C4: the result the morning after and a cancelled challenge.
+    case 'challenge_result':
+    case 'challenge_cancelled':
       return isId(data.challenge_id) ? `/community/challenge/${data.challenge_id}` : '/community';
     default:
       return null;

@@ -8,9 +8,11 @@ import ToolStateCard from '../../../components/ui/ToolStateCard';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import ChatActionSheet from '../components/ChatActionSheet';
 import ErrorBanner from '../components/ErrorBanner';
+import ReportSheet from '../components/ReportSheet';
 import UserAvatar from '../components/UserAvatar';
-import { KindBadge } from '../components/challenges/ChallengeCard';
+import { KindBadge, PointsPill } from '../components/challenges/ChallengeCard';
 import HistoryChart from '../components/challenges/HistoryChart';
 import ProgressRing from '../components/challenges/ProgressRing';
 import GlowCard from '../components/ui/GlowCard';
@@ -18,7 +20,7 @@ import GoldButton from '../components/ui/GoldButton';
 import SectionHeader from '../components/ui/SectionHeader';
 import TitleBar from '../components/ui/TitleBar';
 import { useMountedRef } from '../hooks/useMountedRef';
-import { declineChallenge, getChallenge, joinChallenge, leaveChallenge } from '../services/challengeApi';
+import { cancelChallenge, declineChallenge, getChallenge, joinChallenge, leaveChallenge } from '../services/challengeApi';
 import { communityStyles } from '../styles/communityStyles';
 import {
   formatGoal,
@@ -27,8 +29,10 @@ import {
   formatParticipantProgress,
   formatPeriod,
   formatTimeLeft,
+  getChallengeResult,
   getMetric,
   getProgressState,
+  MEDALS,
 } from '../utils/challengeFormat';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 
@@ -59,9 +63,45 @@ function MyProgress({ challenge }) {
   );
 }
 
+/** C4: "Geschafft 🏆" / "Diesmal nicht" with place and Grow Points once a challenge has ended. */
+function ResultCard({ challenge }) {
+  const result = getChallengeResult(challenge);
+  if (!result) return null;
+  return (
+    <GlowCard seed={`${challenge.id}-result`} style={styles.block} contentStyle={styles.result}>
+      <View style={[styles.resultIcon, result.completed && styles.resultIconDone]}>
+        <Ionicons name={result.completed ? 'trophy' : 'flag-outline'} size={s(26)} color={result.completed ? COLORS.closeFriends : COLORS.mutedGold} />
+      </View>
+      <View style={styles.resultBody}>
+        <Text style={styles.resultTitle}>{result.title}</Text>
+        {result.place ? <Text style={styles.resultLine}>{result.place}</Text> : null}
+        <Text style={styles.resultLine}>{formatParticipantProgress(challenge, challenge.myProgress)}</Text>
+        {result.points > 0 ? (
+          <Text style={styles.resultPoints}>
+            +{formatNumber(result.points)} Grow Points{result.pending ? ' · kommen morgen früh' : ''}
+          </Text>
+        ) : !result.completed ? <Text style={styles.resultHint}>Beim nächsten Mal!</Text> : null}
+      </View>
+    </GlowCard>
+  );
+}
+
+function CancelledCard({ challenge }) {
+  const text = challenge.cancelReason === 'creator'
+    ? 'Die Challenge wurde vor dem Start abgesagt.'
+    : 'Die Challenge wurde vom Grow-Team abgesagt. Es gibt dafür keine Punkte.';
+  return (
+    <View style={[styles.block, styles.cancelled]}>
+      <Ionicons name="close-circle-outline" size={s(20)} color={COLORS.mutedGold} />
+      <Text style={styles.cancelledText}>{text}</Text>
+    </View>
+  );
+}
+
 function ParticipantRow({ challenge, entry, last }) {
   const upcoming = challenge.status === 'upcoming';
   const rank = challenge.rankingEnabled && !upcoming ? entry.rank : null;
+  const medal = challenge.status === 'ended' && rank ? MEDALS[rank] : null;
   return (
     <Pressable
       onPress={entry.isMe ? undefined : () => router.push(`/user/${entry.user.id}`)}
@@ -69,7 +109,7 @@ function ParticipantRow({ challenge, entry, last }) {
       accessibilityRole={entry.isMe ? undefined : 'button'}
     >
       {challenge.rankingEnabled && !upcoming ? (
-        <Text style={[styles.rank, rank && rank <= 3 && styles.rankTop]}>{rank ?? '–'}</Text>
+        <Text style={[styles.rank, rank && rank <= 3 && styles.rankTop, medal && styles.rankMedal]}>{medal ?? rank ?? '–'}</Text>
       ) : null}
       <UserAvatar uri={entry.user.avatarUrl} username={entry.user.username} size={s(38)} />
       <View style={styles.personBody}>
@@ -100,6 +140,8 @@ export default function ChallengeDetailScreen() {
   const [loadError, setLoadError] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState(null);
   const showLoading = useDelayedLoading(loading && !challenge, 300);
 
   const load = useCallback(async ({ refresh = false } = {}) => {
@@ -150,7 +192,27 @@ export default function ChallengeDetailScreen() {
     ]);
   };
 
-  const canInvite = challenge?.isCreator && challenge.kind === 'private' && challenge.myStatus === 'joined' && challenge.status !== 'ended';
+  const confirmCancel = () => {
+    Alert.alert('Challenge absagen?', 'Alle Eingeladenen bekommen Bescheid. Das geht nur vor dem Start.', [
+      { text: 'Zurück', style: 'cancel' },
+      { text: 'Absagen', style: 'destructive', onPress: () => { void act(() => cancelChallenge(challengeId), 'Absagen hat nicht geklappt.'); } },
+    ]);
+  };
+
+  const live = challenge && challenge.status !== 'ended' && challenge.status !== 'cancelled';
+  const canInvite = challenge?.isCreator && challenge.kind === 'private' && challenge.myStatus === 'joined' && live;
+  // C4 ⋯ menu: the creator can cancel before the start, everybody else can report a private challenge.
+  const canCancel = challenge?.isCreator && challenge.kind === 'private' && challenge.status === 'upcoming';
+  const canReport = challenge?.kind === 'private' && !challenge.isCreator;
+  const menuActions = [
+    ...(canInvite ? [{ key: 'invite', icon: 'person-add-outline', label: 'Freunde einladen', onPress: () => { setMenuOpen(false); router.push(`/community/challenge-invite/${challengeId}`); } }] : []),
+  ];
+  const menuFooter = canCancel
+    ? { key: 'cancel', icon: 'close-circle-outline', label: 'Challenge absagen', destructive: true, onPress: confirmCancel }
+    : canReport
+      ? { key: 'report', icon: 'flag-outline', label: 'Challenge melden', destructive: true, onPress: () => setReportTarget({ type: 'challenge', id: challengeId }) }
+      : null;
+  const hasMenu = menuActions.length > 0 || Boolean(menuFooter);
 
   if (!challenge) {
     return (
@@ -169,16 +231,16 @@ export default function ChallengeDetailScreen() {
 
   const metric = getMetric(challenge.metric);
   const joined = challenge.myStatus === 'joined';
-  const ended = challenge.status === 'ended';
+  const ended = challenge.status === 'ended' || challenge.status === 'cancelled';
 
   return (
     <SafeAreaView style={communityStyles.screen} edges={['top']}>
       <TitleBar
         title="Challenge"
         onBack={() => router.back()}
-        rightIcon={canInvite ? 'person-add-outline' : undefined}
-        onRight={canInvite ? () => router.push(`/community/challenge-invite/${challenge.id}`) : undefined}
-        rightLabel="Freunde einladen"
+        rightIcon={hasMenu ? 'ellipsis-horizontal' : undefined}
+        onRight={hasMenu ? () => setMenuOpen(true) : undefined}
+        rightLabel="Weitere Optionen"
       />
       <ScrollView
         contentContainerStyle={communityStyles.content}
@@ -188,6 +250,7 @@ export default function ChallengeDetailScreen() {
         <GlowCard seed={challenge.id} style={styles.block} contentStyle={styles.hero}>
           <View style={styles.heroTop}>
             <KindBadge challenge={challenge} />
+            <PointsPill challenge={challenge} />
             {challenge.creator ? <Text style={styles.creator} numberOfLines={1}>{challenge.isCreator ? 'von dir' : `von @${challenge.creator.username}`}</Text> : null}
           </View>
           <Text style={styles.heroTitle}>{challenge.title}</Text>
@@ -210,6 +273,13 @@ export default function ChallengeDetailScreen() {
         </GlowCard>
 
         <ErrorBanner message={error} onDismiss={() => setError(null)} />
+        {challenge.status === 'cancelled' ? <CancelledCard challenge={challenge} /> : null}
+        <ResultCard challenge={challenge} />
+        {challenge.kind === 'official' && challenge.rewardPoints > 0 && live ? (
+          <Text style={styles.reward}>
+            🏆 {formatNumber(challenge.rewardPoints)} Grow Points für alle, die das Ziel schaffen.
+          </Text>
+        ) : null}
 
         {challenge.myStatus === 'invited' && !ended ? (
           <View style={styles.actions}>
@@ -236,13 +306,13 @@ export default function ChallengeDetailScreen() {
           />
         ) : null}
 
-        {joined && challenge.myProgress ? (
+        {joined && challenge.myProgress && challenge.status !== 'cancelled' ? (
           <>
-            <SectionHeader title="Dein Fortschritt" />
-            <MyProgress challenge={challenge} />
+            {challenge.status === 'ended' ? null : <SectionHeader title="Dein Fortschritt" />}
+            {challenge.status === 'ended' ? null : <MyProgress challenge={challenge} />}
             {challenge.history.length > 0 ? (
               <GlowCard variant="plain" glow={false} seed={`${challenge.id}-history`} style={styles.block} contentStyle={styles.historyCard}>
-                <Text style={styles.kicker}>VERLAUF</Text>
+                <Text style={styles.kicker}>{challenge.status === 'ended' ? 'DEIN VERLAUF' : 'VERLAUF'}</Text>
                 <HistoryChart history={challenge.history} target={challenge.target} goalType={challenge.goalType} daysTotal={challenge.daysTotal} endsOn={challenge.endsOn} />
               </GlowCard>
             ) : null}
@@ -271,6 +341,15 @@ export default function ChallengeDetailScreen() {
           <GoldButton label="Challenge verlassen" variant="ghost" onPress={confirmLeave} disabled={busy} style={styles.leave} />
         ) : null}
       </ScrollView>
+      {menuOpen ? (
+        <ChatActionSheet
+          conversation={{ id: challenge.id, type: 'group', title: challenge.title }}
+          onClose={() => setMenuOpen(false)}
+          leadingActions={menuActions}
+          footerAction={menuFooter}
+        />
+      ) : null}
+      <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} />
     </SafeAreaView>
   );
 }
@@ -309,6 +388,24 @@ const styles = StyleSheet.create({
   personMe: { backgroundColor: 'rgba(231,201,138,0.07)' },
   rank: { width: s(22), color: COLORS.textDim, fontSize: sf(15), fontWeight: '800', textAlign: 'center' },
   rankTop: { color: COLORS.gold },
+  rankMedal: { fontSize: sf(18) },
+  result: { flexDirection: 'row', alignItems: 'center', padding: s(16), gap: s(14) },
+  resultIcon: {
+    width: s(54), height: s(54), borderRadius: s(27), alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: COLORS.goldBorderLight, backgroundColor: 'rgba(231,201,138,0.08)',
+  },
+  resultIconDone: { borderColor: COLORS.closeFriends, backgroundColor: 'rgba(120,200,140,0.10)' },
+  resultBody: { flex: 1, minWidth: 0 },
+  resultTitle: { color: COLORS.textPrimary, fontSize: sf(20), fontWeight: '900' },
+  resultLine: { color: COLORS.textSecondary, fontSize: sf(13.5), marginTop: sv(3) },
+  resultPoints: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '800', marginTop: sv(6) },
+  resultHint: { color: COLORS.textDim, fontSize: sf(13), marginTop: sv(6) },
+  reward: { color: COLORS.softGold, fontSize: sf(13), lineHeight: sf(19), marginBottom: sv(12) },
+  cancelled: {
+    flexDirection: 'row', alignItems: 'center', gap: s(10), padding: s(14), borderRadius: s(16),
+    borderWidth: 1, borderColor: COLORS.goldBorder, backgroundColor: 'rgba(231,201,138,0.05)',
+  },
+  cancelledText: { color: COLORS.textSecondary, fontSize: sf(13.5), lineHeight: sf(19), flex: 1 },
   personBody: { flex: 1, minWidth: 0 },
   personName: { color: COLORS.textPrimary, fontSize: sf(15), fontWeight: '700' },
   personTrack: { height: s(5), borderRadius: s(3), backgroundColor: 'rgba(231,201,138,0.12)', marginTop: sv(6), overflow: 'hidden' },
