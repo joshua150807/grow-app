@@ -29,6 +29,7 @@ import type { ScheduledMessageService } from './modules/community/scheduledMessa
 import type { PresenceService } from './modules/community/presenceService.js';
 import type { NoteService } from './modules/community/noteService.js';
 import type { PeopleService } from './modules/community/peopleService.js';
+import type { ChallengeService } from './modules/community/challengeService.js';
 import type { MessageActionService } from './modules/community/messageActionService.js';
 import type { ConversationService } from './modules/community/conversationService.js';
 import type { VideoShareService } from './modules/community/videoShareService.js';
@@ -75,6 +76,7 @@ export type BuildAppOptions = {
   presenceService?: PresenceService;
   noteService?: NoteService;
   peopleService?: PeopleService;
+  challengeService?: ChallengeService;
   messageActionService?: MessageActionService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
@@ -152,6 +154,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     presenceService: options.presenceService,
     noteService: options.noteService,
     peopleService: options.peopleService,
+    challengeService: options.challengeService,
     messageActionService: options.messageActionService,
     videoShareService: options.videoShareService,
     reportService: options.reportService,

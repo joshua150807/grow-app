@@ -1,6 +1,6 @@
 # Phase C – Challenges
 
-Stand: 13.12.2026 (Plan, Fragen offen) · Branch: `claude/peaceful-ritchie-yfm0zc`
+Stand: 13.12.2026 (Antworten da, C1 umgesetzt) · Branch: `claude/peaceful-ritchie-yfm0zc`
 
 ## Ziel
 Der dritte Community-Tab „Challenges“ (Designer-Entwürfe „Challenges“ und „Fortschritt“): Challenges ansehen, beitreten und erstellen, den eigenen und den gemeinsamen Fortschritt sehen (Heute und Verlauf), dazu ein Gruppenchat je Challenge mit Gruppeninfo. Alles geht ohne neue native Abhängigkeit per OTA-Update.
@@ -69,3 +69,47 @@ Jedes Ticket wie bisher: Plan-Details, Umsetzung, Screenshots, Abnahme. Migratio
 3. **Rangliste:** Soll es eine Rangliste mit Platz 1, 2, 3 geben, oder nur „wer hat das Ziel erreicht“ (eher miteinander statt gegeneinander)?
 4. **Belohnung:** Grow Points für abgeschlossene Challenges? Wenn ja, nur bei Grow-Challenges, weil Schritte fälschbar sind?
 5. **Gruppenchat:** Soll jede Challenge automatisch einen Gruppenchat bekommen, oder nur, wenn der Ersteller ihn einschaltet?
+
+## Antworten (13.12.)
+1. Schritte, Deep Work und Training passen.
+2. Erstmal nur Grow-Challenges vom Admin und eigene Challenges per Einladung. Keine öffentlichen eigenen Challenges.
+3. Rangliste ist beim Erstellen wählbar (an/aus).
+4. Grow Points nur für abgeschlossene Grow-Challenges (C4).
+5. Jede Challenge bekommt einen Gruppenchat, außer es gibt schon eine Gruppe mit genau diesen Personen; dann wird die verknüpft (C3).
+
+## Stand C1 (umgesetzt 13.12.)
+- **Migration** `20261229120000_community_challenges.sql`: Tabellen `community_challenges` und `community_challenge_participants` (nur Backend). Spalte `conversation_id` ist für C3 schon da. Rückbau: `rollback_community_challenges.sql` (vor dem B10-Rückbau).
+- **Fortschritt** wird bei jeder Anfrage aus den echten Daten berechnet, nichts davon kommt von der App:
+  - Schritte aus `step_counts`, höchstens 50.000 pro Tag.
+  - Deep Work: volle Minuten aus `deep_work_sessions`, nach Ende der Sitzung dem Tag zugeordnet.
+  - Training: abgeschlossene Einheiten aus `training_sessions_v2` ohne Ruhetage.
+  - Gezählt wird ab dem Tag des Beitritts bis heute. Die Tage gelten in der Zeitzone der Challenge (die des Erstellers, sonst Europe/Berlin).
+  - Wer austritt und wieder beitritt, behält seinen ersten Beitrittstag.
+- **Ziele:**
+  - Tagesziel: geschafft, wenn jeder Tag ab Beitritt erreicht ist. Ist ein vergangener Tag verpasst, setzt die API `missed`.
+  - Gesamtziel: geschafft, sobald die Summe erreicht ist.
+  - Erlaubte Bereiche:
+    - Schritte: 1.000–50.000 am Tag oder 5.000–1,5 Mio. gesamt.
+    - Deep Work: 5–600 Min. am Tag oder 30–18.000 gesamt.
+    - Training: 1–3 am Tag oder 1–60 gesamt.
+  - Dauer 3–30 Tage, Start heute oder bis zu 14 Tage später.
+- **Rangliste:** Bei Tageszielen zählen zuerst die erreichten Tage, dann die Summe. Bei Gesamtzielen zählt die Summe. Gleichstand teilt sich den Platz. Ist die Rangliste aus, gibt es keine Plätze; wer fertig ist, steht oben.
+- **API** (alle unter `/v1`, Community-Schalter und Login nötig):
+  - `GET /community/challenges?view=active|invites|discover|done`
+  - `POST /community/challenges` (eigene Challenge, 10/Std., höchstens 10 offene pro Person)
+  - `GET /community/challenges/:id`: Challenge, mein Verlauf, Teilnehmer mit Fortschritt
+  - `POST …/:id/join`, `…/leave`, `…/decline`
+  - `POST …/:id/invite`: nur der Ersteller, nur Freunde, höchstens 20 Personen
+- **Sicherheit:**
+  - Eingeladen werden können nur Freunde ohne Block, mit angenommenen Regeln und ohne Sperre.
+  - Wer nicht eingeladen ist oder abgelehnt hat, sieht eine eigene Challenge nicht (404).
+  - Gesperrte Konten und Leute ohne angenommene Regeln können weder erstellen noch beitreten.
+  - Blockierte Personen fehlen in der Teilnehmerliste.
+- **Grow-Challenges** lassen sich in C1 nur direkt in der Datenbank anlegen; das Admin-Dashboard dafür kommt mit C4.
+- **Tests:** API-Unit 1364 grün (neu: Berechnung, Rangliste, Routen), Integration Community/Social 265 grün (neu: 9 Tests mit echten Schritten, Deep Work und Training).
+
+### Manuell testen (nach C2 in der App, vorher per API)
+1. Challenge mit einem Freund anlegen: Er sieht sie unter `view=invites`, ein Fremder bekommt 404.
+2. Schritte am Handy sammeln: `GET /community/challenges/:id` zeigt sie unter `my_progress.today`.
+3. Mehr als 50.000 Schritte an einem Tag zählen als 50.000.
+4. Einen Tag verfehlen: `missed` wird `true`, die Rangliste rutscht entsprechend.

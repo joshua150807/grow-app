@@ -45,7 +45,7 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | B10 | Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken | fertig (abgenommen 13.12.) ([Plan](./b10-plan.md)) |
 
 ### Phase C – Challenges (eigener Plan nach Phase R/B)
-Challenges ansehen/beitreten/erstellen, Challenge-Gruppenchat, Fortschritt (Heute/Verlauf), Gruppeninfo. Plan mit Tickets C1–C4 liegt vor, Fragen offen ([Plan](./c-plan.md)).
+Challenges ansehen/beitreten/erstellen, Challenge-Gruppenchat, Fortschritt (Heute/Verlauf), Gruppeninfo. Plan mit Tickets C1–C4 ([Plan](./c-plan.md)). C1 (Backend) umgesetzt, wartet auf Abnahme.
 
 ## Regeln für die Umsetzung
 - Bestehende Endpunkte ändern ihr Antwortformat nicht (alte Builds, EAS Updates). Neue Felder nur additiv.
