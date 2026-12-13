@@ -11,6 +11,7 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import CommunityTermsGate from '../components/CommunityTermsGate';
 import ArchivedChatsRow from '../components/ArchivedChatsRow';
 import ChatListItems from '../components/ChatListItems';
+import ChallengesTab from '../components/challenges/ChallengesTab';
 import PushPromptCard from '../components/PushPromptCard';
 import SegmentedControl from '../components/SegmentedControl';
 import ErrorBanner from '../components/ErrorBanner';
@@ -41,6 +42,7 @@ export default function CommunityHomeScreen() {
   const community = useCommunityState();
   const overview = useFriendsOverview();
   const currentUserId = useCurrentUserId();
+  // 'chats' | 'feed' | 'challenges' (C2)
   const [segment, setSegment] = useState('chats');
   const [chatSearch, setChatSearch] = useState('');
   const trayRef = useRef(null);
@@ -167,6 +169,10 @@ export default function CommunityHomeScreen() {
     : chats.conversations;
 
   const openCompose = () => {
+    if (segment === 'challenges') {
+      router.push('/community/challenge-create');
+      return;
+    }
     if (showFeed) {
       Alert.alert('Erstellen', undefined, [
         { text: 'Beitrag', onPress: () => router.push('/social/create-post') },
@@ -199,7 +205,7 @@ export default function CommunityHomeScreen() {
           onActivity={socialAvailable ? () => { setActivityDot(false); router.push('/social/activity'); } : undefined}
           activityDot={activityDot}
           onCompose={openCompose}
-          composeLabel={showFeed ? 'Beitrag oder Story erstellen' : 'Neuer Chat oder neue Gruppe'}
+          composeLabel={segment === 'challenges' ? 'Challenge erstellen' : showFeed ? 'Beitrag oder Story erstellen' : 'Neuer Chat oder neue Gruppe'}
         />
 
         {suspendedUntil ? (
@@ -209,13 +215,13 @@ export default function CommunityHomeScreen() {
         {/* Shown right after accepting the guidelines: friend requests already benefit from pushes. */}
         <PushPromptCard hasCommunityActivity />
 
-        {/* Challenges (third tab in the design) follow in phase C, see docs/community/redesign-plan.md. */}
         <SegmentedControl
           value={segment}
           onChange={setSegment}
           segments={[
             { key: 'chats', label: 'Chats', badge: chats.requestCount > 0 || chats.conversations.some((item) => item.unreadCount > 0) },
             ...(socialAvailable ? [{ key: 'feed', label: 'Feed' }] : []),
+            { key: 'challenges', label: 'Challenges' },
           ]}
         />
 
@@ -227,6 +233,8 @@ export default function CommunityHomeScreen() {
             viewportHeight={viewportHeight}
             active={screenFocused}
           />
+        ) : segment === 'challenges' ? (
+          <ChallengesTab />
         ) : (
           <View>
             <SearchPill

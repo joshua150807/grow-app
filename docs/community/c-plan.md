@@ -113,3 +113,40 @@ Jedes Ticket wie bisher: Plan-Details, Umsetzung, Screenshots, Abnahme. Migratio
 2. Schritte am Handy sammeln: `GET /community/challenges/:id` zeigt sie unter `my_progress.today`.
 3. Mehr als 50.000 Schritte an einem Tag zählen als 50.000.
 4. Einen Tag verfehlen: `missed` wird `true`, die Rangliste rutscht entsprechend.
+
+## Stand C2 (umgesetzt 13.12.)
+Nur App, per OTA; kein neues natives Paket, keine Migration.
+- **Community-Start:** dritter Tab „Challenges“ neben Chats und Feed. Der Stift oben öffnet dort „Neue Challenge“.
+  - **Einladungen** mit Annehmen/Ablehnen direkt in der Karte.
+  - **Laufend:** eigene Challenges mit Fortschrittsring (Prozent), „Heute 7.340 / 10.000 Schritte“, „Noch 4 Tage“, Teilnehmerzahl. Rechts oben der Link „Abgeschlossen“.
+  - Knopf „Challenge erstellen“.
+  - **Grow-Challenges** mit „Mitmachen“.
+  - Kennt das Backend die Challenge-Routen noch nicht (404), steht dort „Challenges kommen bald“.
+- **Challenge-Seite** (`/community/challenge/:id`):
+  - Kopf mit Art (Grow/Privat), Ersteller, Ziel, Zeitraum, Restzeit, Teilnehmerzahl und der Quelle der Daten.
+  - „Dein Fortschritt“: großer Ring, Heute-Wert, Hinweise „Heute geschafft“, „Einen Tag verpasst“ oder „Ziel erreicht“.
+  - „Verlauf“: Balken pro Tag. Bei Tageszielen gibt es eine gestrichelte Ziellinie, erreichte Tage sind voll gold. Ab 11 Tagen stehen unter dem Diagramm nur Start und Ende.
+  - „Rangliste“ (Plätze, Gleichstand teilt sich den Platz) oder „Teilnehmer“, wenn die Rangliste aus ist. Vor dem Start gibt es keine Plätze und keine Werte.
+  - Aktionen: Annehmen/Ablehnen, Mitmachen/Wieder mitmachen, Verlassen (mit Nachfrage), „Freunde einladen“ (nur der Ersteller).
+- **Neue Challenge** (`/community/challenge-create`):
+  - Art wählen: Schritte, Deep Work oder Training.
+  - Ziel „Jeden Tag“ oder „Insgesamt“, mit +/- und Vorschlägen innerhalb der erlaubten Bereiche.
+  - Dauer 3/7/14/21/30 Tage. Start heute, morgen oder am nächsten Montag.
+  - Name ist optional (Vorschlag als Platzhalter), Beschreibung, Schalter für die Rangliste.
+  - Bis zu 19 Freunde einladen.
+- **Freunde einladen** (`/community/challenge-invite/:id`) zeigt nur Freunde, die noch nicht dabei sind, und die freien Plätze.
+- **Abgeschlossen** (`/community/challenges-done`) zeigt „Geschafft“ oder „Nicht geschafft“ und den Zeitraum.
+- **Code:**
+  - `services/challengeApi.js` und `challengeNormalizers.js`
+  - `utils/challengeFormat.js` (Texte, Bereiche, Diagramm)
+  - `hooks/useChallengeLists.js`
+  - `components/challenges/*`
+  - vier Screens
+- **Tests:** Mobile 1226 grün (neu: Normalizer, Texte/Zahlen, Zielbereiche passend zur API, Startoptionen, Diagramm).
+
+### Manuell testen (C2)
+1. Ohne C1-Backend: Tab „Challenges“ zeigt „Challenges kommen bald“, Chats und Feed laufen normal.
+2. Challenge mit einem Freund erstellen: Nach dem Erstellen öffnet sich die Challenge-Seite, der Freund sieht die Einladung oben im Tab.
+3. Annehmen beim Freund: Die Karte wandert nach „Laufend“, die Rangliste zeigt beide.
+4. Schritte sammeln und den Tab neu öffnen: Ring und „Heute“ steigen.
+5. Verlassen: Die Challenge verschwindet aus „Laufend“. Nach dem Ende steht sie unter „Abgeschlossen“ als „Verlassen“.

@@ -49,6 +49,13 @@ const MESSAGES = {
   MEDIA_UNSUPPORTED: 'Dieses Format wird nicht unterstützt.',
   MEDIA_TOO_LARGE: 'Die Datei ist zu groß.',
   MEDIA_BLOCKED: 'Dieser Inhalt verstößt gegen die Community-Regeln und kann nicht geteilt werden.',
+  // C2: challenges
+  CHALLENGE_NOT_FOUND: 'Diese Challenge gibt es nicht mehr.',
+  CHALLENGE_ENDED: 'Diese Challenge ist schon vorbei.',
+  CHALLENGE_INVITE_NOT_ALLOWED: 'Du kannst nur Freunde einladen.',
+  CHALLENGE_LIMIT: 'Du hast schon 10 laufende Challenges erstellt. Warte, bis eine endet.',
+  CHALLENGE_START_INVALID: 'Der Start muss innerhalb der nächsten 14 Tage liegen.',
+  CHALLENGE_FULL: 'Eine Challenge hat höchstens 20 Personen.',
   FORBIDDEN: 'Das ist hier nicht möglich.',
   NOT_FOUND: 'Die Community ist gerade nicht verfügbar.',
   VALIDATION_ERROR: 'Bitte prüfe deine Eingabe.',
