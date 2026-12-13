@@ -1,6 +1,6 @@
 # B9 – Gemeinsame Freunde und Menschen entdecken
 
-Stand: 12.12.2026 (umgesetzt, wartet auf Abnahme) · Branch: `claude/peaceful-ritchie-yfm0zc`
+Stand: 12.12.2026 (fertig, abgenommen 13.12.) · Branch: `claude/peaceful-ritchie-yfm0zc`
 
 ## Ziel
 Unter **Menschen → Entdecken** stehen Vorschläge, auch wenn noch nichts gesucht wurde: „Vorschläge für dich“ mit dem Grund, warum jemand vorgeschlagen wird („3 gemeinsame Freunde“, „Folgt dir“). In Profilen und Suchergebnissen steht, welche Freunde man gemeinsam hat. Es gibt keine neue native Abhängigkeit, alles geht per OTA-Update.

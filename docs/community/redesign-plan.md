@@ -41,11 +41,11 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | B6 | GIFs (Anbieter mit Key nur im Backend, Jugendschutz-Filter) | fertig (abgenommen 11.12.) ([Plan](./b6-plan.md)) |
 | B7 | Notiz-Blase über dem Avatar („Abendrunde?“) | fertig (abgenommen 12.12.) ([Plan](./b7-plan.md)) |
 | B8 | Nachrichten von allen als Nachrichtenanfrage + Einstellung „Wer darf mir schreiben“ | fertig (abgenommen 12.12.) ([Plan](./b8-plan.md)) |
-| B9 | Gemeinsame Freunde, Menschen entdecken (Vorschläge) | umgesetzt, wartet auf Abnahme ([Plan](./b9-plan.md)) |
-| B10 | Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken | umgesetzt, wartet auf Abnahme ([Plan](./b10-plan.md)) |
+| B9 | Gemeinsame Freunde, Menschen entdecken (Vorschläge) | fertig (abgenommen 13.12.) ([Plan](./b9-plan.md)) |
+| B10 | Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken | fertig (abgenommen 13.12.) ([Plan](./b10-plan.md)) |
 
 ### Phase C – Challenges (eigener Plan nach Phase R/B)
-Challenges ansehen/beitreten/erstellen, Challenge-Gruppenchat, Fortschritt (Heute/Verlauf), Gruppeninfo. Vorher klären: welche Challenge-Typen haben eine nachvollziehbare Datenquelle.
+Challenges ansehen/beitreten/erstellen, Challenge-Gruppenchat, Fortschritt (Heute/Verlauf), Gruppeninfo. Plan mit Tickets C1–C4 liegt vor, Fragen offen ([Plan](./c-plan.md)).
 
 ## Regeln für die Umsetzung
 - Bestehende Endpunkte ändern ihr Antwortformat nicht (alte Builds, EAS Updates). Neue Felder nur additiv.

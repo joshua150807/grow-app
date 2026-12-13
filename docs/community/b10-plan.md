@@ -1,6 +1,6 @@
 # B10 – Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken
 
-Stand: 13.12.2026 (umgesetzt, wartet auf Abnahme) · Branch: `claude/peaceful-ritchie-yfm0zc`
+Stand: 13.12.2026 (fertig, abgenommen 13.12.) · Branch: `claude/peaceful-ritchie-yfm0zc`
 
 ## Ziel
 Der Community-Feed bekommt die drei Teile, die in R3 bewusst noch fehlten:
