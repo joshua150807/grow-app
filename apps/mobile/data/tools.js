@@ -31,6 +31,14 @@ export const tools = [
     route: '/tools/habits',
   },
   {
+    id: 'running',
+    title: 'Laufen',
+    description: 'Läufe aus deiner App.',
+    type: 'MaterialCommunityIcons',
+    name: 'run-fast',
+    route: '/tools/running',
+  },
+  {
     id: 'deep-work',
     title: 'Deep Work',
     description: 'Arbeite im Fokus',

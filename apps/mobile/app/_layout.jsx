@@ -7,8 +7,10 @@ import {
   useMemo,
   useRef,
 } from 'react';
-import { AppState, Image, View } from 'react-native';
+import { AppState, Dimensions, Image, Platform, View } from 'react-native';
 import { Stack, router } from 'expo-router';
+
+import HealthPrivacyIntentHandler from '../features/legal/components/HealthPrivacyIntentHandler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
@@ -53,6 +55,8 @@ import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deep
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
+
+const SWIPE_BACK_GESTURE_DISTANCE = Math.round(Dimensions.get('window').width / 3);
 
 // Crash reporting starts before anything else renders (no-op in dev and in builds without Sentry).
 initSentry();
@@ -539,13 +543,24 @@ export default function RootLayout() {
                 screenOptions={{
                   headerShown: false,
                   contentStyle: { backgroundColor: COLORS.background },
-                  animation: 'none',
+                  // Pushed screens (Profile anderer Nutzer, Chats, Social, Admin, Einstellungen)
+                  // slide in like the tab stacks so the iOS swipe-back works everywhere.
+                  animation: Platform.OS === 'ios' ? 'ios_from_right' : 'slide_from_right',
+                  gestureEnabled: true,
+                  fullScreenGestureEnabled: false,
+                  gestureResponseDistance: SWIPE_BACK_GESTURE_DISTANCE,
                 }}
-              />
+              >
+                {/* Start, Login und Tabs wechseln weiterhin ohne Animation. */}
+                <Stack.Screen name="index" options={{ animation: 'none', gestureEnabled: false }} />
+                <Stack.Screen name="(auth)" options={{ animation: 'none', gestureEnabled: false }} />
+                <Stack.Screen name="(tabs)" options={{ animation: 'none', gestureEnabled: false }} />
+              </Stack>
               <OnboardingLayer />
               <OfflineBanner />
               <AvatarPreviewHost />
               <GrowPointsToast />
+              <HealthPrivacyIntentHandler />
             </RootErrorBoundary>
           </OnboardingProvider>
         </StartupProfileContext.Provider>

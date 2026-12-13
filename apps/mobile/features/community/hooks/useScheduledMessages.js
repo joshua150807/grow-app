@@ -13,6 +13,20 @@ function sortBySendAt(items) {
   return [...items].sort((a, b) => Date.parse(a.sendAt) - Date.parse(b.sendAt));
 }
 
+const SCHEDULE_FALLBACK = 'Die Nachricht konnte nicht geplant werden.';
+
+/** German message for a failed schedule call; unknown codes are shown so testers can report them. */
+export function getScheduleErrorMessage(error) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  if (code === 'BAD_REQUEST') {
+    return 'Der Zeitpunkt muss mindestens 1 Minute in der Zukunft liegen. Prüfe auch die Uhrzeit deines Handys.';
+  }
+  if (code === 'MESSAGE_CONFLICT') return 'Bitte versuch es noch einmal.';
+  const message = getCommunityErrorMessage(error, '');
+  if (message) return message;
+  return code ? `${SCHEDULE_FALLBACK} (${code})` : SCHEDULE_FALLBACK;
+}
+
 /** The caller's own pending scheduled messages in one conversation. */
 export function useScheduledMessages(conversationId, enabled = true) {
   const mountedRef = useMountedRef();
@@ -47,7 +61,7 @@ export function useScheduledMessages(conversationId, enabled = true) {
       }
       return null;
     } catch (error) {
-      return getCommunityErrorMessage(error, 'Die Nachricht konnte nicht geplant werden.');
+      return getScheduleErrorMessage(error);
     }
   }, [conversationId, mountedRef]);
 

@@ -17,16 +17,15 @@ import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
 import { usePresenceHeartbeat } from '../../features/community/hooks/usePresenceHeartbeat';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
-import { getSavedDeepWorkSession } from '../../features/tools/deep-work/services/deepWorkStore';
+import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
+import ActiveTrainingPill from '../../features/tools/training-v2/components/ActiveTrainingPill';
+import { getActiveTraining, TRAINING_SESSION_PATH } from '../../features/tools/training-v2/services/activeTrainingStore';
 
 
 const SAMSUNG_LARGE_NAV_INSET_THRESHOLD = 32;
 // Community replaces the feedback tab when enabled; feedback stays reachable as a route.
 const COMMUNITY_ENABLED = isCommunityEnabled();
-const IS_SAMSUNG_ANDROID =
-  Platform.OS === 'android' &&
-  String(Platform.constants?.Manufacturer ?? '').toLowerCase() === 'samsung';
 
 function TabIcon({ name, color, size, focused, badge = false, custom = null }) {
   return (
@@ -88,9 +87,7 @@ function TabIcon({ name, color, size, focused, badge = false, custom = null }) {
 function CustomTabButton(props) {
   const handlePress = async (event) => {
     try {
-      const session = await getSavedDeepWorkSession();
-
-      if (session?.phase === 'running') {
+      if (await isDeepWorkSessionRunning()) {
         return;
       }
     } catch (error) {
@@ -137,16 +134,13 @@ export default function TabsLayout() {
   const hasLargeAndroidNavigationInset =
     Platform.OS === 'android' && insets.bottom > SAMSUNG_LARGE_NAV_INSET_THRESHOLD;
 
-  // Preserve the tested Samsung handling while giving other Android devices
-  // with a large system-navigation inset only a minimal visual lift.
-  const tabBarBottom =
-    IS_SAMSUNG_ANDROID && hasLargeAndroidNavigationInset
-      ? insets.bottom
-      : hasLargeAndroidNavigationInset
-        ? sv(6)
-        : 1;
+  // With a 3-button / large Android navigation bar the tab bar sits right above it
+  // (as on Samsung) instead of underneath. app.json turns off the light contrast scrim
+  // Android draws behind that bar (androidNavigationBar.enforceContrast = false).
+  const tabBarBottom = hasLargeAndroidNavigationInset ? insets.bottom : 1;
 
   return (
+    <>
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -215,6 +209,10 @@ export default function TabsLayout() {
         name="tools"
         listeners={{
           tabPress: (event) => {
+            // An open training (e.g. left for the feed during a Satzpause) is shown again
+            // instead of resetting the Tools tab, which would close it.
+            if (getActiveTraining() && !pathname.startsWith('/tools')) return;
+
             event.preventDefault();
 
             if (pathname !== '/tools') {
@@ -240,5 +238,10 @@ export default function TabsLayout() {
       />
       <Tabs.Screen name="saved-feed" options={{ href: null }} />
     </Tabs>
+    <ActiveTrainingPill
+      hidden={pathname === TRAINING_SESSION_PATH}
+      bottom={tabBarBottom + sv(68) + sv(12)}
+    />
+    </>
   );
 };

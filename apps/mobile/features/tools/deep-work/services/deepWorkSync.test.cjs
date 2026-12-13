@@ -101,18 +101,18 @@ const ownedActive = {
   legacyClaimEligible: false,
 };
 
-test('feature flag enables only the exact lowercase true string', () => {
+test('sync is on by default and only the exact lowercase false string disables it', () => {
   const config = loadModule('./deepWorkSyncConfig.js');
   const previous = process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED;
   try {
     delete process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED;
-    assert.equal(config.isDeepWorkSyncEnabled(), false);
+    assert.equal(config.isDeepWorkSyncEnabled(), true);
     process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED = 'false';
     assert.equal(config.isDeepWorkSyncEnabled(), false);
     process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED = 'true';
     assert.equal(config.isDeepWorkSyncEnabled(), true);
-    process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED = 'TRUE';
-    assert.equal(config.isDeepWorkSyncEnabled(), false);
+    process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED = 'FALSE';
+    assert.equal(config.isDeepWorkSyncEnabled(), true);
   } finally {
     if (previous === undefined) delete process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED;
     else process.env.EXPO_PUBLIC_DEEP_WORK_SYNC_ENABLED = previous;

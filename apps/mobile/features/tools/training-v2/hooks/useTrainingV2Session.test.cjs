@@ -397,3 +397,28 @@ test('an unsupported (non-strength) unit is never turned into a session draft â€
   assert.ok(result.error);
   assert.equal(harness.draftStore.has('user-1:plan-1:unit-2'), false);
 });
+
+test('confirming the last open set starts no rest timer; earlier sets still do', async () => {
+  const twoSetPlan = {
+    ...plan,
+    revision: { units: [{ ...plan.revision.units[0], exercises: [{
+      exerciseId: 'exercise-1', logicalTargetExerciseKey: 'exercise-key', orderIndex: 0,
+      targetSets: [
+        { logicalTargetSetKey: 'set-a', orderIndex: 0, setType: 'work', targetWeightKg: null, targetReps: null, plannedRestSeconds: 90 },
+        { logicalTargetSetKey: 'set-b', orderIndex: 1, setType: 'work', targetWeightKg: null, targetReps: null, plannedRestSeconds: 90 },
+      ],
+    }] }] },
+  };
+  const harness = createSessionHookHarness({ api: { getTrainingV2Plan: async () => twoSetPlan } });
+  harness.render({ planId: 'plan-1', unitId: 'unit-1' });
+  await harness.settle();
+  harness.result.completeSet(0, 0);
+  let result = harness.rerender();
+  assert.ok(result.draft.restTimer, 'a set with a following set starts the Satzpause');
+  result.dismissTimer(10);
+  harness.rerender();
+  harness.result.completeSet(0, 1);
+  result = harness.rerender();
+  assert.equal(result.draft.restTimer, null, 'the last set asks to finish instead of resting');
+  assert.ok(result.draft.exercises[0].sets.every((set) => set.completed));
+});

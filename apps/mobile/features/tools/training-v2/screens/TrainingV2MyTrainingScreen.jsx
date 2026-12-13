@@ -31,6 +31,11 @@ import { useTrainingV2ContentStyle } from '../hooks/useTrainingV2ContentStyle';
 // fallback — see planSummarySelect in trainingPlanRepository.ts) to a unit that is guaranteed
 // to be of type 'strength' whenever this revision has one at all, so trusting plan.nextUnit
 // directly is exactly as reliable as re-deriving "first strength unit" here would be.
+// Krafteinheiten werden hier protokolliert, Lauf-Einheiten im Lauf-Tool.
+function isStartableUnitType(unitType) {
+  return unitType === 'strength' || unitType === 'run';
+}
+
 function resolveTargetUnit(plan, resumableUnitId) {
   const strengthUnits = plan.units.filter((unit) => unit.unitType === 'strength');
   if (strengthUnits.length === 0) return { unit: null, resuming: false };
@@ -172,10 +177,26 @@ export default function TrainingV2MyTrainingScreen() {
   const navigateSession = (planId, unitId) => {
     router.push({ pathname: '/tools/training-v2-session-active', params: { planId, unitId } });
   };
-  const startDisabled = !showPlan || !targetUnit || targetUnit.unitType !== 'strength'
+  // Lauf-Einheiten laufen über das Lauf-Tool: dort startet der Nutzer seine Lauf-App und trägt
+  // den importierten Lauf für diese Einheit ein (Lauf-Tool V1, Ticket 4b).
+  const isRunUnit = targetUnit?.unitType === 'run';
+  const openRunningTool = (planId, unit) => {
+    router.push({ pathname: '/tools/running', params: { planId, unitId: unit.id, unitName: unit.name } });
+  };
+  const startDisabled = !showPlan || !targetUnit || !isStartableUnitType(targetUnit.unitType)
     || Boolean(starting || plansFetching || planFetching || plansRefreshing || refreshing || error || planError);
   const startSelectedUnit = async () => {
     if (startingRef.current || startDisabled || !focusedRef.current) return;
+    if (isRunUnit) {
+      // Kein lokaler Entwurf für Läufe: direkt ins Lauf-Tool. Beim Zurückkommen setzt der
+      // Fokus-Effekt den Start-Zustand zurück.
+      startingRef.current = true;
+      setStarting(true);
+      setStartError(null);
+      try { openRunningTool(plan.id, targetUnit); }
+      catch (nextError) { setStartError(nextError); releaseStart(); }
+      return;
+    }
     startingRef.current = true;
     setStarting(true);
     setStartError(null);
@@ -292,26 +313,26 @@ export default function TrainingV2MyTrainingScreen() {
                   <Text style={styles.mtHeroLabel}>{resuming ? 'AKTUELLES TRAINING' : targetUnit.id === plan.nextUnit?.id ? 'NÄCHSTES TRAINING' : 'AUSGEWÄHLTE EINHEIT'}</Text>
                   <Text style={styles.mtHeroUnitName} numberOfLines={2}>{targetUnit.name}</Text>
                   <View style={styles.mtHeroMetaRow}>
-                    <Ionicons name={targetUnit.unitType === 'strength' ? 'barbell-outline' : 'calendar-outline'} size={s(13)} color={COLORS.textMuted} />
+                    <Ionicons name={targetUnit.unitType === 'strength' ? 'barbell-outline' : isRunUnit ? 'walk-outline' : 'calendar-outline'} size={s(13)} color={COLORS.textMuted} />
                     <Text style={styles.mtHeroMetaText}>{targetUnit.unitType === 'strength' ? `${targetUnit.exercises.length} Übungen` : targetUnit.unitTypeLabel}</Text>
                     {targetUnit.unitType === 'strength' ? <><View style={styles.mtHeroMetaDot} />
                     <Ionicons name="time-outline" size={s(13)} color={COLORS.textMuted} />
                     <Text style={styles.mtHeroMetaText}>ca. {estimateTrainingV2UnitDurationMinutes(targetUnit)} Min.</Text></> : null}
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={resuming ? 'Ausgewählte Einheit fortsetzen' : 'Ausgewählte Einheit starten'} accessibilityHint={targetUnit.name} disabled={startDisabled} onPress={startSelectedUnit} style={[styles.mtHeroButton, startDisabled && styles.actionButtonDisabled]}>
+                  <Pressable accessibilityRole="button" accessibilityLabel={resuming ? 'Ausgewählte Einheit fortsetzen' : isRunUnit ? 'Lauf-Einheit im Lauf-Tool starten' : 'Ausgewählte Einheit starten'} accessibilityHint={targetUnit.name} disabled={startDisabled} onPress={startSelectedUnit} style={[styles.mtHeroButton, startDisabled && styles.actionButtonDisabled]}>
                     {starting ? <ActivityIndicator color={COLORS.nearBlack} /> : <Ionicons name="play" size={s(14)} color={COLORS.nearBlack} />}
-                    <Text style={styles.mtHeroButtonText}>{resuming ? 'Training fortsetzen' : 'Training starten'}</Text>
+                    <Text style={styles.mtHeroButtonText}>{resuming ? 'Training fortsetzen' : isRunUnit ? 'Lauf starten' : 'Training starten'}</Text>
                   </Pressable>
                 </View>
               </ImageBackground>
             </View>
           ) : (
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>{plan.units.some(unit => unit.unitType === 'strength') ? 'Wähle eine Trainingseinheit aus.' : 'Dieser Plan enthält keine Krafteinheiten zum Protokollieren.'}</Text>
+              <Text style={styles.emptyText}>{plan.units.some(unit => isStartableUnitType(unit.unitType)) ? 'Wähle eine Trainingseinheit aus.' : 'Dieser Plan enthält keine Kraft- oder Lauf-Einheiten zum Protokollieren.'}</Text>
             </View>
           )}
 
-          {targetUnit && targetUnit.unitType !== 'strength' ? <Text style={styles.formHint}>Für diesen Einheitstyp ist noch keine Trainingsprotokollierung verfügbar.</Text> : null}
+          {targetUnit && !isStartableUnitType(targetUnit.unitType) ? <Text style={styles.formHint}>Für diesen Einheitstyp ist noch keine Trainingsprotokollierung verfügbar.</Text> : null}
           {plan.units.length > 0 ? (
             <View style={styles.mtUnitPickerWrap}>
               <Text style={styles.mtUnitPickerLabel}>Trainingseinheit auswählen</Text>

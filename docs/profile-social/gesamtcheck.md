@@ -27,7 +27,7 @@ Abhaken: `[ ]` → `[x]`. Fehler direkt darunter notieren (Gerät, Account, was 
   ```
 - [ ] **Railway `community-test`:** Deploy-Branch `claude/social-profile-dev`, letzter Deploy grün. Gesetzt: `SOCIAL_ENABLED=true` und die R2- und OpenAI-Variablen. Die Werte nur in Railway ansehen, nie kopieren.
 - [ ] **Railway `grow-api` (Prod):** `SOCIAL_ENABLED` fehlt oder ist aus. Am Prod-Deploy ist nichts verändert.
-- [ ] **Neue App-Version** in `apps/mobile/app.json`, z. B. `1.0.11` → `1.0.12`. Grund: Die Runtime-Version folgt der App-Version, und der Build bringt neue native Module (Kamera, Zeichnen, Speichern).
+- [ ] **App-Version bleibt `1.0.11`** (Entscheidung 09.12.2026). Folge: Alte 1.0.11-Builds bekommen das OTA ebenfalls. Kamera, Zeichnen und Speichern sind dort ausgeblendet, siehe Abschnitt 12. Vorher prüfen: 1.0.11 darf noch nicht im App Store veröffentlicht sein, sonst lehnt Apple den Upload mit derselben Version ab.
 - [ ] **Nativer Build** für `community-testflight` (iOS, und Android, falls ihr Android testet). Den Build installieren.
 - [ ] **OTA** aus `apps/mobile` auf dem Branch:
   ```bash
@@ -156,8 +156,8 @@ Abhaken: `[ ]` → `[x]`. Fehler direkt darunter notieren (Gerät, Account, was 
 
 ## 12. Ältere App-Version (Rückwärtskompatibilität)
 
-- [ ] Ein Gerät mit dem alten Build (1.0.11, ohne neues OTA) gegen `community-test`: Chats, Profil, Feed und Stories laden ohne Fehler.
-- [ ] Neue Story-Ebenen (Zeichnung, Umfrage …) im alten Build: Die Story erscheint, unbekannte Ebenen fehlen einfach.
+- [ ] **Alter Build mit neuem OTA** (gleiche Version 1.0.11, bekommt das OTA mit): Die App startet. „Neue Story“ zeigt den bisherigen Start mit „Kamera“ und „Aus der Galerie“, ohne Pinsel- und Speichern-Knopf. Kein Absturz, auch nicht beim Öffnen einer Story mit Zeichnung (die Zeichnung fehlt dort einfach).
+- [ ] Alles andere (Chats, Profil, Feed, Stories, Sticker) funktioniert im alten Build wie im neuen.
 
 ## 13. Logs und Abschluss
 

@@ -122,18 +122,30 @@ export default function MyProfileSocialView({
       { text: 'Abbrechen', style: 'cancel' },
     ]);
   }, []);
-  // Tapping your own picture only shows it large (zoomable). Changing it lives in
-  // "Profil bearbeiten"; your story stays reachable from the story tray.
-  const pressAvatar = useCallback(() => {
+  // Like Instagram: a tap on your picture opens your live story, a long press shows the
+  // picture large (zoomable). Without a story the tap shows the picture. Changing it lives in
+  // "Profil bearbeiten".
+  const hasStory = stories.state !== 'none';
+  const showPicture = useCallback(() => {
     if (hasRemoteAvatar) showAvatarPreview({ uri: avatarUrl, username: profile.username });
   }, [avatarUrl, hasRemoteAvatar, profile.username]);
+  const pressAvatar = useCallback(() => {
+    if (hasStory && userId) {
+      router.push({ pathname: '/social/stories/[userId]', params: { userId } });
+      return;
+    }
+    showPicture();
+  }, [hasStory, showPicture, userId]);
 
   const avatar = (
     <Pressable
       onPress={pressAvatar}
-      disabled={!hasRemoteAvatar || isUpdatingAvatar}
+      onLongPress={hasRemoteAvatar ? showPicture : undefined}
+      delayLongPress={300}
+      disabled={(!hasRemoteAvatar && !hasStory) || isUpdatingAvatar}
       accessibilityRole="imagebutton"
-      accessibilityLabel="Profilbild groß anzeigen"
+      accessibilityLabel={hasStory ? 'Deine Story ansehen' : 'Profilbild groß anzeigen'}
+      accessibilityHint={hasStory && hasRemoteAvatar ? 'Lange drücken zeigt das Profilbild groß' : undefined}
       style={[styles.avatarWrap, stories.state !== 'none' && styles.avatarStory]}
     >
       {hasRemoteAvatar ? (

@@ -10,6 +10,15 @@ import { s, sf } from '../constants/layout';
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 5;
 export const DOUBLE_TAP_ZOOM = 2.5;
+// The raw pinch factor felt too fast (a small finger move zoomed a lot). Raising it to this
+// power keeps the direction but slows the zoom down (e.g. a 2x pinch now zooms ~1.6x).
+export const PINCH_DAMPING = 0.65;
+
+export function dampedPinchScale(startScale, pinchFactor) {
+  const factor = Number(pinchFactor);
+  if (!Number.isFinite(factor) || factor <= 0) return startScale;
+  return startScale * Math.pow(factor, PINCH_DAMPING);
+}
 const DISMISS_DISTANCE = 120;
 
 export function clampZoom(value) {
@@ -51,9 +60,9 @@ export default function ZoomableImageModal({ visible, uri, title, onClose }) {
   const animateTo = (next) => {
     current.current = next;
     Animated.parallel([
-      Animated.spring(scale, { toValue: next.scale, useNativeDriver: false, speed: 20, bounciness: 2 }),
-      Animated.spring(translateX, { toValue: next.x, useNativeDriver: false, speed: 20, bounciness: 2 }),
-      Animated.spring(translateY, { toValue: next.y, useNativeDriver: false, speed: 20, bounciness: 2 }),
+      Animated.spring(scale, { toValue: next.scale, useNativeDriver: false, speed: 14, bounciness: 2 }),
+      Animated.spring(translateX, { toValue: next.x, useNativeDriver: false, speed: 14, bounciness: 2 }),
+      Animated.spring(translateY, { toValue: next.y, useNativeDriver: false, speed: 14, bounciness: 2 }),
     ]).start();
   };
 
@@ -67,7 +76,7 @@ export default function ZoomableImageModal({ visible, uri, title, onClose }) {
     .runOnJS(true)
     .onStart(() => { start.current = { ...current.current }; })
     .onUpdate((event) => {
-      const nextScale = Math.min(MAX_ZOOM, Math.max(0.8, start.current.scale * event.scale));
+      const nextScale = Math.min(MAX_ZOOM, Math.max(0.8, dampedPinchScale(start.current.scale, event.scale)));
       apply({
         scale: nextScale,
         x: clampPan(current.current.x, nextScale, size, width),

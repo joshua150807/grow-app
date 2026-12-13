@@ -553,7 +553,7 @@ test('a leave attempt while a save is already in flight is blocked silently (no 
   const leaveAfterSave = session.slice(session.indexOf('const leaveAfterSave'), session.indexOf('if (showCompletion)'));
   assert.match(leaveAfterSave, /bypassLeaveGuardRef\.current = true;\s*router\.back\(\);/);
   const finishSave = session.slice(session.indexOf('const finishSave'), session.indexOf('const { completedSets, totalSets }'));
-  assert.match(finishSave, /if \(outcome\.ok\) \{\s*if \(status === 'completed'\) setShowCompletion\(true\);\s*else leaveAfterSave\(\);\s*\}/);
+  assert.match(finishSave, /if \(outcome\.ok\) \{\s*if \(status === 'completed'\) \{[\s\S]*?setShowCompletion\(true\);[\s\S]*?\} else \{\s*leaveAfterSave\(\);\s*\}\s*\}/);
   assert.equal((session.match(/bypassLeaveGuardRef\.current = true/g) ?? []).length, 1, 'the bypass ref is set from exactly one place');
 });
 
@@ -597,7 +597,7 @@ test('"Mein Training" retains resume-first default selection and separates every
   assert.doesNotMatch(myTraining, /onPress=\{\(\) => openSession\(unit\.id\)\}/);
 });
 
-test('"Mein Training" defaults only to supported strength units and disables starts for visible unsupported selections', () => {
+test('"Mein Training" defaults only to supported strength units, starts run units in the running tool and disables starts for other unsupported selections', () => {
   const myTraining = read('./TrainingV2MyTrainingScreen.jsx');
   const resolveBody = myTraining.slice(
     myTraining.indexOf('function resolveTargetUnit'),
@@ -612,7 +612,9 @@ test('"Mein Training" defaults only to supported strength units and disables sta
   assert.match(resolveBody, /strengthUnits\.length === 0/);
 
   assert.match(resolveBody, /strengthUnits\.find\(\(unit\) => unit\.id === plan\.nextUnit\?\.id\)/);
-  assert.match(myTraining, /targetUnit\.unitType !== 'strength'/);
+  assert.match(myTraining, /!isStartableUnitType\(targetUnit\.unitType\)/);
+  assert.match(myTraining, /return unitType === 'strength' \|\| unitType === 'run';/);
+  assert.match(myTraining, /pathname: '\/tools\/running', params: \{ planId, unitId: unit\.id, unitName: unit\.name \}/);
   assert.match(myTraining, /disabled=\{startDisabled\}/);
   assert.match(myTraining, /Trainingseinheit auswählen/);
 });

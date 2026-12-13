@@ -140,6 +140,10 @@ export default function ReorderableToolScrollView({
       contentContainerStyle={contentContainerStyle}
       showsVerticalScrollIndicator={showsVerticalScrollIndicator}
       keyboardShouldPersistTaps="handled"
+      // A drag that ends without a pan state change can leave scrolling locked; every finished
+      // touch outside an active drag unlocks it again.
+      onTouchEnd={unlockScroll}
+      onTouchCancel={unlockScroll}
     >
       {ListHeaderComponent}
       <NestedReorderableList
@@ -154,6 +158,13 @@ export default function ReorderableToolScrollView({
         autoscrollSpeedScale={AUTOSCROLL_SPEED_SCALE}
         cellAnimations={CELL_ANIMATIONS}
         ItemSeparatorComponent={ItemSeparatorComponent}
+        // Only the outer screen scrolls. A scrollable, virtualized inner list could take the
+        // vertical swipe or stop rendering after the first rows (e.g. a long habit day
+        // showed only 6 items and could not be scrolled). Tool lists are short, so render all.
+        scrollEnabled={false}
+        initialNumToRender={Math.max(20, data?.length ?? 0)}
+        maxToRenderPerBatch={50}
+        windowSize={50}
       />
       {ListFooterComponent}
     </ScrollViewContainer>

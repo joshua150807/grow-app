@@ -7,7 +7,7 @@ import TourTarget from '../../onboarding/components/TourTarget';
 
 const feedbackFieldImage = require('../../../assets/feedback/feedback-large-field.webp');
 
-export default function FeedbackTextInputCard({ value, onChangeText }) {
+export default function FeedbackTextInputCard({ value, onChangeText, onFocus, onBlur }) {
   return (
     <TourTarget id="feedback-form" style={styles.tourTarget}>
       <ImageBackground
@@ -26,6 +26,8 @@ export default function FeedbackTextInputCard({ value, onChangeText }) {
           blurOnSubmit
           value={value}
           onChangeText={onChangeText}
+          onFocus={onFocus}
+          onBlur={onBlur}
           placeholder="Teile deine Idee, dein Feedback oder was dir fehlt. Je mehr Details, desto besser."
           placeholderTextColor={COLORS.textDim}
         />

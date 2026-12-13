@@ -1,0 +1,7 @@
+{
+  "name": "launch-intent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lokales Expo-Modul: liest die Intent-Action, mit der Android Grow gestartet hat (Health-Connect-Datenschutz-Link).",
+  "main": "index.js"
+}

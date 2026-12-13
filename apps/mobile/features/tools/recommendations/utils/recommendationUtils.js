@@ -4,6 +4,13 @@ export const VIEWED_RECOMMENDATIONS_STORAGE_KEY = '@grow:viewed-recommendations'
 
 export const FILTER_ALL = 'all';
 export const FILTER_SAVED = 'saved';
+export const FILTER_VIEWED = 'viewed';
+export const FILTER_COMPLETED = 'completed';
+const LIBRARY_FILTERS = [FILTER_SAVED, FILTER_VIEWED, FILTER_COMPLETED];
+
+export function isLibraryFilter(filter) {
+  return LIBRARY_FILTERS.includes(filter);
+}
 
 export const SORT_MODES = {
   score: { key: 'score', label: 'Grow Score' },
@@ -34,16 +41,45 @@ export function getRecommendationTypeConfig(types, type) {
 }
 
 export function isValidFilter(types, filter) {
-  return filter === FILTER_ALL || filter === FILTER_SAVED || types.some((type) => type.key === filter);
+  return filter === FILTER_ALL || isLibraryFilter(filter) || types.some((type) => type.key === filter);
 }
 
-export function filterRecommendations(recommendations, filter, savedIds = []) {
+/** library: { viewedIds, completedIds } for the "Angesehen" / "Erledigt" lists. */
+export function filterRecommendations(recommendations, filter, savedIds = [], library = {}) {
   if (filter === FILTER_ALL) return recommendations;
-  if (filter === FILTER_SAVED) {
-    const saved = new Set(savedIds);
-    return recommendations.filter((item) => saved.has(item.id));
+  if (isLibraryFilter(filter)) {
+    const ids = filter === FILTER_SAVED
+      ? savedIds
+      : filter === FILTER_VIEWED
+        ? library.viewedIds ?? []
+        : library.completedIds ?? [];
+    const wanted = new Set(ids);
+    return recommendations.filter((item) => wanted.has(item.id));
   }
   return getRecommendationsByType(recommendations, filter);
+}
+
+export const TOPIC_ALL = 'all';
+
+export function getRecommendationTopicKey(topics, item) {
+  return topics.find((topic) => topic.categories.includes(item?.category))?.key ?? null;
+}
+
+export function isValidTopic(topics, topic) {
+  return topic === TOPIC_ALL || topics.some((entry) => entry.key === topic);
+}
+
+export function filterRecommendationsByTopic(recommendations, topics, topic) {
+  if (!topic || topic === TOPIC_ALL) return recommendations;
+  return recommendations.filter((item) => getRecommendationTopicKey(topics, item) === topic);
+}
+
+export function countByTopic(recommendations, topics) {
+  return recommendations.reduce((counts, item) => {
+    const key = getRecommendationTopicKey(topics, item);
+    if (key) counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
 }
 
 export function sortRecommendations(recommendations, sortMode) {

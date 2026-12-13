@@ -36,6 +36,7 @@ export default function CompletionCelebration({
   message,
   buttonLabel = 'Weiter',
   onClose,
+  children = null,
 }) {
   const player = useAudioPlayer(completionSound);
   const text = message ?? COMPLETION_MESSAGE;
@@ -135,6 +136,7 @@ export default function CompletionCelebration({
           >
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.message}>{text}</Text>
+            {children}
             <Pressable
               accessibilityRole="button"
               onPress={onClose}

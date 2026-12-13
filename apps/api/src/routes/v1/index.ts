@@ -17,6 +17,8 @@ import type { TrainingTemplateService } from '../../modules/trainingTemplates/tr
 import type { TrainingSessionService } from '../../modules/trainingSessions/trainingSessionService.js';
 import type { RecommendationRatingService } from '../../modules/recommendationRatings/recommendationRatingService.js';
 import type { AdminVideoRatingService } from '../../modules/adminVideoRatings/adminVideoRatingService.js';
+import type { AdminFeedbackService } from '../../modules/adminFeedback/adminFeedbackService.js';
+import type { RunService } from '../../modules/runs/runService.js';
 import { authRoutes } from './auth.js';
 import { creatorRoutes } from './creator.js';
 import { healthRoutes } from './health.js';
@@ -61,10 +63,12 @@ import type { PushTokenService } from '../../modules/community/pushTokenService.
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
 import { adminVideoRatingRoutes } from './adminVideoRatings.js';
+import { adminFeedbackRoutes } from './adminFeedback.js';
 import { growPointsRoutes } from './growPoints.js';
 import { leitfragenRoutes } from './leitfragen.js';
 import type { GrowPointsService } from '../../modules/growPoints/growPointsService.js';
 import type { LeitfragenService } from '../../modules/leitfragen/leitfragenService.js';
+import { runRoutes } from './runs.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -101,8 +105,10 @@ export type V1RoutesOptions = {
   trainingAnalyticsService?: TrainingAnalyticsService;
   recommendationRatingService?: RecommendationRatingService;
   adminVideoRatingService?: AdminVideoRatingService;
+  adminFeedbackService?: AdminFeedbackService;
   growPointsService?: GrowPointsService;
   leitfragenService?: LeitfragenService;
+  runService?: RunService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -202,10 +208,16 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   await app.register(adminVideoRatingRoutes, {
     adminVideoRatingService: options.adminVideoRatingService,
   });
+  await app.register(adminFeedbackRoutes, {
+    adminFeedbackService: options.adminFeedbackService,
+  });
   await app.register(growPointsRoutes, {
     growPointsService: options.growPointsService,
   });
   await app.register(leitfragenRoutes, {
     leitfragenService: options.leitfragenService,
+  });
+  await app.register(runRoutes, {
+    runService: options.runService,
   });
 };

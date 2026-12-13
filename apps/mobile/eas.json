@@ -64,7 +64,15 @@
     }
   },
   "submit": {
-    "production": {},
-    "community-testflight": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6762142035"
+      }
+    },
+    "community-testflight": {
+      "ios": {
+        "ascAppId": "6762142035"
+      }
+    }
   }
 }

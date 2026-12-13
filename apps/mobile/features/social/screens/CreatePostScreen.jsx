@@ -29,6 +29,7 @@ import { pickerNeedsBase64 } from '../services/mediaUpload';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import MentionSuggestionList from '../components/MentionSuggestionList';
 import TagPeopleSheet from '../components/TagPeopleSheet';
+import ZoomableImageModal from '../../../components/ZoomableImageModal';
 import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { createPost, deleteMediaUpload } from '../services/postApi';
 import { tagSummary, toApiTags } from '../utils/postTags';
@@ -41,6 +42,8 @@ import { MAX_CAPTION_LENGTH, MAX_POST_IMAGES, assetKey, captionRemaining, mergeS
  */
 export default function CreatePostScreen() {
   const [assets, setAssets] = useState([]);
+  // Tap a picture to check it large (pinch to zoom) before sharing.
+  const [zoomUri, setZoomUri] = useState(null);
   const [caption, setCaption] = useState('');
   const [commentsEnabled, setCommentsEnabled] = useState(true);
   // S20: tagged people per photo and @mention suggestions in the caption.
@@ -187,7 +190,13 @@ export default function CreatePostScreen() {
                       {asset.duration ? <Text style={styles.addText}>{Math.round(asset.duration / 1000)} s</Text> : null}
                     </View>
                   ) : (
-                    <Image source={{ uri: asset.uri }} style={[styles.thumb, styles.thumbImage]} resizeMode="contain" />
+                    <Pressable
+                      onPress={() => setZoomUri(asset.uri)}
+                      accessibilityRole="imagebutton"
+                      accessibilityLabel={`Bild ${index + 1} groß ansehen`}
+                    >
+                      <Image source={{ uri: asset.uri }} style={[styles.thumb, styles.thumbImage]} resizeMode="contain" />
+                    </Pressable>
                   )}
                   <View style={styles.thumbIndex}><Text style={styles.thumbIndexText}>{index + 1}</Text></View>
                   {!busy ? (
@@ -217,7 +226,7 @@ export default function CreatePostScreen() {
               </Pressable>
             ) : null}
           </ScrollView>
-          <Text style={communityStyles.hint}>{assets.length}/{MAX_POST_IMAGES} Fotos/Videos · Reihenfolge mit den Pfeilen ändern · Videos bis {MAX_VIDEO_SECONDS.post} s</Text>
+          <Text style={communityStyles.hint}>{assets.length}/{MAX_POST_IMAGES} Fotos/Videos · Bild antippen zum Vergrößern · Reihenfolge mit den Pfeilen ändern · Videos bis {MAX_VIDEO_SECONDS.post} s</Text>
 
           <View style={styles.captionWrap}>
             <TextInput
@@ -288,6 +297,7 @@ export default function CreatePostScreen() {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+      <ZoomableImageModal visible={Boolean(zoomUri)} uri={zoomUri} onClose={() => setZoomUri(null)} />
       <TagPeopleSheet
         visible={tagging}
         photos={assets.map((asset) => ({ key: assetKey(asset), uri: asset.uri, isVideo: isVideoAsset(asset), width: asset.width, height: asset.height }))}
