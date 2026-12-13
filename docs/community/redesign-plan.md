@@ -42,7 +42,7 @@ Stand: 09.12.2026 · Branch: `claude/peaceful-ritchie-yfm0zc` · Vorlage: Design
 | B7 | Notiz-Blase über dem Avatar („Abendrunde?“) | fertig (abgenommen 12.12.) ([Plan](./b7-plan.md)) |
 | B8 | Nachrichten von allen als Nachrichtenanfrage + Einstellung „Wer darf mir schreiben“ | fertig (abgenommen 12.12.) ([Plan](./b8-plan.md)) |
 | B9 | Gemeinsame Freunde, Menschen entdecken (Vorschläge) | umgesetzt, wartet auf Abnahme ([Plan](./b9-plan.md)) |
-| B10 | Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken | Plan liegt vor, Fragen offen ([Plan](./b10-plan.md)) |
+| B10 | Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken | umgesetzt, wartet auf Abnahme ([Plan](./b10-plan.md)) |
 
 ### Phase C – Challenges (eigener Plan nach Phase R/B)
 Challenges ansehen/beitreten/erstellen, Challenge-Gruppenchat, Fortschritt (Heute/Verlauf), Gruppeninfo. Vorher klären: welche Challenge-Typen haben eine nachvollziehbare Datenquelle.

@@ -6,7 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
-import { getProfilePosts, getTaggedPosts } from '../services/postApi';
+import { getProfilePosts, getSavedPosts, getTaggedPosts } from '../services/postApi';
 import ProfileContentPlaceholder from './ProfileContentPlaceholder';
 
 const COLUMNS = 3;
@@ -16,6 +16,14 @@ const TABS = [
   { key: 'posts', icon: 'grid', label: 'Beiträge' },
   { key: 'tagged', icon: 'person-circle-outline', label: 'Markiert' },
 ];
+// B10: only on your own profile, only you see it.
+const SAVED_TAB = { key: 'saved', icon: 'bookmark-outline', activeIcon: 'bookmark', label: 'Gespeichert' };
+
+function fetchTab(tab, userId, cursor) {
+  if (tab === 'saved') return getSavedPosts(cursor);
+  if (tab === 'tagged') return getTaggedPosts(userId, cursor);
+  return getProfilePosts(userId, cursor);
+}
 
 /**
  * Three-column post grid below the profile header (S5), with a "Markiert" tab (S20). Private profiles show the lock notice,
@@ -41,7 +49,7 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
     setLoading(true);
     setError(null);
     try {
-      const page = tab === 'tagged' ? await getTaggedPosts(userId, nextCursor) : await getProfilePosts(userId, nextCursor);
+      const page = await fetchTab(tab, userId, nextCursor);
       if (requestId !== requestRef.current) return;
       setPosts((current) => {
         if (!nextCursor) return page.posts;
@@ -75,11 +83,12 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
 
   const empty = loaded && posts.length === 0 && !error;
   const emptyTagged = tab === 'tagged';
+  const tabs = profile.isSelf ? [...TABS, SAVED_TAB] : TABS;
 
   return (
     <View style={[styles.wrap, { marginHorizontal: -horizontalInset }]}>
       <View style={styles.tabRow}>
-        {TABS.map((item) => (
+        {tabs.map((item) => (
           <Pressable
             key={item.key}
             onPress={() => switchTab(item.key)}
@@ -88,11 +97,21 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
             accessibilityState={{ selected: tab === item.key }}
             accessibilityLabel={item.label}
           >
-            <Ionicons name={item.icon} size={s(21)} color={tab === item.key ? COLORS.textPrimary : COLORS.textFaint} />
+            <Ionicons name={tab === item.key && item.activeIcon ? item.activeIcon : item.icon} size={s(21)} color={tab === item.key ? COLORS.textPrimary : COLORS.textFaint} />
           </Pressable>
         ))}
       </View>
-      {empty ? (
+      {tab === 'saved' && !empty ? <Text style={styles.savedHint}>Nur du kannst sehen, was du gespeichert hast.</Text> : null}
+      {empty && tab === 'saved' ? (
+        <View style={styles.empty}>
+          <View style={styles.iconRing}>
+            <Ionicons name="bookmark-outline" size={s(26)} color={COLORS.softGold} />
+          </View>
+          <Text style={styles.emptyTitle}>Noch nichts gespeichert</Text>
+          <Text style={styles.emptyHint}>Tippe bei einem Beitrag auf das Lesezeichen, um ihn hier zu sammeln. Nur du siehst diese Liste.</Text>
+        </View>
+      ) : null}
+      {empty && tab !== 'saved' ? (
         <View style={styles.empty}>
           <View style={styles.iconRing}>
             <Ionicons name={emptyTagged ? 'person-circle-outline' : 'camera-outline'} size={s(26)} color={COLORS.softGold} />
@@ -163,6 +182,7 @@ const styles = StyleSheet.create({
   error: { paddingHorizontal: s(16), paddingVertical: sv(10) },
   errorText: { color: COLORS.errorLight, fontSize: sf(13) },
   empty: { alignItems: 'center', paddingVertical: sv(36), paddingHorizontal: s(24) },
+  savedHint: { color: COLORS.textDim, fontSize: sf(12), textAlign: 'center', paddingVertical: sv(10) },
   emptyHint: { color: COLORS.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(6) },
   iconRing: {
     width: s(60),

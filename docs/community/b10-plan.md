@@ -1,6 +1,6 @@
 # B10 – Feed: Kommentar-Vorschau, Beiträge speichern, Entdecken
 
-Stand: 13.12.2026 (Plan, Fragen offen) · Branch: `claude/peaceful-ritchie-yfm0zc`
+Stand: 13.12.2026 (umgesetzt, wartet auf Abnahme) · Branch: `claude/peaceful-ritchie-yfm0zc`
 
 ## Ziel
 Der Community-Feed bekommt die drei Teile, die in R3 bewusst noch fehlten:
@@ -53,3 +53,36 @@ Migration → Backend → OTA-Update. Alles additiv.
 3. **Kommentar-Vorschau:** 2 Kommentare passt, oder lieber nur 1?
 4. **Gespeichert:** Reicht eine einfache Liste im eigenen Profil, ohne Sammlungen/Ordner?
 5. **Videos:** Sollen Beiträge mit Video in Entdecken auch erscheinen?
+
+## Antworten (13.12.)
+1. Ja, die Top-Beiträge der letzten 14 Tage.
+2. Wie bei Insta: Beiträge von Leuten, denen man folgt, fehlen in Entdecken.
+3. 2 Kommentare pro Beitrag.
+4. Einfache Liste ohne Ordner, aber ansehnlich wie bei Insta mit Bildern.
+5. Videos erscheinen auch in Entdecken.
+
+## Stand B10 (umgesetzt 13.12.)
+- **Migration** `20261228120000_social_saved_posts_discover.sql`: Tabelle `social_saved_posts` (nur Backend) und Index `posts_published_created_idx`. Rückbau: `rollback_social_saved_posts_discover.sql` (läuft vor allen älteren Rückbau-Skripten).
+- **API:**
+  - `GET /v1/social/feed?view=discover`. Ohne `view` kommt wie bisher „Gefolgt“.
+  - Entdecken zeigt nur veröffentlichte Beiträge öffentlicher Profile.
+  - Ausgeschlossen: Leute, denen man folgt, eigene Beiträge, Blocks in beide Richtungen, gesperrte Konten, Leute ohne angenommene Regeln.
+  - Reihenfolge: erst die letzten 14 Tage nach Beliebtheit (Likes + 2 × Kommentare, sanft nach Alter gewichtet), danach ältere öffentliche Beiträge bis 90 Tage.
+  - Blättern mit Positions-Cursor (`o10`, `o20`, …, bis 300).
+  - Beiträge im Feed und in der Detailansicht bekommen zusätzlich `saved_by_me` und `comment_preview` (bis zu 2 Kommentare, von Leuten, denen man folgt, zuerst, nie von Blockierten).
+  - Fehlt die Tabelle noch (Migration nicht gelaufen), kommen die Beiträge einfach ohne diese Felder; der Feed bricht nicht.
+  - `PUT`/`DELETE /v1/social/posts/:id/save` (300/Std.), nur veröffentlichte und für einen sichtbare Beiträge.
+  - `GET /v1/social/saved`: eigenes Raster. Beiträge, die gelöscht, privat oder blockiert werden, verschwinden aus der Liste.
+- **App:**
+  - Umschalter „Gefolgt · Entdecken“ unter den Momenten. Wer nur eigene oder keine Beiträge im Feed hat, landet automatisch auf „Entdecken“.
+  - Lesezeichen rechts in der Aktionsleiste (gold, wenn gespeichert), auch in der Beitragsansicht. Bei älterem Backend bleibt es ausgeblendet.
+  - Kommentar-Vorschau unter der Beschreibung.
+  - Im eigenen Profil dritter Tab „Gespeichert“ (Lesezeichen) als Bilderraster mit „Nur du kannst sehen, was du gespeichert hast.“
+- **Tests:** API-Unit 1357 grün, Integration (Community/Social) 256 grün, App 1218 grün. Die Trainingsplan-Integrationstests schlagen in dieser Testumgebung auch ohne B10 fehl (nicht Teil dieses Tickets).
+
+### Manuell testen
+1. Konto ohne Gefolgte: Der Feed öffnet „Entdecken“.
+2. Beitrag eines öffentlichen Profils mit vielen Likes erscheint vor neueren ohne Likes. Private Profile, Gefolgte und Blockierte tauchen nie auf.
+3. Lesezeichen tippen: wird gold. Im eigenen Profil unter „Gespeichert“ erscheint der Beitrag, nach erneutem Tippen ist er weg.
+4. Autor stellt sein Profil auf privat: Der Beitrag verschwindet aus „Gespeichert“.
+5. Unter einem Beitrag mit Kommentaren stehen bis zu 2, Kommentare von Gefolgten zuerst.

@@ -33,7 +33,7 @@ const FRAMED_MEDIA_INSET = s(6);
  * time, media with rounded corners inside the frame, counts next to the icons and a gold link
  * to the comments. Same props and behaviour as the plain card.
  */
-function FramedPostCard({ post, active, showCommentsLink, onLike, onDoubleTapLike, onComments, onLikers, onShare, onAuthor, onMore }) {
+function FramedPostCard({ post, active, showCommentsLink, onLike, onDoubleTapLike, onComments, onLikers, onShare, onSave, onAuthor, onMore }) {
   const window = useWindowDimensions();
   const [expanded, setExpanded] = useState(false);
   const longCaption = post.caption.length > CAPTION_PREVIEW;
@@ -104,6 +104,16 @@ function FramedPostCard({ post, active, showCommentsLink, onLike, onDoubleTapLik
             </View>
           ) : null}
           {onShare ? <ActionIcon icon="arrow-redo-outline" color="#F4EFF6" label="Senden" onPress={() => onShare(post)} size={s(27)} /> : null}
+          <View style={framed.spacer} />
+          {onSave && post.canSave ? (
+            <ActionIcon
+              icon={post.savedByMe ? 'bookmark' : 'bookmark-outline'}
+              color={post.savedByMe ? COLORS.gold : '#F4EFF6'}
+              label={post.savedByMe ? 'Nicht mehr speichern' : 'Speichern'}
+              onPress={() => onSave(post)}
+              size={s(26)}
+            />
+          ) : null}
         </View>
       ) : null}
 
@@ -116,6 +126,16 @@ function FramedPostCard({ post, active, showCommentsLink, onLike, onDoubleTapLik
           </Text>
         ) : null}
         {notes ? <Text style={framed.notes}>{notes}</Text> : null}
+        {showComments && post.commentPreview?.length ? (
+          <Pressable onPress={() => onComments?.(post)} style={framed.preview} accessibilityRole="button" accessibilityLabel="Kommentare ansehen">
+            {post.commentPreview.map((comment) => (
+              <Text key={comment.id} style={framed.previewLine} numberOfLines={2}>
+                <Text style={framed.previewName}>{comment.author.username} </Text>
+                {comment.body}
+              </Text>
+            ))}
+          </Pressable>
+        ) : null}
       </View>
 
       {showComments ? (
@@ -144,6 +164,7 @@ function PostCard({
   onComments,
   onLikers,
   onShare,
+  onSave,
   onAuthor,
   onMore,
 }) {
@@ -159,6 +180,7 @@ function PostCard({
         onComments={onComments}
         onLikers={onLikers}
         onShare={onShare}
+        onSave={onSave}
         onAuthor={onAuthor}
         onMore={onMore}
       />
@@ -207,6 +229,15 @@ function PostCard({
           />
           {post.commentsEnabled ? <ActionIcon icon="chatbubble-outline" label="Kommentieren" onPress={() => onComments?.(post)} /> : null}
           {onShare ? <ActionIcon icon="paper-plane-outline" label="Senden" onPress={() => onShare(post)} /> : null}
+          <View style={framed.spacer} />
+          {onSave && post.canSave ? (
+            <ActionIcon
+              icon={post.savedByMe ? 'bookmark' : 'bookmark-outline'}
+              color={post.savedByMe ? COLORS.gold : COLORS.textPrimary}
+              label={post.savedByMe ? 'Nicht mehr speichern' : 'Speichern'}
+              onPress={() => onSave(post)}
+            />
+          ) : null}
         </View>
       ) : null}
 
@@ -279,6 +310,10 @@ const framed = StyleSheet.create({
   media: { marginHorizontal: FRAMED_MEDIA_INSET, borderRadius: s(14), overflow: 'hidden', backgroundColor: '#000' },
   actions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(10), paddingTop: sv(10) },
   actionGroup: { flexDirection: 'row', alignItems: 'center', marginRight: s(18) },
+  spacer: { flex: 1 },
+  preview: { marginTop: sv(8), gap: sv(3) },
+  previewLine: { color: '#E6E0EA', fontSize: sf(14), lineHeight: sf(20) },
+  previewName: { color: COLORS.textPrimary, fontWeight: '700' },
   count: { color: '#F4EFF6', fontSize: sf(16), marginLeft: s(2) },
   body: { paddingHorizontal: s(16), paddingTop: sv(6), paddingBottom: sv(12) },
   caption: { color: '#E6E0EA', fontSize: sf(16), lineHeight: sf(22) },

@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { router } from 'expo-router';
 
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
-import { deletePost, getPost, likePost, removeMyTag, unlikePost } from '../services/postApi';
+import { deletePost, getPost, likePost, removeMyTag, savePost, unlikePost, unsavePost } from '../services/postApi';
 
 /** Optimistic like toggle: flip at once, revert if the API says no. */
 export function toggleLikeState(post) {
@@ -32,6 +32,25 @@ export function usePostActions({ onChange, onDeleted } = {}) {
       else Alert.alert('Gefällt mir', getCommunityErrorMessage(error));
     } finally {
       pendingLikes.current.delete(post.id);
+    }
+  }, [onChange, onDeleted]);
+
+  // B10: optimistic bookmark.
+  const pendingSaves = useRef(new Set());
+  const toggleSave = useCallback(async (post) => {
+    if (pendingSaves.current.has(post.id) || post.status !== 'published' || !post.canSave) return;
+    pendingSaves.current.add(post.id);
+    const optimistic = { ...post, savedByMe: !post.savedByMe };
+    onChange?.(optimistic);
+    try {
+      const result = optimistic.savedByMe ? await savePost(post.id) : await unsavePost(post.id);
+      onChange?.({ ...optimistic, savedByMe: result.saved });
+    } catch (error) {
+      onChange?.(post);
+      if (error?.code === 'POST_NOT_FOUND') onDeleted?.(post.id);
+      else Alert.alert('Speichern', getCommunityErrorMessage(error));
+    } finally {
+      pendingSaves.current.delete(post.id);
     }
   }, [onChange, onDeleted]);
 
@@ -97,5 +116,5 @@ export function usePostActions({ onChange, onDeleted } = {}) {
     else router.push(`/user/${post.author.id}`);
   }, []);
 
-  return { toggleLike, likeFromDoubleTap, confirmDelete, confirmRemoveTag, openComments, openLikers, openAuthor };
+  return { toggleLike, toggleSave, likeFromDoubleTap, confirmDelete, confirmRemoveTag, openComments, openLikers, openAuthor };
 }

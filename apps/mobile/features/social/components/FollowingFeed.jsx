@@ -14,9 +14,16 @@ import PostCard from './PostCard';
 import SharePostSheet from './SharePostSheet';
 import StoryTray from './StoryTray';
 import SectionHeader from '../../community/components/ui/SectionHeader';
+import SegmentedControl from '../../community/components/SegmentedControl';
+
+const FEED_VIEWS = [
+  { key: 'following', label: 'Gefolgt' },
+  { key: 'discover', label: 'Entdecken' },
+];
 
 /**
  * Story row (S10) and posts of accounts you follow plus your own (S8), rendered inside the Community ScrollView.
+ * B10: "Gefolgt · Entdecken" switch; people who follow nobody yet start on "Entdecken".
  * The parent forwards scroll position and viewport height so only the most visible video plays,
  * and calls `ref.reload()` on focus / pull to refresh and `ref.loadMore()` near the end.
  */
@@ -28,18 +35,29 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
   const [error, setError] = useState(null);
   const [reportTarget, setReportTarget] = useState(null);
   const [sharePost, setSharePost] = useState(null);
+  const [view, setView] = useState('following');
+  const autoDiscoverRef = useRef(false);
   const layoutsRef = useRef(new Map());
   const offsetRef = useRef(0);
   const requestRef = useRef(0);
   const trayRef = useRef(null);
 
-  const load = useCallback(async (nextCursor = null) => {
+  const load = useCallback(async (nextCursor = null, feedView = view) => {
     const requestId = ++requestRef.current;
     setLoading(true);
     setError(null);
     try {
-      const page = await getFeed(nextCursor);
+      const page = await getFeed(nextCursor, { view: feedView });
       if (requestId !== requestRef.current) return;
+      // Nothing from other people yet: start on "Entdecken" once (like Instagram).
+      if (feedView === 'following' && !nextCursor && !autoDiscoverRef.current && page.posts.every((post) => post.isOwn)) {
+        autoDiscoverRef.current = true;
+        setView('discover');
+        setPosts([]);
+        void load(null, 'discover');
+        return;
+      }
+      autoDiscoverRef.current = true;
       setPosts((current) => mergeFeedPage(current, page.posts, Boolean(nextCursor)));
       setCursor(page.nextCursor);
       setLoaded(true);
@@ -48,7 +66,18 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
     } finally {
       if (requestId === requestRef.current) setLoading(false);
     }
-  }, []);
+  }, [view]);
+
+  const switchView = useCallback((next) => {
+    if (next === view) return;
+    autoDiscoverRef.current = true;
+    layoutsRef.current = new Map();
+    setView(next);
+    setPosts([]);
+    setCursor(null);
+    setLoaded(false);
+    void load(null, next);
+  }, [load, view]);
 
   useImperativeHandle(ref, () => ({
     reload: () => { void trayRef.current?.reload(); return load(); },
@@ -90,18 +119,29 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
     >
       <SectionHeader title="Momente" style={{ paddingHorizontal: horizontalInset, marginTop: sv(4), marginBottom: sv(2) }} />
       <StoryTray ref={trayRef} horizontalInset={horizontalInset} bleed={false} />
-      <View style={{ height: sv(12) }} />
+      <View style={{ paddingHorizontal: horizontalInset, marginTop: sv(12) }}>
+        <SegmentedControl value={view} onChange={switchView} segments={FEED_VIEWS} />
+      </View>
       {error ? (
         <Pressable onPress={() => load()} style={styles.error} accessibilityRole="button">
           <Text style={styles.errorText}>{error} Tippen zum Wiederholen.</Text>
         </Pressable>
       ) : null}
-      {loaded && posts.length === 0 && !error ? (
+      {loaded && posts.length === 0 && !error && view === 'discover' ? (
+        <View style={{ paddingHorizontal: horizontalInset }}>
+          <ToolStateCard
+            icon="compass-outline"
+            title="Noch nichts zu entdecken"
+            subtitle="Hier erscheinen beliebte Beiträge aus öffentlichen Profilen. Schau bald wieder vorbei."
+          />
+        </View>
+      ) : null}
+      {loaded && posts.length === 0 && !error && view === 'following' ? (
         <View style={{ paddingHorizontal: horizontalInset }}>
           <ToolStateCard
             icon="images-outline"
             title="Dein Feed ist noch leer"
-            subtitle="Folge Leuten, um ihre Beiträge hier zu sehen, oder teile deinen ersten Beitrag."
+            subtitle="Folge Leuten, um ihre Beiträge hier zu sehen. Neue Leute findest du unter „Entdecken“."
             actionLabel="Beitrag erstellen"
             onAction={() => router.push('/social/create-post')}
           />
@@ -123,6 +163,7 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
             onDoubleTapLike={actions.likeFromDoubleTap}
             onComments={actions.openComments}
             onLikers={actions.openLikers}
+            onSave={actions.toggleSave}
             onAuthor={actions.openAuthor}
             onShare={post.status === 'published' ? setSharePost : undefined}
             onMore={openMore}
@@ -135,7 +176,7 @@ function FollowingFeed({ horizontalInset = 0, scrollY = 0, viewportHeight = 0, a
           <Text style={styles.moreText}>Weitere Beiträge laden</Text>
         </Pressable>
       ) : null}
-      {loaded && !cursor && posts.length > 0 ? <Text style={styles.end}>Du bist auf dem neuesten Stand.</Text> : null}
+      {loaded && !cursor && posts.length > 0 ? <Text style={styles.end}>{view === 'discover' ? 'Das war alles für jetzt.' : 'Du bist auf dem neuesten Stand.'}</Text> : null}
       <ReportSheet target={reportTarget} onClose={() => setReportTarget(null)} onBlocked={() => load()} />
       <SharePostSheet post={sharePost} onClose={() => setSharePost(null)} />
     </View>
