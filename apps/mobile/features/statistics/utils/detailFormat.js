@@ -89,6 +89,7 @@ export function formatBucketName(point, bucket) {
 const POINT_SOURCE_LABELS = {
   video_watched: 'Videos angesehen',
   feedback_sent: 'Feedback gesendet',
+  challenge_completed: 'Grow-Challenges',
   training_completed: 'Training abgeschlossen',
   training_session: 'Training abgeschlossen',
   deep_work: 'Deep Work',

@@ -18,6 +18,7 @@ import { useRelationshipActions } from '../hooks/useRelationshipActions';
 import { getCommunityUser } from '../services/communityApi';
 import { openDirectConversation } from '../services/conversationApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
+import { formatMutualPreview } from '../utils/peopleSuggestions';
 import { applyRelationshipResult, getRelationshipAction } from '../utils/relationshipActions';
 import { communityStyles } from '../styles/communityStyles';
 import ProfileHighlights from '../../social/components/ProfileHighlights';
@@ -248,6 +249,20 @@ export default function UserProfileScreen() {
               </View>
             ) : null}
 
+            {!user.isSelf && !user.blockedByMe && formatMutualPreview(user.mutualFriends) ? (
+              <Pressable
+                onPress={() => router.push({ pathname: '/user/mutual/[userId]', params: { userId: user.id, username: user.username } })}
+                style={styles.mutualRow}
+                accessibilityRole="button"
+                accessibilityLabel="Gemeinsame Freunde anzeigen"
+              >
+                <Ionicons name="people-outline" size={s(16)} color={COLORS.textSecondary} />
+                <Text style={styles.mutualText} numberOfLines={2}>
+                  Gemeinsame Freunde: <Text style={styles.mutualNames}>{formatMutualPreview(user.mutualFriends)}</Text>
+                </Text>
+              </Pressable>
+            ) : null}
+
             <ErrorBanner message={actions.error || followActions.error} onDismiss={() => { actions.setError(null); followActions.setError(null); }} />
 
             {!user.isSelf && !user.blockedByMe ? (
@@ -260,7 +275,7 @@ export default function UserProfileScreen() {
                   variant={action.key === 'cancel' || action.disabled ? 'secondary' : 'primary'}
                   onPress={handleRelationship}
                 />
-                {user.relationship === 'friends' ? (
+                {user.canMessage && !user.blockedByMe ? (
                   <PillButton
                     label="Nachricht"
                     icon="chatbubble-ellipses-outline"
@@ -355,6 +370,24 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: sv(8),
     maxWidth: s(300),
+  },
+  mutualRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: s(16),
+    marginBottom: sv(14),
+  },
+  mutualText: {
+    color: COLORS.textSecondary,
+    fontSize: sf(13),
+    marginLeft: s(6),
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  mutualNames: {
+    color: COLORS.textPrimary,
+    fontWeight: '700',
   },
   actions: {
     flexDirection: 'row',

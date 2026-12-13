@@ -1,9 +1,15 @@
 import { createExpoPushClient, type ExpoPushClient, type ExpoPushMessage } from './expoPushClient.js';
 import { createPushRepository, type PushRecipient, type PushRepository } from './pushRepository.js';
 import { isStoryReaction } from '../social/storySchemas.js';
+import { extractMentions } from '../social/mentions.js';
+import type { MessagePushContext, MessagePushRecipient } from './pushRepository.js';
+import { imageFallbackText } from './chatImages.js';
+import { voiceFallbackText } from './chatVoice.js';
 
 export type CommunityNotifier = {
   notifyNewMessage(messageId: string): Promise<void>;
+  /** B2a: "… hat mit ❤️ auf deine Nachricht reagiert" to the author of the message. */
+  notifyReaction(messageId: string, actorId: string, emoji: string): Promise<void>;
   notifyFriendRequestReceived(senderId: string, recipientId: string): Promise<void>;
   notifyFriendRequestAccepted(accepterId: string, requesterId: string): Promise<void>;
   notifyNewReport(reportId: string): Promise<void>;
@@ -11,6 +17,18 @@ export type CommunityNotifier = {
   notifyModerationQueued(decision: 'pending_review' | 'blocked'): Promise<void>;
   /** Social-Profil pushes (S14). Likes are not pushed one by one (scope); callers pass them anyway. */
   notifySocialActivity(event: SocialActivityEvent): Promise<void>;
+  /** B7: "… gefällt deine Notiz" (only the first like of a person per note). */
+  notifyNoteLike(actorId: string, recipientId: string): Promise<void>;
+  /** C3: "@kevin fordert dich heraus: „10k Woche“" to each invitee. */
+  notifyChallengeInvite(challengeId: string, inviterId: string, title: string, inviteeIds: string[]): Promise<void>;
+  /** C3: "@anna hat das Ziel erreicht" to the challenge chat (same rules as chat pushes). */
+  notifyChallengeGoal(event: { challengeId: string; conversationId: string; title: string; achieverId: string; achieverUsername: string }): Promise<void>;
+  /** C3: evening reminder for a daily goal that is still open. */
+  notifyChallengeReminder(event: { challengeId: string; userId: string; title: string; body: string }): Promise<void>;
+  /** C4: result the morning after the end ("geschafft", place, Grow Points). */
+  notifyChallengeResult(event: { challengeId: string; userId: string; title: string; body: string }): Promise<void>;
+  /** C4: a challenge was cancelled (creator, admin or after a report). */
+  notifyChallengeCancelled(challengeId: string, title: string, userIds: string[]): Promise<void>;
 };
 
 export type SocialActivityEvent =
@@ -60,6 +78,7 @@ const TARGET_LABELS: Record<string, string> = {
   post: 'Beitrag',
   comment: 'Kommentar',
   story: 'Story',
+  note: 'Notiz',
 };
 
 /** Story replies (S18a): "reagierte auf deine Story: 🔥" or the reply text. */
@@ -72,6 +91,17 @@ export function storyReplyPushText(body: string | null): string {
 export function truncatePushText(value: string, max = PUSH_BODY_MAX_LENGTH): string {
   const clean = value.replace(/\s+/g, ' ').trim();
   return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+/**
+ * B2b: members on "Erwähnungen" only get messages that mention them (@name) or answer one
+ * of their messages. Everyone else on "all" gets every message.
+ */
+export function filterByNotifyLevel(context: Pick<MessagePushContext, 'body' | 'reply_to_sender_id'>, recipients: MessagePushRecipient[]): MessagePushRecipient[] {
+  const mentioned = new Set(extractMentions(context.body ?? ''));
+  return recipients.filter((recipient) => recipient.notify_level !== 'mentions'
+    || (recipient.username && mentioned.has(recipient.username.toLowerCase()))
+    || (context.reply_to_sender_id && context.reply_to_sender_id === recipient.user_id));
 }
 
 function at(username: string | null) {
@@ -108,9 +138,13 @@ export function createCommunityNotifier(
     notifyNewMessage: (messageId) => safely('community_push_message_failed', async () => {
       const context = await repository.getMessageContext(messageId);
       if (!context) return;
-      const recipients = await repository.getMessageRecipients(context.conversation_id, context.sender_id);
+      const recipients = filterByNotifyLevel(context, await repository.getMessageRecipients(context.conversation_id, context.sender_id));
+      // B8: a request the recipient deleted stays silent.
+      if (context.request_status === 'declined') return;
       if (context.request_status === 'pending') {
         // Only the requester can write into an open request, so every recipient is the one asked.
+        // B8: one push per request; further messages wait in the request without a push.
+        if ((context.request_message_index ?? 1) > 1) return;
         await deliver(recipients, () => ({
           title: 'Neue Nachrichtenanfrage',
           body: `${at(context.sender_username)} möchte dir eine Nachricht senden.`,
@@ -123,6 +157,10 @@ export function createCommunityNotifier(
       const text = context.kind === 'video_share' ? 'hat ein Video geteilt'
         : context.kind === 'post_share' ? 'hat einen Beitrag geteilt'
         : context.kind === 'story_reply' ? storyReplyPushText(context.body)
+        : context.kind === 'image' ? (context.body ? `📷 ${truncatePushText(context.body)}` : imageFallbackText(context.image_count))
+        : context.kind === 'voice' ? voiceFallbackText(context.voice_duration_ms)
+        : context.kind === 'gif' ? (context.body === 'Sticker' ? 'hat einen Sticker gesendet' : 'hat ein GIF gesendet')
+        : context.note_reply ? `Antwort auf deine Notiz: ${truncatePushText(context.body ?? '', 70)}`
         : truncatePushText(context.body ?? '');
       const isGroup = context.conversation_type === 'group';
 
@@ -132,6 +170,27 @@ export function createCommunityNotifier(
         data: { type: 'chat_message', conversation_id: context.conversation_id },
         channelId: 'messages',
         priority: 'high',
+      }));
+    }),
+
+    notifyReaction: (messageId, actorId, emoji) => safely('community_push_reaction_failed', async () => {
+      const context = await repository.getReactionContext(messageId, actorId);
+      if (!context) return;
+      const recipients = await repository.getReactionRecipients(context.conversation_id, context.recipient_id, actorId);
+      if (!recipients.length) return;
+      const quoted = context.kind === 'video_share' ? 'dein Video'
+        : context.kind === 'post_share' ? 'deinen geteilten Beitrag'
+        : context.kind === 'image' && !context.body ? 'dein Foto'
+        : context.kind === 'voice' ? 'deine Sprachnachricht'
+        : context.kind === 'gif' ? (context.body === 'Sticker' ? 'deinen Sticker' : 'dein GIF')
+        : context.body ? `„${truncatePushText(context.body, 40)}“` : 'deine Nachricht';
+      const text = `${at(context.actor_username)} hat mit ${emoji} auf ${quoted} reagiert`;
+      const isGroup = context.conversation_type === 'group';
+      await deliver(recipients, () => ({
+        title: isGroup ? context.conversation_title ?? 'Gruppe' : at(context.actor_username),
+        body: text,
+        data: { type: 'chat_message', conversation_id: context.conversation_id },
+        channelId: 'messages',
       }));
     }),
 
@@ -194,6 +253,76 @@ export function createCommunityNotifier(
       }));
     }),
 
+    notifyNoteLike: (actorId, recipientId) => safely('community_push_note_like_failed', async () => {
+      if (actorId === recipientId) return;
+      const recipients = await repository.getUserTokensUnlessBlocked(recipientId, actorId);
+      if (!recipients.length) return;
+      const username = await repository.getUsername(actorId);
+      await deliver(recipients, () => ({
+        title: 'Deine Notiz',
+        body: `${at(username)} gefällt deine Notiz.`,
+        data: { type: 'note_like', user_id: actorId },
+        channelId: 'social',
+      }));
+    }),
+
+    notifyChallengeInvite: (challengeId, inviterId, title, inviteeIds) => safely('community_push_challenge_invite_failed', async () => {
+      const username = await repository.getUsername(inviterId);
+      for (const inviteeId of inviteeIds) {
+        if (inviteeId === inviterId) continue;
+        const recipients = await repository.getUserTokensUnlessBlocked(inviteeId, inviterId);
+        await deliver(recipients, () => ({
+          title: 'Neue Challenge',
+          body: `${at(username)} fordert dich heraus: „${truncatePushText(title, 60)}“`,
+          data: { type: 'challenge_invite', challenge_id: challengeId },
+          channelId: 'social',
+        }));
+      }
+    }),
+
+    notifyChallengeGoal: (event) => safely('community_push_challenge_goal_failed', async () => {
+      const recipients = (await repository.getMessageRecipients(event.conversationId, event.achieverId))
+        .filter((recipient) => recipient.notify_level !== 'mentions');
+      await deliver(recipients, () => ({
+        title: `🏆 ${truncatePushText(event.title, 60)}`,
+        body: `${at(event.achieverUsername)} hat das Ziel erreicht! 🎉`,
+        data: { type: 'challenge_goal', challenge_id: event.challengeId, conversation_id: event.conversationId },
+        channelId: 'social',
+      }));
+    }),
+
+    notifyChallengeReminder: (event) => safely('community_push_challenge_reminder_failed', async () => {
+      const recipients = await repository.getUserTokens(event.userId);
+      await deliver(recipients, () => ({
+        title: `🏆 ${truncatePushText(event.title, 60)}`,
+        body: event.body,
+        data: { type: 'challenge_reminder', challenge_id: event.challengeId },
+        channelId: 'social',
+      }));
+    }),
+
+    notifyChallengeResult: (event) => safely('community_push_challenge_result_failed', async () => {
+      const recipients = await repository.getUserTokens(event.userId);
+      await deliver(recipients, () => ({
+        title: `🏁 ${truncatePushText(event.title, 60)}`,
+        body: event.body,
+        data: { type: 'challenge_result', challenge_id: event.challengeId },
+        channelId: 'social',
+      }));
+    }),
+
+    notifyChallengeCancelled: (challengeId, title, userIds) => safely('community_push_challenge_cancelled_failed', async () => {
+      for (const userId of userIds) {
+        const recipients = await repository.getUserTokens(userId);
+        await deliver(recipients, () => ({
+          title: 'Challenge abgesagt',
+          body: `„${truncatePushText(title, 60)}“ findet nicht statt.`,
+          data: { type: 'challenge_cancelled', challenge_id: challengeId },
+          channelId: 'social',
+        }));
+      }
+    }),
+
     // No content and no user in the push, only that the queue needs a look.
     notifyModerationQueued: (decision) => safely('social_push_moderation_failed', async () => {
       const recipients = await repository.getAdminTokens();
@@ -213,9 +342,16 @@ export function createCommunityNotifier(
 /** No-op notifier for tests and environments without push. */
 export const silentNotifier: CommunityNotifier = {
   notifyNewMessage: async () => undefined,
+  notifyReaction: async () => undefined,
   notifyFriendRequestReceived: async () => undefined,
   notifyFriendRequestAccepted: async () => undefined,
   notifyNewReport: async () => undefined,
   notifyModerationQueued: async () => undefined,
   notifySocialActivity: async () => undefined,
+  notifyNoteLike: async () => undefined,
+  notifyChallengeInvite: async () => undefined,
+  notifyChallengeGoal: async () => undefined,
+  notifyChallengeReminder: async () => undefined,
+  notifyChallengeResult: async () => undefined,
+  notifyChallengeCancelled: async () => undefined,
 };

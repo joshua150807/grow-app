@@ -33,6 +33,16 @@ import type { GroupProfileService } from '../../modules/community/groupProfileSe
 import type { ScheduledMessageService } from '../../modules/community/scheduledMessageService.js';
 import type { ConversationService } from '../../modules/community/conversationService.js';
 import { communityVideoRoutes } from './communityVideos.js';
+import { communityPresenceRoutes } from './communityPresence.js';
+import { communityNoteRoutes } from './communityNotes.js';
+import { communityPeopleRoutes } from './communityPeople.js';
+import { communityChallengeRoutes } from './communityChallenges.js';
+import { adminCommunityChallengeRoutes } from './adminCommunityChallenges.js';
+import type { ChallengeService } from '../../modules/community/challengeService.js';
+import type { PeopleService } from '../../modules/community/peopleService.js';
+import type { PresenceService } from '../../modules/community/presenceService.js';
+import type { NoteService } from '../../modules/community/noteService.js';
+import type { MessageActionService } from '../../modules/community/messageActionService.js';
 import type { VideoShareService } from '../../modules/community/videoShareService.js';
 import { communityReportRoutes } from './communityReports.js';
 import type { ReportService } from '../../modules/community/reportService.js';
@@ -74,6 +84,11 @@ export type V1RoutesOptions = {
   conversationService?: ConversationService;
   scheduledMessageService?: ScheduledMessageService;
   groupProfileService?: GroupProfileService;
+  presenceService?: PresenceService;
+  noteService?: NoteService;
+  peopleService?: PeopleService;
+  challengeService?: ChallengeService;
+  messageActionService?: MessageActionService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
@@ -125,8 +140,23 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     conversationService: options.conversationService,
     scheduledMessageService: options.scheduledMessageService,
     groupProfileService: options.groupProfileService,
+    presenceService: options.presenceService,
+    messageActionService: options.messageActionService,
     postService: options.postService,
     storyService: options.storyService,
+  });
+  await app.register(communityPresenceRoutes, {
+    presenceService: options.presenceService,
+    peopleService: options.peopleService,
+  });
+  await app.register(communityChallengeRoutes, {
+    challengeService: options.challengeService,
+  });
+  await app.register(communityPeopleRoutes, {
+    peopleService: options.peopleService,
+  });
+  await app.register(communityNoteRoutes, {
+    noteService: options.noteService,
   });
   await app.register(communityVideoRoutes, {
     videoShareService: options.videoShareService,
@@ -135,6 +165,8 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     reportService: options.reportService,
     postService: options.postService,
     storyService: options.storyService,
+    noteService: options.noteService,
+    challengeService: options.challengeService,
   });
   await app.register(communityPushRoutes, {
     pushTokenService: options.pushTokenService,
@@ -154,6 +186,9 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(socialActivityRoutes, {
     activityService: options.activityService,
+  });
+  await app.register(adminCommunityChallengeRoutes, {
+    challengeService: options.challengeService,
   });
   await app.register(adminSocialModerationRoutes, {
     mediaUploadService: options.mediaUploadService,

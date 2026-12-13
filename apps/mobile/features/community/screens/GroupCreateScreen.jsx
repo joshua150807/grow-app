@@ -4,14 +4,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import AppButton from '../../../components/ui/AppButton';
 import ToolStateCard from '../../../components/ui/ToolStateCard';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
-import CommunityTopBar from '../components/CommunityTopBar';
+import { RingedAvatar } from '../components/ConversationRow';
 import ErrorBanner from '../components/ErrorBanner';
 import FriendPicker from '../components/FriendPicker';
-import GroupAvatar from '../components/GroupAvatar';
+import GoldButton from '../components/ui/GoldButton';
+import SectionHeader from '../components/ui/SectionHeader';
+import TitleBar from '../components/ui/TitleBar';
 import { useFriendList } from '../hooks/useFriendList';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { createGroup, updateGroup } from '../services/conversationApi';
@@ -97,17 +98,14 @@ export default function GroupCreateScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <CommunityTopBar backLabel="Community" onBack={() => router.back()} />
+      <TitleBar title="Neue Gruppe" onBack={() => router.back()} />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <View style={styles.header}>
-            <Text style={styles.title}>NEUE GRUPPE</Text>
-            <Text style={styles.subtitle}>Bis zu 20 Personen. Du kannst nur Freunde hinzufügen.</Text>
-          </View>
+          <Text style={local.intro}>Bis zu 20 Personen. Du kannst nur Freunde hinzufügen.</Text>
 
           <View style={local.avatarWrap}>
             <Pressable onPress={handleImagePress} accessibilityRole="button" accessibilityLabel="Gruppenbild auswählen">
-              <GroupAvatar uri={image?.uri} title={title} size={s(84)} />
+              <RingedAvatar uri={image?.uri} group groupTitle={title} size={s(84)} />
               <View style={local.avatarBadge}>
                 <Ionicons name="camera" size={s(13)} color={COLORS.background} />
               </View>
@@ -115,21 +113,21 @@ export default function GroupCreateScreen() {
             <Text style={local.avatarHint}>{image ? 'Gruppenbild ändern' : 'Gruppenbild hinzufügen (optional)'}</Text>
           </View>
 
-          <Text style={styles.sectionTitle}>NAME</Text>
-          <View style={styles.inputWrap}>
+          <Text style={local.label}>Name</Text>
+          <View style={local.inputWrap}>
             <TextInput
               value={title}
               onChangeText={setTitle}
               placeholder="z. B. Morning Crew"
               placeholderTextColor={COLORS.textFaint}
               maxLength={50}
-              style={styles.input}
+              style={local.input}
               accessibilityLabel="Gruppenname"
             />
           </View>
 
-          <Text style={styles.sectionTitle}>BESCHREIBUNG</Text>
-          <View style={styles.inputWrap}>
+          <Text style={local.label}>Beschreibung</Text>
+          <View style={local.inputWrap}>
             <TextInput
               value={description}
               onChangeText={setDescription}
@@ -137,14 +135,14 @@ export default function GroupCreateScreen() {
               placeholderTextColor={COLORS.textFaint}
               maxLength={DESCRIPTION_MAX_LENGTH}
               multiline
-              style={[styles.input, local.descriptionInput]}
+              style={[local.input, local.descriptionInput]}
               accessibilityLabel="Gruppenbeschreibung"
             />
           </View>
 
           <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
-          <Text style={styles.sectionTitle}>MITGLIEDER</Text>
+          <SectionHeader title="Mitglieder" count={selected.size} />
           {loading ? (
             <ToolStateCard loading title="Freunde werden geladen" />
           ) : loadError ? (
@@ -153,10 +151,12 @@ export default function GroupCreateScreen() {
             <FriendPicker friends={friends} selectedIds={selected} onToggle={toggle} max={MAX_INVITEES} />
           )}
 
-          <AppButton
-            title={creating ? 'Wird erstellt …' : 'Gruppe erstellen'}
+          <GoldButton
+            label={creating ? 'Wird erstellt …' : 'Gruppe erstellen'}
             onPress={handleCreate}
             disabled={!canCreate}
+            busy={creating}
+            style={local.create}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -165,6 +165,36 @@ export default function GroupCreateScreen() {
 }
 
 const local = StyleSheet.create({
+  intro: {
+    color: '#BDB6C2',
+    fontSize: sf(15),
+    textAlign: 'center',
+    marginBottom: sv(18),
+  },
+  label: {
+    color: '#EDE7F0',
+    fontSize: sf(15),
+    fontWeight: '600',
+    marginBottom: sv(6),
+    marginLeft: s(4),
+  },
+  inputWrap: {
+    borderRadius: s(18),
+    borderWidth: 1,
+    borderColor: 'rgba(196,170,214,0.24)',
+    backgroundColor: '#130E18',
+    paddingHorizontal: s(16),
+    marginBottom: sv(14),
+  },
+  input: {
+    color: COLORS.white,
+    fontSize: sf(17),
+    paddingVertical: sv(12),
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
+  },
+  create: {
+    marginTop: sv(20),
+  },
   avatarWrap: {
     alignItems: 'center',
     marginBottom: sv(8),
@@ -183,9 +213,9 @@ const local = StyleSheet.create({
     borderColor: COLORS.background,
   },
   avatarHint: {
-    color: COLORS.textDim,
-    fontSize: sf(12),
-    marginTop: sv(8),
+    color: COLORS.gold,
+    fontSize: sf(14),
+    marginTop: sv(10),
   },
   descriptionInput: {
     minHeight: sv(60),

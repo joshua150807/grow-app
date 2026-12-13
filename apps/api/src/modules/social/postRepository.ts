@@ -162,7 +162,7 @@ function logOutcome(client: Pick<pg.PoolClient, 'query'>, targetType: 'post' | '
 }
 
 /** A block in either direction between $viewer and the given author column. */
-const NOT_BLOCKED = (viewer: string, author: string) => `
+export const NOT_BLOCKED = (viewer: string, author: string) => `
   not exists (
     select 1 from public.user_blocks as block
     where (block.blocker_id = ${viewer} and block.blocked_id = ${author})
@@ -170,7 +170,7 @@ const NOT_BLOCKED = (viewer: string, author: string) => `
   )`;
 
 /** Full post with author, counts and media, for a post alias "post" and viewer $1. */
-const POST_SELECT = `
+export const POST_SELECT = `
   select
     post.id,
     post.author_id,

@@ -135,3 +135,87 @@ test('reads scheduled messages and the group avatar upload', () => {
   assert.deepEqual(normalizers.normalizeGroupAvatarUpload({ upload: { path: 'groups/a/b.jpg', token: 't' } }), { path: 'groups/a/b.jpg', token: 't' });
   assert.throws(() => normalizers.normalizeGroupAvatarUpload({ upload: { path: 'x' } }));
 });
+
+test('B2b: edited, forwarded, roles, notify level, pins, forward results', () => {
+  const page = normalizers.normalizeMessagePage({ messages: [
+    { id: 'm1', kind: 'text', body: 'Neu', edited: true, forwarded: true, created_at: 't1' },
+    { id: 'm2', kind: 'text', body: 'x', edited: true, deleted: true, created_at: 't2' },
+    { id: 'm3', kind: 'text', body: 'alt', created_at: 't3' },
+  ] });
+  assert.deepEqual(page.messages.map((message) => [message.edited, message.forwarded]), [[true, true], [false, false], [false, false]]);
+
+  const group = normalizers.normalizeConversation({
+    id: 'c', type: 'group', my_role: 'admin', notify_level: 'mentions',
+    members: [{ id: 'u1', username: 'alpha', role: 'admin' }, { id: 'u2', username: 'bravo', role: 'boss' }],
+    pinned_messages: [{ message_id: 'm1', pinned_at: 'p', sender: { id: 'u1', username: 'alpha' }, kind: 'text', body: 'Treffpunkt' }, { broken: true }],
+  });
+  assert.equal(group.myRole, 'admin');
+  assert.equal(group.notifyLevel, 'mentions');
+  assert.deepEqual(group.members.map((member) => member.role), ['admin', 'member']);
+  assert.deepEqual(group.pinnedMessages, [{ messageId: 'm1', pinnedAt: 'p', sender: { id: 'u1', username: 'alpha' }, kind: 'text', body: 'Treffpunkt' }]);
+
+  // Older backend: level from mute, no pins.
+  const old = normalizers.normalizeConversation({ id: 'c', type: 'group', muted: true });
+  assert.equal(old.notifyLevel, 'off');
+  assert.deepEqual(old.pinnedMessages, []);
+  assert.equal(normalizers.normalizeMessageChanges({ messages: [] }).pinnedMessages, null);
+  assert.deepEqual(normalizers.normalizeMessageChanges({ messages: [], pinned_messages: [] }).pinnedMessages, []);
+
+  assert.deepEqual(normalizers.normalizeForwardResults({ results: [
+    { conversation_id: 'a', status: 'sent', message_id: 'x' },
+    { conversation_id: 'b', status: 'failed', error_code: 'USER_BLOCKED' },
+  ] }), [{ conversationId: 'a', ok: true, errorCode: null }, { conversationId: 'b', ok: false, errorCode: 'USER_BLOCKED' }]);
+  assert.deepEqual(normalizers.normalizeMembership({ membership: { muted_until: 'infinity', notify_level: 'off' } }), { mutedUntil: 'infinity', notifyLevel: 'off' });
+  assert.throws(() => normalizers.normalizePinResponse({}));
+});
+
+test('B3: pinned/archived per chat, archive row on the main page and the state answer', () => {
+  const page = normalizers.normalizeConversationPage({
+    conversations: [
+      { id: 'c1', type: 'direct', pinned: true, archived: false },
+      { id: 'c2', type: 'group', archived: true },
+    ],
+    next_cursor: null,
+    archive: { count: 3, unread_chats: 1 },
+  });
+  assert.deepEqual(page.conversations.map((item) => [item.id, item.pinned, item.archived]), [['c1', true, false], ['c2', false, true]]);
+  assert.deepEqual(page.archive, { count: 3, unreadChats: 1 });
+  assert.equal(normalizers.normalizeConversationPage({ conversations: [] }).archive, null);
+  assert.deepEqual(normalizers.normalizeChatState({ state: { pinned: false, archived: true } }), { pinned: false, archived: true });
+  assert.throws(() => normalizers.normalizeChatState({}));
+});
+
+test('B6: normalizes GIF messages and only keeps GIPHY links', () => {
+  const page = normalizers.normalizeMessagePage({
+    messages: [
+      { id: 'g1', kind: 'gif', body: 'GIF', created_at: 't1', gif: { id: 'abc', type: 'gif', title: 'Wow', url: 'https://media2.giphy.com/media/abc/200w.gif', preview_url: 'https://media2.giphy.com/media/abc/200w_d.gif', large_url: 'https://evil.example/x.gif', width: 200, height: 150 } },
+      { id: 'g2', kind: 'gif', body: 'Sticker', created_at: 't2', gif: { id: 'def', type: 'sticker', url: 'http://media.giphy.com/media/def/200w.gif', width: 200, height: 200 } },
+      { id: 'g3', kind: 'gif', body: 'GIF', deleted: true, created_at: 't3', gif: { id: 'x', url: 'https://i.giphy.com/x.gif', width: 1, height: 1 } },
+    ],
+  });
+  const [gif, broken, deleted] = page.messages;
+  assert.equal(gif.kind, 'gif');
+  assert.deepEqual(gif.gif, {
+    id: 'abc', type: 'gif', title: 'Wow',
+    url: 'https://media2.giphy.com/media/abc/200w.gif',
+    previewUrl: 'https://media2.giphy.com/media/abc/200w_d.gif',
+    largeUrl: 'https://media2.giphy.com/media/abc/200w.gif',
+    width: 200, height: 150,
+  });
+  assert.equal(broken.gif, null);
+  assert.equal(deleted.gif, null);
+});
+
+test('B6: normalizes the GIF picker page', () => {
+  const page = normalizers.normalizeGifPage({
+    gifs: [
+      { id: 'a', type: 'sticker', url: 'https://media.giphy.com/a.gif', width: 100, height: 80 },
+      { id: 'b', url: 'https://other.example/b.gif', width: 100, height: 80 },
+    ],
+    next_cursor: '24',
+  });
+  assert.equal(page.gifs.length, 1);
+  assert.equal(page.gifs[0].type, 'sticker');
+  assert.equal(page.nextCursor, '24');
+  assert.throws(() => normalizers.normalizeGifPage({}));
+});

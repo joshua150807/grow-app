@@ -16,6 +16,11 @@ import {
   createScheduledMessageService,
   type ScheduledMessageService,
 } from '../../modules/community/scheduledMessageService.js';
+import { createPresenceService, type PresenceService } from '../../modules/community/presenceService.js';
+import {
+  createMessageActionService,
+  type MessageActionService,
+} from '../../modules/community/messageActionService.js';
 
 export type CommunityConversationRoutesOptions = {
   conversationService?: ConversationService;
@@ -23,6 +28,8 @@ export type CommunityConversationRoutesOptions = {
   storyService?: StoryService;
   scheduledMessageService?: ScheduledMessageService;
   groupProfileService?: GroupProfileService;
+  presenceService?: PresenceService;
+  messageActionService?: MessageActionService;
 };
 
 const MINUTE = 60_000;
@@ -46,9 +53,34 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
   const base = [app.requireCommunity, app.requireAuth];
   const limited = (name: string, max: number, windowMs: number) => [...base, app.rateLimit({ name, max, windowMs })];
 
-  app.get('/conversations', { preHandler: limited('community.conversations.list', 120, MINUTE) }, async (request) => (
-    getService().listConversations(request.auth.user!, request.query)
-  ));
+  let presence: PresenceService | null = null;
+  const getPresence = () => options.presenceService ?? (presence ??= createPresenceService());
+
+  app.get('/conversations', { preHandler: limited('community.conversations.list', 120, MINUTE) }, async (request) => {
+    const user = request.auth.user!;
+    const result = await getService().listConversations(user, request.query);
+    // B1 (additive): peer_active_at per direct chat for the green dot. The backend applies the
+    // visibility rules; a failure here must never break the chat list.
+    const peerIds = result.conversations.flatMap((conversation) => (
+      conversation.type === 'direct' && conversation.peer ? [conversation.peer.id] : []
+    ));
+    let activity = new Map<string, string>();
+    if (peerIds.length > 0) {
+      try {
+        activity = await getPresence().activityFor(user, peerIds);
+      } catch (error) {
+        request.log.warn({ err: error }, 'community_presence_lookup_failed');
+      }
+    }
+    return {
+      ...result,
+      conversations: result.conversations.map((conversation) => (
+        conversation.type === 'direct'
+          ? { ...conversation, peer_active_at: (conversation.peer && activity.get(conversation.peer.id)) ?? null }
+          : conversation
+      )),
+    };
+  });
 
   app.get('/conversations/unread-count', { preHandler: limited('community.conversations.unread', 120, MINUTE) }, async (request) => ({
     unread_count: await getService().getUnreadCount(request.auth.user!),
@@ -116,10 +148,20 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     return reply.code(204).send();
   });
 
+  // B2b: the owner makes members admins (they may pin) and takes it back.
+  app.patch('/conversations/:id/members/:userId', { preHandler: limited('community.groups.roles', 30, HOUR) }, async (request) => ({
+    conversation: await getService().setMemberRole(request.auth.user!, request.params, request.body),
+  }));
+
   app.post('/conversations/:id/leave', { preHandler: limited('community.groups.leave', 30, HOUR) }, async (request, reply) => {
     await getService().leaveConversation(request.auth.user!, request.params);
     return reply.code(204).send();
   });
+
+  // B3: pin / archive a chat in one's own chat list.
+  app.patch('/conversations/:id/state', { preHandler: limited('community.conversations.state', 120, HOUR) }, async (request) => ({
+    state: await getService().setChatState(request.auth.user!, request.params, request.body),
+  }));
 
   app.get('/conversations/:id', { preHandler: limited('community.conversations.read', 120, MINUTE) }, async (request) => ({
     conversation: await getService().getConversation(request.auth.user!, request.params),
@@ -144,6 +186,70 @@ export const communityConversationRoutes: FastifyPluginAsync<CommunityConversati
     if (result.inserted) void app.communityNotifier.notifyNewMessage(result.message.id);
     return reply.code(result.inserted ? 201 : 200).send({ message: result.message });
   });
+
+  // B2a: changes to loaded messages (recalls, reactions) since a changes cursor.
+  app.get('/conversations/:id/messages/changes', { preHandler: limited('community.messages.changes', 120, MINUTE) }, async (request) => (
+    getService().listChanges(request.auth.user!, request.params, request.query)
+  ));
+
+  // B2a: reactions and "Für mich löschen".
+  let actions: MessageActionService | null = null;
+  const getActions = () => options.messageActionService ?? (actions ??= createMessageActionService(createConversationRepository(), createAvatarUrlSigner()));
+
+  app.put('/conversations/:id/messages/:messageId/reaction', { preHandler: limited('community.messages.react', 60, MINUTE) }, async (request, reply) => {
+    const user = request.auth.user!;
+    const result = await getActions().react(user, request.params, request.body);
+    if (result.changed) void app.communityNotifier.notifyReaction(result.messageId, user.id, result.emoji);
+    return reply.code(204).send();
+  });
+
+  app.delete('/conversations/:id/messages/:messageId/reaction', { preHandler: limited('community.messages.react', 60, MINUTE) }, async (request, reply) => {
+    await getActions().unreact(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  app.get('/conversations/:id/messages/:messageId/reactions', { preHandler: limited('community.messages.reactions', 60, MINUTE) }, async (request) => (
+    getActions().listReactions(request.auth.user!, request.params)
+  ));
+
+  app.post('/conversations/:id/messages/:messageId/hide', { preHandler: limited('community.messages.hide', 120, HOUR) }, async (request, reply) => {
+    await getActions().hide(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  // B5: a recipient played a voice message ("angehört" for the sender in direct chats).
+  app.post('/conversations/:id/messages/:messageId/played', { preHandler: limited('community.messages.played', 240, MINUTE) }, async (request, reply) => {
+    await getService().markVoicePlayed(request.auth.user!, request.params);
+    return reply.code(204).send();
+  });
+
+  // B6: GIF picker (GIPHY through the backend; the key never reaches the app).
+  app.get('/gifs/status', { preHandler: base }, async () => ({ gifs: { enabled: getService().gifsEnabled() } }));
+
+  app.get('/gifs', { preHandler: limited('community.gifs', 60, MINUTE) }, async (request) => (
+    getService().listGifs(request.auth.user!, request.query)
+  ));
+
+  // B2b: edit (own text, 15 minutes), forward (up to 5 chats), pin (up to 3 per chat).
+  app.patch('/conversations/:id/messages/:messageId', { preHandler: limited('community.messages.edit', 30, MINUTE) }, async (request) => ({
+    message: await getService().editMessage(request.auth.user!, request.params, request.body),
+  }));
+
+  app.post('/conversations/:id/messages/:messageId/forward', { preHandler: limited('community.messages.forward', 20, MINUTE) }, async (request) => {
+    const result = await getService().forwardMessage(request.auth.user!, request.params, request.body);
+    for (const item of result.results) {
+      if (item.inserted && item.message_id) void app.communityNotifier.notifyNewMessage(item.message_id);
+    }
+    return { results: result.results.map(({ inserted: _inserted, ...item }) => item) };
+  });
+
+  app.put('/conversations/:id/pins', { preHandler: limited('community.messages.pin', 30, HOUR) }, async (request) => (
+    getService().setPin(request.auth.user!, request.params, request.body, true)
+  ));
+
+  app.delete('/conversations/:id/pins/:messageId', { preHandler: limited('community.messages.pin', 30, HOUR) }, async (request) => (
+    getService().setPin(request.auth.user!, request.params, undefined, false)
+  ));
 
   // "Nachricht planen": text messages sent later by the backend dispatcher.
   let scheduledService: ScheduledMessageService | null = null;

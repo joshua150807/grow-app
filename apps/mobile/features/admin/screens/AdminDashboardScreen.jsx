@@ -20,6 +20,7 @@ import AdminStatCard from '../components/AdminStatCard';
 import AdminInfoRow from '../components/AdminInfoRow';
 import { loadAdminReports } from '../services/adminReports';
 import { loadSocialModerationQueue } from '../services/adminSocialModeration';
+import { loadAdminChallenges } from '../services/adminChallenges';
 import { isCommunityEnabled } from '../../community/communityFlags';
 import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
@@ -127,6 +128,27 @@ export default function AdminDashboardScreen() {
     }, [])
   );
 
+  // C4: Grow challenges that are planned or running (hidden count on older APIs).
+  const [openChallenges, setOpenChallenges] = useState(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!COMMUNITY_ENABLED) return undefined;
+      let active = true;
+      loadAdminChallenges()
+        .then((result) => {
+          if (active) setOpenChallenges(result.challenges.filter((item) => item.status === 'upcoming' || item.status === 'running').length);
+        })
+        .catch((error) => {
+          logger.debug('Grow-Challenges konnten nicht geladen werden:', error?.code ?? 'UNKNOWN');
+          if (active) setOpenChallenges(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
   if (isLoading) {
     return <AdminLoadingState text="CEO Dashboard wird geladen..." />
   }
@@ -180,6 +202,16 @@ export default function AdminDashboardScreen() {
               value={openReports === null ? '–' : formatNumber(openReports)}
               subLabel="offen · Community"
               onPress={() => router.push('/admin-reports')}
+            />
+          ) : null}
+
+          {COMMUNITY_ENABLED ? (
+            <AdminStatCard
+              icon="trophy-outline"
+              label="Grow-Challenges"
+              value={openChallenges === null ? '–' : formatNumber(openChallenges)}
+              subLabel="geplant · laufend"
+              onPress={() => router.push('/admin-challenges')}
             />
           ) : null}
 

@@ -133,7 +133,7 @@ function OptionGroup({ label, hint, options, value, disabled, onChange }) {
               accessibilityState={{ selected: active, disabled: locked }}
               accessibilityLabel={`${label}: ${option.label}`}
             >
-              <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={1}>{option.label}</Text>
+              <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={2}>{option.label}</Text>
             </Pressable>
           );
         })}
@@ -159,6 +159,7 @@ const styles = StyleSheet.create({
   option: {
     flex: 1,
     minHeight: sv(36),
+    paddingVertical: sv(4),
     borderRadius: s(10),
     borderWidth: 1,
     borderColor: COLORS.borderMid,
@@ -167,7 +168,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(6),
   },
   optionActive: { borderColor: COLORS.gold, backgroundColor: COLORS.toolsCard },
-  optionText: { color: COLORS.textDim, fontSize: sf(12.5), fontWeight: '700' },
+  optionText: { color: COLORS.textDim, fontSize: sf(12.5), fontWeight: '700', textAlign: 'center' },
   optionTextActive: { color: COLORS.gold },
   pressed: { opacity: 0.75 },
   error: { color: COLORS.errorLight, fontSize: sf(11.5), paddingHorizontal: s(16), paddingBottom: sv(12) },

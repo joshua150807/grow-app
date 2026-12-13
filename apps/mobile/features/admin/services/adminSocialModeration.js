@@ -43,7 +43,7 @@ export function normalizeModerationItem(raw) {
     // media_upload: a single image or video · post / story: text or media held back · comment / story_answer (S17b): text held back.
     targetType,
     text: targetType === 'post' ? text(raw.caption) : targetType === 'comment' || targetType === 'story_answer' ? text(raw.body) : targetType === 'story' ? text(raw.text) : null,
-    purpose: raw.purpose === 'story' ? 'story' : 'post',
+    purpose: raw.purpose === 'story' || raw.purpose === 'chat' ? raw.purpose : 'post',
     kind: raw.kind,
     status: raw.moderation_status,
     owner: {

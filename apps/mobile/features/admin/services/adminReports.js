@@ -23,6 +23,8 @@ export function normalizeAdminReport(raw) {
     targetUserOpenReports: Number.isFinite(raw.target_user_open_reports) ? raw.target_user_open_reports : 0,
     targetUserSuspendedUntil: text(raw.target_user_suspended_until),
     previewUrls: Array.isArray(raw.preview_urls) ? raw.preview_urls.filter((url) => typeof url === 'string' && url.startsWith('https://')) : [],
+    // B5: reported voice message (signed link, 15 minutes).
+    audioUrl: typeof raw.audio_url === 'string' && raw.audio_url.startsWith('https://') ? raw.audio_url : null,
   };
 }
 

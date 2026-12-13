@@ -82,7 +82,7 @@ export function oldestConfirmedMessage(messages) {
   return null;
 }
 
-export function createOptimisticMessage({ clientMessageId, body, sender, localOrder, now = new Date() }) {
+export function createOptimisticMessage({ clientMessageId, body, sender, localOrder, replyTo = null, now = new Date() }) {
   return {
     id: `local:${clientMessageId}`,
     conversationId: null,
@@ -97,6 +97,8 @@ export function createOptimisticMessage({ clientMessageId, body, sender, localOr
     deleted: false,
     status: 'pending',
     localOrder,
+    replyTo,
+    reactions: [],
   };
 }
 
@@ -109,6 +111,6 @@ export function markMessageStatus(messages, clientMessageId, status) {
 /** Applies a soft delete coming from Realtime (UPDATE) or a local delete. */
 export function applyMessageDeletion(messages, messageId) {
   return messages.map((message) => (
-    message.id === messageId ? { ...message, deleted: true, body: null, video: message.video ? { ...message.video, available: false } : null } : message
+    message.id === messageId ? { ...message, deleted: true, body: null, caption: null, images: [], video: message.video ? { ...message.video, available: false } : null } : message
   ));
 }

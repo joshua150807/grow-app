@@ -26,6 +26,11 @@ import type { ToolOrderService } from './modules/toolOrder/toolOrderService.js';
 import type { CommunitySocialService } from './modules/community/socialService.js';
 import type { GroupProfileService } from './modules/community/groupProfileService.js';
 import type { ScheduledMessageService } from './modules/community/scheduledMessageService.js';
+import type { PresenceService } from './modules/community/presenceService.js';
+import type { NoteService } from './modules/community/noteService.js';
+import type { PeopleService } from './modules/community/peopleService.js';
+import type { ChallengeService } from './modules/community/challengeService.js';
+import type { MessageActionService } from './modules/community/messageActionService.js';
 import type { ConversationService } from './modules/community/conversationService.js';
 import type { VideoShareService } from './modules/community/videoShareService.js';
 import type { ReportService } from './modules/community/reportService.js';
@@ -70,6 +75,11 @@ export type BuildAppOptions = {
   conversationService?: ConversationService;
   scheduledMessageService?: ScheduledMessageService;
   groupProfileService?: GroupProfileService;
+  presenceService?: PresenceService;
+  noteService?: NoteService;
+  peopleService?: PeopleService;
+  challengeService?: ChallengeService;
+  messageActionService?: MessageActionService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
@@ -145,6 +155,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     conversationService: options.conversationService,
     scheduledMessageService: options.scheduledMessageService,
     groupProfileService: options.groupProfileService,
+    presenceService: options.presenceService,
+    noteService: options.noteService,
+    peopleService: options.peopleService,
+    challengeService: options.challengeService,
+    messageActionService: options.messageActionService,
     videoShareService: options.videoShareService,
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,

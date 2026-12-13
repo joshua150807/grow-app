@@ -10,9 +10,11 @@ import { COLORS } from '../../constants/colors';
 import { s, sv } from '../../constants/layout';
 
 import { isCommunityEnabled } from '../../features/community/communityFlags';
+import CommunityTabIcon from '../../features/community/components/ui/CommunityTabIcon';
 import { useCommunityInbox } from '../../features/community/hooks/useCommunityInbox';
 import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserId';
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
+import { usePresenceHeartbeat } from '../../features/community/hooks/usePresenceHeartbeat';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
@@ -25,7 +27,7 @@ const SAMSUNG_LARGE_NAV_INSET_THRESHOLD = 32;
 // Community replaces the feedback tab when enabled; feedback stays reachable as a route.
 const COMMUNITY_ENABLED = isCommunityEnabled();
 
-function TabIcon({ name, color, size, focused, badge = false }) {
+function TabIcon({ name, color, size, focused, badge = false, custom = null }) {
   return (
     <View
       style={{
@@ -40,11 +42,13 @@ function TabIcon({ name, color, size, focused, badge = false }) {
         elevation: focused ? 12 : 0,
       }}
     >
-      <Ionicons
-        name={name}
-        size={size}
-        color={focused ? COLORS.softGold : color}
-      />
+      {custom ? custom({ size, color: focused ? COLORS.softGold : color }) : (
+        <Ionicons
+          name={name}
+          size={size}
+          color={focused ? COLORS.softGold : color}
+        />
+      )}
       {badge ? (
         <View
           style={{
@@ -119,6 +123,8 @@ export default function TabsLayout() {
   const currentUserId = useCurrentUserId();
   useCommunityInbox({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
   useCommunityPush({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
+  // B1: online status ("Gerade aktiv"); the backend decides who may see it.
+  usePresenceHeartbeat(COMMUNITY_ENABLED && Boolean(currentUserId));
   // Ask once per signed-in user whether the Social-Profil is switched on (API kill switch).
   useEffect(() => {
     if (currentUserId) void refreshSocialAvailability();
@@ -180,7 +186,14 @@ export default function TabsLayout() {
         name="community"
         options={COMMUNITY_ENABLED ? {
           tabBarIcon: ({ color, focused }) => (
-            <TabIcon name="people-outline" color={color} size={s(24)} focused={focused} badge={communityUnread > 0} />
+            <TabIcon
+              name="people-outline"
+              color={color}
+              size={s(27)}
+              focused={focused}
+              badge={communityUnread > 0}
+              custom={({ size, color: iconColor }) => <CommunityTabIcon size={size} color={iconColor} strokeWidth={1.7} />}
+            />
           ),
         } : { href: null }}
       />

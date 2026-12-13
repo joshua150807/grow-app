@@ -17,13 +17,13 @@ test('normalizes search users, drops broken rows and unknown relationships', () 
   const users = normalizers.normalizeSearchUsers({
     users: [
       { id: userId, username: 'bravo', avatar_url: 'https://x/a.png', relationship: 'incoming_pending', friendship_id: 'f1' },
-      { id: 'u2', username: 'charlie', avatar_url: '', relationship: 'hacked' },
+      { id: 'u2', username: 'charlie', avatar_url: '', relationship: 'hacked', can_message: true },
       { id: 3, username: 'broken' },
     ],
   });
   assert.deepEqual(users, [
-    { id: userId, username: 'bravo', avatarUrl: 'https://x/a.png', relationship: 'incoming_pending', friendshipId: 'f1' },
-    { id: 'u2', username: 'charlie', avatarUrl: null, relationship: 'none', friendshipId: null },
+    { id: userId, username: 'bravo', avatarUrl: 'https://x/a.png', relationship: 'incoming_pending', friendshipId: 'f1', canMessage: false, mutualFriendCount: 0 },
+    { id: 'u2', username: 'charlie', avatarUrl: null, relationship: 'none', friendshipId: null, canMessage: true, mutualFriendCount: 0 },
   ]);
   assert.throws(() => normalizers.normalizeSearchUsers({}));
 });
@@ -35,6 +35,9 @@ test('normalizes a user profile', () => {
   assert.equal(profile.blockedByMe, true);
   assert.equal(profile.relationship, 'friends');
   assert.equal(profile.bio, 'Hi');
+  // B8: without can_message (older backend) only friends can be messaged.
+  assert.equal(profile.canMessage, true);
+  assert.equal(normalizers.normalizeUserProfile({ user: { id: userId, username: 'x', relationship: 'none', can_message: false } }).canMessage, false);
   assert.throws(() => normalizers.normalizeUserProfile({ user: { id: userId } }));
 });
 
@@ -57,4 +60,32 @@ test('normalizes friends, requests, blocks and send results', () => {
 
   assert.equal(normalizers.normalizeBlocks({ blocks: [{ user: { id: userId, username: 'bravo' }, created_at: 't' }] })[0].user.id, userId);
   assert.equal(normalizers.normalizeAcceptedFriend({ friend: { id: userId, username: 'bravo' } }).id, userId);
+});
+
+test('normalizes people suggestions and mutual friends (B9)', () => {
+  const suggestions = normalizers.normalizePeopleSuggestions({
+    suggestions: [
+      { user: { id: userId, username: 'anna', avatar_url: null }, reason: 'mutual_friends', mutual_count: 2, is_private: true },
+      { user: { id: 'u2', username: 'ben' }, reason: 'hacked', mutual_count: -1 },
+      { user: { id: 3 }, reason: 'nearby' },
+    ],
+  });
+  assert.deepEqual(suggestions, [
+    { user: { id: userId, username: 'anna', avatarUrl: null }, reason: 'mutual_friends', mutualCount: 2, isPrivate: true },
+    { user: { id: 'u2', username: 'ben', avatarUrl: null }, reason: 'new_people', mutualCount: 0, isPrivate: false },
+  ]);
+  assert.throws(() => normalizers.normalizePeopleSuggestions({}), (error) => error.code === 'COMMUNITY_INVALID_RESPONSE');
+
+  assert.deepEqual(normalizers.normalizeMutualFriends({ count: 5, users: [{ id: 'u2', username: 'ben' }] }), {
+    count: 5,
+    users: [{ id: 'u2', username: 'ben', avatarUrl: null }],
+  });
+
+  const profile = normalizers.normalizeUserProfile({
+    user: { id: userId, username: 'anna', mutual_friends: { count: 3, preview: ['ben', 'cleo'] } },
+  });
+  assert.deepEqual(profile.mutualFriends, { count: 3, preview: ['ben', 'cleo'] });
+  // Older backend: no mutual data at all.
+  assert.deepEqual(normalizers.normalizeUserProfile({ user: { id: userId, username: 'anna' } }).mutualFriends, { count: 0, preview: [] });
+  assert.equal(normalizers.normalizeSearchUsers({ users: [{ id: userId, username: 'anna', mutual_friend_count: 4 }] })[0].mutualFriendCount, 4);
 });

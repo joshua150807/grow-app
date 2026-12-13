@@ -69,7 +69,22 @@ export function normalizePostData(raw) {
     isOwn: raw.is_own === true,
     createdAt: text(raw.created_at),
     editedAt: text(raw.edited_at),
+    // B10: older backends send no saved_by_me; then the bookmark stays hidden.
+    canSave: typeof raw.saved_by_me === 'boolean',
+    savedByMe: raw.saved_by_me === true,
+    commentPreview: Array.isArray(raw.comment_preview) ? raw.comment_preview.map(normalizeCommentPreview).filter(Boolean).slice(0, 2) : [],
   };
+}
+
+/** B10: one comment under a feed post (username + text). */
+export function normalizeCommentPreview(raw) {
+  if (!raw || typeof raw.id !== 'string' || typeof raw.body !== 'string' || typeof raw.author?.id !== 'string') return null;
+  return { id: raw.id, author: { id: raw.author.id, username: typeof raw.author.username === 'string' ? raw.author.username : '' }, body: raw.body };
+}
+
+export function normalizeSaveResult(payload) {
+  if (typeof payload?.saved !== 'boolean') throw new SocialResponseError();
+  return { saved: payload.saved };
 }
 
 export function normalizePost(payload) {

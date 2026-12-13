@@ -61,7 +61,7 @@ function ModerationCard({ item, busy, onApprove, onRemove }) {
           </Text>
         </View>
         <Text style={styles.cardMeta}>
-          {item.targetType === 'comment' ? 'Kommentar' : item.targetType === 'story_answer' ? 'Antwort auf Story-Frage' : item.targetType === 'post' ? 'Ganzer Beitrag' : item.targetType === 'story' ? 'Story' : item.kind === 'video' ? (item.purpose === 'story' ? 'Story-Video' : 'Video') : item.purpose === 'story' ? 'Story-Bild' : 'Bild'}
+          {item.targetType === 'comment' ? 'Kommentar' : item.targetType === 'story_answer' ? 'Antwort auf Story-Frage' : item.targetType === 'post' ? 'Ganzer Beitrag' : item.targetType === 'story' ? 'Story' : item.kind === 'video' ? (item.purpose === 'story' ? 'Story-Video' : 'Video') : item.purpose === 'story' ? 'Story-Bild' : item.purpose === 'chat' ? 'Chat-Foto' : 'Bild'}
           {' · '}{formatDate(item.checkedAt ?? item.createdAt)}
         </Text>
       </View>

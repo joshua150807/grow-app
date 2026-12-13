@@ -18,6 +18,27 @@ export const SOCIAL_MIGRATIONS = [
   '20261216120000_social_story_stickers.sql',
 ] as const;
 
+/** Later community migrations (after Social-Profil), applied by setupSocialDatabase. */
+export const LATER_COMMUNITY_MIGRATIONS = [
+  '20261217130000_community_scheduled_messages.sql',
+  '20261217140000_community_group_profiles.sql',
+  '20261218120000_community_presence.sql',
+  '20261219120000_community_message_reactions.sql',
+  '20261220120000_community_message_edits_pins.sql',
+  '20261220130000_community_admin_succession.sql',
+  '20261221120000_community_chat_states.sql',
+  '20261222120000_community_chat_images.sql',
+  '20261223120000_community_voice_messages.sql',
+  '20261224120000_community_chat_gifs.sql',
+  '20261225120000_community_notes.sql',
+  '20261226120000_community_message_permission.sql',
+  '20261227120000_community_people_suggestions.sql',
+  '20261228120000_social_saved_posts_discover.sql',
+  '20261229120000_community_challenges.sql',
+  '20261230120000_community_challenge_chat.sql',
+  '20261231120000_community_challenge_results.sql',
+] as const;
+
 /** Community migrations in deploy order. Tests apply the real files. */
 export const COMMUNITY_MIGRATIONS = [
   '20261201120000_community_foundation.sql',
@@ -83,6 +104,15 @@ const TEARDOWN_SQL = `
   drop table if exists public.follows, public.social_profile_settings cascade;
   drop table if exists public.post_comments, public.post_likes, public.post_media, public.posts cascade;
   drop table if exists public.moderation_checks, public.social_media_uploads cascade;
+  drop table if exists public.community_challenge_participants, public.community_challenges cascade;
+  drop table if exists public.community_suggestion_dismissals, public.social_saved_posts cascade;
+  drop table if exists public.community_message_note_quotes, public.community_note_likes, public.community_notes cascade;
+  drop table if exists public.community_message_gifs, public.community_voice_plays, public.community_message_voice cascade;
+  drop table if exists public.community_message_images, public.community_chat_states cascade;
+  drop table if exists public.community_member_preferences, public.community_pinned_messages, public.community_message_edits cascade;
+  drop table if exists public.community_hidden_messages, public.community_message_reactions cascade;
+  drop table if exists public.community_presence, public.community_user_settings cascade;
+  drop table if exists public.community_group_profiles, public.community_scheduled_messages cascade;
   drop table if exists public.push_tokens, public.content_reports cascade;
   drop table if exists public.messages, public.conversation_members, public.conversations cascade;
   drop function if exists public.set_community_conversation_updated_at() cascade;
@@ -146,7 +176,7 @@ export async function setupCommunityDatabase(pool: Pool): Promise<void> {
 /** Community surface plus the real Social-Profil migrations. */
 export async function setupSocialDatabase(pool: Pool): Promise<void> {
   await setupCommunityDatabase(pool);
-  for (const migration of SOCIAL_MIGRATIONS) {
+  for (const migration of [...SOCIAL_MIGRATIONS, ...LATER_COMMUNITY_MIGRATIONS]) {
     const sql = await readFile(new URL(`../../../../supabase/migrations/${migration}`, import.meta.url), 'utf8');
     await pool.query(sql);
   }

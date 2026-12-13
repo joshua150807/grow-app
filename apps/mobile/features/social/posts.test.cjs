@@ -197,3 +197,30 @@ test('uploadImage streams the resized file natively when the build has the uploa
   assert.equal(put, false);
   assert.equal(fetched, true);
 });
+
+test('B10: saved state and comment preview, hidden on older backends', () => {
+  const post = posts.normalizePostData({
+    ...rawPost,
+    saved_by_me: true,
+    comment_preview: [
+      { id: 'c1', author: { id: 'u2', username: 'bravo' }, body: 'Stark!' },
+      { id: 'c2', author: { id: 'u3' }, body: 'Weiter so' },
+      { id: 'c3', author: { id: 'u4', username: 'x' }, body: 'third' },
+      { id: 'broken' },
+    ],
+  });
+  assert.equal(post.canSave, true);
+  assert.equal(post.savedByMe, true);
+  assert.deepEqual(post.commentPreview, [
+    { id: 'c1', author: { id: 'u2', username: 'bravo' }, body: 'Stark!' },
+    { id: 'c2', author: { id: 'u3', username: '' }, body: 'Weiter so' },
+  ]);
+
+  const old = posts.normalizePostData(rawPost);
+  assert.equal(old.canSave, false);
+  assert.equal(old.savedByMe, false);
+  assert.deepEqual(old.commentPreview, []);
+
+  assert.deepEqual(posts.normalizeSaveResult({ saved: false }), { saved: false });
+  assert.throws(() => posts.normalizeSaveResult({}));
+});

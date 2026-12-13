@@ -85,6 +85,12 @@ export const socialPostRoutes: FastifyPluginAsync<SocialPostRoutesOptions> = asy
     getService().unlikePost(request.auth.user!, request.params)
   ));
 
+  // B10: bookmarks, private to the viewer (the author is not told).
+  const saveLimit = [...base, app.rateLimit({ name: 'social.saves', max: 300, windowMs: HOUR })];
+  app.put('/social/posts/:id/save', { preHandler: saveLimit }, async (request) => getService().savePost(request.auth.user!, request.params));
+  app.delete('/social/posts/:id/save', { preHandler: saveLimit }, async (request) => getService().unsavePost(request.auth.user!, request.params));
+  app.get('/social/saved', { preHandler: reads }, async (request) => getService().listSaved(request.auth.user!, request.query));
+
   app.get('/social/posts/:id/likes', { preHandler: reads }, async (request) => (
     getService().listLikers(request.auth.user!, request.params, request.query)
   ));
