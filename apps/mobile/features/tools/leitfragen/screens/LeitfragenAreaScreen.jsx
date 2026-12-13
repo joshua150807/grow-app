@@ -85,21 +85,33 @@ export default function LeitfragenAreaScreen({ areaKey, initialStep = 0 }) {
     router.replace({ pathname: '/tools/leitfragen/[areaKey]', params: { areaKey: targetKey, step: '0' } });
   }, [area.key, cancelDictation, flushCurrentDraft]);
 
+  const leaveArea = useCallback(() => {
+    cancelDictation();
+    flushCurrentDraft();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/tools/leitfragen');
+    }
+  }, [cancelDictation, flushCurrentDraft]);
+
+  // Szenario und Abschlussseite: der Pfeil verlässt den Bereich sofort.
+  // In den Leitfragen geht er eine Frage zurück.
   const handleBack = useCallback(() => {
-    if (step > 0) {
+    if (step > 0 && step < completionStep) {
       goToStep(step - 1);
       return;
     }
-    router.back();
-  }, [goToStep, step]);
+    leaveArea();
+  }, [completionStep, goToStep, leaveArea, step]);
 
   const handleCompletionContinue = useCallback(() => {
     if (nextArea) {
       openArea(nextArea.key);
     } else {
-      router.back();
+      leaveArea();
     }
-  }, [nextArea, openArea]);
+  }, [leaveArea, nextArea, openArea]);
 
   const counter = `${areaIndex + 1} von ${LEITFRAGEN_AREAS.length}`;
   const isScenario = step === 0;

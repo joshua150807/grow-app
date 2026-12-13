@@ -37,6 +37,10 @@ function getErrorMessage(code) {
       return 'Spracherkennung ist auf diesem Gerät gerade nicht verfügbar.';
     case 'network':
       return 'Spracherkennung braucht gerade eine Internetverbindung.';
+    case 'interrupted':
+      return 'Das Diktat wurde unterbrochen (z. B. durch einen Anruf). Tippe erneut auf „Einsprechen“.';
+    case 'audio-capture':
+      return 'Das Mikrofon ist gerade nicht verfügbar. Bitte versuche es erneut.';
     case 'no-speech':
     case 'speech-timeout':
     case 'aborted':
@@ -55,6 +59,9 @@ export function useSpeechDictation({ onText }) {
   const onTextRef = useRef(onText);
   const baseTextRef = useRef('');
   const listeningRef = useRef(false);
+  // Letztes festgeschriebenes Segment: iOS liefert dasselbe Endergebnis teils doppelt,
+  // dann würde der Satz zweimal im Text landen.
+  const lastFinalRef = useRef({ text: '', interimSince: true });
 
   useEffect(() => {
     onTextRef.current = onText;
@@ -67,7 +74,16 @@ export function useSpeechDictation({ onText }) {
       SpeechModule.addListener('result', (event) => {
         if (!listeningRef.current) return;
 
-        const transcript = event?.results?.[0]?.transcript ?? '';
+        const transcript = (event?.results?.[0]?.transcript ?? '').trim();
+
+        if (event?.isFinal) {
+          const lastFinal = lastFinalRef.current;
+          if (transcript && transcript === lastFinal.text && !lastFinal.interimSince) return;
+          lastFinalRef.current = { text: transcript, interimSince: false };
+        } else if (transcript) {
+          lastFinalRef.current.interimSince = true;
+        }
+
         const combined = joinText(baseTextRef.current, transcript);
         onTextRef.current?.(combined);
 
@@ -140,6 +156,7 @@ export function useSpeechDictation({ onText }) {
       }
 
       baseTextRef.current = currentText ?? '';
+      lastFinalRef.current = { text: '', interimSince: true };
       listeningRef.current = true;
       setListening(true);
 
@@ -148,6 +165,8 @@ export function useSpeechDictation({ onText }) {
         interimResults: true,
         continuous: true,
         addsPunctuation: true,
+        // Längeres freies Sprechen statt kurzer Befehle: bessere Erkennung ganzer Sätze.
+        iosTaskHint: 'dictation',
       });
     } catch {
       listeningRef.current = false;
