@@ -18,8 +18,14 @@ test('share button sits right after the bookmark and only renders with an onShar
 });
 
 test('FeedItem forwards onShare to the overlay', () => {
-  assert.match(feedItemSource, /onShare,\n\}\) \{/);
+  assert.match(feedItemSource, /\n  onShare,\n/);
   assert.match(feedItemSource, /onShare=\{onShare\}/);
+});
+
+test('Profil-Redesign: Seeds can be reposted from the feed while Social is on', () => {
+  assert.match(feedItemSource, /onToggleRepost=\{onToggleRepost\}/);
+  assert.match(feedSource, /const repostEnabled = useSocialAvailability\(\) === true;/);
+  assert.match(feedSource, /onToggleRepost=\{repostEnabled \? \(\) => handleToggleRepost\(item\.id\) : undefined\}/);
 });
 
 test('VideoFeed only wires sharing when community is enabled', () => {

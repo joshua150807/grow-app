@@ -36,6 +36,8 @@ import type { VideoShareService } from './modules/community/videoShareService.js
 import type { ReportService } from './modules/community/reportService.js';
 import type { PushTokenService } from './modules/community/pushTokenService.js';
 import type { FollowService } from './modules/social/followService.js';
+import type { ShowcaseService } from './modules/social/showcaseService.js';
+import type { VideoRepostService } from './modules/social/videoRepostService.js';
 import type { MediaUploadService } from './modules/social/mediaUploadService.js';
 import type { PostService } from './modules/social/postService.js';
 import type { PostShareService } from './modules/social/postShareService.js';
@@ -85,6 +87,8 @@ export type BuildAppOptions = {
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
   followService?: FollowService;
+  showcaseService?: ShowcaseService;
+  videoRepostService?: VideoRepostService;
   mediaUploadService?: MediaUploadService;
   postService?: PostService;
   postShareService?: PostShareService;
@@ -166,6 +170,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,
     followService: options.followService,
+    showcaseService: options.showcaseService,
+    videoRepostService: options.videoRepostService,
     mediaUploadService: options.mediaUploadService,
     postService: options.postService,
     postShareService: options.postShareService,

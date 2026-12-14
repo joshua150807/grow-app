@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 
@@ -7,12 +7,19 @@ import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { deleteHighlight, getUserHighlights } from '../services/storyApi';
+import { GoldRing } from './profile/GoldVisuals';
+
+const VISIBLE_COUNT = 5;
+const GAP = s(10);
 
 /**
- * Highlight circles below the profile header (S13). Your own profile adds a "Neu" circle that
- * opens the story archive; a long press on your highlight deletes it.
+ * Highlight circles below the profile header (S13), gold-ringed (Profil-Redesign): five fit the width,
+ * more scroll. Your own profile ends with a "+" circle that opens the story archive; a long press on
+ * your highlight deletes it. Titles stay for screen readers only.
  */
 export default function ProfileHighlights({ userId, isSelf = false, canView = true, horizontalInset = 0 }) {
+  const { width } = useWindowDimensions();
+  const size = Math.floor((width - 2 * horizontalInset - (VISIBLE_COUNT - 1) * GAP) / VISIBLE_COUNT);
   const [highlights, setHighlights] = useState([]);
   // Stories switched off on the server (404): no row at all, not even the "Neu" circle.
   const [available, setAvailable] = useState(false);
@@ -57,43 +64,54 @@ export default function ProfileHighlights({ userId, isSelf = false, canView = tr
       style={{ marginHorizontal: -horizontalInset }}
       contentContainerStyle={[styles.row, { paddingHorizontal: horizontalInset }]}
     >
-      {isSelf ? (
-        <Pressable style={styles.item} onPress={() => router.push('/social/stories/archive')} accessibilityRole="button" accessibilityLabel="Neues Highlight">
-          <View style={[styles.circle, styles.addCircle]}>
-            <Ionicons name="add" size={s(26)} color={COLORS.softGold} />
-          </View>
-          <Text style={styles.title} numberOfLines={1}>Neu</Text>
-        </Pressable>
-      ) : null}
       {highlights.map((highlight) => (
         <Pressable
           key={highlight.id}
-          style={styles.item}
           onPress={() => router.push({ pathname: '/social/highlight/[highlightId]', params: { highlightId: highlight.id } })}
           onLongPress={isSelf ? () => confirmDelete(highlight) : undefined}
           accessibilityRole="button"
           accessibilityLabel={`Highlight ${highlight.title}`}
+          style={({ pressed }) => pressed && styles.pressed}
         >
-          <View style={styles.circle}>
-            {highlight.coverUrl ? <Image source={{ uri: highlight.coverUrl }} style={styles.cover} /> : <Ionicons name="albums-outline" size={s(22)} color={COLORS.textDim} />}
-          </View>
-          <Text style={styles.title} numberOfLines={1}>{highlight.title}</Text>
+          <GoldRing size={size} width={s(2.5)} gap={s(2.5)}>
+            {highlight.coverUrl ? (
+              <Image source={{ uri: highlight.coverUrl }} style={styles.cover} />
+            ) : (
+              <View style={styles.placeholder}>
+                <Ionicons name="albums-outline" size={s(22)} color={COLORS.textDim} />
+              </View>
+            )}
+          </GoldRing>
         </Pressable>
       ))}
+      {isSelf ? (
+        <Pressable
+          onPress={() => router.push('/social/stories/archive')}
+          accessibilityRole="button"
+          accessibilityLabel="Neues Highlight"
+          style={({ pressed }) => pressed && styles.pressed}
+        >
+          <View style={[styles.addCircle, { width: size, height: size, borderRadius: size / 2 }]}>
+            <Ionicons name="add" size={s(26)} color={COLORS.softGold} />
+            {highlights.length === 0 ? <Text style={styles.addText}>Highlight</Text> : null}
+          </View>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }
 
-const SIZE = s(62);
-
 const styles = StyleSheet.create({
-  row: { paddingVertical: sv(8), gap: s(14) },
-  item: { alignItems: 'center', width: SIZE + s(8) },
-  circle: {
-    width: SIZE, height: SIZE, borderRadius: SIZE / 2, borderWidth: 1.5, borderColor: COLORS.borderMid,
-    alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: COLORS.darkCard,
+  row: { paddingVertical: sv(10), gap: GAP },
+  addCircle: {
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: COLORS.goldBorderLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  addCircle: { borderStyle: 'dashed', borderColor: COLORS.goldBorderLight, backgroundColor: 'transparent' },
-  cover: { width: SIZE, height: SIZE },
-  title: { color: COLORS.textSecondary, fontSize: sf(11), marginTop: sv(5), maxWidth: SIZE + s(8) },
+  addText: { color: COLORS.textDim, fontSize: sf(9.5), marginTop: -sv(2) },
+  cover: { width: '100%', height: '100%' },
+  placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.darkCard },
+  pressed: { opacity: 0.75 },
 });

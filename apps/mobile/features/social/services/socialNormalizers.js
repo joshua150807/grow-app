@@ -74,6 +74,8 @@ export function normalizeFollowResult(payload) {
 /** Who may answer your stories (S18b). */
 export const TAG_PERMISSIONS = ['everyone', 'following', 'off'];
 export const STORY_REPLY_SETTINGS = ['everyone', 'following', 'off'];
+/** Profil-Redesign: who sees the profile cards (goal, achievements, top 5). */
+export const SHOWCASE_VISIBILITIES = ['everyone', 'followers'];
 
 export function normalizeSocialSettings(payload) {
   const raw = payload?.settings;
@@ -85,5 +87,7 @@ export function normalizeSocialSettings(payload) {
     storyReplies: STORY_REPLY_SETTINGS.includes(raw.story_replies) ? raw.story_replies : 'everyone',
     // S20: who may tag or mention me; older APIs do not send it.
     tagPermission: TAG_PERMISSIONS.includes(raw.tag_permission) ? raw.tag_permission : 'everyone',
+    // Profil-Redesign; older APIs do not send it.
+    showcaseVisibility: SHOWCASE_VISIBILITIES.includes(raw.showcase_visibility) ? raw.showcase_visibility : 'everyone',
   };
 }

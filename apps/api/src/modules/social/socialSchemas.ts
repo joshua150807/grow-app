@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidSchema } from '../community/communitySchemas.js';
+import { SHOWCASE_VISIBILITIES } from './showcaseSchemas.js';
 
 export const FOLLOW_LIST_PAGE_SIZE = 30;
 
@@ -15,13 +16,16 @@ export const STORY_REPLY_SETTINGS = ['everyone', 'following', 'off'] as const;
 
 export const TAG_PERMISSIONS = ['everyone', 'following', 'off'] as const;
 
-/** PATCH /social/me/settings: older apps send only is_private; S18b adds story_replies, S20 tag_permission. */
+/** PATCH /social/me/settings: older apps send only is_private; S18b adds story_replies, S20 tag_permission,
+ * the profile redesign showcase_visibility. */
 export const privacySettingsSchema = z.object({
   is_private: z.boolean().optional(),
   story_replies: z.enum(STORY_REPLY_SETTINGS).optional(),
   tag_permission: z.enum(TAG_PERMISSIONS).optional(),
+  showcase_visibility: z.enum(SHOWCASE_VISIBILITIES).optional(),
 }).strict().refine(
-  (value) => value.is_private !== undefined || value.story_replies !== undefined || value.tag_permission !== undefined,
+  (value) => value.is_private !== undefined || value.story_replies !== undefined || value.tag_permission !== undefined
+    || value.showcase_visibility !== undefined,
   { message: 'Nothing to change.' },
 );
 

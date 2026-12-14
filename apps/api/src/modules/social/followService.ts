@@ -23,6 +23,7 @@ import {
   type FriendshipRelationship,
   type SocialProfile,
 } from './socialSchemas.js';
+import type { ShowcaseVisibility } from './showcaseSchemas.js';
 
 const USER_NOT_FOUND: CommunityErrorContext = {
   notFound: { code: 'USER_NOT_FOUND', message: 'User not found.' },
@@ -34,7 +35,12 @@ const FOLLOWER_NOT_FOUND: CommunityErrorContext = {
   notFound: { code: 'FOLLOWER_NOT_FOUND', message: 'Follower not found.' },
 };
 
-export type SocialSettings = { is_private: boolean; story_replies: StoryReplySetting; tag_permission: TagPermission };
+export type SocialSettings = {
+  is_private: boolean;
+  story_replies: StoryReplySetting;
+  tag_permission: TagPermission;
+  showcase_visibility: ShowcaseVisibility;
+};
 
 export type FollowService = {
   getProfile(user: AuthUser, params: unknown): Promise<SocialProfile>;
@@ -167,24 +173,29 @@ export function createFollowService(
     },
 
     async getSettings(user) {
-      const [isPrivate, storyReplies, tagPermission] = await Promise.all([
+      const [isPrivate, storyReplies, tagPermission, showcaseVisibility] = await Promise.all([
         repository.getPrivacy(user.id), repository.getStoryReplies(user.id), repository.getTagPermission(user.id),
+        repository.getShowcaseVisibility(user.id),
       ]);
-      return { is_private: isPrivate, story_replies: storyReplies, tag_permission: tagPermission };
+      return { is_private: isPrivate, story_replies: storyReplies, tag_permission: tagPermission, showcase_visibility: showcaseVisibility };
     },
 
     async updateSettings(user, body) {
       const input = privacySettingsSchema.parse(body);
       if (input.story_replies) await guard(() => repository.setStoryReplies(user.id, input.story_replies!), USER_NOT_FOUND);
       if (input.tag_permission) await guard(() => repository.setTagPermission(user.id, input.tag_permission!), USER_NOT_FOUND);
+      if (input.showcase_visibility) {
+        await guard(() => repository.setShowcaseVisibility(user.id, input.showcase_visibility!), USER_NOT_FOUND);
+      }
       const privacy = input.is_private === undefined
         ? { is_private: await repository.getPrivacy(user.id), accepted_requests: 0 }
         : await guard(() => repository.setPrivacy(user.id, input.is_private!), USER_NOT_FOUND);
-      const [storyReplies, tagPermission] = await Promise.all([
+      const [storyReplies, tagPermission, showcaseVisibility] = await Promise.all([
         input.story_replies ?? repository.getStoryReplies(user.id),
         input.tag_permission ?? repository.getTagPermission(user.id),
+        input.showcase_visibility ?? repository.getShowcaseVisibility(user.id),
       ]);
-      return { ...privacy, story_replies: storyReplies, tag_permission: tagPermission };
+      return { ...privacy, story_replies: storyReplies, tag_permission: tagPermission, showcase_visibility: showcaseVisibility };
     },
   };
 }
