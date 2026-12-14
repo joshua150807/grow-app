@@ -3,11 +3,11 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'rea
 import { Ionicons } from '@expo/vector-icons';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import { GROW_POINTS_ICON } from '../../../../constants/toolAssets';
 import UserAvatar from '../../../community/components/UserAvatar';
 import { formatCount } from '../../utils/followState';
 import { formatHeroName, formatQuote } from '../../utils/profileDisplay';
 import { EnergyGlow, GoldRing } from './GoldVisuals';
+import { GROW_POINTS_PIN_RATIO, PROFILE_ASSETS } from './profileAssets';
 import { PROFILE_THEME } from './profileTheme';
 
 export const HERO_AVATAR_SIZE = s(128);
@@ -49,7 +49,7 @@ export default function ProfileHero({ username, followers, following, onPressFol
 
       {growPoints !== null && growPoints !== undefined ? (
         <View style={styles.points} accessibilityRole="text" accessibilityLabel={`${growPoints} GROW Points`}>
-          <Image source={GROW_POINTS_ICON} style={styles.pointsIcon} resizeMode="contain" />
+          <Image source={PROFILE_ASSETS.growPointsPin} style={styles.pointsIcon} resizeMode="contain" />
           <Text style={styles.pointsText}>{growPoints} GROW Points</Text>
         </View>
       ) : null}
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   avatarImage: { width: '100%', height: '100%' },
   avatarBusy: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   points: { flexDirection: 'row', alignItems: 'center', marginTop: sv(18) },
-  pointsIcon: { width: s(34), height: s(34), marginRight: s(10) },
+  pointsIcon: { width: s(40) * GROW_POINTS_PIN_RATIO, height: s(40), marginRight: s(10) },
   pointsText: { color: PROFILE_THEME.goldText, fontSize: sf(26), fontWeight: '900' },
   quote: {
     marginTop: sv(16),

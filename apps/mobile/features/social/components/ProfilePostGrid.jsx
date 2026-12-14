@@ -10,6 +10,7 @@ import { getCommunityErrorMessage } from '../../community/utils/communityErrors'
 import { getProfilePosts, getSavedPosts, getTaggedPosts } from '../services/postApi';
 import { getProfileReposts } from '../services/profileExtrasApi';
 import ProfileContentPlaceholder from './ProfileContentPlaceholder';
+import { PROFILE_ASSETS, SEEDS_TAB_RATIO } from './profile/profileAssets';
 import { GOLD_STOPS, PROFILE_THEME } from './profile/profileTheme';
 
 const COLUMNS = 3;
@@ -39,20 +40,22 @@ async function fetchTab(tab, userId, cursor) {
   return getProfilePosts(userId, cursor);
 }
 
-/** Leaf with a small play triangle: the Seeds tab. */
-function SeedsIcon({ color, size }) {
+/** Leaf with a play triangle (designed artwork): the Seeds tab. Dimmed while inactive. */
+function SeedsIcon({ size, active = true }) {
+  const width = size * SEEDS_TAB_RATIO;
   return (
-    <View style={{ width: size, height: size }}>
-      <Ionicons name="leaf-outline" size={size} color={color} />
-      <Ionicons name="play" size={size * 0.38} color={color} style={tabStyles.seedPlay} />
-    </View>
+    <Image
+      source={PROFILE_ASSETS.seedsTab}
+      style={{ width, height: size, opacity: active ? 1 : 0.6 }}
+      resizeMode="contain"
+    />
   );
 }
 
 function TabIcon({ item, active }) {
   const color = active ? PROFILE_THEME.goldBright : PROFILE_THEME.goldMid;
   const size = s(27);
-  if (item.icon === 'seeds') return <SeedsIcon color={color} size={size} />;
+  if (item.icon === 'seeds') return <SeedsIcon size={size} active={active} />;
   if (item.family === 'mci') return <MaterialCommunityIcons name={item.icon} size={size} color={color} />;
   return <Ionicons name={active && item.activeIcon ? item.activeIcon : item.icon} size={size} color={color} />;
 }
@@ -72,7 +75,6 @@ function GoldLine({ width }) {
 }
 
 const tabStyles = StyleSheet.create({
-  seedPlay: { position: 'absolute', left: '33%', top: '30%' },
   line: { position: 'absolute', bottom: 0, left: s(4) },
 });
 
@@ -169,7 +171,7 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
       {empty && tab === 'seeds' ? (
         <View style={styles.empty}>
           <View style={styles.iconRing}>
-            <SeedsIcon color={COLORS.softGold} size={s(26)} />
+            <SeedsIcon size={s(26)} />
           </View>
           <Text style={styles.emptyTitle}>{profile.isSelf ? 'Noch keine Seeds gepostet' : 'Noch keine Seeds'}</Text>
           {profile.isSelf ? (

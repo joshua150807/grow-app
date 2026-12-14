@@ -1,7 +1,8 @@
-import { useId, useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useId } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { ENERGY_GLOW_RATIO, PROFILE_ASSETS } from './profileAssets';
 import { GOLD_STOPS, PROFILE_THEME } from './profileTheme';
 
 function useSvgId(prefix) {
@@ -77,63 +78,35 @@ export function GoldFrame({ width, height, radius = 16, strokeWidth = 1.5, fill 
   );
 }
 
-// Deterministic jagged "lightning" lines so the effect does not flicker between renders.
-function boltPath(fromX, toX, y, seed, amplitude) {
-  let value = seed;
-  const random = () => {
-    value = (value * 9301 + 49297) % 233280;
-    return value / 233280;
-  };
-  const steps = 9;
-  let path = `M ${fromX} ${y}`;
-  for (let i = 1; i <= steps; i += 1) {
-    const x = fromX + ((toX - fromX) * i) / steps;
-    const dy = (random() - 0.5) * amplitude * (1 - Math.abs(i / steps - 0.5));
-    path += ` L ${x.toFixed(1)} ${(y + dy).toFixed(1)}`;
-  }
-  return path;
-}
-
 /**
- * Purple energy left and right of the avatar (placeholder until the designed artwork arrives).
- * Drawn behind the avatar; `width` is the full row width, `height` the avatar height.
+ * Purple energy left and right of the avatar (designed artwork). Drawn behind the avatar;
+ * `width` is the full row width, `height` the avatar row height.
  */
 export function EnergyGlow({ width, height }) {
-  const glow = useSvgId('glow');
-  const paths = useMemo(() => {
-    const centerY = height / 2;
-    const left = [];
-    const right = [];
-    for (let i = 0; i < 4; i += 1) {
-      const y = centerY + (i - 1.5) * height * 0.06;
-      left.push(boltPath(width * 0.18, width * 0.42, y, 17 + i * 31, height * 0.32));
-      right.push(boltPath(width * 0.58, width * 0.82, y, 71 + i * 23, height * 0.32));
-    }
-    return [...left, ...right];
-  }, [height, width]);
-
   if (!width || !height) return null;
+  const glowWidth = width * 0.46;
+  const glowHeight = glowWidth / ENERGY_GLOW_RATIO;
+  const top = height / 2 - glowHeight / 2 + height * 0.04;
   return (
-    <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Defs>
-        <RadialGradient id={glow} cx="0.5" cy="0.5" rx="0.5" ry="0.5">
-          <Stop offset="0" stopColor={PROFILE_THEME.purple} stopOpacity="0.55" />
-          <Stop offset="0.5" stopColor={PROFILE_THEME.purpleSoft} stopOpacity="0.22" />
-          <Stop offset="1" stopColor={PROFILE_THEME.purpleSoft} stopOpacity="0" />
-        </RadialGradient>
-      </Defs>
-      <Ellipse cx={width * 0.3} cy={height / 2} rx={width * 0.16} ry={height * 0.16} fill={`url(#${glow})`} />
-      <Ellipse cx={width * 0.7} cy={height / 2} rx={width * 0.16} ry={height * 0.16} fill={`url(#${glow})`} />
-      {paths.map((d, index) => (
-        <Path
-          key={d}
-          d={d}
-          stroke={index % 2 === 0 ? '#C77DFF' : '#8E2DE2'}
-          strokeOpacity={index % 2 === 0 ? 0.75 : 0.5}
-          strokeWidth={index % 2 === 0 ? 1.1 : 0.8}
-          fill="none"
-        />
-      ))}
-    </Svg>
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Image
+        source={PROFILE_ASSETS.energyGlow}
+        style={{ position: 'absolute', width: glowWidth, height: glowHeight, top, left: width * 0.3 - glowWidth / 2, opacity: 0.8 }}
+        resizeMode="contain"
+      />
+      <Image
+        source={PROFILE_ASSETS.energyGlow}
+        style={{
+          position: 'absolute',
+          width: glowWidth,
+          height: glowHeight,
+          top,
+          left: width * 0.7 - glowWidth / 2,
+          opacity: 0.8,
+          transform: [{ scaleX: -1 }, { scaleY: -1 }],
+        }}
+        resizeMode="contain"
+      />
+    </View>
   );
 }

@@ -1,10 +1,11 @@
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { s, sf, sv } from '../../../../constants/layout';
 import { RECOMMENDATION_TYPES } from '../../services/profileExtrasApi';
 import { linkHost } from '../../utils/profileDisplay';
+import { CardArt } from './ShowcaseCards';
 import { PROFILE_THEME } from './profileTheme';
 
 const TYPE_BY_KEY = new Map(RECOMMENDATION_TYPES.map((type) => [type.key, type]));
@@ -45,9 +46,9 @@ function Entry({ title, comment, icon, label, link, index }) {
 }
 
 const HEADERS = {
-  goal: { icon: 'bullseye-arrow', title: 'Mein Ziel' },
-  achievements: { icon: 'trophy-outline', title: 'Meine Erfolge' },
-  recommendations: { icon: 'book-open-variant', title: 'Meine Top 5' },
+  goal: { title: 'Mein Ziel' },
+  achievements: { title: 'Meine Erfolge' },
+  recommendations: { title: 'Meine Top 5' },
 };
 
 /** Bottom sheet with the details of one card. `card` is 'goal' | 'achievements' | 'recommendations'. */
@@ -64,7 +65,7 @@ export default function ShowcaseSheet({ card, showcase, username, onClose }) {
           <View style={styles.handle} />
           {header ? (
             <View style={styles.header}>
-              <MaterialCommunityIcons name={header.icon} size={s(30)} color={PROFILE_THEME.goldMid} />
+              <CardArt cardKey={card} size={s(34)} />
               <View style={styles.headerText}>
                 <Text style={styles.title}>
                   {card === 'recommendations' ? `Meine Top ${recommendations.length}` : header.title}

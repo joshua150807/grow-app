@@ -204,3 +204,18 @@ test('every new or touched redesign file is valid JSX', () => {
     }), relative);
   }
 });
+
+test('profile artwork files exist and are wired into the components', () => {
+  const dir = path.join(__dirname, 'components', 'profile');
+  const assets = fs.readFileSync(path.join(dir, 'profileAssets.js'), 'utf8');
+  const required = [...assets.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
+  assert.equal(required.length, 7);
+  for (const file of required) assert.ok(fs.existsSync(path.join(dir, file)), file);
+
+  const read = (name) => fs.readFileSync(path.join(dir, name), 'utf8');
+  assert.match(read('ShowcaseCards.jsx'), /PROFILE_ASSETS\.cardBackground/);
+  assert.match(read('ShowcaseCards.jsx'), /SHOWCASE_ARTWORK\[cardKey\]/);
+  assert.match(read('GoldVisuals.jsx'), /PROFILE_ASSETS\.energyGlow/);
+  assert.match(read('ProfileHero.jsx'), /PROFILE_ASSETS\.growPointsPin/);
+  assert.match(fs.readFileSync(path.join(__dirname, 'components', 'ProfilePostGrid.jsx'), 'utf8'), /PROFILE_ASSETS\.seedsTab/);
+});
