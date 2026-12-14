@@ -17,6 +17,7 @@ import { styles } from '../styles/leitfragenStyles';
 import LeitfragenScreenFrame from '../components/LeitfragenScreenFrame';
 import LetterComposer from '../components/LetterComposer';
 import GoldButton from '../components/GoldButton';
+import LetterInfoButton from '../components/LetterInfoButton';
 
 // Entwurf überlebt das Verlassen des Screens innerhalb der App-Sitzung (nicht gespeichert).
 let draftBody = '';
@@ -253,7 +254,12 @@ export default function LeitfragenLetterScreen() {
   }
 
   return (
-    <LeitfragenScreenFrame title="Brief an dich" subtitle="Für dein zukünftiges Ich" onBack={handleBack}>
+    <LeitfragenScreenFrame
+      title="Brief an dich"
+      titleAccessory={<LetterInfoButton />}
+      subtitle="Für dein zukünftiges Ich"
+      onBack={handleBack}
+    >
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           style={styles.flex}

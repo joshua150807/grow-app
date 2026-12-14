@@ -848,4 +848,53 @@ export const styles = StyleSheet.create({
     fontSize: sf(13.5),
     marginTop: sv(2),
   },
+
+  // --- Info-Fenster „Brief an dich“ ---
+  letterTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: s(8),
+    paddingHorizontal: s(40),
+  },
+  headerTitleInRow: {
+    paddingHorizontal: 0,
+  },
+  infoBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: s(22),
+    backgroundColor: 'rgba(0,0,0,0.72)',
+  },
+  infoCard: {
+    paddingVertical: sv(22),
+    paddingHorizontal: s(20),
+    backgroundColor: LEITFRAGEN_COLORS.purpleCardDeep,
+  },
+  infoTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(21),
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: s(12),
+    marginBottom: sv(12),
+  },
+  infoText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: sf(15),
+    lineHeight: sf(21),
+  },
+  infoButton: {
+    marginTop: sv(8),
+  },
 });

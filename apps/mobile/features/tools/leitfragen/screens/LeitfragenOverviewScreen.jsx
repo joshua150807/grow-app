@@ -17,6 +17,7 @@ import LeitfragenScreenFrame from '../components/LeitfragenScreenFrame';
 import LeitfragenStepper from '../components/LeitfragenStepper';
 import GoldButton from '../components/GoldButton';
 import ImageSlot from '../components/ImageSlot';
+import LetterInfoButton from '../components/LetterInfoButton';
 
 export default function LeitfragenOverviewScreen() {
   const {
@@ -146,7 +147,10 @@ export default function LeitfragenOverviewScreen() {
             >
               <Ionicons name="mail-outline" size={s(26)} color={COLORS.warmGold} />
               <View style={styles.flex}>
-                <Text style={styles.letterEntryTitle}>Brief an dich</Text>
+                <View style={styles.letterTitleRow}>
+                  <Text style={styles.letterEntryTitle}>Brief an dich</Text>
+                  <LetterInfoButton />
+                </View>
                 <Text style={styles.letterEntryText}>Schreib deinem zukünftigen Ich und lies es später.</Text>
               </View>
               <Ionicons name="chevron-forward" size={s(20)} color={COLORS.softGold} />

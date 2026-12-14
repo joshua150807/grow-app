@@ -54,10 +54,26 @@ export default function PrivacyScreen() {
         • Follower, Gefolgt und Follow-Anfragen sowie deine Privatsphäre-Einstellung (Profile sind standardmäßig privat){'\n'}
         • Ergebnisse der automatischen Inhaltsprüfung und Entscheidungen unseres Moderationsteams{'\n'}
         Fotos werden auf unserem Server neu gespeichert; Standortdaten und andere Metadaten werden aus Fotos und Videos entfernt.{'\n\n'}
-        <Text style={styles.subheading}>Bei „Brief an dich“ (Leitfragen):{'\n'}</Text>
-        • Text deines Briefs, gewählter Ankunftstag, Erstell- und Öffnungszeitpunkt{'\n'}
-        Der Brief bleibt bis zum Ankunftstag versiegelt, auch die App zeigt ihn vorher nicht an. Er wird nicht von der KI ausgewertet und mit deinem Konto gelöscht. Die Erinnerung zum Ankunftstag plant dein Gerät selbst, sie enthält keinen Briefinhalt.{'\n'}
-        Die Sperre der Leitfragen nutzt Face ID, Touch ID oder deinen Gerätecode. Diese Prüfung erfolgt ausschließlich auf deinem Gerät; wir erhalten keine biometrischen Daten.{'\n\n'}
+        <Text style={styles.subheading}>Bei Nutzung der Leitfragen:{'\n'}</Text>
+        • deine Antworten auf die Leitfragen mit Zeitpunkt der Erstellung und letzten Änderung{'\n'}
+        • das Ergebnis der Prüfung, ob eine Antwort für Grow Points zählt{'\n'}
+        • bei „Brief an dich“: Text deines Briefs, gewählter Ankunftstag, Erstell- und Öffnungszeitpunkt{'\n'}
+        Deine Antworten speichern wir auf unserem Server und zusätzlich auf deinem Gerät, damit du
+        auch ohne Internet weiterschreiben kannst. Sie sind nur für dich sichtbar.{'\n'}
+        Der Brief bleibt bis zum Ankunftstag versiegelt, auch die App zeigt ihn vorher nicht an. Er wird
+        nicht von einer KI ausgewertet. Die Erinnerung zum Ankunftstag plant dein Gerät selbst, sie
+        enthält keinen Briefinhalt.{'\n'}
+        Die Sperre der Leitfragen nutzt Face ID, Touch ID oder deinen Gerätecode. Diese Prüfung
+        erfolgt ausschließlich auf deinem Gerät; wir erhalten keine biometrischen Daten.{'\n\n'}
+        <Text style={styles.subheading}>Bei Diktat und Vorlesen (Leitfragen):{'\n'}</Text>
+        • Diktat: Nur wenn du auf „Einsprechen“ tippst und Mikrofon und Spracherkennung erlaubst,
+        nimmt dein Gerät deine Sprache auf und wandelt sie in Text um. Dafür nutzt Grow die
+        Spracherkennung deines Betriebssystems: unter iOS von Apple, unter Android von Google bzw.
+        dem Anbieter deines Geräts. Die Audiodaten können dazu an diesen Anbieter übertragen und dort
+        nach dessen Datenschutzbestimmungen verarbeitet werden. Grow erhält und speichert keine
+        Audioaufnahmen, sondern nur den erkannten Text, wenn du deine Antwort speicherst.{'\n'}
+        • Vorlesen: Das Szenario wird mit der Sprachausgabe deines Geräts vorgelesen. Dabei werden
+        keine Daten an uns oder Dritte übertragen.{'\n\n'}
         <Text style={styles.subheading}>Bei Push-Benachrichtigungen:{'\n'}</Text>
         • gerätebezogener Push-Token, Plattform und App-Version (nur wenn du Benachrichtigungen erlaubst){'\n\n'}
         <Text style={styles.subheading}>Technische Daten:{'\n'}</Text>
@@ -103,6 +119,7 @@ export default function PrivacyScreen() {
         • Verbesserung der Inhalte und Nutzererfahrung{'\n'}
         • Personalisierung von Inhalten{'\n'}
         • Bereitstellung der Community (Freunde, Chats, Gruppen) und von Push-Benachrichtigungen{'\n'}
+        • Bereitstellung der Leitfragen und des „Briefs an dich“ sowie Vergabe von Grow Points für ehrliche Antworten{'\n'}
         • Moderation von Meldungen und Schutz vor Missbrauch{'\n'}
         • automatische Prüfung von Fotos, Vorschaubildern und Texten in Beiträgen, Stories und Kommentaren auf verbotene Inhalte; Videos prüft zusätzlich ein Mensch vor der Veröffentlichung{'\n'}
         • Gewährleistung der Sicherheit der Plattform
@@ -129,6 +146,8 @@ export default function PrivacyScreen() {
         löschst oder deinen Account löschst. Stories sind nach 24 Stunden nur noch in deinem Archiv
         sichtbar. Beim Löschen deines Accounts entfernen wir auch alle deine Fotos und Videos aus
         unserem Speicher.{'\n'}
+        • Antworten auf die Leitfragen speichern wir, bis du sie änderst oder deinen Account löschst.
+        Briefe an dich speichern wir, bis du sie löschst oder deinen Account löschst.{'\n'}
         • Protokolle der Inhaltsprüfung bewahren wir zur Nachvollziehbarkeit bis zur Löschung des
         Inhalts bzw. deines Accounts auf.
       </Text>
@@ -152,6 +171,14 @@ export default function PrivacyScreen() {
         erfolgt auf Grundlage der EU-Standardvertragsklauseln bzw. des EU-US Data Privacy
         Framework. Rechtsgrundlage ist unser berechtigtes Interesse an einer sicheren Community
         (Art. 6 Abs. 1 lit. f DSGVO).{'\n'}
+        • Anthropic (Anthropic, PBC, USA) für die Prüfung einzelner Leitfragen-Antworten auf Grow
+        Points. Nur wenn unsere automatischen Regeln bei einer Antwort unsicher sind, senden wir die
+        Frage und deine Antwort (ohne Namen, E-Mail-Adresse oder Nutzerkennung) zur Einschätzung, ob
+        es eine ernst gemeinte Antwort ist. Das Ergebnis entscheidet nur über Grow Points, deine
+        Antwort wird in jedem Fall gespeichert. Briefe an dich werden nie übermittelt. Die
+        Übermittlung in die USA erfolgt auf Grundlage der EU-Standardvertragsklauseln bzw. des EU-US
+        Data Privacy Framework. Rechtsgrundlage ist unser berechtigtes Interesse an einer fairen
+        Vergabe von Grow Points (Art. 6 Abs. 1 lit. f DSGVO).{'\n'}
         • Expo Push Service (650 Industries, Inc., USA) für Push-Benachrichtigungen. Expo gibt die
         Benachrichtigung an Apple (APNs) bzw. Google (Firebase Cloud Messaging) weiter. Übermittelt
         werden der Push-Token sowie Titel und Text der Benachrichtigung (z. B. Absendername und eine
