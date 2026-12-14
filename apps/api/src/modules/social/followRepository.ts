@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 import { callCommunityFunction } from '../community/dbFunctions.js';
 import type { KeysetCursor } from '../community/cursor.js';
+import type { ShowcaseVisibility } from './showcaseSchemas.js';
 
 type Queryable = Pick<pg.Pool, 'query'>;
 
@@ -44,6 +45,9 @@ export type FollowRepository = {
   getStoryReplies(userId: string): Promise<StoryReplySetting>;
   setStoryReplies(userId: string, value: StoryReplySetting): Promise<void>;
   getTagPermission(userId: string): Promise<TagPermission>;
+  /** Profil-Redesign: who sees the profile cards (goal, achievements, top 5). */
+  getShowcaseVisibility(userId: string): Promise<ShowcaseVisibility>;
+  setShowcaseVisibility(userId: string, value: ShowcaseVisibility): Promise<void>;
   setTagPermission(userId: string, value: TagPermission): Promise<void>;
   follow(userId: string, targetId: string): Promise<{ status: 'pending' | 'accepted' }>;
   unfollow(userId: string, targetId: string): Promise<void>;
@@ -170,6 +174,22 @@ export function createFollowRepository(db: Queryable | null = null): FollowRepos
       await pool().query(
         `insert into public.social_profile_settings (user_id, tag_permission) values ($1, $2)
          on conflict (user_id) do update set tag_permission = excluded.tag_permission, updated_at = now()`,
+        [userId, value],
+      );
+    },
+
+    async getShowcaseVisibility(userId) {
+      const result = await pool().query<{ showcase_visibility: ShowcaseVisibility }>(
+        `select coalesce((select showcase_visibility from public.social_profile_settings where user_id = $1), 'everyone') as showcase_visibility`,
+        [userId],
+      );
+      return result.rows[0]?.showcase_visibility ?? 'everyone';
+    },
+
+    async setShowcaseVisibility(userId, value) {
+      await pool().query(
+        `insert into public.social_profile_settings (user_id, showcase_visibility) values ($1, $2)
+         on conflict (user_id) do update set showcase_visibility = excluded.showcase_visibility, updated_at = now()`,
         [userId, value],
       );
     },

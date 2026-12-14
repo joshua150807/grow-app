@@ -35,6 +35,8 @@ function repository(overrides: Partial<FollowRepository> = {}): FollowRepository
     setStoryReplies: vi.fn(async () => undefined),
     getTagPermission: vi.fn(async () => 'everyone' as const),
     setTagPermission: vi.fn(async () => undefined),
+    getShowcaseVisibility: vi.fn(async () => 'everyone' as const),
+    setShowcaseVisibility: vi.fn(async () => undefined),
     follow: vi.fn(async () => ({ status: 'pending' as const })),
     unfollow: vi.fn(async () => undefined),
     respondFollowRequest: vi.fn(async () => ({ status: 'accepted' as const })),
@@ -192,14 +194,14 @@ describe('social follows API', () => {
     expect((await server.inject({ method: 'DELETE', url: `/v1/social/follows/${otherId}`, headers })).statusCode).toBe(204);
     expect((await server.inject({ method: 'GET', url: '/v1/social/follow-requests', headers })).json()).toEqual({ users: [], next_cursor: null });
     expect(repo.listFollows).toHaveBeenCalledWith('requests', me.id, me.id, null, 31);
-    expect((await server.inject({ method: 'GET', url: '/v1/social/me/settings', headers })).json()).toEqual({ settings: { is_private: true, story_replies: 'everyone', tag_permission: 'everyone' } });
+    expect((await server.inject({ method: 'GET', url: '/v1/social/me/settings', headers })).json()).toEqual({ settings: { is_private: true, story_replies: 'everyone', tag_permission: 'everyone', showcase_visibility: 'everyone' } });
     const patched = await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { is_private: false } });
-    expect(patched.json()).toEqual({ settings: { is_private: false, accepted_requests: 0, story_replies: 'everyone', tag_permission: 'everyone' } });
+    expect(patched.json()).toEqual({ settings: { is_private: false, accepted_requests: 0, story_replies: 'everyone', tag_permission: 'everyone', showcase_visibility: 'everyone' } });
     expect(repo.setStoryReplies).not.toHaveBeenCalled();
 
     // S18b: story replies setting alone leaves privacy untouched.
     const replies = await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { story_replies: 'following' } });
-    expect(replies.json()).toEqual({ settings: { is_private: true, accepted_requests: 0, story_replies: 'following', tag_permission: 'everyone' } });
+    expect(replies.json()).toEqual({ settings: { is_private: true, accepted_requests: 0, story_replies: 'following', tag_permission: 'everyone', showcase_visibility: 'everyone' } });
     expect(repo.setStoryReplies).toHaveBeenCalledWith(me.id, 'following');
     expect(repo.setPrivacy).toHaveBeenCalledTimes(1);
     expect((await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { story_replies: 'friends' } })).statusCode).toBe(400);
@@ -211,6 +213,12 @@ describe('social follows API', () => {
     expect(repo.setTagPermission).toHaveBeenCalledWith(me.id, 'off');
     expect(repo.setStoryReplies).toHaveBeenCalledTimes(1);
     expect((await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { tag_permission: 'friends' } })).statusCode).toBe(400);
+
+    // Profil-Redesign: who sees the profile cards.
+    const showcase = await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { showcase_visibility: 'followers' } });
+    expect(showcase.json().settings.showcase_visibility).toBe('followers');
+    expect(repo.setShowcaseVisibility).toHaveBeenCalledWith(me.id, 'followers');
+    expect((await server.inject({ method: 'PATCH', url: '/v1/social/me/settings', headers, payload: { showcase_visibility: 'friends' } })).statusCode).toBe(400);
 
     const gone = app(repository({ respondFollowRequest: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'P0002' }); }) }));
     expect((await gone.inject({ method: 'POST', url: `/v1/social/follow-requests/${otherId}/accept`, headers })).json().error.code).toBe('FOLLOW_REQUEST_NOT_FOUND');
