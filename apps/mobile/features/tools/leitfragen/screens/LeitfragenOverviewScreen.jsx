@@ -136,6 +136,23 @@ export default function LeitfragenOverviewScreen() {
             ))}
           </View>
 
+          {allComplete ? (
+            <PressableScale
+              onPress={() => router.push('/tools/leitfragen/brief')}
+              style={[styles.goldCard, styles.letterEntryCard]}
+              activeScale={0.98}
+              accessibilityRole="button"
+              accessibilityLabel="Brief an dich"
+            >
+              <Ionicons name="mail-outline" size={s(26)} color={COLORS.warmGold} />
+              <View style={styles.flex}>
+                <Text style={styles.letterEntryTitle}>Brief an dich</Text>
+                <Text style={styles.letterEntryText}>Schreib deinem zukünftigen Ich und lies es später.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={s(20)} color={COLORS.softGold} />
+            </PressableScale>
+          ) : null}
+
           {showLoading ? (
             <ActivityIndicator color={COLORS.gold} style={styles.archiveLink} />
           ) : null}

@@ -35,7 +35,7 @@ export default function LeitfragenAreaScreen({ areaKey, initialStep = 0 }) {
   const [drafts, setDrafts] = useState({});
 
   const { answersByKey, saveAnswer, actionError, setActionError } = useLeitfragenAnswers();
-  const { completedKeys } = useLeitfragenProgress(answersByKey);
+  const { completedKeys, allComplete } = useLeitfragenProgress(answersByKey);
 
   const currentQuestion = step >= 1 && step <= questionCount ? area.questions[step - 1] : null;
   const currentQuestionKey = currentQuestion?.key ?? null;
@@ -105,13 +105,20 @@ export default function LeitfragenAreaScreen({ areaKey, initialStep = 0 }) {
     leaveArea();
   }, [completionStep, goToStep, leaveArea, step]);
 
+  // Nach dem letzten Bereich (und allen beantworteten Fragen) geht es zum „Brief an dich“.
+  const offerLetter = !nextArea && allComplete;
+
   const handleCompletionContinue = useCallback(() => {
     if (nextArea) {
       openArea(nextArea.key);
+    } else if (offerLetter) {
+      cancelDictation();
+      flushCurrentDraft();
+      router.replace('/tools/leitfragen/brief');
     } else {
       leaveArea();
     }
-  }, [leaveArea, nextArea, openArea]);
+  }, [cancelDictation, flushCurrentDraft, leaveArea, nextArea, offerLetter, openArea]);
 
   const counter = `${areaIndex + 1} von ${LEITFRAGEN_AREAS.length}`;
   const isScenario = step === 0;
@@ -169,7 +176,9 @@ export default function LeitfragenAreaScreen({ areaKey, initialStep = 0 }) {
         key={`completion-${area.key}`}
         area={area}
         header={header}
-        buttonLabel={nextArea ? `Weiter zu Bereich ${areaIndex + 2}` : 'Zur Übersicht'}
+        buttonLabel={nextArea
+          ? `Weiter zu Bereich ${areaIndex + 2}`
+          : offerLetter ? 'Brief an dich schreiben' : 'Zur Übersicht'}
         onContinue={handleCompletionContinue}
       />
     );

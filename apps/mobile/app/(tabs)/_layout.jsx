@@ -14,6 +14,7 @@ import { useCommunityInbox } from '../../features/community/hooks/useCommunityIn
 import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserId';
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
+import { useLetterNotificationRouting } from '../../features/tools/leitfragen/hooks/useLetterNotificationRouting';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
@@ -119,6 +120,7 @@ export default function TabsLayout() {
   const currentUserId = useCurrentUserId();
   useCommunityInbox({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
   useCommunityPush({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
+  useLetterNotificationRouting({ userId: currentUserId });
   // Ask once per signed-in user whether the Social-Profil is switched on (API kill switch).
   useEffect(() => {
     if (currentUserId) void refreshSocialAvailability();

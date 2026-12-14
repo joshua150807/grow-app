@@ -1,6 +1,11 @@
 # Plan: „Brief an mich“ nach den Leitfragen
 
-Status: Entwurf, noch nicht umgesetzt. Ein eigenes Ticket, nach dem Build mit Face ID und Vorlesen.
+Status: umgesetzt (Backend, Migration `20261220120000_add_leitfragen_letters.sql`, App).
+Entscheidungen: Zeitpunkte 3/6/12 Monate oder eigenes Datum; versiegelt wirklich unlesbar;
+erst nach allen Bereichen; die KI liest den Brief nie.
+
+Vor dem Release: Migration in Supabase ausführen, danach die Checkliste
+„Backend-only-Tabellen“ in docs/architecture-security-review-notes.md beachten.
 
 ## Idee
 
@@ -98,9 +103,8 @@ Später möglich (V2): Server-Push über den vorhandenen Dispatcher aus `schedul
   sobald der Build mit `expo-local-authentication` installiert ist.
 - **Für alte Builds:** Der Einstieg erscheint nur, wenn die API-Route erreichbar ist. Alte Builds sehen ihn nicht.
 
-## Offene Fragen
+## Abweichungen vom Entwurf
 
-1. Zeitpunkte: Reichen 3 Monate, 6 Monate, 1 Jahr und ein eigenes Datum?
-2. Soll der Brief versiegelt wirklich **unlesbar** sein (echte Zeitkapsel) oder soll man ihn vorher ansehen können?
-3. Nur nach Abschluss **aller** Bereiche, oder auch zwischendurch?
-4. Soll die KI (Mentor) den Brief jemals lesen dürfen? Empfehlung: nein.
+- Fremdschlüssel auf `auth.users(id)` statt `profiles.id` (wie die anderen Backend-only-Tabellen).
+- Zusätzlich `client_letter_id`: Ein erneuter Versuch nach Verbindungsabbruch speichert den Brief nicht doppelt.
+- Server erlaubt ab 1 Minute Vorlauf (für Tests), die App bietet frühestens morgen 9:00 Uhr an.

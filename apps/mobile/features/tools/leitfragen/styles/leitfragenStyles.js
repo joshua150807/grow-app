@@ -697,4 +697,155 @@ export const styles = StyleSheet.create({
     fontSize: sf(13),
     textAlign: 'center',
   },
+
+  // --- Brief an dich ---
+  letterLoading: {
+    marginTop: sv(40),
+  },
+  letterPromptCard: {
+    paddingVertical: sv(14),
+    paddingHorizontal: s(16),
+    marginBottom: sv(14),
+    gap: sv(8),
+  },
+  letterPromptTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(16),
+    fontWeight: '700',
+    marginBottom: sv(2),
+  },
+  letterPromptRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: s(8),
+  },
+  letterPromptText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: sf(14),
+    lineHeight: sf(20),
+  },
+  letterInput: {
+    minHeight: sv(240),
+  },
+  letterDeliveryCard: {
+    paddingVertical: sv(14),
+    paddingHorizontal: s(16),
+    marginBottom: sv(14),
+    gap: sv(10),
+  },
+  letterOptionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: s(8),
+  },
+  letterOption: {
+    paddingVertical: sv(9),
+    paddingHorizontal: s(14),
+    borderRadius: sv(18),
+    borderWidth: 1,
+    borderColor: LEITFRAGEN_COLORS.goldLineSoft,
+    backgroundColor: LEITFRAGEN_COLORS.buttonFill,
+  },
+  letterOptionSelected: {
+    borderColor: COLORS.gold,
+    backgroundColor: COLORS.gold,
+  },
+  letterOptionText: {
+    color: COLORS.paleGold,
+    fontSize: sf(14),
+    fontWeight: '600',
+  },
+  letterOptionTextSelected: {
+    color: COLORS.background,
+  },
+  letterDeliveryHint: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    lineHeight: sf(19),
+  },
+  letterCard: {
+    paddingVertical: sv(16),
+    paddingHorizontal: s(16),
+    marginBottom: sv(12),
+    gap: sv(14),
+  },
+  letterCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(12),
+  },
+  letterCardTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(17),
+    fontWeight: '700',
+  },
+  letterCardMeta: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    marginTop: sv(3),
+  },
+  letterCardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  letterCardButton: {
+    paddingVertical: sv(9),
+    paddingHorizontal: s(16),
+    borderRadius: sv(18),
+    borderWidth: 1,
+    borderColor: LEITFRAGEN_COLORS.goldLine,
+    backgroundColor: LEITFRAGEN_COLORS.buttonFill,
+  },
+  letterCardButtonText: {
+    color: COLORS.paleGold,
+    fontSize: sf(14.5),
+    fontWeight: '700',
+  },
+  letterDeleteText: {
+    color: COLORS.textDim,
+    fontSize: sf(13.5),
+    fontWeight: '600',
+  },
+  letterInfoText: {
+    color: COLORS.textMuted,
+    fontSize: sf(15),
+    lineHeight: sf(22),
+    textAlign: 'center',
+    marginTop: sv(20),
+    paddingHorizontal: s(12),
+  },
+  letterReadCard: {
+    paddingVertical: sv(20),
+    paddingHorizontal: s(18),
+  },
+  letterReadMeta: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    textAlign: 'center',
+  },
+  letterReadBody: {
+    color: COLORS.paleGold,
+    fontSize: sf(17),
+    lineHeight: sf(26),
+  },
+  letterEntryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(12),
+    paddingVertical: sv(14),
+    paddingHorizontal: s(16),
+    marginTop: sv(16),
+  },
+  letterEntryTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(16),
+    fontWeight: '700',
+  },
+  letterEntryText: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    marginTop: sv(2),
+  },
 });

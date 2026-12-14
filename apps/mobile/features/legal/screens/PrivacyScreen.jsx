@@ -54,6 +54,10 @@ export default function PrivacyScreen() {
         • Follower, Gefolgt und Follow-Anfragen sowie deine Privatsphäre-Einstellung (Profile sind standardmäßig privat){'\n'}
         • Ergebnisse der automatischen Inhaltsprüfung und Entscheidungen unseres Moderationsteams{'\n'}
         Fotos werden auf unserem Server neu gespeichert; Standortdaten und andere Metadaten werden aus Fotos und Videos entfernt.{'\n\n'}
+        <Text style={styles.subheading}>Bei „Brief an dich“ (Leitfragen):{'\n'}</Text>
+        • Text deines Briefs, gewählter Ankunftstag, Erstell- und Öffnungszeitpunkt{'\n'}
+        Der Brief bleibt bis zum Ankunftstag versiegelt, auch die App zeigt ihn vorher nicht an. Er wird nicht von der KI ausgewertet und mit deinem Konto gelöscht. Die Erinnerung zum Ankunftstag plant dein Gerät selbst, sie enthält keinen Briefinhalt.{'\n'}
+        Die Sperre der Leitfragen nutzt Face ID, Touch ID oder deinen Gerätecode. Diese Prüfung erfolgt ausschließlich auf deinem Gerät; wir erhalten keine biometrischen Daten.{'\n\n'}
         <Text style={styles.subheading}>Bei Push-Benachrichtigungen:{'\n'}</Text>
         • gerätebezogener Push-Token, Plattform und App-Version (nur wenn du Benachrichtigungen erlaubst){'\n\n'}
         <Text style={styles.subheading}>Technische Daten:{'\n'}</Text>
