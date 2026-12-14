@@ -57,6 +57,7 @@ import type { AdminVideoRatingService } from './modules/adminVideoRatings/adminV
 import type { AdminFeedbackService } from './modules/adminFeedback/adminFeedbackService.js';
 import type { GrowPointsService } from './modules/growPoints/growPointsService.js';
 import type { LeitfragenService } from './modules/leitfragen/leitfragenService.js';
+import type { LeitfragenLetterService } from './modules/leitfragen/leitfragenLetterService.js';
 import type { RunService } from './modules/runs/runService.js';
 
 export type BuildAppOptions = {
@@ -112,6 +113,7 @@ export type BuildAppOptions = {
   adminFeedbackService?: AdminFeedbackService;
   growPointsService?: GrowPointsService;
   leitfragenService?: LeitfragenService;
+  leitfragenLetterService?: LeitfragenLetterService;
   runService?: RunService;
 };
 
@@ -185,6 +187,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     adminFeedbackService: options.adminFeedbackService,
     growPointsService: options.growPointsService,
     leitfragenService: options.leitfragenService,
+    leitfragenLetterService: options.leitfragenLetterService,
     runService: options.runService,
   });
 
