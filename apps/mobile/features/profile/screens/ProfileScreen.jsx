@@ -75,6 +75,7 @@ function ProfileEditModal({
   isV1Enabled,
   canChangeAvatar,
   onChangeAvatar,
+  onEditShowcase,
   onClose,
   onDraftChange,
   onSave,
@@ -128,6 +129,21 @@ function ProfileEditModal({
               >
                 <Ionicons name="camera-outline" size={s(18)} color={COLORS.softGold} />
                 <Text style={styles.avatarChangeText}>Profilbild ändern</Text>
+              </Pressable>
+            ) : null}
+
+            {onEditShowcase ? (
+              <Pressable
+                onPress={onEditShowcase}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.showcaseButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="trophy-outline" size={s(18)} color={COLORS.softGold} />
+                <View style={styles.showcaseText}>
+                  <Text style={styles.avatarChangeText}>Ziel, Erfolge & Top 5</Text>
+                  <Text style={styles.showcaseHint}>Wähle aus, was auf deinem Profil als Karte erscheint.</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={s(18)} color={COLORS.textDim} />
               </Pressable>
             ) : null}
 
@@ -286,6 +302,12 @@ export default function ProfileScreen() {
 
   // The camera/library picker must not open on top of the closing edit sheet (iOS cannot
   // present it over a dismissing modal), so the sheet closes first.
+  function handleEditShowcase() {
+    if (isSavingProfile) return;
+    setEditVisible(false);
+    setTimeout(() => { if (isMountedRef.current) router.push('/profile/showcase'); }, 250);
+  }
+
   function handleChangeAvatarFromEdit() {
     if (isSavingProfile) return;
     setEditVisible(false);
@@ -351,6 +373,7 @@ export default function ProfileScreen() {
         isV1Enabled={profileApiV1Enabled}
         canChangeAvatar={isAvatarEditingEnabled && !isUpdatingAvatar}
         onChangeAvatar={handleChangeAvatarFromEdit}
+        onEditShowcase={socialAvailable ? handleEditShowcase : undefined}
         onClose={handleEditClose}
         onDraftChange={() => { if (profileSaveError) setProfileSaveError(''); }}
         onSave={handleProfileSave}
@@ -375,6 +398,19 @@ const styles = StyleSheet.create({
     borderColor: COLORS.goldBorder,
   },
   avatarChangeText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '800' },
+  showcaseButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(10),
+    marginTop: sv(12),
+    paddingHorizontal: s(14),
+    paddingVertical: sv(11),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+  },
+  showcaseText: { flex: 1 },
+  showcaseHint: { color: COLORS.textDim, fontSize: sf(11.5), marginTop: sv(2) },
   modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.62)' },
   editSheet: {
     maxHeight: '76%',

@@ -88,6 +88,8 @@ export default function FeedItem({
   onRatingDragEnd,
   isInteractionDisabled = false,
   onShare,
+  reposted = false,
+  onToggleRepost,
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -373,6 +375,8 @@ export default function FeedItem({
           }}
           isActive={isActive}
           onShare={onShare}
+          reposted={reposted}
+          onToggleRepost={onToggleRepost}
         />
       </View>
 

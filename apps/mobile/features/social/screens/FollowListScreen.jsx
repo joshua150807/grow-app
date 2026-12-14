@@ -13,14 +13,30 @@ import UserRow from '../../community/components/UserRow';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { communityStyles as styles } from '../../community/styles/communityStyles';
 import { useProfile } from '../../profile/hooks/useProfile';
+import { usePeopleSuggestions } from '../../community/hooks/usePeopleSuggestions';
+import { getSuggestionReasonLabel } from '../../community/utils/peopleSuggestions';
 import { useFollowActions } from '../hooks/useFollowActions';
-import { getFollowers, getFollowing, removeFollower } from '../services/socialApi';
+import {
+  acceptFollowRequest,
+  declineFollowRequest,
+  getFollowRequests,
+  getFollowers,
+  getFollowing,
+  removeFollower,
+} from '../services/socialApi';
 import { getFollowAction } from '../utils/followState';
 
-const SEGMENTS = [
+const LIST_SEGMENTS = [
   { key: 'followers', label: 'Follower' },
   { key: 'following', label: 'Gefolgt' },
 ];
+// Profil-Redesign: on your own profile requests and suggestions sit next to the lists.
+const OWN_SEGMENTS = [
+  ...LIST_SEGMENTS,
+  { key: 'requests', label: 'Anfragen' },
+  { key: 'suggestions', label: 'Vorschläge' },
+];
+const TYPES = new Set(OWN_SEGMENTS.map((segment) => segment.key));
 
 const first = (value) => (Array.isArray(value) ? value[0] : value);
 
@@ -28,9 +44,15 @@ export default function FollowListScreen() {
   const params = useLocalSearchParams();
   const userId = first(params.userId);
   const username = first(params.username);
-  const [type, setType] = useState(first(params.type) === 'following' ? 'following' : 'followers');
   const { id: myId } = useProfile();
   const isOwn = Boolean(myId) && myId === userId;
+  const requestedType = first(params.type);
+  const [type, setType] = useState(TYPES.has(requestedType) ? requestedType : 'followers');
+  // Someone else's list never shows requests or suggestions.
+  const listType = !isOwn && (type === 'requests' || type === 'suggestions') ? 'followers' : type;
+  const suggestions = usePeopleSuggestions();
+  const reloadSuggestions = suggestions.reload;
+  const [respondingIds, setRespondingIds] = useState(() => new Set());
   const actions = useFollowActions();
   const [users, setUsers] = useState([]);
   const [cursor, setCursor] = useState(null);
@@ -41,12 +63,24 @@ export default function FollowListScreen() {
   const requestIdRef = useRef(0);
   const showLoading = useDelayedLoading(loading && users.length === 0, 300);
 
-  const fetchPage = useCallback((nextCursor) => (
-    type === 'following' ? getFollowing(userId, nextCursor) : getFollowers(userId, nextCursor)
-  ), [type, userId]);
+  const fetchPage = useCallback((nextCursor) => {
+    if (listType === 'requests') return getFollowRequests(nextCursor);
+    if (listType === 'following') return getFollowing(userId, nextCursor);
+    return getFollowers(userId, nextCursor);
+  }, [listType, userId]);
 
   const load = useCallback(async () => {
     if (!userId) return;
+    if (listType === 'suggestions') {
+      requestIdRef.current += 1;
+      setUsers([]);
+      setCursor(null);
+      setError(null);
+      setLoading(true);
+      await reloadSuggestions();
+      setLoading(false);
+      return;
+    }
     const requestId = ++requestIdRef.current;
     setLoading(true);
     setError(null);
@@ -62,7 +96,7 @@ export default function FollowListScreen() {
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [fetchPage, userId]);
+  }, [fetchPage, listType, reloadSuggestions, userId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -90,6 +124,35 @@ export default function FollowListScreen() {
     if (next) setUsers((current) => current.map((item) => (item.id === user.id ? { ...item, followStatus: next } : item)));
   }, [actions]);
 
+  const respond = useCallback(async (user, accept) => {
+    if (respondingIds.has(user.id)) return;
+    setRespondingIds((current) => new Set(current).add(user.id));
+    setError(null);
+    try {
+      if (accept) await acceptFollowRequest(user.id); else await declineFollowRequest(user.id);
+      setUsers((current) => current.filter((item) => item.id !== user.id));
+    } catch (err) {
+      setError(getCommunityErrorMessage(err, 'Das hat nicht geklappt. Bitte versuch es erneut.'));
+      if (err?.code === 'FOLLOW_REQUEST_NOT_FOUND') setUsers((current) => current.filter((item) => item.id !== user.id));
+    } finally {
+      setRespondingIds((current) => {
+        const next = new Set(current);
+        next.delete(user.id);
+        return next;
+      });
+    }
+  }, [respondingIds]);
+
+  const handleSuggestionFollow = useCallback(async (suggestion) => {
+    const next = await actions.toggle({
+      id: suggestion.user.id,
+      username: suggestion.user.username,
+      followStatus: suggestion.followStatus,
+      isPrivate: suggestion.isPrivate,
+    });
+    if (next) suggestions.setFollowStatus(suggestion.user.id, next);
+  }, [actions, suggestions]);
+
   const handleRemove = useCallback((user) => {
     Alert.alert('Follower entfernen?', `@${user.username} wird nicht benachrichtigt, dass du die Person entfernt hast.`, [
       { text: 'Abbrechen', style: 'cancel' },
@@ -116,8 +179,44 @@ export default function FollowListScreen() {
   }, []);
 
   const renderItem = useCallback(({ item }) => {
+    if (listType === 'suggestions') {
+      const follow = getFollowAction(item.followStatus, { followsYou: item.reason === 'follows_you' });
+      return (
+        <UserRow
+          user={item.user}
+          subtitle={getSuggestionReasonLabel(item)}
+          onPress={() => router.push(`/user/${item.user.id}`)}
+          right={(
+            <View style={styles.row}>
+              <PillButton
+                label={follow.label}
+                icon={follow.icon}
+                variant={follow.variant}
+                busy={actions.busyIds.has(item.user.id)}
+                onPress={() => handleSuggestionFollow(item)}
+              />
+              <PillButton label="✕" variant="secondary" onPress={() => suggestions.dismiss(item.user.id)} />
+            </View>
+          )}
+        />
+      );
+    }
+    if (listType === 'requests') {
+      return (
+        <UserRow
+          user={item}
+          onPress={() => router.push(`/user/${item.id}`)}
+          right={(
+            <View style={styles.row}>
+              <PillButton label="Bestätigen" busy={respondingIds.has(item.id)} onPress={() => respond(item, true)} />
+              <PillButton label="Löschen" variant="secondary" disabled={respondingIds.has(item.id)} onPress={() => respond(item, false)} />
+            </View>
+          )}
+        />
+      );
+    }
     let right = null;
-    if (isOwn && type === 'followers') {
+    if (isOwn && listType === 'followers') {
       right = <PillButton label="Entfernen" variant="secondary" busy={removingIds.has(item.id)} onPress={() => handleRemove(item)} />;
     } else if (item.followStatus) {
       const action = getFollowAction(item.followStatus);
@@ -132,29 +231,40 @@ export default function FollowListScreen() {
       );
     }
     return <UserRow user={item} onPress={() => router.push(`/user/${item.id}`)} right={right} />;
-  }, [actions.busyIds, handleFollow, handleRemove, isOwn, removingIds, type]);
+  }, [actions.busyIds, handleFollow, handleRemove, handleSuggestionFollow, isOwn, listType, removingIds, respond, respondingIds, suggestions]);
 
-  const emptyTitle = type === 'followers' ? 'Noch keine Follower' : 'Folgt noch niemandem';
+  const EMPTY_TITLES = {
+    followers: 'Noch keine Follower',
+    following: 'Folgt noch niemandem',
+    requests: 'Keine offenen Anfragen',
+    suggestions: 'Gerade keine Vorschläge',
+  };
+  const emptyTitle = EMPTY_TITLES[listType];
+  const data = listType === 'suggestions' ? suggestions.suggestions : users;
+  const isEmpty = listType === 'suggestions'
+    ? suggestions.loaded && !loading && data.length === 0
+    : !loading && !error && users.length === 0;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top']}>
       <CommunityTopBar backLabel="Zurück" onBack={() => router.back()} />
       <FlatList
-        data={users}
-        keyExtractor={(item) => item.id}
+        data={data}
+        keyExtractor={(item) => (listType === 'suggestions' ? item.user.id : item.id)}
         renderItem={renderItem}
         contentContainerStyle={styles.contentNoTabBar}
-        onEndReached={loadMore}
+        onEndReached={listType === 'suggestions' ? undefined : loadMore}
         onEndReachedThreshold={0.4}
         ListHeaderComponent={(
           <View>
             <View style={styles.header}>
               <Text style={styles.title}>{username ? `@${username}` : 'PROFIL'}</Text>
             </View>
-            <SegmentedControl segments={SEGMENTS} value={type} onChange={setType} />
+            <SegmentedControl segments={isOwn ? OWN_SEGMENTS : LIST_SEGMENTS} value={listType} onChange={setType} size={isOwn ? 'sm' : 'md'} />
+            {listType === 'requests' ? <Text style={styles.subtitle}>Wer bestätigt wird, sieht deine Beiträge, Seeds und Stories.</Text> : null}
             <ErrorBanner message={error || actions.error} onDismiss={() => { setError(null); actions.setError(null); }} />
             {showLoading ? <ToolStateCard loading title="Wird geladen" /> : null}
-            {!loading && !error && users.length === 0 ? <ToolStateCard icon="people-outline" title={emptyTitle} /> : null}
+            {isEmpty ? <ToolStateCard icon={listType === 'requests' ? 'checkmark-done-outline' : 'people-outline'} title={emptyTitle} /> : null}
           </View>
         )}
         ListFooterComponent={loadingMore ? <ToolStateCard loading title="Mehr wird geladen" /> : null}

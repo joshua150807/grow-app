@@ -18,12 +18,18 @@ const TAG_OPTIONS = [
   { value: 'off', label: 'Niemand' },
 ];
 
+const SHOWCASE_OPTIONS = [
+  { value: 'everyone', label: 'Alle' },
+  { value: 'followers', label: 'Nur Follower' },
+];
+
 /** "Privates Profil" switch, "Story-Antworten von" (S18b) and "Wer darf mich markieren" (S20)
  * for the settings screen (rendered only while Social is available). */
 export default function PrivacySettingsCard({ cardStyle }) {
   const [isPrivate, setIsPrivate] = useState(null);
   const [storyReplies, setStoryReplies] = useState(null);
   const [tagPermission, setTagPermission] = useState(null);
+  const [showcaseVisibility, setShowcaseVisibility] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
@@ -31,7 +37,7 @@ export default function PrivacySettingsCard({ cardStyle }) {
   useEffect(() => {
     mountedRef.current = true;
     getSocialSettings()
-      .then((settings) => { if (mountedRef.current) { setIsPrivate(settings.isPrivate); setStoryReplies(settings.storyReplies); setTagPermission(settings.tagPermission); } })
+      .then((settings) => { if (mountedRef.current) { setIsPrivate(settings.isPrivate); setStoryReplies(settings.storyReplies); setTagPermission(settings.tagPermission); setShowcaseVisibility(settings.showcaseVisibility); } })
       .catch((err) => { if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht geladen werden.')); });
     return () => { mountedRef.current = false; };
   }, []);
@@ -45,6 +51,7 @@ export default function PrivacySettingsCard({ cardStyle }) {
         setIsPrivate(settings.isPrivate);
         setStoryReplies(settings.storyReplies);
         setTagPermission(settings.tagPermission);
+        setShowcaseVisibility(settings.showcaseVisibility);
       }
     } catch (err) {
       if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht gespeichert werden.'));
@@ -108,6 +115,15 @@ export default function PrivacySettingsCard({ cardStyle }) {
         value={tagPermission}
         disabled={saving}
         onChange={(value) => { void save({ tagPermission: value }); }}
+      />
+      <View style={styles.divider} />
+      <OptionGroup
+        label="Ziel, Erfolge & Top 5 sehen"
+        hint="Wer die Karten auf deinem Profil sehen darf. Blockierte Personen sehen sie nie."
+        options={SHOWCASE_OPTIONS}
+        value={showcaseVisibility}
+        disabled={saving}
+        onChange={(value) => { void save({ showcaseVisibility: value }); }}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
