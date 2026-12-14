@@ -83,6 +83,12 @@
         }
       ],
       [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Grow nutzt Face ID, damit nur du deine Antworten in den Leitfragen öffnen kannst."
+        }
+      ],
+      [
         "expo-media-library",
         {
           "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",

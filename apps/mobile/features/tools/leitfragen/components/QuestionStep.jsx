@@ -37,9 +37,15 @@ export default function QuestionStep({
     };
   }, []);
 
+  // Sobald man selbst ins Feld tippt, markiert oder tippt, endet ein laufendes Diktat sofort.
+  // Sonst setzt jedes neue Diktat-Ergebnis den Text neu: Markierung und Cursor springen dann
+  // immer wieder zurück und eigene Änderungen werden überschrieben.
+  const handleFocus = () => {
+    if (dictation.listening) dictation.cancel();
+  };
+
   const handleChangeText = (text) => {
-    // Manuelles Tippen beendet ein laufendes Diktat, damit sich beide nicht überschreiben.
-    if (dictation.listening) dictation.stop();
+    if (dictation.listening) dictation.cancel();
     onChangeText(text);
   };
 
@@ -74,6 +80,7 @@ export default function QuestionStep({
             ref={inputRef}
             value={value}
             onChangeText={handleChangeText}
+            onFocus={handleFocus}
             placeholder="Schreibe hier deine Gedanken …"
             placeholderTextColor={COLORS.textFaint}
             style={styles.answerInput}
@@ -87,7 +94,7 @@ export default function QuestionStep({
             <View style={styles.inputModeRow}>
               <PressableScale
                 onPress={() => {
-                  if (dictation.listening) dictation.stop();
+                  if (dictation.listening) dictation.cancel();
                   inputRef.current?.focus();
                 }}
                 style={styles.keyboardButton}

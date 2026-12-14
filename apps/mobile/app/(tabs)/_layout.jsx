@@ -16,6 +16,7 @@ import { useCurrentUserId } from '../../features/community/hooks/useCurrentUserI
 import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
 import { usePresenceHeartbeat } from '../../features/community/hooks/usePresenceHeartbeat';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
+import { useLetterNotificationRouting } from '../../features/tools/leitfragen/hooks/useLetterNotificationRouting';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
@@ -125,6 +126,7 @@ export default function TabsLayout() {
   useCommunityPush({ enabled: COMMUNITY_ENABLED, userId: currentUserId });
   // B1: online status ("Gerade aktiv"); the backend decides who may see it.
   usePresenceHeartbeat(COMMUNITY_ENABLED && Boolean(currentUserId));
+  useLetterNotificationRouting({ userId: currentUserId });
   // Ask once per signed-in user whether the Social-Profil is switched on (API kill switch).
   useEffect(() => {
     if (currentUserId) void refreshSocialAvailability();

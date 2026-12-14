@@ -1,7 +1,11 @@
 import { useRef, useState } from 'react';
 import { View, Text, ScrollView } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
+import { COLORS } from '../../../../constants/colors';
 import { s, sv } from '../../../../constants/layout';
+import PressableScale from '../../../../components/ui/PressableScale';
+import { useReadAloud } from '../hooks/useReadAloud';
 import { styles } from '../styles/leitfragenStyles';
 import GoldButton from './GoldButton';
 import ImageSlot from './ImageSlot';
@@ -33,6 +37,23 @@ export default function ScenarioStep({ area, header, onContinue }) {
     setExpanded(true);
   };
 
+  const readAloud = useReadAloud();
+
+  // Vorlesen liest immer das ganze Szenario und klappt den Rest dafür auf.
+  const handleReadAloud = () => {
+    if (readAloud.speaking) {
+      readAloud.stop();
+      return;
+    }
+    setExpanded(true);
+    void readAloud.speak([
+      scenario.title,
+      scenario.subtitle,
+      ...scenario.paragraphs,
+      ...(scenario.moreParagraphs ?? []),
+    ]);
+  };
+
   return (
     <>
       <ScrollView
@@ -57,6 +78,24 @@ export default function ScenarioStep({ area, header, onContinue }) {
           <Text style={styles.scenarioTitle}>{scenario.title}</Text>
           {scenario.subtitle ? (
             <Text style={styles.scenarioSubtitle}>{scenario.subtitle}</Text>
+          ) : null}
+          {readAloud.available ? (
+            <PressableScale
+              onPress={handleReadAloud}
+              haptic="selection"
+              style={[styles.readAloudButton, readAloud.speaking && styles.readAloudButtonActive]}
+              accessibilityRole="button"
+              accessibilityLabel={readAloud.speaking ? 'Vorlesen stoppen' : 'Szenario vorlesen'}
+            >
+              <Ionicons
+                name={readAloud.speaking ? 'stop-circle-outline' : 'volume-high-outline'}
+                size={s(18)}
+                color={COLORS.warmGold}
+              />
+              <Text style={styles.readAloudText}>
+                {readAloud.speaking ? 'Stopp' : 'Vorlesen'}
+              </Text>
+            </PressableScale>
           ) : null}
           <View style={styles.divider} />
           <View

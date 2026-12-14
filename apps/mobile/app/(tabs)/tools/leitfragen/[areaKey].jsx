@@ -1,5 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import LeitfragenLockGate from '../../../../features/tools/leitfragen/components/LeitfragenLockGate';
 import LeitfragenAreaScreen from '../../../../features/tools/leitfragen/screens/LeitfragenAreaScreen';
 
 function firstParam(value) {
@@ -12,10 +13,12 @@ export default function LeitfragenAreaRoute() {
 
   // key: Bereichswechsel per router.replace startet immer mit frischem State.
   return (
-    <LeitfragenAreaScreen
-      key={normalizedAreaKey}
-      areaKey={normalizedAreaKey}
-      initialStep={firstParam(step) ?? 0}
-    />
+    <LeitfragenLockGate>
+      <LeitfragenAreaScreen
+        key={normalizedAreaKey}
+        areaKey={normalizedAreaKey}
+        initialStep={firstParam(step) ?? 0}
+      />
+    </LeitfragenLockGate>
   );
 }

@@ -68,6 +68,7 @@ import { growPointsRoutes } from './growPoints.js';
 import { leitfragenRoutes } from './leitfragen.js';
 import type { GrowPointsService } from '../../modules/growPoints/growPointsService.js';
 import type { LeitfragenService } from '../../modules/leitfragen/leitfragenService.js';
+import type { LeitfragenLetterService } from '../../modules/leitfragen/leitfragenLetterService.js';
 import { runRoutes } from './runs.js';
 
 export type V1RoutesOptions = {
@@ -108,6 +109,7 @@ export type V1RoutesOptions = {
   adminFeedbackService?: AdminFeedbackService;
   growPointsService?: GrowPointsService;
   leitfragenService?: LeitfragenService;
+  leitfragenLetterService?: LeitfragenLetterService;
   runService?: RunService;
 };
 
@@ -216,6 +218,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(leitfragenRoutes, {
     leitfragenService: options.leitfragenService,
+    leitfragenLetterService: options.leitfragenLetterService,
   });
   await app.register(runRoutes, {
     runService: options.runService,
