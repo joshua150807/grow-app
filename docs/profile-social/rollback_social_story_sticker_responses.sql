@@ -1,4 +1,4 @@
--- Emergency rollback for supabase/migrations/20270102120000_social_story_sticker_responses.sql (S22b).
+-- Emergency rollback for supabase/migrations/20270105120000_social_story_sticker_responses.sql (S22b).
 -- Removes quiz and slider answers and strips the S22b layers (caption, hashtag, countdown, link,
 -- location, quiz, slider) from stories, so older API code only meets layers it knows.
 -- Run BEFORE rollback_social_story_stickers.sql. Deploy the older API first.

@@ -444,7 +444,7 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
-    await pool.query(await readFile(new URL('../../../supabase/migrations/20270102120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270105120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     expect(await follows.getStoryReplies(author)).toBe('everyone');
   });
 
@@ -476,7 +476,7 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
-    await pool.query(await readFile(new URL('../../../supabase/migrations/20270102120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270105120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     expect(await stories.like(storyId, follower)).toBe(true);
   });
 
@@ -501,7 +501,7 @@ describe('social stories (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261214120000_social_tags_mentions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
-    await pool.query(await readFile(new URL('../../../supabase/migrations/20270102120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270105120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20270104120000_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
     expect((await post()).status).toBe('published');
   });
@@ -551,7 +551,7 @@ describe('social stories (PostgreSQL)', () => {
     expect(rows[0]).toEqual({ list: null, audience: 0, story_ids: [regular.storyId] });
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261215120000_social_close_friends.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
-    await pool.query(await readFile(new URL('../../../supabase/migrations/20270102120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270105120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     expect((await stories.listActiveStories(follower, author)).map((row) => row.audience)).toEqual(['everyone']);
   });
 

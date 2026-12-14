@@ -223,7 +223,7 @@ describe('social story stickers (PostgreSQL, S17b)', () => {
     )).rejects.toThrow();
 
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261216120000_social_story_stickers.sql', import.meta.url), 'utf8'));
-    await pool.query(await readFile(new URL('../../../supabase/migrations/20270102120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270105120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     expect(await repo.mentionIds(storyId)).toEqual([]);
   });
 });

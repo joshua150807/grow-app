@@ -242,7 +242,7 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
 - **Link „ordentlich“** (`storyLinks.ts`): nur `https`, nur öffentliche Domains (keine IP-Adressen, kein `localhost`/`.local`/`.internal` …), keine Logins in der URL, keine fremden Ports, **keine Kurzlinks** (bit.ly, tinyurl, linktr.ee … verstecken das Ziel), Sperrliste für Seiten gegen die Community-Regeln (Erwachsene, Glücksspiel, IP-Logger). Die URL wird vereinheitlicht gespeichert (ohne `#…`). Die App zeigt die Domain und fragt vor dem Öffnen.
 - **Quiz:** Wer die Story ansieht, bekommt die richtige Antwort erst nach der eigenen Antwort (die API entfernt `correct` aus der Ebene). Nur die Autorin/der Autor sieht die Verteilung. **Regler:** Durchschnitt erst nach der eigenen Antwort; Anzahl und Einzelantworten nur für die Autorin/den Autor. Jede Antwort ist endgültig.
 - API (neu): `PUT /v1/social/stories/:id/quiz/answer` `{ option }`, `PUT /v1/social/stories/:id/slider/vote` `{ value }`, `GET /v1/social/stories/:id/responses?sticker=quiz|slider` (nur eigene Story). Story-Antwort hat zusätzlich `quiz` und `slider`.
-- Migration: `supabase/migrations/20270102120000_social_story_sticker_responses.sql` (Tabelle `story_sticker_responses`, backend-only). **Vor dem Deploy der API ausführen**, sonst schlagen alle Story-Abfragen fehl (die API liest die Tabelle). Kontrolle: `select to_regclass('public.story_sticker_responses');` → `story_sticker_responses`.
+- Migration: `supabase/migrations/20270105120000_social_story_sticker_responses.sql` (Tabelle `story_sticker_responses`, backend-only). **Vor dem Deploy der API ausführen**, sonst schlagen alle Story-Abfragen fehl (die API liest die Tabelle). Kontrolle: `select to_regclass('public.story_sticker_responses');` → `story_sticker_responses`.
 - Rollback: `docs/profile-social/rollback_social_story_sticker_responses.sql` (entfernt Antworten und die neuen Ebenen). Muss **vor** dem S17b-1-Rollback laufen; vorher die alte API deployen.
 - Alte App-Versionen ignorieren die neuen Ebenen (unbekannter Typ), die Story selbst bleibt sichtbar.
 - Tests: `tests/socialStories.test.ts` (Abschnitt S22b), `tests/socialStickers.integration.test.ts` (echte Datenbank).
@@ -369,9 +369,10 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
 ### Merge nach `social-profile-dev` (14.12.2026)
 
 - Die drei S22-Migrationen wurden umbenannt, weil ihre Zeitstempel mit Community-Migrationen auf dev kollidierten:
-  - `20261217120000_social_story_sticker_responses` → `20270102120000_social_story_sticker_responses`
+  - `20261217120000_social_story_sticker_responses` → `20270105120000_social_story_sticker_responses`
   - `20261218120000_social_post_location` → `20270103120000_social_post_location`
   - `20261219120000_social_story_photo_stickers` → `20270104120000_social_story_photo_stickers`
+- Nachtrag: Das Profil-Redesign (PR #54) hat ebenfalls `20270102120000` belegt, deshalb liegt die Sticker-Antworten-Migration jetzt auf `20270105120000`.
 - Der Inhalt ist unverändert. Alle drei sind seit 14.12.2026 in der Datenbank eingespielt. Kontrolle: `scripts/sql/check_migrations_2026-12.sql`.
 - Von dev übernommen: Schutz gegen doppeltes Teilen und den Hinweis nach dem Schließen (Story), ungeschnittene Bilder im Viewer (`contain`), „Bild antippen zum Vergrößern“ unter „Details“ beim Beitrag. Die schwebende Werkzeugleiste von dev ist durch die S22a/S22f-Leiste ersetzt.
 

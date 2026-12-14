@@ -200,7 +200,7 @@ describe('social media uploads (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261226120000_community_message_permission.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261227120000_community_people_suggestions.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20261228120000_social_saved_posts_discover.sql', import.meta.url), 'utf8'));
-    await pool.query(await readFile(new URL('../../../supabase/migrations/20270102120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270105120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20270103120000_social_post_location.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20270104120000_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
     expect(await newUpload()).toMatchObject({ status: 'pending' });
