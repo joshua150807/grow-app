@@ -241,7 +241,7 @@ describe('Leitfragen letters API', () => {
 });
 
 describe('Leitfragen letters migration', () => {
-  const migrationUrl = new URL('../../../supabase/migrations/20261220120000_add_leitfragen_letters.sql', import.meta.url);
+  const migrationUrl = new URL('../../../supabase/migrations/20270101120000_add_leitfragen_letters.sql', import.meta.url);
 
   it('is additive, backend-only and owner bound', async () => {
     const sql = (await readFile(migrationUrl, 'utf8')).toLowerCase();

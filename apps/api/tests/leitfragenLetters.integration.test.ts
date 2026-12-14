@@ -38,7 +38,7 @@ describe('Leitfragen letters PostgreSQL migration and repository', () => {
       grant usage on schema public to anon, authenticated, service_role;
       insert into auth.users values ('${userA}'), ('${userB}'), ('${userC}');
     `);
-    await pool.query(await readFile(new URL('../../../supabase/migrations/20261220120000_add_leitfragen_letters.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270101120000_add_leitfragen_letters.sql', import.meta.url), 'utf8'));
     repository = createLeitfragenLetterRepository(pool);
   });
 

@@ -1,6 +1,6 @@
 # Plan: „Brief an mich“ nach den Leitfragen
 
-Status: umgesetzt (Backend, Migration `20261220120000_add_leitfragen_letters.sql`, App).
+Status: umgesetzt (Backend, Migration `20270101120000_add_leitfragen_letters.sql`, App).
 Entscheidungen: Zeitpunkte 3/6/12 Monate oder eigenes Datum; versiegelt wirklich unlesbar;
 erst nach allen Bereichen; die KI liest den Brief nie.
 

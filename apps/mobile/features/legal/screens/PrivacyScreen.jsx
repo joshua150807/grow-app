@@ -56,7 +56,7 @@ export default function PrivacyScreen() {
         Fotos werden auf unserem Server neu gespeichert; Standortdaten und andere Metadaten werden aus Fotos und Videos entfernt.{'\n\n'}
         <Text style={styles.subheading}>Bei Nutzung der Leitfragen:{'\n'}</Text>
         • deine Antworten auf die Leitfragen mit Zeitpunkt der Erstellung und letzten Änderung{'\n'}
-        • das Ergebnis der Prüfung, ob eine Antwort für Grow Points zählt{'\n'}
+        • ob eine Antwort für Grow Points zählt (automatische Regelprüfung auf unserem Server){'\n'}
         • bei „Brief an dich“: Text deines Briefs, gewählter Ankunftstag, Erstell- und Öffnungszeitpunkt{'\n'}
         Deine Antworten speichern wir auf unserem Server und zusätzlich auf deinem Gerät, damit du
         auch ohne Internet weiterschreiben kannst. Sie sind nur für dich sichtbar.{'\n'}
@@ -171,14 +171,6 @@ export default function PrivacyScreen() {
         erfolgt auf Grundlage der EU-Standardvertragsklauseln bzw. des EU-US Data Privacy
         Framework. Rechtsgrundlage ist unser berechtigtes Interesse an einer sicheren Community
         (Art. 6 Abs. 1 lit. f DSGVO).{'\n'}
-        • Anthropic (Anthropic, PBC, USA) für die Prüfung einzelner Leitfragen-Antworten auf Grow
-        Points. Nur wenn unsere automatischen Regeln bei einer Antwort unsicher sind, senden wir die
-        Frage und deine Antwort (ohne Namen, E-Mail-Adresse oder Nutzerkennung) zur Einschätzung, ob
-        es eine ernst gemeinte Antwort ist. Das Ergebnis entscheidet nur über Grow Points, deine
-        Antwort wird in jedem Fall gespeichert. Briefe an dich werden nie übermittelt. Die
-        Übermittlung in die USA erfolgt auf Grundlage der EU-Standardvertragsklauseln bzw. des EU-US
-        Data Privacy Framework. Rechtsgrundlage ist unser berechtigtes Interesse an einer fairen
-        Vergabe von Grow Points (Art. 6 Abs. 1 lit. f DSGVO).{'\n'}
         • Expo Push Service (650 Industries, Inc., USA) für Push-Benachrichtigungen. Expo gibt die
         Benachrichtigung an Apple (APNs) bzw. Google (Firebase Cloud Messaging) weiter. Übermittelt
         werden der Push-Token sowie Titel und Text der Benachrichtigung (z. B. Absendername und eine
