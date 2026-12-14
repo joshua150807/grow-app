@@ -4,6 +4,7 @@ import { sf } from '../../../constants/layout';
 import StoryAnimatedText from './StoryAnimatedText';
 import StoryDrawingLayer from './StoryDrawingLayer';
 import StoryPhotoSticker from './StoryPhotoSticker';
+import StoryShape from './StoryShape';
 import StorySticker from './StorySticker';
 
 // S22g: white neon text glows pink (white on white would not glow).
@@ -44,6 +45,15 @@ export const TEXT_FONT_STYLES = {
   neon: IOS ? { fontFamily: 'AvenirNext-DemiBold' } : { fontFamily: 'sans-serif-medium' },
 };
 
+/**
+ * S22h: where a layer sits. A box as high as the story, centred on the layer's y, with the layer
+ * centred in it. Before, the box was 0 high and the layer hung out of it; Android (new architecture)
+ * then often drew the sticker card without its text and ignored taps on it.
+ */
+export function layerAnchor(overlay, width, height) {
+  return { left: overlay.x * width - width * 0.45, top: overlay.y * height - height / 2, width: width * 0.9, height };
+}
+
 /** Font size of a text layer at scale 1 (the layer's scale is applied as a transform). */
 export function overlayFontSize(boxWidth) {
   return sf(Math.max(14, boxWidth * 0.06));
@@ -74,6 +84,8 @@ export function OverlayContent({ overlay, boxWidth, interaction = null, still = 
   }
   // S22g: only the editor has photo stickers; shared stories carry them in the picture.
   if (overlay.type === 'photo') return <StoryPhotoSticker overlay={overlay} boxWidth={boxWidth} />;
+  // S22h
+  if (overlay.type === 'shape') return <StoryShape overlay={overlay} boxWidth={boxWidth} />;
   return <StoryAnimatedText text={overlay.text} style={overlayTextStyle(overlay, boxWidth)} animation={overlay.animation} still={still} />;
 }
 
@@ -92,7 +104,7 @@ export default function StoryOverlayLayer({ overlays, width, height, interaction
     <View
       key={overlay.id ?? `${overlay.type}-${index}`}
       pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
-      style={[styles.anchor, { left: overlay.x * width - width * 0.45, top: overlay.y * height, width: width * 0.9 }]}
+      style={[styles.anchor, layerAnchor(overlay, width, height)]}
     >
       <View
         pointerEvents={interaction && INTERACTIVE.has(overlay.type) ? 'box-none' : 'none'}
@@ -114,8 +126,8 @@ export default function StoryOverlayLayer({ overlays, width, height, interaction
 }
 
 const styles = StyleSheet.create({
-  // Zero-height anchor: the layer is centred on its x/y without measuring it first.
-  anchor: { position: 'absolute', height: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  // The layer is centred on its x/y without measuring it first (see layerAnchor).
+  anchor: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   text: { textAlign: 'center' },
   boxed: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, overflow: 'hidden' },
   caption: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 24, backgroundColor: 'rgba(0,0,0,0.28)' },

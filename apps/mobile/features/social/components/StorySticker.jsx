@@ -157,7 +157,7 @@ function QuestionSticker({ overlay, unit, interaction }) {
 function PillSticker({ icon, text, unit }) {
   return (
     <View style={[styles.pill, { paddingHorizontal: unit * 3.5, paddingVertical: unit * 1.8, borderRadius: unit * 2.5, gap: unit * 1.2 }]}>
-      {icon ? <Ionicons name={icon} size={sf(unit * 5.4)} color={COLORS.gold} /> : null}
+      {icon ? <Ionicons name={icon} size={sf(unit * 5.4)} color={GOLD_INK} /> : null}
       <Text style={[styles.pillText, { fontSize: sf(unit * 5.6) }]} numberOfLines={1}>{text}</Text>
     </View>
   );
@@ -339,6 +339,13 @@ function SliderSticker({ overlay, unit, interaction }) {
   return card;
 }
 
+/**
+ * S22h: gold for text and icons on white stickers. The light brand gold (#E7C98A) has only about
+ * 1.6:1 contrast on white, so @, place, link and hashtag stickers looked like empty white boxes;
+ * this darker gold has about 5:1.
+ */
+export const GOLD_INK = '#8A6A2E';
+
 const shadow = { textShadowColor: 'rgba(0,0,0,0.55)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 6 };
 
 const styles = StyleSheet.create({
@@ -346,7 +353,7 @@ const styles = StyleSheet.create({
   timePill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)' },
   timePillText: { color: COLORS.white, fontWeight: '800', fontVariant: ['tabular-nums'] },
   mention: { backgroundColor: COLORS.white },
-  mentionText: { color: COLORS.gold, fontWeight: '900', letterSpacing: 0.4 },
+  mentionText: { color: GOLD_INK, fontWeight: '900', letterSpacing: 0.4 },
   card: { backgroundColor: COLORS.white, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4 },
   pollQuestion: { color: '#111111', fontWeight: '900', textAlign: 'center' },
   pollOption: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F1F1F1', overflow: 'hidden' },
@@ -363,13 +370,13 @@ const styles = StyleSheet.create({
   questionInputStrong: { color: '#111111', fontWeight: '800' },
   pressed: { opacity: 0.75 },
   pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.white },
-  pillText: { color: COLORS.gold, fontWeight: '900', letterSpacing: 0.4, flexShrink: 1 },
+  pillText: { color: GOLD_INK, fontWeight: '900', letterSpacing: 0.4, flexShrink: 1 },
   countdownTitle: { color: '#111111', fontWeight: '900', textAlign: 'center' },
   countdownRow: { flexDirection: 'row' },
   countdownCell: { flex: 1, alignItems: 'center', backgroundColor: '#F1F1F1' },
   countdownValue: { color: '#111111', fontWeight: '900', fontVariant: ['tabular-nums'] },
   countdownLabel: { color: '#6B6B6B', fontWeight: '700' },
-  countdownDone: { color: COLORS.gold, fontWeight: '900', textAlign: 'center' },
+  countdownDone: { color: GOLD_INK, fontWeight: '900', textAlign: 'center' },
   quizHead: { backgroundColor: '#1B1B1D' },
   quizQuestion: { color: COLORS.white, fontWeight: '900', textAlign: 'center' },
   quizOption: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.white, borderWidth: 1, borderColor: '#DADADA' },

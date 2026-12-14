@@ -36,18 +36,20 @@ import TagPeopleSheet from '../components/TagPeopleSheet';
 import PostLocationRow from '../components/PostLocationRow';
 import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { createPost, deleteMediaUpload } from '../services/postApi';
+import { createUploadCache } from '../services/uploadCache';
 import { tagSummary, toApiTags } from '../utils/postTags';
 import { MAX_CAPTION_LENGTH, MAX_POST_IMAGES, assetKey, captionRemaining, mergeSelection, moveItem } from '../utils/postDraft';
 
 /**
- * New post (S5, videos S11): pick up to 10 images or videos, order them, write a caption, share. Images are
- * uploaded one after another; finished uploads are remembered so a retry does not upload twice,
+ * New post (S5, videos S11): pick up to 10 images or videos, order them, write a caption, share. Finished uploads are remembered so a retry does not upload twice,
  * and uploads that never became a post are deleted when the screen closes.
  *
  * S22d: two steps like the familiar flow. "edit": format for the whole post, crop per photo (drag/pinch),
  * filters + adjustments (with Skia). "Weiter" renders the edited photos once (cached per edit), then
  * "details": caption, tags on the rendered photos, comments. Uploads are cached per photo and edit,
  * so going back and changing one photo only uploads that photo again.
+ * S22h: uploads start in the background as soon as the caption step opens and run side by side,
+ * so "Teilen" mostly only waits for the post itself.
  */
 const CROP_AVAILABLE = Boolean(getManipulator());
 const FILTERS_AVAILABLE = CROP_AVAILABLE && canFilter();
@@ -82,7 +84,11 @@ export default function CreatePostScreen() {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(null);
   const [error, setError] = useState(null);
-  const uploadedRef = useRef(new Map());
+  // S22h: uploads start in the background on the caption step and run side by side.
+  const uploadsRef = useRef(null);
+  if (!uploadsRef.current) {
+    uploadsRef.current = createUploadCache({ upload: (item) => uploadMedia(item, { purpose: 'post' }), remove: deleteMediaUpload });
+  }
   const postedRef = useRef(false);
   const pickingRef = useRef(false);
 
@@ -129,8 +135,7 @@ export default function CreatePostScreen() {
   useEffect(() => { void pick(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
-    if (postedRef.current) return;
-    for (const entry of uploadedRef.current.values()) void deleteMediaUpload(entry.upload.id).catch(() => null);
+    if (!postedRef.current) uploadsRef.current.dropAll();
   }, []);
 
   // Upright, smaller copies for the editor preview (made once per photo).
@@ -144,12 +149,7 @@ export default function CreatePostScreen() {
     }
   }, [assets]);
 
-  const forgetUpload = useCallback((key) => {
-    const entry = uploadedRef.current.get(key);
-    if (!entry) return;
-    uploadedRef.current.delete(key);
-    void deleteMediaUpload(entry.upload.id).catch(() => null);
-  }, []);
+  const forgetUpload = useCallback((key) => uploadsRef.current.drop(key), []);
 
   const remove = useCallback((key) => {
     setAssets((current) => {
@@ -205,6 +205,9 @@ export default function CreatePostScreen() {
     }
     setFinal(next);
     setStep('details');
+    // S22h: upload while the caption is written; a later edit replaces the upload of that photo.
+    uploadsRef.current.dropExcept(next.map((item) => item.key));
+    for (const item of next) uploadsRef.current.start(item.key, item.sig, item);
   }, [aspect, assets, edits, preparing, tags]);
 
   const share = useCallback(async () => {
@@ -212,35 +215,27 @@ export default function CreatePostScreen() {
     setBusy(true);
     setError(null);
     try {
-      const uploadIds = [];
-      for (let index = 0; index < final.length; index += 1) {
-        const item = final[index];
-        const { key } = item;
-        setProgress({ current: index + 1, total: final.length });
-        let entry = uploadedRef.current.get(key);
-        if (entry && entry.sig !== item.sig) {
-          forgetUpload(key);
-          entry = null;
-        }
-        if (!entry) {
-          try {
-            entry = { sig: item.sig, upload: await uploadMedia(item, { purpose: 'post' }) };
-          } catch (err) {
-            if (err?.code === 'MEDIA_BLOCKED') {
-              remove(key);
-              Alert.alert('Medium entfernt', `${isVideoAsset(item) ? 'Video' : 'Bild'} ${index + 1} verstößt gegen die Community-Regeln und wurde aus dem Beitrag entfernt.`);
-              return;
-            }
-            throw err;
-          }
-          uploadedRef.current.set(key, entry);
-        }
-        uploadIds.push(entry.upload.id);
+      // S22h: all files at once (most are already running or done since the caption step).
+      let done = 0;
+      setProgress({ current: 0, total: final.length });
+      const results = await Promise.allSettled(final.map((item) => uploadsRef.current.get(item.key, item.sig, item).then((upload) => {
+        done += 1;
+        setProgress({ current: done, total: final.length });
+        return upload;
+      })));
+      const blocked = results.findIndex((result) => result.status === 'rejected' && result.reason?.code === 'MEDIA_BLOCKED');
+      if (blocked >= 0) {
+        remove(final[blocked].key);
+        Alert.alert('Medium entfernt', `${isVideoAsset(final[blocked]) ? 'Video' : 'Bild'} ${blocked + 1} verstößt gegen die Community-Regeln und wurde aus dem Beitrag entfernt.`);
+        return;
       }
+      const failed = results.find((result) => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      const uploadIds = results.map((result) => result.value.id);
       setProgress({ current: final.length, total: final.length, finishing: true });
       const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, location, tags: toApiTags(tags, final.map((item) => item.key)) });
       postedRef.current = true;
-      uploadedRef.current.clear();
+      uploadsRef.current.commit(final.map((item) => item.key));
       if (post.status === 'pending_review') {
         Alert.alert('Beitrag wird geprüft', 'Dein Beitrag ist gespeichert und erscheint, sobald die Prüfung abgeschlossen ist.');
       }
@@ -387,7 +382,7 @@ export default function CreatePostScreen() {
             <View style={styles.progress}>
               <ActivityIndicator color={COLORS.softGold} />
               <Text style={styles.progressText}>
-                {progress.finishing ? 'Beitrag wird erstellt …' : `Datei ${progress.current} von ${progress.total} wird hochgeladen und geprüft …`}
+                {progress.finishing ? 'Beitrag wird erstellt …' : (progress.total === 1 ? 'Wird hochgeladen und geprüft …' : `${progress.current} von ${progress.total} Dateien hochgeladen und geprüft …`)}
               </Text>
             </View>
           ) : null}

@@ -27,6 +27,7 @@ import {
   createPostSchema,
   MAX_POSTS_PER_DAY,
   POST_GRID_PAGE_SIZE,
+  MEDIA_URL_STABLE_SECONDS,
   POST_MEDIA_URL_TTL_SECONDS,
   postListQuerySchema,
   postParamsSchema,
@@ -192,7 +193,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
   const warn = deps.warn ?? (() => undefined);
 
   const sign = (key: string | null) => (key && storageOrNull
-    ? storageOrNull.createReadUrl(key, POST_MEDIA_URL_TTL_SECONDS)
+    ? storageOrNull.createReadUrl(key, POST_MEDIA_URL_TTL_SECONDS, { stableSeconds: MEDIA_URL_STABLE_SECONDS })
     : Promise.resolve(null));
 
   async function toPost(viewerId: string, row: PostRow, avatars?: Map<string, string>): Promise<Post> {

@@ -6,7 +6,7 @@ import { getPgPool } from '../../db/client.js';
 import { createAvatarUrlSigner, type AvatarUrlSigner } from '../community/avatarUrls.js';
 import { decodeOptionalCursor, encodeCursor, type KeysetCursor } from '../community/cursor.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
-import { POST_MEDIA_URL_TTL_SECONDS } from './postSchemas.js';
+import { MEDIA_URL_STABLE_SECONDS, POST_MEDIA_URL_TTL_SECONDS } from './postSchemas.js';
 
 export const ACTIVITY_PAGE_SIZE = 30;
 export const ACTIVITY_DAYS = 30;
@@ -186,7 +186,7 @@ export function createActivityService(deps: {
         story_id: row.story_id ?? null,
         comment_id: row.comment_id,
         comment: row.comment_body,
-        thumb_url: row.thumb_key && storage ? await storage.createReadUrl(row.thumb_key, POST_MEDIA_URL_TTL_SECONDS) : null,
+        thumb_url: row.thumb_key && storage ? await storage.createReadUrl(row.thumb_key, POST_MEDIA_URL_TTL_SECONDS, { stableSeconds: MEDIA_URL_STABLE_SECONDS }) : null,
       })));
       const last = visible[visible.length - 1];
       return {

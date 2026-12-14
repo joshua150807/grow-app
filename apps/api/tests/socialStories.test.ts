@@ -1247,3 +1247,33 @@ describe('S22g: photo stickers on video stories', () => {
     expect(store.deleteObject).toHaveBeenCalledWith('social/a_d.jpg');
   });
 });
+
+describe('S22h: shapes', () => {
+  const at = { x: 0.5, y: 0.5 };
+  const create = (setup: Setup, overlays: unknown[]) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays },
+  });
+
+  it('accepts every shape, filled or as an outline, and keeps it', async () => {
+    const repo = repository();
+    const shapes = ['square', 'circle', 'heart', 'star', 'arrow', 'line'].map((shape, index) => ({
+      type: 'shape', shape, color: '#E7C98A', style: index % 2 ? 'outline' : 'fill', ...at, rotation: 15,
+    }));
+    const response = await create({ repo }, shapes);
+    expect(response.statusCode).toBe(201);
+    const stored = (repo.createStory as ReturnType<typeof vi.fn>).mock.calls[0]![0].overlays;
+    expect(stored[1]).toEqual({ type: 'shape', shape: 'circle', color: '#E7C98A', style: 'outline', x: 0.5, y: 0.5, scale: 1, rotation: 15 });
+    expect(overlayText(stored)).toBe('');
+  });
+
+  it('refuses unknown shapes, colours and extra fields', async () => {
+    for (const layer of [
+      { type: 'shape', shape: 'triangle', ...at },
+      { type: 'shape', shape: 'square', color: 'red', ...at },
+      { type: 'shape', shape: 'square', style: 'dashed', ...at },
+      { type: 'shape', shape: 'square', text: 'versteckt', ...at },
+    ]) {
+      expect((await create({ repo: repository() }, [layer])).statusCode).toBe(400);
+    }
+  });
+});

@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { clampScale, clampUnit, normalizeRotation } from '../utils/storyState';
-import { OverlayContent } from './StoryOverlayLayer';
+import { OverlayContent, layerAnchor } from './StoryOverlayLayer';
 
 /**
  * One editor layer (S12): drag with one finger, pinch to scale, twist to rotate, tap to edit.
@@ -51,7 +51,7 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
   const gesture = Gesture.Exclusive(Gesture.Simultaneous(pan, pinch, rotate), tap);
 
   return (
-    <View style={[styles.anchor, { left: overlay.x * width - width * 0.45, top: overlay.y * height, width: width * 0.9 }]} pointerEvents="box-none">
+    <View style={[styles.anchor, layerAnchor(overlay, width, height)]} pointerEvents="box-none">
       <GestureDetector gesture={gesture}>
         <View style={[styles.hit, overBin && styles.overBin, { transform: [{ scale: overlay.scale * (overBin ? 0.55 : 1) }, { rotate: `${overlay.rotation}deg` }] }]}>
           <OverlayContent overlay={overlay} boxWidth={width} still={still} />
@@ -62,7 +62,7 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
 }
 
 const styles = StyleSheet.create({
-  anchor: { position: 'absolute', height: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  anchor: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   hit: { padding: 8 },
   overBin: { opacity: 0.6 },
 });

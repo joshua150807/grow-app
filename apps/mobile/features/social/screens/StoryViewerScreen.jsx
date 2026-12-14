@@ -47,7 +47,16 @@ import {
   answerQuiz,
   voteSlider,
 } from '../services/storyApi';
-import { MAX_ANSWER_LENGTH, MAX_REPLY_LENGTH, firstUnseenIndex, linkHost, stepIndex, storyDurationMs } from '../utils/storyState';
+import {
+  MAX_ANSWER_LENGTH,
+  MAX_REPLY_LENGTH,
+  firstUnseenIndex,
+  linkHost,
+  prefetchUrls,
+  stepIndex,
+  storyDurationMs,
+  storyMediaReady,
+} from '../utils/storyState';
 import { mapsUrl } from '../utils/places';
 import { getStoryQueue, neighborUser, swipeAxis, swipeResult } from '../utils/storyQueue';
 import { viewersParams } from '../utils/storyViewersTabs';
@@ -86,6 +95,8 @@ export default function StoryViewerScreen() {
   const [notice, setNotice] = useState(null);
   const [answerDraft, setAnswerDraft] = useState(null);
   const [answering, setAnswering] = useState(false);
+  // S22h: id of the photo story whose picture has loaded (its timer waits for it).
+  const [loadedId, setLoadedId] = useState(null);
   const noticeOpacity = useRef(new Animated.Value(0)).current;
   const progress = useRef(new Animated.Value(0)).current;
   const progressValue = useRef(0);
@@ -228,15 +239,29 @@ export default function StoryViewerScreen() {
     void markStoryViewed(story.id).catch(() => null);
   }, [story]);
 
-  // Progress bar drives the timing; it stops while paused and resumes where it stopped.
+  // S22h: the next stories load in the background, so they show at once.
   useEffect(() => {
-    if (!story || paused || dragging || reportTarget || answerDraft) return undefined;
+    for (const url of prefetchUrls(stories, index)) void Image.prefetch(url).catch(() => null);
+  }, [index, stories]);
+
+  // S22h: a picture that never loads must not stop the row: go on after a few seconds.
+  useEffect(() => {
+    if (!story || storyMediaReady(story, loadedId)) return undefined;
+    const timer = setTimeout(() => setLoadedId(story.id), 8000);
+    return () => clearTimeout(timer);
+  }, [loadedId, story]);
+  const mediaReady = storyMediaReady(story, loadedId);
+
+  // Progress bar drives the timing; it stops while paused and resumes where it stopped.
+  // S22h: it also waits until the picture is there.
+  useEffect(() => {
+    if (!story || !mediaReady || paused || dragging || reportTarget || answerDraft) return undefined;
     const total = storyDurationMs(story);
     const remaining = Math.max(0, total * (1 - progressValue.current));
     const animation = Animated.timing(progress, { toValue: 1, duration: remaining, easing: Easing.linear, useNativeDriver: false });
     animation.start(({ finished }) => { if (finished) go(1); });
     return () => animation.stop();
-  }, [answerDraft, dragging, go, paused, progress, reportTarget, story]);
+  }, [answerDraft, dragging, go, mediaReady, paused, progress, reportTarget, story]);
 
   const onPressBox = useCallback((event) => {
     if (paused) return;
@@ -545,7 +570,24 @@ export default function StoryViewerScreen() {
                 onEnd={() => go(1)}
               />
             ) : story.media.url ? (
-              <Image source={{ uri: story.media.url }} style={{ width: boxWidth, height: boxHeight }} resizeMode="cover" />
+              <>
+                {/* S22h: the small preview shows at once, the full picture fades in over it. */}
+                {story.media.thumbUrl && story.media.thumbUrl !== story.media.url && !mediaReady ? (
+                  <Image source={{ uri: story.media.thumbUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={6} />
+                ) : null}
+                <Image
+                  key={story.id}
+                  source={{ uri: story.media.url }}
+                  style={{ width: boxWidth, height: boxHeight }}
+                  resizeMode="cover"
+                  fadeDuration={0}
+                  onLoad={() => setLoadedId(story.id)}
+                  onError={() => setLoadedId(story.id)}
+                />
+                {!mediaReady ? (
+                  <View pointerEvents="none" style={styles.mediaLoading}><ActivityIndicator color={COLORS.white} /></View>
+                ) : null}
+              </>
             ) : null}
             <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={capturing ? null : stickerInteraction} still={capturing} />
             </View>
@@ -697,6 +739,7 @@ export default function StoryViewerScreen() {
 }
 
 const styles = StyleSheet.create({
+  mediaLoading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   screen: { flex: 1, backgroundColor: COLORS.black },
   flex: { flex: 1 },
   centerFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },

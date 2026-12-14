@@ -14,6 +14,7 @@ import { createFollowRepository, type FollowRepository, type SocialProfileRow } 
 import { canViewContent } from './followService.js';
 import { deleteUploadFiles } from './mediaUploadService.js';
 import type { FileKeys } from './postRepository.js';
+import { MEDIA_URL_STABLE_SECONDS } from './postSchemas.js';
 import { createStoryRepository, type StoryFiles, type StoryRepository, type StoryRow } from './storyRepository.js';
 import { createStoryStickerRepository, type StoryStickerRepository } from './storyStickerRepository.js';
 import { canTag, createTagRepository, type TagRepository } from './tagRepository.js';
@@ -288,7 +289,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
   const warn = deps.warn ?? (() => undefined);
 
   const sign = (key: string | null) => (key && storageOrNull
-    ? storageOrNull.createReadUrl(key, STORY_URL_TTL_SECONDS)
+    ? storageOrNull.createReadUrl(key, STORY_URL_TTL_SECONDS, { stableSeconds: MEDIA_URL_STABLE_SECONDS })
     : Promise.resolve(null));
 
   async function toStory(viewerId: string, row: StoryRow, avatars?: Map<string, string>, canReply = false): Promise<Story> {

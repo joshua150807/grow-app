@@ -45,10 +45,12 @@ import { deleteMediaUpload } from '../services/postApi';
 import { savePhotoFromView, saveVideo } from '../services/saveStory';
 import { canRenderStory, renderStoryMedia } from '../services/storyRender';
 import { createStory } from '../services/storyApi';
+import { createUploadCache } from '../services/uploadCache';
 import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../services/videoUpload';
 import {
   MAX_STORY_OVERLAYS,
   PHOTO_SHAPES,
+  TEXT_COLORS,
   addOverlay,
   cleanCaption,
   createCountdownOverlay,
@@ -60,6 +62,7 @@ import {
   createEmojiOverlay,
   createMentionOverlay,
   createPhotoOverlay,
+  createShapeOverlay,
   createPollOverlay,
   createQuestionOverlay,
   createTextOverlay,
@@ -138,7 +141,11 @@ export default function CreateStoryScreen() {
   const insets = useSafeAreaInsets();
   const { avatarUrl, username } = useProfile();
   const boxRef = useRef(null);
-  const uploadRef = useRef(null);
+  // S22h: the story file uploads in the background as soon as it is final (videos, camera photos).
+  const uploadsRef = useRef(null);
+  if (!uploadsRef.current) {
+    uploadsRef.current = createUploadCache({ upload: (source) => uploadMedia(source, { purpose: 'story' }), remove: deleteMediaUpload });
+  }
   const postedRef = useRef(false);
   // S22g: uploads of photo stickers (video stories): sticker id → { id, uri }; and those a story used.
   const photoUploadsRef = useRef({});
@@ -152,7 +159,7 @@ export default function CreateStoryScreen() {
   const boxHeight = boxWidth * (16 / 9);
 
   useEffect(() => () => {
-    if (!postedRef.current && uploadRef.current) void deleteMediaUpload(uploadRef.current.id).catch(() => null);
+    if (!postedRef.current) uploadsRef.current.dropAll();
     for (const upload of Object.values(photoUploadsRef.current)) {
       if (!usedPhotosRef.current.has(upload.id)) void deleteMediaUpload(upload.id).catch(() => null);
     }
@@ -184,11 +191,7 @@ export default function CreateStoryScreen() {
     return Object.fromEntries(Object.entries(photoUploadsRef.current).map(([stickerId, upload]) => [stickerId, upload.id]));
   }, []);
 
-  const dropUpload = useCallback(() => {
-    if (!uploadRef.current) return;
-    void deleteMediaUpload(uploadRef.current.id).catch(() => null);
-    uploadRef.current = null;
-  }, []);
+  const dropUpload = useCallback(() => uploadsRef.current.drop('media'), []);
 
   /** From the picker or the story camera (S17a). */
   const accept = useCallback((picked) => {
@@ -200,7 +203,11 @@ export default function CreateStoryScreen() {
     dropUpload();
     setAsset(picked);
     // Without view-shot the photo cannot be rendered, so it fills the story like before.
-    setTransform(renderAvailable ? defaultTransform(picked) : coverTransform(picked));
+    const start = renderAvailable ? defaultTransform(picked) : coverTransform(picked);
+    setTransform(start);
+    // S22h: shared as it is (video, camera photo): upload right away while the story is edited.
+    // Moving the photo or adding photo stickers later needs a render and replaces this upload.
+    if (isVideoAsset(picked) || !renderAvailable || !needsRender(start, picked)) uploadsRef.current.start('media', 'raw', picked);
   }, [dropUpload, renderAvailable]);
 
   /** Back to the camera with an empty editor (S17a). */
@@ -354,6 +361,12 @@ export default function CreateStoryScreen() {
     }
   }, []);
 
+  /** S22h: a shape from the sticker sheet; tap it on the story to change its colour. */
+  const addShape = useCallback((shape, style) => {
+    setTrayOpen(false);
+    setOverlays((list) => addOverlay(list, createShapeOverlay(shape, style)));
+  }, []);
+
   const addSticker = useCallback((type) => {
     const problem = stickerProblem(overlays, type);
     setTrayOpen(false);
@@ -378,6 +391,10 @@ export default function CreateStoryScreen() {
 
   const tapOverlay = useCallback((overlay) => {
     if (overlay.type === 'text') openTextEditor(overlay);
+    else if (overlay.type === 'shape') {
+      change(overlay.id, { color: nextInList(TEXT_COLORS, overlay.color) });
+      void triggerHaptic(HAPTIC_TYPE.selection);
+    }
     else if (overlay.type === 'photo') {
       change(overlay.id, { shape: nextInList(photoShapes, overlay.shape) });
       void triggerHaptic(HAPTIC_TYPE.selection);
@@ -461,10 +478,9 @@ export default function CreateStoryScreen() {
       const render = canvas || (!isVideoAsset(asset) && renderAvailable && (Boolean(photos) || needsRender(transform, asset)));
       const look = canvas ? `canvas:${asset.gradient}` : render ? transformSignature(transform) : 'raw';
       const signature = photos ? `${look}#${photos}` : look;
-      if (uploadRef.current && uploadRef.current.signature !== signature) dropUpload();
-      if (!uploadRef.current) {
-        setStep('upload');
-        let source = asset;
+      setStep('upload');
+      let source = asset;
+      if (!uploadsRef.current.has('media', signature)) {
         if (render) {
           if (photos) {
             setBaking(true);
@@ -476,17 +492,17 @@ export default function CreateStoryScreen() {
             setBaking(false);
           }
         }
-        const upload = await uploadMedia(source, { purpose: 'story', onStep: (value) => setStep(value) });
-        uploadRef.current = { ...upload, signature };
       }
+      const upload = await uploadsRef.current.get('media', signature, source);
       let photoUploads = null;
       if (!bake && photoStickers(overlays).length > 0) {
         setStep('upload');
         photoUploads = await uploadPhotoStickers(overlays);
       }
       setStep('publish');
-      const story = await createStory({ uploadId: uploadRef.current.id, overlays: toApiOverlays(allOverlays(), { photoUploads }), audience });
+      const story = await createStory({ uploadId: upload.id, overlays: toApiOverlays(allOverlays(), { photoUploads }), audience });
       postedRef.current = true;
+      uploadsRef.current.commit(['media']);
       usedPhotosRef.current = new Set(Object.values(photoUploads ?? {}));
       if (story.status === 'pending_review') {
         Alert.alert('Story wird geprüft', isVideoAsset(asset)
@@ -500,7 +516,7 @@ export default function CreateStoryScreen() {
         return;
       }
       if (err?.code === 'MEDIA_BLOCKED') {
-        uploadRef.current = null;
+        dropUpload();
         setAsset(null);
         setOverlays([]);
         setStrokes([]);
@@ -707,7 +723,7 @@ export default function CreateStoryScreen() {
         </Pressable>
       </View>
 
-      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} photo /> : null}
+      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} onShape={addShape} photo /> : null}
 
       {shareOpen ? (
         <StoryShareSheet

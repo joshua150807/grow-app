@@ -19,7 +19,11 @@ export type StoredObjectInfo = { size: number; contentType: string | null };
 export type MediaStorage = {
   /** Presigned PUT; content type and length are part of the signature. */
   createUploadUrl(key: string, contentType: string, byteSize: number, expiresInSeconds: number): Promise<string>;
-  createReadUrl(key: string, expiresInSeconds: number): Promise<string>;
+  /**
+   * `stableSeconds`: the same link for the same key within that window (signed at the start of the
+   * window, valid that much longer), so apps can cache the file instead of loading it again.
+   */
+  createReadUrl(key: string, expiresInSeconds: number, options?: { stableSeconds?: number }): Promise<string>;
   /** null when the object does not exist. */
   headObject(key: string): Promise<StoredObjectInfo | null>;
   /** First bytes of an object (for file signature checks). */
@@ -42,6 +46,24 @@ export type R2Settings = {
   bucket: string;
   jurisdiction: 'eu' | 'fedramp' | null;
 };
+
+/** Presigned links live at most 7 days. */
+const MAX_PRESIGN_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * Signing options for a read link. With `stableSeconds` the link is signed at the start of the
+ * current window, so every request in that window gets the identical URL (and the app's image
+ * cache works); it stays valid `stableSeconds` longer, so it is still valid at least `expiresIn`
+ * seconds after it was handed out.
+ */
+export function stableSigning(now: number, expiresIn: number, stableSeconds?: number): { expiresIn: number; signingDate?: Date } {
+  if (!stableSeconds || stableSeconds <= 0) return { expiresIn };
+  const windowMs = stableSeconds * 1000;
+  return {
+    signingDate: new Date(Math.floor(now / windowMs) * windowMs),
+    expiresIn: Math.min(MAX_PRESIGN_SECONDS, expiresIn + stableSeconds),
+  };
+}
 
 const ACCOUNT_ID = /^[a-f0-9]{32}$/i;
 const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
@@ -102,8 +124,9 @@ export function createR2Storage(settings: R2Settings): MediaStorage {
       );
     },
 
-    createReadUrl(key, expiresInSeconds) {
-      return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: expiresInSeconds });
+    createReadUrl(key, expiresInSeconds, options) {
+      const signing = stableSigning(Date.now(), expiresInSeconds, options?.stableSeconds);
+      return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), signing);
     },
 
     async headObject(key) {

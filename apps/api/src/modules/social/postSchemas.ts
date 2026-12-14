@@ -7,6 +7,8 @@ export const MAX_POSTS_PER_DAY = 20;
 export const POST_GRID_PAGE_SIZE = 24;
 /** Read URLs for post media; the app reloads lists on focus long before they expire. */
 export const POST_MEDIA_URL_TTL_SECONDS = 60 * 60;
+/** Media links stay the same for 30 minutes, so the app can cache images (see stableSigning). */
+export const MEDIA_URL_STABLE_SECONDS = 30 * 60;
 
 const captionSchema = z.string().max(MAX_CAPTION_LENGTH).transform((value) => value.trim());
 

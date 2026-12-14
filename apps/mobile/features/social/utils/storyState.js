@@ -41,6 +41,10 @@ export const TEXT_ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'w
  */
 export const MAX_PHOTO_STICKERS = 5;
 export const PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'];
+/** S22h: shape layers (the API checks the same list); heart, star and arrow need react-native-svg. */
+export const STORY_SHAPES = ['square', 'circle', 'heart', 'star', 'arrow', 'line'];
+export const SVG_SHAPES = ['heart', 'star', 'arrow'];
+export const SHAPE_STYLES = ['fill', 'outline'];
 export const TEXT_BACKGROUNDS = ['none', 'solid', 'soft'];
 export const STORY_EMOJIS = [
   '🔥', '💪', '🏋️', '🏃', '🧘', '🥗', '💧', '😴', '✅', '🎯', '🙌', '❤️', '😂', '😮', '👏', '⭐',
@@ -382,6 +386,11 @@ export function toApiOverlays(list, { photoUploads = null } = {}) {
         ratio: round(Math.min(2, Math.max(0.5, Number(item.ratio) || 1)), 3), ...base,
       };
       case 'emoji': return { type: 'emoji', emoji: item.emoji, ...base };
+      // S22h
+      case 'shape': return {
+        type: 'shape', shape: item.shape, color: /^#[0-9a-fA-F]{6}$/.test(item.color ?? '') ? item.color : '#FFFFFF',
+        style: item.style === 'outline' ? 'outline' : 'fill', ...base,
+      };
       case 'time': return { type: 'time', label: item.label, style: item.style === 'pill' ? 'pill' : 'digital', ...base };
       case 'mention': return { type: 'mention', user_id: item.userId, username: item.username, ...base };
       case 'poll': return { type: 'poll', question: `${item.question ?? ''}`.trim(), options: item.options, ...base };
@@ -408,6 +417,7 @@ export function toApiOverlays(list, { photoUploads = null } = {}) {
     switch (item.type) {
       case 'photo': return typeof item.upload_id === 'string' && item.upload_id.length > 0;
       case 'emoji': return Boolean(item.emoji);
+      case 'shape': return STORY_SHAPES.includes(item.shape);
       case 'time': return /^([01]\d|2[0-3]):[0-5]\d$/.test(item.label ?? '');
       case 'mention': return Boolean(item.user_id && item.username);
       case 'poll': return Array.isArray(item.options) && item.options.length >= MIN_POLL_OPTIONS;
@@ -503,3 +513,43 @@ export function photoSignature(list) {
     .join('|');
 }
 
+
+/**
+ * S22h: links to load ahead of time: the media of the next `count` stories (photos: the picture,
+ * videos: the poster) so tapping on shows them at once.
+ */
+export function prefetchUrls(stories, index, count = 2) {
+  const list = Array.isArray(stories) ? stories : [];
+  const urls = [];
+  for (let i = index + 1; i < list.length && i <= index + count; i += 1) {
+    const media = list[i]?.media;
+    if (!media) continue;
+    const url = media.kind === 'video' ? media.posterUrl ?? media.thumbUrl : media.url;
+    if (typeof url === 'string' && url) urls.push(url);
+  }
+  return urls;
+}
+
+/** S22h: a photo story starts its timer once the picture is there (videos time themselves). */
+export function storyMediaReady(story, loadedId) {
+  if (!story) return false;
+  return story.media?.kind === 'video' || !story.media?.url || loadedId === story.id;
+}
+
+/** S22h: a shape layer in the middle of the story (lines start flat). */
+export function createShapeOverlay(shape, style = 'fill', color = '#FFFFFF') {
+  if (!STORY_SHAPES.includes(shape)) return null;
+  return {
+    id: localId(), type: 'shape', shape, color,
+    style: shape === 'line' || style !== 'outline' ? 'fill' : 'outline',
+    x: 0.5, y: 0.45, scale: 1, rotation: 0,
+  };
+}
+
+/** Size of a shape at scale 1: lines and arrows are wide, the rest square. */
+export function shapeSize(shape, boxWidth) {
+  const base = boxWidth * 0.3;
+  if (shape === 'line') return { width: base * 1.6, height: Math.max(3, base * 0.06) };
+  if (shape === 'arrow') return { width: base * 1.4, height: base * 0.7 };
+  return { width: base, height: base };
+}

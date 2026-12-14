@@ -6,6 +6,7 @@ import { COLORS } from '../../../constants/colors';
 import { sf } from '../../../constants/layout';
 import PostVideo from './PostVideo';
 import StoryPhotoSticker from './StoryPhotoSticker';
+import { layerAnchor } from './StoryOverlayLayer';
 import { isVideoAsset } from '../services/videoUpload';
 import { loadSvg } from '../utils/nativeCapabilities';
 import {
@@ -102,7 +103,7 @@ const StoryMediaLayer = forwardRef(function StoryMediaLayer({
           {photos?.length ? (
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: showPhotos ? 1 : 0 }]}>
               {photos.map((photo) => (
-                <View key={photo.id} style={[styles.anchor, { left: photo.x * width - width * 0.45, top: photo.y * height, width: width * 0.9 }]}>
+                <View key={photo.id} style={[styles.anchor, layerAnchor(photo, width, height)]}>
                   <View style={{ transform: [{ scale: photo.scale ?? 1 }, { rotate: `${photo.rotation ?? 0}deg` }] }}>
                     <StoryPhotoSticker overlay={photo} boxWidth={width} />
                   </View>
@@ -126,7 +127,7 @@ export default StoryMediaLayer;
 const styles = StyleSheet.create({
   media: { overflow: 'hidden', backgroundColor: COLORS.nearBlack },
   // Same anchor as the editor layers (DraggableOverlay), so the drawn photo matches its position.
-  anchor: { position: 'absolute', height: 0, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  anchor: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   dim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.25)' },
   placeholderWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   placeholder: {

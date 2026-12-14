@@ -5,15 +5,20 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
-import { searchStickers, timeLabel } from '../utils/storyState';
+import { STORY_SHAPES, searchStickers, timeLabel } from '../utils/storyState';
+import StoryShape, { canDrawShape } from './StoryShape';
+import { GOLD_INK } from './StorySticker';
 
 /**
  * Sticker sheet of the story editor: sticker tiles that look like the sticker they add, then emojis.
  * `onSticker(type)` for every sticker type (S17b, S22b), `onEmoji(emoji)` for an emoji.
  * S22f: search field on top (sticker names and German emoji words).
  * S22g: `photo` adds the photo sticker tile.
+ * S22h: shapes (filled and outlined) under the stickers; `onShape(shape, style)`.
  */
-export default function StoryStickerTray({ onClose, onSticker, onEmoji, photo = false }) {
+const SHAPE_LABELS = { square: 'Viereck', circle: 'Kreis', heart: 'Herz', star: 'Stern', arrow: 'Pfeil', line: 'Linie' };
+
+export default function StoryStickerTray({ onClose, onSticker, onEmoji, onShape, photo = false }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [query, setQuery] = useState('');
@@ -31,6 +36,11 @@ export default function StoryStickerTray({ onClose, onSticker, onEmoji, photo = 
     { type: 'countdown', label: 'Countdown', keywords: 'timer datum termin', content: <TileWithIcon icon="hourglass" text="COUNTDOWN" /> },
   ].filter(Boolean);
   const found = searchStickers(query, tiles);
+  const needle = query.trim().toLowerCase();
+  const shapeItems = onShape ? STORY_SHAPES
+    .filter((shape) => canDrawShape(shape))
+    .flatMap((shape) => (shape === 'line' ? [[shape, 'fill']] : [[shape, 'fill'], [shape, 'outline']]))
+    .filter(([shape]) => !needle || 'formen'.includes(needle) || SHAPE_LABELS[shape].toLowerCase().includes(needle)) : [];
 
   return (
     <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -69,8 +79,22 @@ export default function StoryStickerTray({ onClose, onSticker, onEmoji, photo = 
               </Pressable>
             ))}
           </View>
+          {shapeItems.length ? <Text style={styles.section}>Formen</Text> : null}
+          <View style={styles.shapes}>
+            {shapeItems.map(([shape, style]) => (
+              <Pressable
+                key={`${shape}-${style}`}
+                onPress={() => onShape(shape, style)}
+                style={({ pressed }) => [styles.shapeCell, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`${SHAPE_LABELS[shape]}${style === 'outline' ? ' als Rahmen' : ''} hinzufügen`}
+              >
+                <StoryShape overlay={{ shape, style, color: '#FFFFFF' }} boxWidth={s(100)} />
+              </Pressable>
+            ))}
+          </View>
           {found.emojis.length ? <Text style={styles.section}>Emojis</Text> : null}
-          {!found.tiles.length && !found.emojis.length ? <Text style={styles.empty}>Nichts gefunden.</Text> : null}
+          {!found.tiles.length && !found.emojis.length && !shapeItems.length ? <Text style={styles.empty}>Nichts gefunden.</Text> : null}
           <View style={styles.emojis}>
             {found.emojis.map((emoji) => (
               <Pressable
@@ -93,7 +117,7 @@ export default function StoryStickerTray({ onClose, onSticker, onEmoji, photo = 
 function TileWithIcon({ icon, text }) {
   return (
     <View style={styles.iconTile}>
-      <Ionicons name={icon} size={s(15)} color={COLORS.gold} />
+      <Ionicons name={icon} size={s(15)} color={GOLD_INK} />
       <Text style={styles.tileGold}>{text}</Text>
     </View>
   );
@@ -118,11 +142,13 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-2deg' }],
   },
   timeTile: { color: '#111111', fontSize: sf(17), fontWeight: '900', fontVariant: ['tabular-nums'] },
-  tileGold: { color: COLORS.gold, fontSize: sf(13), fontWeight: '900', letterSpacing: 0.3 },
-  sliderTile: { color: COLORS.gold, fontSize: sf(14), fontWeight: '900' },
+  tileGold: { color: GOLD_INK, fontSize: sf(13), fontWeight: '900', letterSpacing: 0.3 },
+  sliderTile: { color: GOLD_INK, fontSize: sf(14), fontWeight: '900' },
   iconTile: { flexDirection: 'row', alignItems: 'center', gap: s(4) },
   section: { color: COLORS.textDim, fontSize: sf(12), fontWeight: '800', marginTop: sv(22), marginBottom: sv(6), textTransform: 'uppercase', letterSpacing: 0.6 },
   emojis: { flexDirection: 'row', flexWrap: 'wrap' },
+  shapes: { flexDirection: 'row', flexWrap: 'wrap' },
+  shapeCell: { width: '16.66%', height: s(54), alignItems: 'center', justifyContent: 'center' },
   emojiCell: { width: '16.66%', alignItems: 'center', paddingVertical: sv(9) },
   emoji: { fontSize: sf(34) },
   pressed: { opacity: 0.6 },

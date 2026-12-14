@@ -338,6 +338,34 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   8. Admin: Video-Story mit Sticker in der Moderationsliste → Vorschau zeigt Poster und Sticker-Bild.
   9. Alte App-Version: eine Story mit neuer Schrift und Animation ansehen → klassische Schrift, steht still, sonst normal. Video-Story mit Foto-Sticker → Video ohne Sticker.
 
+### S22h – Lesbare Sticker, schnelleres Laden, Formen (Wunsch 13.12.2026)  ✅ Code fertig – Gerätetest offen
+
+- **„Weißer Kasten“ nach dem Posten (Umfrage, Erwähnung, Link, Ort, Countdown …):**
+  - Ursache: Die Schrift war hellgold (#E7C98A) auf weißem Grund, also Kontrast ≈ 1,6 : 1 und praktisch unsichtbar.
+  - Fix: Neue Farbe `GOLD_INK` (#8A6A2E, ≈ 5 : 1) für Text und Icons auf weißen Stickern, im Sticker-Fach und im Viewer.
+  - Zusätzlich hatten die Ebenen einen Anker mit Höhe 0. Unter Android/Fabric kann das Zeichnen und Antippen ausfallen. Jetzt hat jede Ebene einen vollen Anker (`layerAnchor`) in Editor, Viewer und Medien-Ebene.
+- **Schneller anschauen:**
+  - Signierte Medien-Links bleiben 30 Minuten gleich (`stableSigning`, `MEDIA_URL_STABLE_SECONDS`). Vorher kam bei jedem Abruf ein neuer Link, und der Bild-Cache griff nie.
+  - Der Story-Viewer lädt die nächsten 2 Storys vorab. Bis das Bild da ist, zeigt er ein unscharfes Vorschaubild und einen Spinner.
+  - Der Fortschrittsbalken startet erst, wenn das Bild geladen ist (Sicherung nach 8 s).
+- **Schneller hochladen:**
+  - Story: Das Medium wird schon nach der Auswahl im Hintergrund hochgeladen, wenn nichts eingerechnet werden muss (Video oder Foto ohne Ebenen). Beim Teilen wird der Upload weiterverwendet, wenn sich nichts geändert hat.
+  - Beitrag: Alle Fotos und Videos laden beim Wechsel zu „Details“ parallel im Hintergrund hoch. Teilen wartet nur noch auf den Rest.
+  - Verworfene oder geänderte Uploads werden auf dem Server gelöscht (`services/uploadCache.js`). Blockierte Bilder entfernt die App einzeln und meldet sie.
+- **Formen:**
+  - Im Sticker-Fach gibt es den Abschnitt „Formen“: Viereck, Kreis, Herz, Stern, Pfeil, Linie, jeweils gefüllt und als Umriss (Linie nur gefüllt).
+  - Formen lassen sich frei verschieben, zoomen und drehen. Antippen wechselt die Farbe.
+  - Herz, Stern und Pfeil brauchen `react-native-svg`; ohne sie sind nur Viereck, Kreis und Linie da.
+  - API: Neue Ebene `{ type: "shape", shape, color, style: fill|outline }`.
+- **Reihenfolge:** API → App-Update. Die alte API lehnt Form-Ebenen ab. Alte App-Versionen lassen Formen weg; die Story bleibt. Keine neue Migration.
+- Tests: `apps/api/tests/r2StableSigning.test.ts`, `apps/api/tests/socialStories.test.ts` (S22h), `apps/mobile/features/social/storyLoading.test.cjs`.
+- Gerätetest (nativer Build, iOS und Android):
+  1. Story mit Umfrage, Frage, Erwähnung, Link, Ort und Countdown teilen und im Viewer ansehen → alle Texte klar lesbar, Abstimmen und Antippen funktionieren (vor allem Android).
+  2. Sticker → Formen: Viereck gefüllt, Kreis als Umriss, Herz, Stern, Pfeil, Linie. Verschieben, drehen, zoomen; Antippen wechselt die Farbe. Teilen → Viewer zeigt sie gleich.
+  3. Video-Story wählen und ein paar Sekunden warten → Teilen geht deutlich schneller als vorher.
+  4. Beitrag mit 4 Fotos → Weiter → kurz warten → Teilen ist fast sofort fertig. Ein Foto zurück entfernen → der Beitrag hat nur 3.
+  5. Story-Viewer: durch mehrere Storys tippen → kaum Wartezeit, Balken läuft erst mit sichtbarem Bild. Feed erneut öffnen → Bilder kommen aus dem Cache.
+
 **Danach noch offen**
 - **Musik** bleibt bei S17c (Lizenz).
 - **Countdown-Erinnerung** („Erinnere mich“) bräuchte Push-Benachrichtigungen zum Endzeitpunkt – eigenes Ticket.

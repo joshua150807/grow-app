@@ -6,6 +6,7 @@ const STATUSES = new Set(['published', 'pending_review']);
 const FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'];
 const ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'];
 const PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'];
+const SHAPES = ['square', 'circle', 'heart', 'star', 'arrow', 'line'];
 
 function text(value) {
   return typeof value === 'string' && value.trim() ? value : null;
@@ -54,6 +55,16 @@ export function normalizeOverlay(raw) {
     };
   }
   if (raw.type === 'emoji' && text(raw.emoji)) return { ...base, type: 'emoji', emoji: raw.emoji };
+  // S22h: shapes.
+  if (raw.type === 'shape' && SHAPES.includes(raw.shape)) {
+    return {
+      ...base,
+      type: 'shape',
+      shape: raw.shape,
+      color: /^#[0-9a-fA-F]{6}$/.test(raw.color ?? '') ? raw.color : '#FFFFFF',
+      style: raw.style === 'outline' ? 'outline' : 'fill',
+    };
+  }
   // S22g: photo sticker of a video story (signed link from the API).
   if (raw.type === 'photo' && typeof raw.url === 'string' && /^https:\/\//i.test(raw.url)) {
     const ratio = Number(raw.ratio);

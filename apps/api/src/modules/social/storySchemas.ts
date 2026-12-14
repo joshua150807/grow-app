@@ -42,6 +42,8 @@ export const STORY_TEXT_ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'puls
 /** S22g: photo stickers on video stories (each its own checked image upload). */
 export const MAX_STORY_PHOTOS = 5;
 export const STORY_PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'] as const;
+/** S22h: shapes as layers (filled or as an outline). */
+export const STORY_SHAPES = ['square', 'circle', 'heart', 'star', 'arrow', 'line'] as const;
 
 /** Quick reactions offered in the viewer; a reply with exactly one of these reads as a reaction. */
 export const STORY_REACTIONS = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'] as const;
@@ -186,6 +188,15 @@ export const photoOverlaySchema = z.object({
   ...common,
 }).strict();
 
+/** S22h: a shape (square, circle, heart, star, arrow, line), moved, scaled and rotated like any layer. */
+export const shapeOverlaySchema = z.object({
+  type: z.literal('shape'),
+  shape: z.enum(STORY_SHAPES),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#FFFFFF'),
+  style: z.enum(['fill', 'outline']).default('fill'),
+  ...common,
+}).strict();
+
 /** What a viewer gets for a photo sticker: a signed link instead of the upload id. */
 export type PhotoOverlayView = Omit<z.infer<typeof photoOverlaySchema>, 'upload_id'> & { url: string };
 
@@ -223,6 +234,7 @@ export const overlaySchema = z.union([
   quizOverlaySchema,
   sliderOverlaySchema,
   photoOverlaySchema,
+  shapeOverlaySchema,
 ]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
 export type PollOverlay = z.infer<typeof pollOverlaySchema>;
