@@ -9,6 +9,7 @@ import {
   normalizeLikerPage,
   normalizePost,
   normalizeResolvedUser,
+  normalizeSaveResult,
   normalizeTagCandidates,
   normalizeUpload,
   normalizeUploadGrant,
@@ -95,8 +96,23 @@ export function getProfilePosts(userId, cursor = null) {
   return requestApiV1(`/v1/social/profiles/${id(userId)}/posts`, page(cursor), normalizeGridPage);
 }
 
-export function getFeed(cursor = null) {
-  return requestApiV1('/v1/social/feed', page(cursor), normalizeFeedPage);
+/** view: 'following' (default, also what older backends serve) or 'discover' (B10). */
+export function getFeed(cursor = null, { view = 'following' } = {}) {
+  const query = { ...(cursor ? { cursor } : {}), ...(view === 'discover' ? { view } : {}) };
+  return requestApiV1('/v1/social/feed', { query: Object.keys(query).length ? query : undefined }, normalizeFeedPage);
+}
+
+// B10: bookmarks, only the viewer sees them.
+export function savePost(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/save`, { method: 'PUT' }, normalizeSaveResult);
+}
+
+export function unsavePost(postId) {
+  return requestApiV1(`/v1/social/posts/${id(postId)}/save`, { method: 'DELETE' }, normalizeSaveResult);
+}
+
+export function getSavedPosts(cursor = null) {
+  return requestApiV1('/v1/social/saved', page(cursor), normalizeGridPage);
 }
 
 export function likePost(postId) {

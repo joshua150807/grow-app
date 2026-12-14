@@ -13,7 +13,7 @@ export const REPORT_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence
 export const REPORT_STATUSES = ['open', 'reviewed', 'actioned', 'dismissed'] as const;
 
 export const createReportSchema = z.object({
-  target_type: z.enum(['user', 'message', 'conversation', 'post', 'comment', 'story']),
+  target_type: z.enum(['user', 'message', 'conversation', 'post', 'comment', 'story', 'note', 'challenge']),
   target_id: uuidSchema,
   reason: z.enum(REPORT_REASONS),
   note: z.string().trim().max(1000).optional(),
@@ -35,9 +35,10 @@ export const reviewReportSchema = z.object({
   path: ['suspend_days'],
 });
 
-export type ReportTargetType = 'user' | 'message' | 'conversation' | 'post' | 'comment' | 'story';
-export type SocialReportTargetType = 'post' | 'comment' | 'story';
-const SOCIAL_TARGET_TYPES = new Set<string>(['post', 'comment', 'story']);
+export type ReportTargetType = 'user' | 'message' | 'conversation' | 'post' | 'comment' | 'story' | 'note' | 'challenge';
+/** B7: notes are resolved and removed like social content (backend checks, no community RPC). */
+export type SocialReportTargetType = 'post' | 'comment' | 'story' | 'note' | 'challenge';
+const SOCIAL_TARGET_TYPES = new Set<string>(['post', 'comment', 'story', 'note', 'challenge']);
 export const isSocialReportTarget = (type: string): type is SocialReportTargetType => SOCIAL_TARGET_TYPES.has(type);
 
 /**
@@ -210,7 +211,8 @@ export type ReportService = {
 };
 
 /** Admin list entry; social reports carry current thumbnails of the content (S7). */
-export type AdminReportView = AdminReportRow & { preview_urls: string[] };
+/** audio_url (B5): signed link to a reported voice message (snapshot.voice_upload_id). */
+export type AdminReportView = AdminReportRow & { preview_urls: string[]; audio_url?: string | null };
 
 const CREATE_CONTEXT: CommunityErrorContext = {
   notFound: { code: 'NOT_FOUND', message: 'The reported content was not found.' },
@@ -223,8 +225,35 @@ export function createReportService(
   repository: ReportRepository = createReportRepository(),
   lookupRole: ProfileRoleLookup = createProfileRoleLookup(),
   socialTargets: SocialReportTargets | null = null,
+  /** B4: signed URLs of the photos a reported chat message had (snapshot.image_upload_ids). */
+  messageImagePreviews: ((uploadIds: string[]) => Promise<string[]>) | null = null,
+  /** B4: after a decision, photos of a recalled/removed message no other open report needs are deleted. */
+  releaseMessageImages: ((messageId: string) => Promise<void>) | null = null,
 ): ReportService {
   async function toView(row: AdminReportRow): Promise<AdminReportView> {
+    if (row.target_type === 'message') {
+      const ids = Array.isArray(row.snapshot?.image_upload_ids)
+        ? (row.snapshot.image_upload_ids as unknown[]).filter((id): id is string => typeof id === 'string')
+        : [];
+      // B6: GIFs are public GIPHY links; shown as they are (only GIPHY media hosts).
+      const gifUrl = typeof row.snapshot?.gif_url === 'string' && /^https:\/\/(media\d*|i)\.giphy\.com\//.test(row.snapshot.gif_url)
+        ? row.snapshot.gif_url : null;
+      if (gifUrl) return { ...row, preview_urls: [gifUrl] };
+      const voiceId = typeof row.snapshot?.voice_upload_id === 'string' ? row.snapshot.voice_upload_id : null;
+      if (voiceId && messageImagePreviews) {
+        try {
+          return { ...row, preview_urls: [], audio_url: (await messageImagePreviews([voiceId]))[0] ?? null };
+        } catch {
+          return { ...row, preview_urls: [], audio_url: null };
+        }
+      }
+      if (!ids.length || !messageImagePreviews) return { ...row, preview_urls: [] };
+      try {
+        return { ...row, preview_urls: await messageImagePreviews(ids) };
+      } catch {
+        return { ...row, preview_urls: [] };
+      }
+    }
     if (!socialTargets || !isSocialReportTarget(row.target_type)) return { ...row, preview_urls: [] };
     try {
       return { ...row, preview_urls: await socialTargets.previewUrls(row.target_type, row.target_id, row.snapshot ?? {}) };
@@ -273,7 +302,7 @@ export function createReportService(
         const current = await repository.getReport(id);
         if (!current) throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
         if (!isSocialReportTarget(current.target_type) || !socialTargets) {
-          throw new AppError(400, 'BAD_REQUEST', 'Only posts, comments and stories can be removed here.');
+          throw new AppError(400, 'BAD_REQUEST', 'Only posts, comments, stories, notes and challenges can be removed here.');
         }
         // Already gone counts as removed; the report is closed either way.
         await socialTargets.remove(user.id, current.target_type, current.target_id, input.resolution_note ?? null);
@@ -292,7 +321,11 @@ export function createReportService(
       if (input.action === 'remove_content') await repository.setResolutionAction(id, 'remove_content');
       const report = await repository.getReport(id);
       if (!report) throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found.');
-      return toView(report);
+      const view = await toView(report);
+      if (report.target_type === 'message' && report.status !== 'open' && releaseMessageImages) {
+        await releaseMessageImages(report.target_id).catch(() => undefined);
+      }
+      return view;
     },
   };
 }

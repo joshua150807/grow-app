@@ -5,7 +5,7 @@ import {
   createPool,
   createUser,
   resetCommunityData,
-  setupCommunityDatabase,
+  setupSocialDatabase,
   teardownCommunityDatabase,
 } from './helpers/communityTestDb.js';
 
@@ -22,7 +22,7 @@ describe('community social repository reads (PostgreSQL)', () => {
 
   beforeAll(async () => {
     pool = createPool();
-    await setupCommunityDatabase(pool);
+    await setupSocialDatabase(pool);
     repository = createSocialRepository(pool);
   });
 

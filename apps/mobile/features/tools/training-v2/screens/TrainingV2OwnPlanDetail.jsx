@@ -6,7 +6,8 @@ import { COLORS } from '../../../../constants/colors';
 import { useTrainingV2PlanActions } from '../hooks/useTrainingV2PlanActions';
 import { useTrainingV2PlanDetail } from '../hooks/useTrainingV2PlanDetail';
 import { useTrainingV2Plans } from '../hooks/useTrainingV2Plans';
-import { targetSetLabel } from '../models/trainingV2ViewModel';
+import { targetSetLabel, findConflictingActiveTrainingV2Plan, trainingV2PlanCategory, trainingV2PlanCategoryLabel } from '../models/trainingV2ViewModel';
+import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 import { useTrainingV2ContentStyle } from '../hooks/useTrainingV2ContentStyle';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';
@@ -50,16 +51,16 @@ export default function TrainingV2OwnPlanDetail({ planId }) {
   }, [actions, plan]);
 
   const handleActivate = useCallback(() => {
-    const otherActivePlan = allPlans.some((candidate) => (
-      candidate.status === 'active' && candidate.id !== planId
-    ));
+    // Only an active plan of the same category gets replaced (Gym + Laufen may run together).
+    const category = trainingV2PlanCategory(plan);
+    const otherActivePlan = findConflictingActiveTrainingV2Plan(allPlans, planId, category);
     if (!otherActivePlan) {
       runActivate();
       return;
     }
     Alert.alert(
       'Plan sofort aktivieren',
-      'Ein aktuell aktiver Plan wird dabei automatisch archiviert. Fortfahren?',
+      `Dein aktiver ${trainingV2PlanCategoryLabel(category)}-Plan „${otherActivePlan.name}“ wird dabei automatisch archiviert. Fortfahren?`,
       [
         { text: 'Abbrechen', style: 'cancel' },
         { text: 'Bestätigen', style: 'destructive', onPress: runActivate },
@@ -117,97 +118,100 @@ export default function TrainingV2OwnPlanDetail({ planId }) {
   const isGrowCopy = Boolean(plan.sourceTemplateId);
 
   return (
-    <ScrollView
-      contentContainerStyle={contentStyle}
-      refreshControl={(
-        <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.softGold} />
-      )}
-      style={styles.screen}
-    >
-      <View style={styles.topRow}>
-        <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
-        <Text style={styles.title}>{isGrowCopy ? 'Grow-Plan' : 'Plandetail'}</Text>
-        <Text
-          onPress={() => router.push({ pathname: '/tools/training-v2-plan-editor', params: { planId } })}
-          style={styles.editorLink}
-        >
-          Bearbeiten
-        </Text>
-      </View>
-
-      {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}
-      {actions.conflict ? (
-        <View style={styles.conflictBanner}>
-          <Text style={styles.conflictBannerText}>
-            Der Plan wurde in der Zwischenzeit auf dem Server geändert. Deine Ansicht wurde nicht überschrieben.
+    <View style={styles.screen}>
+      <TrainingV2FixedHeader>
+        <View style={styles.topRow}>
+          <Text onPress={() => router.back()} style={styles.backText}>‹ Zurück</Text>
+          <Text style={styles.title}>{isGrowCopy ? 'Grow-Plan' : 'Plandetail'}</Text>
+          <Text
+            onPress={() => router.push({ pathname: '/tools/training-v2-plan-editor', params: { planId } })}
+            style={styles.editorLink}
+          >
+            Bearbeiten
           </Text>
-          <Pressable accessibilityRole="button" onPress={handleReload} style={styles.retryButton}>
-            <Text style={styles.retryText}>Aktuellen Serverstand laden</Text>
-          </Pressable>
         </View>
-      ) : null}
-
-      {actions.error && !actions.conflict ? (
-        <View style={styles.conflictBanner}>
-          <Text style={styles.conflictBannerText}>{actionErrorMessage(actions.error)}</Text>
-        </View>
-      ) : null}
-
-      <View style={styles.detailHeader}>
-        {isActive ? (
-          <View style={styles.detailStatusRow}>
-            <View style={[styles.statusBadge, styles.statusBadgeActive, styles.detailStatusBadge]}>
-              <Text style={[styles.statusBadgeText, styles.statusBadgeTextActive]}>Aktiv</Text>
-            </View>
+      </TrainingV2FixedHeader>
+      <ScrollView
+        contentContainerStyle={[contentStyle, styles.contentBelowHeader]}
+        refreshControl={(
+          <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={COLORS.softGold} />
+        )}
+        style={styles.screen}
+      >
+        {error ? <TrainingV2StateView error={error} onRetry={retry} /> : null}
+        {actions.conflict ? (
+          <View style={styles.conflictBanner}>
+            <Text style={styles.conflictBannerText}>
+              Der Plan wurde in der Zwischenzeit auf dem Server geändert. Deine Ansicht wurde nicht überschrieben.
+            </Text>
+            <Pressable accessibilityRole="button" onPress={handleReload} style={styles.retryButton}>
+              <Text style={styles.retryText}>Aktuellen Serverstand laden</Text>
+            </Pressable>
           </View>
         ) : null}
-        <Text style={styles.detailName}>{plan.name}</Text>
-        <Text style={styles.detailMeta}>Revision {plan.revision.revisionNumber}</Text>
-      </View>
 
-      {!isActive ? (
-        <View style={styles.actionsPanel}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={actions.pending !== null}
-            onPress={handleActivate}
-            style={[styles.actionButton, actions.pending !== null && styles.actionButtonDisabled]}
-          >
-            <Text style={styles.actionButtonText}>Jetzt aktivieren</Text>
-          </Pressable>
-        </View>
-      ) : null}
+        {actions.error && !actions.conflict ? (
+          <View style={styles.conflictBanner}>
+            <Text style={styles.conflictBannerText}>{actionErrorMessage(actions.error)}</Text>
+          </View>
+        ) : null}
 
-      {plan.units.map((unit) => (
-        <View key={unit.id} style={styles.unitCard}>
-          <Text style={styles.unitName}>{unit.name}</Text>
-          <Text style={styles.unitType}>{unit.unitTypeLabel}</Text>
-          {unit.exercises.map((exercise) => (
-            <View key={exercise.id} style={styles.exercise}>
-              <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
-              {exercise.note ? <Text style={styles.exerciseNote}>{exercise.note}</Text> : null}
-              {exercise.targetSets.map((targetSet, index) => (
-                <Text key={targetSet.id} style={styles.setText}>
-                  Satz {index + 1}: {targetSetLabel(targetSet)}
-                </Text>
-              ))}
+        <View style={styles.detailHeader}>
+          {isActive ? (
+            <View style={styles.detailStatusRow}>
+              <View style={[styles.statusBadge, styles.statusBadgeActive, styles.detailStatusBadge]}>
+                <Text style={[styles.statusBadgeText, styles.statusBadgeTextActive]}>Aktiv</Text>
+              </View>
             </View>
-          ))}
+          ) : null}
+          <Text style={styles.detailName}>{plan.name}</Text>
+          <Text style={styles.detailMeta}>Revision {plan.revision.revisionNumber}</Text>
         </View>
-      ))}
 
-      {plan.sourceTemplateId === null ? (
-        <View style={styles.actionsPanel}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={actions.pending !== null}
-            onPress={handleDelete}
-            style={[styles.actionButtonDanger, actions.pending !== null && styles.actionButtonDisabled]}
-          >
-            <Text style={styles.actionButtonDangerText}>Plan löschen</Text>
-          </Pressable>
-        </View>
-      ) : null}
-    </ScrollView>
+        {!isActive ? (
+          <View style={styles.actionsPanel}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={actions.pending !== null}
+              onPress={handleActivate}
+              style={[styles.actionButton, actions.pending !== null && styles.actionButtonDisabled]}
+            >
+              <Text style={styles.actionButtonText}>Jetzt aktivieren</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {plan.units.map((unit) => (
+          <View key={unit.id} style={styles.unitCard}>
+            <Text style={styles.unitName}>{unit.name}</Text>
+            <Text style={styles.unitType}>{unit.unitTypeLabel}</Text>
+            {unit.exercises.map((exercise) => (
+              <View key={exercise.id} style={styles.exercise}>
+                <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
+                {exercise.note ? <Text style={styles.exerciseNote}>{exercise.note}</Text> : null}
+                {exercise.targetSets.map((targetSet, index) => (
+                  <Text key={targetSet.id} style={styles.setText}>
+                    Satz {index + 1}: {targetSetLabel(targetSet)}
+                  </Text>
+                ))}
+              </View>
+            ))}
+          </View>
+        ))}
+
+        {plan.sourceTemplateId === null ? (
+          <View style={styles.actionsPanel}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={actions.pending !== null}
+              onPress={handleDelete}
+              style={[styles.actionButtonDanger, actions.pending !== null && styles.actionButtonDisabled]}
+            >
+              <Text style={styles.actionButtonDangerText}>Plan löschen</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </ScrollView>
+    </View>
   );
 }

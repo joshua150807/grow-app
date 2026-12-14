@@ -102,8 +102,10 @@ test('the Overview\'s Grow-Trainingspläne section shows every active template r
   const screen = read('./TrainingV2PlansScreen.jsx');
   assert.match(screen, /useTrainingV2Templates/);
   assert.match(screen, /selectTrainingV2SavedPlans\(plans\)/);
-  assert.match(screen, /templates=\{templates\}/);
-  assert.match(screen, /savedPlans=\{savedPlans\}/);
+  // Both lists are shown per plan category (Gym / Laufen / Regeneration).
+  assert.match(screen, /templates=\{categoryTemplates\}/);
+  assert.match(screen, /savedPlans=\{categoryPlans\}/);
+  assert.match(screen, /savedPlans\.filter\(\(plan\) => trainingV2PlanCategory\(plan\) === category\)/);
 });
 
 test('only the active plan gets the "Aktiv" badge — scheduled and draft plans render no status badge at all', () => {
@@ -265,7 +267,8 @@ test('own-plan detail has no Wochenziel, Vormerken or Archivieren left — only 
   // the screen itself still picks the correct server call per the API's own status gates.
   assert.match(detail, /plan\.status === 'archived' \? actions\.reactivate : actions\.activate/);
   // Warn only when a *different* plan is actually active — not unconditionally on every tap.
-  assert.match(detail, /candidate\.status === 'active' && candidate\.id !== planId/);
+  // Only an active plan of the same category is replaced (Gym + Laufen may be active together).
+  assert.match(detail, /findConflictingActiveTrainingV2Plan\(allPlans, planId, category\)/);
   assert.match(detail, /if \(!otherActivePlan\) \{/);
   assert.match(detail, /Alert\.alert\(/);
   // No optimistic local mutation of `plan` — only the hook's onSuccess (applyServerPlan, fed
@@ -343,7 +346,7 @@ test('Grow-plan detail has Speichern/Nicht mehr speichern and Jetzt aktivieren, 
   assert.match(detail, /template\.isSaved \? actions\.unsave\(\) : actions\.save\(\)/);
 
   // Warn only when a *different* plan is actually active — not unconditionally on every tap.
-  assert.match(detail, /candidate\.status === 'active' && candidate\.id !== template\.userPlanId/);
+  assert.match(detail, /findConflictingActiveTrainingV2Plan\(allPlans, template\.userPlanId, category\)/);
   assert.match(detail, /if \(!otherActivePlan\) \{/);
   assert.match(detail, /Alert\.alert\(/);
 });
@@ -550,7 +553,7 @@ test('a leave attempt while a save is already in flight is blocked silently (no 
   const leaveAfterSave = session.slice(session.indexOf('const leaveAfterSave'), session.indexOf('if (showCompletion)'));
   assert.match(leaveAfterSave, /bypassLeaveGuardRef\.current = true;\s*router\.back\(\);/);
   const finishSave = session.slice(session.indexOf('const finishSave'), session.indexOf('const { completedSets, totalSets }'));
-  assert.match(finishSave, /if \(outcome\.ok\) \{\s*if \(status === 'completed'\) setShowCompletion\(true\);\s*else leaveAfterSave\(\);\s*\}/);
+  assert.match(finishSave, /if \(outcome\.ok\) \{\s*if \(status === 'completed'\) \{[\s\S]*?setShowCompletion\(true\);[\s\S]*?\} else \{\s*leaveAfterSave\(\);\s*\}\s*\}/);
   assert.equal((session.match(/bypassLeaveGuardRef\.current = true/g) ?? []).length, 1, 'the bypass ref is set from exactly one place');
 });
 
@@ -594,7 +597,7 @@ test('"Mein Training" retains resume-first default selection and separates every
   assert.doesNotMatch(myTraining, /onPress=\{\(\) => openSession\(unit\.id\)\}/);
 });
 
-test('"Mein Training" defaults only to supported strength units and disables starts for visible unsupported selections', () => {
+test('"Mein Training" defaults only to supported strength units, starts run units in the running tool and disables starts for other unsupported selections', () => {
   const myTraining = read('./TrainingV2MyTrainingScreen.jsx');
   const resolveBody = myTraining.slice(
     myTraining.indexOf('function resolveTargetUnit'),
@@ -609,7 +612,9 @@ test('"Mein Training" defaults only to supported strength units and disables sta
   assert.match(resolveBody, /strengthUnits\.length === 0/);
 
   assert.match(resolveBody, /strengthUnits\.find\(\(unit\) => unit\.id === plan\.nextUnit\?\.id\)/);
-  assert.match(myTraining, /targetUnit\.unitType !== 'strength'/);
+  assert.match(myTraining, /!isStartableUnitType\(targetUnit\.unitType\)/);
+  assert.match(myTraining, /return unitType === 'strength' \|\| unitType === 'run';/);
+  assert.match(myTraining, /pathname: '\/tools\/running', params: \{ planId, unitId: unit\.id, unitName: unit\.name \}/);
   assert.match(myTraining, /disabled=\{startDisabled\}/);
   assert.match(myTraining, /Trainingseinheit auswählen/);
 });

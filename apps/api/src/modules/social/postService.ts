@@ -23,8 +23,12 @@ import {
   type PostRepository,
   type PostRow,
 } from './postRepository.js';
+import { createSavedPostRepository, type SavedPostRepository } from './savedPostRepository.js';
 import {
+  COMMENT_PREVIEW_LIMIT,
   createPostSchema,
+  discoverCursorSchema,
+  feedQuerySchema,
   MAX_POSTS_PER_DAY,
   POST_GRID_PAGE_SIZE,
   MEDIA_URL_STABLE_SECONDS,
@@ -66,7 +70,13 @@ export type PostService = {
   listComments(user: AuthUser, params: unknown, query: unknown): Promise<CommentPage>;
   addComment(user: AuthUser, params: unknown, body: unknown): Promise<{ comment: Comment; post_author_id: string }>;
   deleteComment(user: AuthUser, params: unknown): Promise<void>;
+  /** Following feed, or with ?view=discover the B10 "Entdecken" feed. */
   feed(user: AuthUser, query: unknown): Promise<FeedPage>;
+  /** B10: bookmark a post the viewer can see (published only). */
+  savePost(user: AuthUser, params: unknown): Promise<{ saved: true }>;
+  unsavePost(user: AuthUser, params: unknown): Promise<{ saved: false }>;
+  /** B10: the viewer's own saved posts as a grid. */
+  listSaved(user: AuthUser, query: unknown): Promise<PostGridPage>;
   /** For other modules (chat shares, reports): the post if the viewer may see it, else null. */
   findVisiblePost(viewerId: string, postId: string): Promise<Post | null>;
   /** Previews of shared posts in chats (S7); posts the viewer may not see are left out. */
@@ -149,6 +159,8 @@ export type PostServiceDeps = {
   signAvatars?: AvatarUrlSigner;
   lookupRole?: ProfileRoleLookup;
   warn?: (context: Record<string, unknown>, message: string) => void;
+  /** B10; defaults to Postgres only when the post repository is the real one too. */
+  savedPostRepository?: SavedPostRepository | null;
 };
 
 const POST_NOT_FOUND = () => new AppError(404, 'POST_NOT_FOUND', 'Post not found.');
@@ -191,6 +203,35 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
   const signAvatars = deps.signAvatars ?? createAvatarUrlSigner();
   const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
   const warn = deps.warn ?? (() => undefined);
+  const saved = deps.savedPostRepository !== undefined
+    ? deps.savedPostRepository
+    : (deps.repository ? null : createSavedPostRepository());
+
+  /**
+   * B10: saved_by_me and the comment preview. Optional extras: if they fail (e.g. the
+   * migration has not run yet) the posts are returned without them.
+   */
+  async function withExtras(viewerId: string, posts: Post[]): Promise<Post[]> {
+    if (!saved || posts.length === 0) return posts;
+    try {
+      const extras = await saved.getExtras(viewerId, posts.map((post) => post.id), COMMENT_PREVIEW_LIMIT);
+      return posts.map((post) => ({
+        ...post,
+        saved_by_me: extras.saved.has(post.id),
+        comment_preview: post.comments_enabled && post.status === 'published'
+          ? (extras.previews.get(post.id) ?? []).map((row) => ({
+            id: row.id,
+            author: { id: row.author_id, username: row.author_username },
+            body: row.body,
+            created_at: row.created_at,
+          }))
+          : [],
+      }));
+    } catch (error) {
+      warn({ err: error instanceof Error ? error.message : String(error) }, 'Post extras unavailable');
+      return posts;
+    }
+  }
 
   const sign = (key: string | null) => (key && storageOrNull
     ? storageOrNull.createReadUrl(key, POST_MEDIA_URL_TTL_SECONDS, { stableSeconds: MEDIA_URL_STABLE_SECONDS })
@@ -344,7 +385,8 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
 
     async getPost(user, params) {
       const { id } = postParamsSchema.parse(params);
-      return toPost(user.id, await loadVisible(user.id, id));
+      const [post] = await withExtras(user.id, [await toPost(user.id, await loadVisible(user.id, id))]);
+      return post;
     },
 
     async listProfilePosts(user, params, query) {
@@ -505,14 +547,62 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
     },
 
     async feed(user, query) {
-      const { cursor } = postListQuerySchema.parse(query ?? {});
+      const { cursor, view } = feedQuerySchema.parse(query ?? {});
+      if (view === 'discover') {
+        if (!saved) return { posts: [], next_cursor: null };
+        const parsed = cursor === undefined ? { success: true as const, data: 0 } : discoverCursorSchema.safeParse(cursor);
+        if (!parsed.success) throw new AppError(400, 'INVALID_CURSOR', 'Invalid cursor.');
+        const offset = parsed.data;
+        const rows = await saved.listDiscover(user.id, offset, FEED_PAGE_SIZE + 1);
+        const visible = rows.slice(0, FEED_PAGE_SIZE);
+        const avatars = await signAvatars(visible.map((row) => row.author_avatar_path));
+        const posts = await Promise.all(visible.map((row) => toPost(user.id, row, avatars)));
+        const nextOffset = offset + visible.length;
+        return {
+          posts: await withExtras(user.id, posts),
+          next_cursor: rows.length > FEED_PAGE_SIZE && discoverCursorSchema.safeParse(`o${nextOffset}`).success ? `o${nextOffset}` : null,
+        };
+      }
       const rows = await repository.listFeed(user.id, decodeOptionalCursor(cursor), FEED_PAGE_SIZE + 1);
       const visible = rows.slice(0, FEED_PAGE_SIZE);
       const avatars = await signAvatars(visible.map((row) => row.author_avatar_path));
       const last = visible[visible.length - 1];
       return {
-        posts: await Promise.all(visible.map((row) => toPost(user.id, row, avatars))),
+        posts: await withExtras(user.id, await Promise.all(visible.map((row) => toPost(user.id, row, avatars)))),
         next_cursor: rows.length > FEED_PAGE_SIZE && last ? encodeCursor({ t: last.created_at, id: last.id }) : null,
+      };
+    },
+
+    async savePost(user, params) {
+      const { id } = postParamsSchema.parse(params);
+      const row = await loadVisible(user.id, id);
+      if (row.status !== 'published' || !saved) throw POST_NOT_FOUND();
+      await saved.save(user.id, id);
+      return { saved: true };
+    },
+
+    async unsavePost(user, params) {
+      const { id } = postParamsSchema.parse(params);
+      if (saved) await saved.unsave(user.id, id);
+      return { saved: false };
+    },
+
+    async listSaved(user, query) {
+      const { cursor } = postListQuerySchema.parse(query ?? {});
+      if (!saved) return { posts: [], next_cursor: null };
+      const rows = await saved.listSaved(user.id, decodeOptionalCursor(cursor), POST_GRID_PAGE_SIZE + 1);
+      const visible = rows.slice(0, POST_GRID_PAGE_SIZE);
+      const last = visible[visible.length - 1];
+      return {
+        posts: await Promise.all(visible.map(async (row) => ({
+          id: row.id,
+          thumb_url: await sign(row.thumb_key),
+          kind: row.kind,
+          media_count: row.media_count,
+          status: row.status,
+          created_at: row.created_at,
+        }))),
+        next_cursor: rows.length > POST_GRID_PAGE_SIZE && last ? encodeCursor({ t: last.saved_at, id: last.id }) : null,
       };
     },
 

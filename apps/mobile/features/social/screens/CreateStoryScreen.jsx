@@ -151,6 +151,14 @@ export default function CreateStoryScreen() {
   const photoUploadsRef = useRef({});
   const usedPhotosRef = useRef(new Set());
   const guidesRef = useRef(NO_GUIDES);
+  // Guards for sharing: a second tap (e.g. "Teilen" right after "Enge Freunde") must not start a
+  // second upload, and nothing may touch state once the screen is gone after posting.
+  const sharingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   // 9:16 box as large as the screen allows below the status bar and above the share bar. Layers are
   // stored relative to the box, so the viewer (its own 9:16 box) shows them in the same place.
@@ -464,7 +472,8 @@ export default function CreateStoryScreen() {
   }, [editing]);
 
   const share = useCallback(async (audience = 'everyone') => {
-    if (!asset || busy) return;
+    if (!asset || busy || sharingRef.current) return;
+    sharingRef.current = true;
     setShareOpen(false);
     setToolsOpen(false);
     setBusy(true);
@@ -499,18 +508,23 @@ export default function CreateStoryScreen() {
         setStep('upload');
         photoUploads = await uploadPhotoStickers(overlays);
       }
-      setStep('publish');
+      if (mountedRef.current) setStep('publish');
       const story = await createStory({ uploadId: upload.id, overlays: toApiOverlays(allOverlays(), { photoUploads }), audience });
       postedRef.current = true;
       uploadsRef.current.commit(['media']);
       usedPhotosRef.current = new Set(Object.values(photoUploads ?? {}));
-      if (story.status === 'pending_review') {
-        Alert.alert('Story wird geprüft', isVideoAsset(asset)
+      const pendingMessage = story?.status === 'pending_review'
+        ? (isVideoAsset(asset)
           ? 'Videos prüft unser Team, bevor andere sie sehen. Deine Story läuft ab der Freigabe 24 Stunden.'
-          : 'Deine Story erscheint, sobald die Prüfung abgeschlossen ist. Sie läuft ab der Freigabe 24 Stunden.');
-      }
+          : 'Deine Story erscheint, sobald die Prüfung abgeschlossen ist. Sie läuft ab der Freigabe 24 Stunden.')
+        : null;
+      // Leave first, then show the hint: an alert presented on a screen that is closing at the
+      // same moment can take the app down on iOS.
       router.back();
+      if (pendingMessage) setTimeout(() => Alert.alert('Story wird geprüft', pendingMessage), 450);
+      return;
     } catch (err) {
+      if (!mountedRef.current) return;
       if (err?.photoSticker) {
         Alert.alert('Foto-Sticker entfernt', 'Ein Foto verstößt gegen die Community-Regeln und wurde von deiner Story entfernt. Du kannst sie jetzt teilen.');
         return;
@@ -526,8 +540,11 @@ export default function CreateStoryScreen() {
         ? err.message
         : getCommunityErrorMessage(err, 'Die Story konnte nicht geteilt werden. Bitte versuch es erneut.'));
     } finally {
-      setBusy(false);
-      setStep(null);
+      sharingRef.current = false;
+      if (mountedRef.current) {
+        setBusy(false);
+        setStep(null);
+      }
     }
   }, [allOverlays, asset, busy, dropUpload, overlays, renderAvailable, transform, uploadPhotoStickers]);
 

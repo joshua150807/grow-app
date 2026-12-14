@@ -1,4 +1,4 @@
--- Emergency rollback for supabase/migrations/20261218120000_social_post_location.sql (S22e).
+-- Emergency rollback for supabase/migrations/20270103120000_social_post_location.sql (S22e).
 -- Removes the place of all posts. Deploy the older API first (the S22e API reads these columns).
 -- Run in the Supabase SQL editor; everything runs in one transaction.
 begin;

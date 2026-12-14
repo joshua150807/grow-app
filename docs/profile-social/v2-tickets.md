@@ -65,7 +65,7 @@ S17b-2 ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migr
 - [x] Laufzeitprüfung: Die nativen Module (`react-native-svg`, `react-native-view-shot`, `expo-media-library`, `expo-file-system`) werden erst beim Bedarf geladen. Fehlen sie (alter Build mit neuem OTA), sind Pinsel- und Speichern-Knopf unsichtbar und Zeichnungen anderer werden einfach nicht angezeigt – kein Absturz.
 - [x] Berechtigungen: iOS fragt nur „Fotos hinzufügen“ (`NSPhotoLibraryAddUsageDescription`). Android 13+ speichert ohne Abfrage; `READ_MEDIA_IMAGES/VIDEO/VISUAL_USER_SELECTED` und `ACCESS_MEDIA_LOCATION` sind blockiert (Google-Play-Richtlinie zu Foto-Berechtigungen). Android ≤ 12 fragt nach Speicherzugriff.
 - Alte App-Versionen ignorieren die Zeichen-Ebene (unbekannter Typ), die Story selbst bleibt sichtbar.
-- Wichtig für den nativen Build: **neue App-Version** (z. B. 1.0.12) setzen, weil `runtimeVersion` = `appVersion` ist. Sonst bekäme der alte Build das OTA mit Code, der die neuen Module erwartet (abgefangen, aber dann ohne Zeichnen/Speichern).
+- Nativer Build bleibt auf Version 1.0.11 (Entscheidung 09.12.2026). Alte 1.0.11-Builds bekommen das OTA mit, Zeichnen, Speichern und die Kamera sind dort ausgeblendet. Die Absicherung über das Laden bei Bedarf ist dafür gebaut.
 - Rollback: Der S17b-1-Rollback entfernt auch Zeichen-Ebenen. Kein eigener Rollback nötig.
 - Gerätetest (nativer Build): Foto-Story → zeichnen mit allen 3 Werkzeugen, Rückgängig, Alles löschen, Text darüber ziehen → teilen → im Viewer bei B gleich aussehend (auch auf anderem Bildschirmformat). Speichern im Editor und im Viewer (Foto mit Ebenen, Video ohne Ebenen) auf iPhone und Android 13+ (keine Abfrage) sowie, wenn möglich, Android ≤ 12 (Abfrage). Berechtigung ablehnen → Hinweis „in den Einstellungen erlauben“. Alter Build (1.0.11) mit neuem OTA: kein Pinsel-/Speichern-Knopf, kein Absturz.
 
@@ -242,7 +242,7 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
 - **Link „ordentlich“** (`storyLinks.ts`): nur `https`, nur öffentliche Domains (keine IP-Adressen, kein `localhost`/`.local`/`.internal` …), keine Logins in der URL, keine fremden Ports, **keine Kurzlinks** (bit.ly, tinyurl, linktr.ee … verstecken das Ziel), Sperrliste für Seiten gegen die Community-Regeln (Erwachsene, Glücksspiel, IP-Logger). Die URL wird vereinheitlicht gespeichert (ohne `#…`). Die App zeigt die Domain und fragt vor dem Öffnen.
 - **Quiz:** Wer die Story ansieht, bekommt die richtige Antwort erst nach der eigenen Antwort (die API entfernt `correct` aus der Ebene). Nur die Autorin/der Autor sieht die Verteilung. **Regler:** Durchschnitt erst nach der eigenen Antwort; Anzahl und Einzelantworten nur für die Autorin/den Autor. Jede Antwort ist endgültig.
 - API (neu): `PUT /v1/social/stories/:id/quiz/answer` `{ option }`, `PUT /v1/social/stories/:id/slider/vote` `{ value }`, `GET /v1/social/stories/:id/responses?sticker=quiz|slider` (nur eigene Story). Story-Antwort hat zusätzlich `quiz` und `slider`.
-- Migration: `supabase/migrations/20261217120000_social_story_sticker_responses.sql` (Tabelle `story_sticker_responses`, backend-only). **Vor dem Deploy der API ausführen**, sonst schlagen alle Story-Abfragen fehl (die API liest die Tabelle). Kontrolle: `select to_regclass('public.story_sticker_responses');` → `story_sticker_responses`.
+- Migration: `supabase/migrations/20270102120000_social_story_sticker_responses.sql` (Tabelle `story_sticker_responses`, backend-only). **Vor dem Deploy der API ausführen**, sonst schlagen alle Story-Abfragen fehl (die API liest die Tabelle). Kontrolle: `select to_regclass('public.story_sticker_responses');` → `story_sticker_responses`.
 - Rollback: `docs/profile-social/rollback_social_story_sticker_responses.sql` (entfernt Antworten und die neuen Ebenen). Muss **vor** dem S17b-1-Rollback laufen; vorher die alte API deployen.
 - Alte App-Versionen ignorieren die neuen Ebenen (unbekannter Typ), die Story selbst bleibt sichtbar.
 - Tests: `tests/socialStories.test.ts` (Abschnitt S22b), `tests/socialStickers.integration.test.ts` (echte Datenbank).
@@ -285,7 +285,7 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
 - Im Feed und in der Beitragsansicht steht der Ort unter dem Namen; antippen öffnet Apple/Google Maps mit dem Ortsnamen.
 - Gespeichert werden nur **Name + Stadt** (je ≤ 60 Zeichen), **keine Koordinaten**. Der Ort wird zusammen mit der Bildunterschrift geprüft (Wortfilter + KI); ist er auffällig, geht der Beitrag in die Admin-Moderation. Admins sehen den Ort in der Moderationsliste und in Meldungen.
 - API: `location: { name, locality }` bei `POST /v1/social/posts`, bei `PATCH /v1/social/posts/:id` zusätzlich `null` zum Entfernen. Beitrag in der Antwort hat `location` (oder `null`).
-- Migration: `supabase/migrations/20261218120000_social_post_location.sql` (zwei Spalten an `posts`, mit Prüfregeln). **Vor dem Deploy der API ausführen** (die API liest die Spalten). Kontrolle: `select column_name from information_schema.columns where table_name = 'posts' and column_name like 'location%';` → 2 Zeilen.
+- Migration: `supabase/migrations/20270103120000_social_post_location.sql` (zwei Spalten an `posts`, mit Prüfregeln). **Vor dem Deploy der API ausführen** (die API liest die Spalten). Kontrolle: `select column_name from information_schema.columns where table_name = 'posts' and column_name like 'location%';` → 2 Zeilen.
 - **Reihenfolge:** Migration → API → App-Update (OTA). Die App schickt `location` nur mit, wenn ein Ort gesetzt ist; ohne Ort klappt sie auch mit der alten API. Alte App-Versionen zeigen keinen Ort, sonst unverändert.
 - Rollback: `docs/profile-social/rollback_social_post_location.sql` (vorher alte API deployen).
 - Tests: `tests/socialPosts.test.ts` (Abschnitt S22e), `tests/socialPosts.integration.test.ts` (echte Datenbank), `apps/mobile/features/social/postLocation.test.cjs`.
@@ -323,7 +323,7 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
     - Alte App-Versionen zeigen Foto-Sticker auf Videos nicht (unbekannte Ebene), die Story selbst schon.
   - Das Herz braucht `react-native-svg` (ohne: nur die anderen Formen).
 - API: Text-Ebene `font` kennt die neuen Werte, dazu optional `animation` (`none|typewriter|pop|fade|pulse|wobble|float`). Die App schickt `animation` nur, wenn eine gewählt ist. Neue Ebene `photo` (siehe oben), höchstens 5, jede Upload-ID nur einmal.
-- Migration: `supabase/migrations/20261219120000_social_story_photo_stickers.sql`. Die neue Tabelle `story_photo_stickers` (Story ↔ Sticker-Upload) ist backend-only: RLS an, keine Rechte für App-Clients. **Vor dem Deploy der API ausführen** (die API liest die Tabelle in jeder Story-Abfrage). Kontrolle: `select to_regclass('public.story_photo_stickers');` → nicht leer.
+- Migration: `supabase/migrations/20270104120000_social_story_photo_stickers.sql`. Die neue Tabelle `story_photo_stickers` (Story ↔ Sticker-Upload) ist backend-only: RLS an, keine Rechte für App-Clients. **Vor dem Deploy der API ausführen** (die API liest die Tabelle in jeder Story-Abfrage). Kontrolle: `select to_regclass('public.story_photo_stickers');` → nicht leer.
 - **Reihenfolge:** Migration → API → App-Update (OTA). Die alte API lehnt die neuen Schriften, Animationen und Foto-Ebenen ab. Alte App-Versionen zeigen neue Schriften als „Klassisch“ und den Text ohne Animation; die Story geht nicht verloren.
 - Rollback: `docs/profile-social/rollback_social_story_photo_stickers.sql` (vorher alte API deployen; läuft vor allen älteren Social-Rollbacks). Entfernt Foto-Ebenen aus Storys und entwertet die Sticker-Uploads.
 - Tests: `apps/api/tests/socialStories.test.ts` (Abschnitte S22g), `apps/api/tests/socialStories.integration.test.ts` (S22g, echte Datenbank: Prüfung, Freigabe, Entfernen, Löschen, backend-only, Rollback), `apps/mobile/features/social/storyEditor.test.cjs`.
@@ -365,6 +365,15 @@ Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe 
   3. Video-Story wählen und ein paar Sekunden warten → Teilen geht deutlich schneller als vorher.
   4. Beitrag mit 4 Fotos → Weiter → kurz warten → Teilen ist fast sofort fertig. Ein Foto zurück entfernen → der Beitrag hat nur 3.
   5. Story-Viewer: durch mehrere Storys tippen → kaum Wartezeit, Balken läuft erst mit sichtbarem Bild. Feed erneut öffnen → Bilder kommen aus dem Cache.
+
+### Merge nach `social-profile-dev` (14.12.2026)
+
+- Die drei S22-Migrationen wurden umbenannt, weil ihre Zeitstempel mit Community-Migrationen auf dev kollidierten:
+  - `20261217120000_social_story_sticker_responses` → `20270102120000_social_story_sticker_responses`
+  - `20261218120000_social_post_location` → `20270103120000_social_post_location`
+  - `20261219120000_social_story_photo_stickers` → `20270104120000_social_story_photo_stickers`
+- Der Inhalt ist unverändert. Alle drei sind seit 14.12.2026 in der Datenbank eingespielt. Kontrolle: `scripts/sql/check_migrations_2026-12.sql`.
+- Von dev übernommen: Schutz gegen doppeltes Teilen und den Hinweis nach dem Schließen (Story), ungeschnittene Bilder im Viewer (`contain`), „Bild antippen zum Vergrößern“ unter „Details“ beim Beitrag. Die schwebende Werkzeugleiste von dev ist durch die S22a/S22f-Leiste ersetzt.
 
 **Danach noch offen**
 - **Musik** bleibt bei S17c (Lizenz).

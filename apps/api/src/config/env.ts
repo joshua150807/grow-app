@@ -35,6 +35,10 @@ const envSchema = z.object({
   R2_SOCIAL_BUCKET: z.string().trim().optional(),
   // "eu" for EU buckets (endpoint <account>.eu.r2.cloudflarestorage.com).
   R2_JURISDICTION: z.string().trim().toLowerCase().optional(),
+  // B6: GIFs and stickers in chats (GIPHY). Without a key the app hides GIFs. The content rating
+  // is fixed here; the app cannot change it.
+  GIPHY_API_KEY: z.string().trim().optional(),
+  GIPHY_RATING: z.enum(['g', 'pg', 'pg-13']).default('pg'),
   // Grow Points V2 kill switch: 'false' stops all new awards and coin conversions (reads keep working).
   GROW_POINTS_V2_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   // Optional AI check for borderline free-text answers. Off until both the flag and the key are set.

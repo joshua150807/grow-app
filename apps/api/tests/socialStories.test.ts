@@ -153,11 +153,18 @@ function moderation(outcome = approved): ModerationService {
 function notifier(): CommunityNotifier {
   return {
     notifyNewMessage: vi.fn(async () => undefined),
+    notifyReaction: vi.fn(async () => undefined),
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),
     notifyModerationQueued: vi.fn(async () => undefined),
     notifySocialActivity: vi.fn(async () => undefined),
+    notifyNoteLike: vi.fn(async () => undefined),
+    notifyChallengeInvite: vi.fn(async () => undefined),
+    notifyChallengeGoal: vi.fn(async () => undefined),
+    notifyChallengeReminder: vi.fn(async () => undefined),
+    notifyChallengeResult: vi.fn(async () => undefined),
+    notifyChallengeCancelled: vi.fn(async () => undefined),
   };
 }
 

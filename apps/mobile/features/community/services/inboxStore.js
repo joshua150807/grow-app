@@ -29,6 +29,18 @@ export function subscribeInboxChanged(listener) {
   return () => changeListeners.delete(listener);
 }
 
+const refreshListeners = new Set();
+
+/** B3: asks the inbox to reload the unread badge (e.g. after archiving a chat). */
+export function requestInboxRefresh() {
+  refreshListeners.forEach((listener) => listener());
+}
+
+export function subscribeInboxRefresh(listener) {
+  refreshListeners.add(listener);
+  return () => refreshListeners.delete(listener);
+}
+
 export function resetInboxStore() {
   setInboxUnreadCount(0);
 }

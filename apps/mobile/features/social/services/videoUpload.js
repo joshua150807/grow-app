@@ -3,6 +3,9 @@ import { requireOptionalNativeModule } from 'expo';
 
 import { logger } from '../../../lib/logger';
 import { MediaUploadError, uploadImage } from './mediaUpload';
+import { createNativeFileUploader } from './nativeFileUpload';
+
+export { createNativeFileUploader };
 import { completeMediaUpload, createMediaUpload } from './postApi';
 
 /** Same limits as the API (S11): posts 100 MB / 60 s, stories 50 MB / 30 s. */
@@ -64,7 +67,7 @@ export async function createPosterFrame(uri) {
     if (!thumbnail) return null;
     const image = await ImageManipulator.manipulate(thumbnail).renderAsync();
     const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85, base64: true });
-    return saved?.base64 ? { base64: saved.base64, contentType: 'image/jpeg' } : null;
+    return saved?.base64 ? { base64: saved.base64, contentType: 'image/jpeg', uri: saved.uri ?? null } : null;
   } catch (error) {
     logger.debug('Video-Vorschaubild konnte nicht erstellt werden:', error);
     return null;
@@ -90,6 +93,7 @@ export async function uploadVideo(asset, {
   uploadPoster = (prepared) => uploadImage({ uri: 'poster' }, { purpose, prepare: async () => prepared }),
   api = { createMediaUpload, completeMediaUpload },
   onStep = () => undefined,
+  fileUploader = createNativeFileUploader(),
 } = {}) {
   if (!asset?.uri) throw new MediaUploadError('MEDIA_INVALID', 'Video fehlt.');
   const problem = videoProblem(asset, purpose);
@@ -106,12 +110,17 @@ export async function uploadVideo(asset, {
 
   onStep('video');
   let body;
+  let size;
   try {
-    body = await read(asset.uri);
+    if (fileUploader) {
+      size = await fileUploader.size(asset.uri);
+    } else {
+      body = await read(asset.uri);
+      size = Number(body?.size ?? body?.byteLength);
+    }
   } catch {
     throw new MediaUploadError('MEDIA_INVALID', 'Das Video konnte nicht gelesen werden.');
   }
-  const size = Number(body?.size ?? body?.byteLength);
   if (!Number.isFinite(size) || size <= 0) throw new MediaUploadError('MEDIA_INVALID', 'Das Video ist leer.');
   if (size > MAX_VIDEO_BYTES[purpose]) {
     throw new MediaUploadError('MEDIA_TOO_LARGE', `Das Video ist zu groß (max. ${Math.round(MAX_VIDEO_BYTES[purpose] / 1024 / 1024)} MB).`);
@@ -120,7 +129,9 @@ export async function uploadVideo(asset, {
   const grant = await api.createMediaUpload({ purpose, contentType, byteSize: size });
   let response;
   try {
-    response = await fetchImpl(grant.uploadUrl, { method: 'PUT', headers: grant.uploadHeaders, body });
+    response = fileUploader
+      ? await fileUploader.put(grant.uploadUrl, asset.uri, grant.uploadHeaders)
+      : await fetchImpl(grant.uploadUrl, { method: 'PUT', headers: grant.uploadHeaders, body });
   } catch {
     throw new MediaUploadError('MEDIA_UPLOAD_FAILED', 'Das Video konnte nicht hochgeladen werden. Bitte prüfe deine Verbindung.');
   }

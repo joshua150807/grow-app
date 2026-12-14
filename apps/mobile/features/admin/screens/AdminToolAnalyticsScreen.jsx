@@ -22,6 +22,7 @@ import AdminLoadingState from '../components/AdminLoadingState';
 import AdminEmptyState from '../components/AdminEmptyState';
 import AdminSummaryBox from '../components/AdminSummaryBox';
 import AdminFilterChip from '../components/AdminFilterChip';
+import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
 export default function AdminToolAnalyticsScreen() {
   const [items, setItems] = useState([]);
@@ -161,9 +162,7 @@ export default function AdminToolAnalyticsScreen() {
         ListHeaderComponent={
           <>
             <View style={styles.header}>
-              <Pressable style={styles.backButton} onPress={() => router.back()}>
-                <Feather name="chevron-left" size={s(24)} color={COLORS.softGold} />
-              </Pressable>
+              <View style={styles.backSpacer} />
 
               <View style={styles.headerTextBox}>
                 <Text style={styles.topLabel}>GROW INTERNAL</Text>
@@ -234,6 +233,7 @@ export default function AdminToolAnalyticsScreen() {
           <AdminToolAnalyticsCard item={item} onPress={() => handleToolPress(item)} />
         )}
       />
+      <AdminFloatingBackButton />
     </View>
   );
 }
@@ -269,6 +269,8 @@ function formatDuration(totalSeconds) {
 }
 
 const styles = StyleSheet.create({
+  // Keeps the header layout; the real back button floats above (AdminFloatingBackButton).
+  backSpacer: { width: s(42), height: s(42) },
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,

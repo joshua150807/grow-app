@@ -1,6 +1,7 @@
 /**
- * Profile picture preview (S19): long press shows the picture large, releasing closes it.
- * A tiny store so any avatar can open the one overlay mounted in the root layout.
+ * Profile picture preview (S19): long press shows the picture large in a zoomable viewer that
+ * stays open after the finger is lifted (closed via the viewer itself).
+ * A tiny store so any avatar can open the one viewer mounted in the root layout.
  */
 let current = null;
 const listeners = new Set();
@@ -35,8 +36,8 @@ export function hideAvatarPreview() {
 export const AVATAR_PREVIEW_DELAY_MS = 300;
 
 /**
- * Props for the Pressable around an avatar. Pressing out after a long press closes the preview;
- * a normal tap keeps the parent's onPress. Empty when there is no picture.
+ * Props for the Pressable around an avatar. A long press opens the viewer; a normal tap keeps
+ * the parent's onPress. Empty when there is no picture.
  */
 export function avatarPreviewProps(uri, username, { onOpen } = {}) {
   if (typeof uri !== 'string' || !uri) return {};
@@ -45,6 +46,5 @@ export function avatarPreviewProps(uri, username, { onOpen } = {}) {
     onLongPress: () => {
       if (showAvatarPreview({ uri, username })) onOpen?.();
     },
-    onPressOut: hideAvatarPreview,
   };
 }

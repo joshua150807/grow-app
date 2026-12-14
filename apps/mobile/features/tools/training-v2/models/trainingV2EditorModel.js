@@ -105,10 +105,12 @@ export function createEmptyUnit() {
   };
 }
 
-export function createEmptyEditorState() {
+export function createEmptyEditorState(category = 'gym') {
   return {
     name: '',
     weeklyGoal: '',
+    // Plan category (gym | run | recovery); only chosen when a plan is created.
+    category,
     units: [{ ...createEmptyUnit(), orderIndex: 0 }],
   };
 }
@@ -161,6 +163,7 @@ export function mapTrainingPlanToEditorState(plan, exerciseDetails = {}) {
   return {
     name: plan.name,
     weeklyGoal: plan.weeklyGoal != null ? String(plan.weeklyGoal) : '',
+    category: plan.category ?? 'gym',
     units,
   };
 }
@@ -214,6 +217,7 @@ export function buildCreatePlanInput(state) {
   return {
     name: state.name.trim(),
     weeklyGoal: Number(state.weeklyGoal),
+    category: state.category ?? 'gym',
     units: state.units.map(toUnitInput),
   };
 }
@@ -314,6 +318,9 @@ export function trainingV2EditorReducer(state, action) {
 
     case 'SET_WEEKLY_GOAL':
       return { ...state, weeklyGoal: action.weeklyGoal };
+
+    case 'SET_CATEGORY':
+      return { ...state, category: action.category };
 
     case 'ADD_UNIT':
       return { ...state, units: reindex([...state.units, createEmptyUnit()]) };

@@ -276,3 +276,17 @@ test('the exercise editor card hosts the inline picker directly, with no onPickE
   const unitCard = read('./TrainingV2UnitEditorCard.jsx');
   assert.doesNotMatch(unitCard, /onPickExercise/);
 });
+
+test('a suggestion pick wins over a typed-text confirm that is still searching (Bank → Bankdrücken)', () => {
+  const picker = read('./TrainingV2InlineExercisePicker.jsx');
+  // Picking bumps the edit run; the confirm compares its run after awaiting the search.
+  assert.match(picker, /function selectSuggestion\(item\) \{[\s\S]*?editRunRef\.current \+= 1;[\s\S]*?setText\(item\.name\);/);
+  assert.match(picker, /const run = editRunRef\.current;[\s\S]*?await search\(\{ search: cleaned \}\);\s*\/\/[^\n]*\n\s*if \(run !== editRunRef\.current\) return;/);
+  // A blur that arrives after the picker closed does nothing.
+  assert.match(picker, /if \(!editingRef\.current\) return;/);
+});
+
+test('the plan editor lets taps through while the keyboard is open (move arrows work on the first tap)', () => {
+  const editor = read('../screens/TrainingV2PlanEditorScreen.jsx');
+  assert.match(editor, /<ScrollView[^>]*keyboardShouldPersistTaps="handled"/);
+});

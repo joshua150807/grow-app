@@ -49,7 +49,7 @@ export function normalizeModerationItem(raw) {
     targetType,
     // S22e: the place of a post is free text too, so the admin sees it with the caption.
     text: targetType === 'post' ? postText(raw) : targetType === 'comment' || targetType === 'story_answer' ? text(raw.body) : targetType === 'story' ? text(raw.text) : null,
-    purpose: raw.purpose === 'story' ? 'story' : 'post',
+    purpose: raw.purpose === 'story' || raw.purpose === 'chat' ? raw.purpose : 'post',
     kind: raw.kind,
     status: raw.moderation_status,
     owner: {

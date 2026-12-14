@@ -85,6 +85,11 @@ export type SystemExerciseEquipment = z.infer<typeof systemExerciseEquipmentSche
 export const personalPlanStatusSchema = z.enum(['draft', 'scheduled', 'active', 'archived']);
 export type PersonalPlanStatus = z.infer<typeof personalPlanStatusSchema>;
 
+// Plan category (Gym, Laufen, Regeneration). One active (and one scheduled) plan is allowed
+// per category, so a gym plan and a running plan can run side by side.
+export const trainingPlanCategorySchema = z.enum(['gym', 'run', 'recovery']);
+export type TrainingPlanCategory = z.infer<typeof trainingPlanCategorySchema>;
+
 export const trainingTemplateStatusSchema = z.enum(['active', 'archived', 'unpublished']);
 export type TrainingTemplateStatus = z.infer<typeof trainingTemplateStatusSchema>;
 

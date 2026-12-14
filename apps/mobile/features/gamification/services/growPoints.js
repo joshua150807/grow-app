@@ -34,6 +34,7 @@ async function legacyVideoAward(videoId) {
     input_video_id: String(videoId),
   });
   if (error) throw error;
+  if (awarded) emitGrowPointsEvent({ silent: true });
   return { awarded: Boolean(awarded), points: awarded ? 1 : 0, reason: awarded ? 'success' : 'already_awarded', hint: null };
 }
 
@@ -75,6 +76,7 @@ export async function awardVideoPoints(userId, videoId, { durationSeconds, watch
 async function legacyFeedbackAward(client) {
   const { data, error } = await client.rpc('award_feedback_points');
   if (error) throw error;
+  if (data) emitGrowPointsEvent({ silent: true });
   return Boolean(data);
 }
 

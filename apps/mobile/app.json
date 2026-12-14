@@ -19,12 +19,22 @@
       "bundleIdentifier": "app.joingrow.grow",
       "buildNumber": "37",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
-        "NSCameraUsageDescription": "Grow benötigt Zugriff auf deine Kamera, damit du Profilbilder, Fotos und Videos für Beiträge und Stories aufnehmen kannst.",
+        "NSPhotoLibraryUsageDescription": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
+        "NSCameraUsageDescription": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen kannst.",
         "NSMotionUsageDescription": "Grow nutzt Bewegungsdaten, um deine Schritte im Active Tracker anzuzeigen.",
         "ITSAppUsesNonExemptEncryption": false,
-        "NSPhotoLibraryAddUsageDescription": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst."
+        "NSPhotoLibraryAddUsageDescription": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst.",
+        "NSHealthShareUsageDescription": "Grow liest deine Läufe aus Apple Health (Datum, Dauer, Distanz und App), damit du sie im Lauf-Tool und in deinem Trainingsplan siehst. Die Daten werden nicht für Werbung genutzt.",
+        "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen.",
+        "CFBundleDevelopmentRegion": "de",
+        "CFBundleLocalizations": [
+          "de"
+        ],
+        "CFBundleAllowMixedLocalizations": true
       }
+    },
+    "androidNavigationBar": {
+      "enforceContrast": false
     },
     "android": {
       "edgeToEdgeEnabled": true,
@@ -32,7 +42,9 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.RECORD_AUDIO",
-        "android.permission.MODIFY_AUDIO_SETTINGS"
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_DISTANCE"
       ],
       "package": "app.joingrow.grow",
       "blockedPermissions": [
@@ -60,22 +72,28 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
-          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Profilbilder, Fotos und Videos für Beiträge und Stories aufnehmen kannst.",
-          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst."
+          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
+          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen kannst.",
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Sprachnachrichten aufnehmen, Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst."
         }
       ],
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Sprachnachrichten aufnehmen, Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
           "speechRecognitionPermission": "Grow nutzt die Spracherkennung, um deine eingesprochenen Antworten in den Leitfragen in Text umzuwandeln."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Grow nutzt Face ID, damit nur du deine Antworten in den Leitfragen öffnen kannst."
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
+          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
           "savePhotosPermission": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": []
@@ -84,8 +102,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Profilbilder, Fotos und Videos für Beiträge und Stories aufnehmen kannst.",
-          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
+          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen kannst.",
+          "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Sprachnachrichten aufnehmen, Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
           "recordAudioAndroid": true
         }
       ],
@@ -97,6 +115,31 @@
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "grow-21",
+          "project": "react-native",
+          "url": "https://de.sentry.io/"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Grow liest deine Läufe aus Apple Health (Datum, Dauer, Distanz und App), damit du sie im Lauf-Tool und in deinem Trainingsplan siehst. Die Daten werden nicht für Werbung genutzt.",
+          "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen.",
+          "background": false
+        }
       ]
     ],
     "extra": {
@@ -107,6 +150,9 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "locales": {
+      "de": "./locales/de.json"
     },
     "updates": {
       "url": "https://u.expo.dev/8c1e8833-6b65-4b94-9720-956f8564da1d"

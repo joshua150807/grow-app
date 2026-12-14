@@ -23,7 +23,8 @@ export function TrainingV2ExerciseEditorCard({
             accessibilityRole="button"
             disabled={!canMoveUp}
             onPress={() => dispatch({ type: 'MOVE_EXERCISE', logicalUnitKey, logicalTargetExerciseKey, direction: 'up' })}
-            style={styles.iconButton}
+            hitSlop={8}
+          style={styles.iconButton}
           >
             <Text style={styles.iconButtonText}>↑</Text>
           </Pressable>
@@ -31,7 +32,8 @@ export function TrainingV2ExerciseEditorCard({
             accessibilityRole="button"
             disabled={!canMoveDown}
             onPress={() => dispatch({ type: 'MOVE_EXERCISE', logicalUnitKey, logicalTargetExerciseKey, direction: 'down' })}
-            style={styles.iconButton}
+            hitSlop={8}
+          style={styles.iconButton}
           >
             <Text style={styles.iconButtonText}>↓</Text>
           </Pressable>

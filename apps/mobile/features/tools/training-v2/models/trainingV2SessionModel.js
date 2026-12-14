@@ -84,8 +84,8 @@ export function parseSessionRepsInput(text) {
 const lastValueNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
 
 // Grey placeholder text for one set's kg/Wdh. fields: the value of the set at the same position
-// in the last saved session of this exercise. Display-only — never written into the draft, so an
-// empty field still saves as "nothing entered". Falls back to the plain field hints.
+// in the last saved session of this exercise. Confirming a set with an empty field takes the
+// shown value over (applyLastSetToEmptyFields). Falls back to the plain field hints.
 export function sessionSetPlaceholders(lastSet) {
   const weight = lastSet && lastSet.weightKg !== null && lastSet.weightKg !== undefined ? `${lastValueNumber.format(lastSet.weightKg)} kg` : 'kg';
   const reps = lastSet && lastSet.reps !== null && lastSet.reps !== undefined ? `${lastValueNumber.format(lastSet.reps)} Wdh.` : 'Wdh.';
@@ -150,9 +150,38 @@ export function updateExerciseNote(state, exerciseIndex, note) {
 // non-zero value on a target set is stale seed/import data, not a real user choice. Until
 // V1 grows a way to actually configure this per set, honoring that stale value would silently
 // start the wrong countdown, so it is ignored here entirely rather than only when it's 0.
-export function completeSessionSet(state, exerciseIndex, setIndex, { completedAt }) {
+function isEmptySetField(input, value) {
+  return (input === undefined || input === null || String(input).trim() === '') && (value === null || value === undefined);
+}
+
+// The grey kg/Wdh. placeholders show the last session's values. Users confirm a set with empty
+// fields expecting exactly those values, so confirming takes them over for each empty field; a
+// typed value always wins. Without a last value the field stays empty ("nothing entered").
+export function applyLastSetToEmptyFields(set, lastSet) {
+  if (!set || !lastSet) return set;
+  let next = set;
+  if (isEmptySetField(set.weightInput, set.weightKg) && lastSet.weightKg !== null && lastSet.weightKg !== undefined) {
+    next = { ...next, weightKg: lastSet.weightKg, weightInput: undefined };
+  }
+  if (isEmptySetField(set.repsInput, set.reps) && lastSet.reps !== null && lastSet.reps !== undefined) {
+    next = { ...next, reps: lastSet.reps, repsInput: undefined };
+  }
+  return next;
+}
+
+// The set at the same position in the last session: matched by orderIndex, else by position.
+export function findLastSetForSessionSet(lastSets, set, setIndex) {
+  if (!Array.isArray(lastSets) || !lastSets.length) return null;
+  if (Number.isInteger(set?.orderIndex)) {
+    const byOrder = lastSets.find((entry) => entry?.orderIndex === set.orderIndex);
+    if (byOrder) return byOrder;
+  }
+  return lastSets[setIndex] ?? null;
+}
+
+export function completeSessionSet(state, exerciseIndex, setIndex, { completedAt, lastSet = null }) {
   const nextState = updateSet(state, exerciseIndex, setIndex, (set) => ({
-    ...set, completed: true, completedAt,
+    ...applyLastSetToEmptyFields(set, lastSet), completed: true, completedAt,
   }));
   return { state: nextState, plannedRestSeconds: DEFAULT_REST_SECONDS };
 }

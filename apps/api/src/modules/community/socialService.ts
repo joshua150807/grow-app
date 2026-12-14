@@ -45,13 +45,17 @@ export type CommunityState = {
 export type CommunityUserProfile = CommunityUserWithRelationship & {
   bio: string;
   blocked_by_me: boolean;
+  /** B8: the viewer may open a chat (friends, an ordinary chat or a message request). */
+  can_message: boolean;
+  /** B9: friends in common, with up to two names ("Gemeinsame Freunde: @a, @b und 3 weitere"). */
+  mutual_friends: { count: number; preview: string[] };
   is_self: boolean;
 };
 
 export type CommunitySocialService = {
   getCommunityState(user: AuthUser): Promise<CommunityState>;
   acceptTerms(user: AuthUser, body: unknown): Promise<CommunityState>;
-  searchUsers(user: AuthUser, query: unknown): Promise<CommunityUserWithRelationship[]>;
+  searchUsers(user: AuthUser, query: unknown): Promise<Array<CommunityUserWithRelationship & { can_message: boolean; mutual_friend_count: number }>>;
   getUser(user: AuthUser, params: unknown): Promise<CommunityUserProfile>;
   listFriends(user: AuthUser): Promise<Array<CommunityUserSummary & { friends_since: string }>>;
   listFriendRequests(user: AuthUser): Promise<{
@@ -74,6 +78,12 @@ export function relationshipFor(viewerId: string, row: Pick<UserRelationshipRow,
     return row.requester_id === viewerId ? 'outgoing_pending' : 'incoming_pending';
   }
   return 'none';
+}
+
+/** B8: older rows (and mocks) without message_access fall back to the friendship. */
+export function canMessage(viewerId: string, row: Pick<UserRelationshipRow, 'friendship_status' | 'requester_id' | 'message_access'>): boolean {
+  if (row.message_access) return row.message_access !== 'none';
+  return relationshipFor(viewerId, row) === 'friends';
 }
 
 function summary(row: UserRow, avatars: Map<string, string>): CommunityUserSummary {
@@ -130,6 +140,8 @@ export function createCommunitySocialService(
         ...summary(row, avatars),
         relationship: relationshipFor(user.id, row),
         friendship_id: row.friendship_id,
+        can_message: canMessage(user.id, row),
+        mutual_friend_count: row.mutual_friend_count ?? 0,
       }));
     },
 
@@ -144,6 +156,10 @@ export function createCommunitySocialService(
         relationship: relationshipFor(user.id, row),
         friendship_id: row.friendship_id,
         blocked_by_me: row.blocked_by_me,
+        can_message: canMessage(user.id, row),
+        mutual_friends: row.id === user.id
+          ? { count: 0, preview: [] }
+          : { count: row.mutual_friend_count ?? 0, preview: row.mutual_friends_preview ?? [] },
         is_self: row.id === user.id,
       };
     },

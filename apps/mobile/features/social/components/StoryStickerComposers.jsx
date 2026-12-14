@@ -18,10 +18,14 @@ import {
 const SEARCH_DEBOUNCE_MS = 250;
 
 export function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
-  // Below the status bar / notch: a fixed offset hid the buttons behind the Dynamic Island.
+  // The frame covers the whole screen (status bar included): keep its buttons below the
+  // status bar / Dynamic Island, or "Fertig" ends up under the battery icon.
   const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView style={[styles.frame, { paddingTop: insets.top + sv(10) }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={[styles.frame, { paddingTop: insets.top + sv(12) }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
       <View style={styles.top}>
         <Pressable onPress={onCancel} hitSlop={s(10)} style={styles.chip} accessibilityRole="button">
           <Text style={styles.chipText}>Abbrechen</Text>

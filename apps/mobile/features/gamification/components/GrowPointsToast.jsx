@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { AppState, Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../../../constants/colors';
@@ -8,9 +8,12 @@ import { GROW_POINTS_ICON } from '../../../constants/toolAssets';
 import { useProfile } from '../../profile/hooks/useProfile';
 import { announceRecentGrowPointsAward } from '../services/growPoints';
 import { subscribeGrowPointsEvents } from '../services/growPointsEvents';
+import { createGrowPointsRefresher, setSharedGrowPointsRefresher } from '../services/growPointsRefresh';
 
 const VISIBLE_MS = 2_400;
 const HINT_VISIBLE_MS = 3_600;
+// Some awards are booked a moment after the action's own response; look once more.
+const CHECK_RETRY_MS = 4_000;
 
 // Globale, nicht blockierende Anzeige „+N Grow Points“ bzw. ein kurzer Hinweis, warum es keine gab.
 // Lädt nach jeder Vergabe den Kontostand im Profil neu.
@@ -24,20 +27,58 @@ export default function GrowPointsToast() {
     reloadRef.current = reloadProfile;
   }, [reloadProfile]);
 
-  useEffect(() => subscribeGrowPointsEvents((event) => {
-    if (event.check) {
-      // Das Ergebnis kommt als eigenes Ereignis mit points zurück (oder gar nicht).
-      announceRecentGrowPointsAward(event.check).catch(() => {});
-      return;
-    }
-    reloadRef.current?.()?.catch?.(() => {});
-    if (event.silent) return;
+  // One refresher for the app: reloads the balance after awards (merged) and on focus
+  // (throttled), never on a timer. See growPointsRefresh.js.
+  const refresherRef = useRef(null);
+  if (!refresherRef.current) {
+    refresherRef.current = createGrowPointsRefresher({ reload: () => reloadRef.current?.() });
+  }
+
+  useEffect(() => {
+    const refresher = refresherRef.current;
+    setSharedGrowPointsRefresher(refresher);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresher.onFocus();
+    });
+    return () => {
+      subscription?.remove?.();
+      refresher.cancel();
+      setSharedGrowPointsRefresher(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    const retryTimers = new Set();
+    const unsubscribe = subscribeGrowPointsEvents((event) => {
+      if (event.check) {
+        // Das Ergebnis kommt als eigenes Ereignis mit points zurück. Ohne Treffer trotzdem den
+        // Kontostand laden und einmal kurz später erneut schauen.
+        announceRecentGrowPointsAward(event.check).then((match) => {
+          if (match) return;
+          refresherRef.current?.afterAward();
+          const timer = setTimeout(() => {
+            retryTimers.delete(timer);
+            announceRecentGrowPointsAward(event.check)
+              .then((late) => { if (!late) refresherRef.current?.afterAward(); })
+              .catch(() => {});
+          }, CHECK_RETRY_MS);
+          retryTimers.add(timer);
+        }).catch(() => {});
+        return;
+      }
+      refresherRef.current?.afterAward();
+      if (event.silent) return;
     if (Number(event.points) > 0) {
       setToast({ kind: 'points', points: Number(event.points), label: event.label ?? null, at: Date.now() });
     } else if (event.hint) {
       setToast({ kind: 'hint', hint: event.hint, at: Date.now() });
     }
-  }), []);
+    });
+    return () => {
+      unsubscribe();
+      retryTimers.forEach((timer) => clearTimeout(timer));
+    };
+  }, []);
 
   useEffect(() => {
     if (!toast) return undefined;

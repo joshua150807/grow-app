@@ -130,6 +130,13 @@ export const styles = StyleSheet.create({
     borderRadius: s(12), paddingHorizontal: s(10), paddingVertical: sv(8),
   },
   recordStatHeader: { flexDirection: 'row', alignItems: 'center', gap: s(4) },
+  restFeedButton: { marginTop: sv(14), paddingVertical: sv(10), paddingHorizontal: s(16) },
+  restFeedButtonText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '700', textDecorationLine: 'underline', textAlign: 'center' },
+  newRecordsBox: { width: '100%', borderRadius: s(16), borderWidth: 1, borderColor: COLORS.goldBorder, backgroundColor: 'rgba(212,175,55,0.08)', padding: s(14), marginTop: -sv(14), marginBottom: sv(24), gap: sv(10) },
+  newRecordsTitle: { color: COLORS.gold, fontSize: sf(15), fontWeight: '900', textAlign: 'center' },
+  newRecordRow: { gap: sv(2) },
+  newRecordName: { color: COLORS.white, fontSize: sf(14), fontWeight: '800' },
+  newRecordLine: { color: COLORS.softGold, fontSize: sf(13), fontWeight: '600' },
   recordStatLabel: { color: COLORS.mutedGold, fontSize: sf(10), fontWeight: '900', letterSpacing: 0.6, textTransform: 'uppercase', flexShrink: 1 },
   recordStatValue: { color: COLORS.paleGold, fontSize: sf(18), fontWeight: '900', marginTop: sv(4) },
   recordStatMeta: { color: COLORS.textMuted, fontSize: sf(11), lineHeight: sf(15), marginTop: sv(2) },
@@ -673,4 +680,23 @@ export const styles = StyleSheet.create({
   },
   mtLowerCardSubtitle: { color: COLORS.textMuted, fontSize: sf(10), marginTop: sv(2) },
   mtLowerCardEmptyText: { color: COLORS.textDim, fontSize: sf(11), lineHeight: sf(15), marginTop: sv(10) },
+  // Plan categories (Gym / Laufen / Regeneration): tab row on the plans screen and chips in the editor.
+  categoryTabs: { flexDirection: 'row', gap: s(8), marginBottom: sv(16) },
+  categoryTab: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: s(6),
+    minHeight: 40, borderRadius: s(12), borderWidth: 1, borderColor: COLORS.goldBorderLight,
+    paddingHorizontal: s(8), paddingVertical: sv(8), backgroundColor: 'rgba(0,0,0,0.25)',
+  },
+  categoryTabActive: { backgroundColor: COLORS.softGold, borderColor: COLORS.softGold },
+  categoryTabDisabled: { opacity: 0.5 },
+  categoryTabText: { color: COLORS.softGold, fontSize: sf(12.5), fontWeight: '800' },
+  categoryTabTextActive: { color: COLORS.nearBlack },
+  categoryBadge: {
+    alignSelf: 'flex-start', borderRadius: s(8), borderWidth: 1, borderColor: COLORS.goldBorderLight,
+    paddingHorizontal: s(8), paddingVertical: sv(2), marginTop: sv(4),
+  },
+  categoryBadgeText: { color: COLORS.softGold, fontSize: sf(10), fontWeight: '800' },
+  // Fixed (non-scrolling) header holding the back control; the scroll content below starts right under it.
+  fixedHeader: { backgroundColor: 'transparent' },
+  contentBelowHeader: { paddingTop: sv(4) },
 });

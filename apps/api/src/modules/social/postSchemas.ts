@@ -59,6 +59,21 @@ export const updatePostSchema = z.object({
 
 export const postParamsSchema = z.object({ id: uuidSchema }).strict();
 export const postListQuerySchema = z.object({ cursor: z.string().max(200).optional() }).strict();
+
+/** B10: older builds send no view and keep getting the following feed. */
+export const feedQuerySchema = z.object({
+  cursor: z.string().max(200).optional(),
+  view: z.enum(['following', 'discover']).optional(),
+}).strict();
+
+/** B10: "Entdecken" pages by position; capped so nobody scrolls the whole table. */
+export const DISCOVER_MAX_OFFSET = 300;
+export const discoverCursorSchema = z.string().regex(/^o\d{1,4}$/).transform((value) => Number(value.slice(1)))
+  .refine((offset) => offset <= DISCOVER_MAX_OFFSET);
+
+export const COMMENT_PREVIEW_LIMIT = 2;
+
+export type CommentPreview = { id: string; author: { id: string; username: string }; body: string; created_at: string };
 export const tagSearchQuerySchema = z.object({
   q: z.string().trim().min(1).max(30).regex(/^[A-Za-z0-9_.]+$/),
 }).strict();
@@ -112,6 +127,10 @@ export type Post = {
   is_own: boolean;
   created_at: string;
   edited_at: string | null;
+  /** B10: only in feeds and the post detail. */
+  saved_by_me?: boolean;
+  /** B10: up to 2 comments (people you follow first); only in feeds and the post detail. */
+  comment_preview?: CommentPreview[];
 };
 
 export type PostGridItem = {

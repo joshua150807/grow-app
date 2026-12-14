@@ -34,6 +34,7 @@ import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../s
 import MentionSuggestionList from '../components/MentionSuggestionList';
 import TagPeopleSheet from '../components/TagPeopleSheet';
 import PostLocationRow from '../components/PostLocationRow';
+import ZoomableImageModal from '../../../components/ZoomableImageModal';
 import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { createPost, deleteMediaUpload } from '../services/postApi';
 import { createUploadCache } from '../services/uploadCache';
@@ -71,6 +72,8 @@ export default function CreatePostScreen() {
   const previewRequestedRef = useRef(new Set());
   const processedRef = useRef(new Map());
   const lastCropRef = useRef({});
+  // Tap a picture to check it large (pinch to zoom) before sharing.
+  const [zoomUri, setZoomUri] = useState(null);
   const [caption, setCaption] = useState('');
   const [commentsEnabled, setCommentsEnabled] = useState(true);
   // S22e: optional place (name + town).
@@ -309,13 +312,19 @@ export default function CreatePostScreen() {
                     {item.duration ? <Text style={styles.addText}>{Math.round(item.duration / 1000)} s</Text> : null}
                   </View>
                 ) : (
-                  <Image source={{ uri: item.uri }} style={[styles.thumb, { width: Math.round(THUMB_HEIGHT * (item.width / item.height || 1)) }]} />
+                  <Pressable
+                    onPress={() => setZoomUri(item.uri)}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={`Bild ${index + 1} groß ansehen`}
+                  >
+                    <Image source={{ uri: item.uri }} style={[styles.thumb, { width: Math.round(THUMB_HEIGHT * (item.width / item.height || 1)) }]} />
+                  </Pressable>
                 )}
                 {final.length > 1 ? <View style={styles.thumbIndex}><Text style={styles.thumbIndexText}>{index + 1}</Text></View> : null}
               </View>
             ))}
           </ScrollView>
-          <Text style={communityStyles.hint}>Zuschnitt, Filter und Reihenfolge änderst du mit „Zurück“.</Text>
+          <Text style={communityStyles.hint}>Bild antippen zum Vergrößern · Zuschnitt, Filter und Reihenfolge änderst du mit „Zurück“.</Text>
 
           <View style={styles.captionWrap}>
             <TextInput
@@ -388,6 +397,7 @@ export default function CreatePostScreen() {
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+      <ZoomableImageModal visible={Boolean(zoomUri)} uri={zoomUri} onClose={() => setZoomUri(null)} />
       <TagPeopleSheet
         visible={tagging}
         photos={final.map((item) => ({ key: item.key, uri: item.uri, isVideo: isVideoAsset(item), width: item.width, height: item.height }))}

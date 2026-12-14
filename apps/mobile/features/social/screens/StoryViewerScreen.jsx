@@ -573,13 +573,13 @@ export default function StoryViewerScreen() {
               <>
                 {/* S22h: the small preview shows at once, the full picture fades in over it. */}
                 {story.media.thumbUrl && story.media.thumbUrl !== story.media.url && !mediaReady ? (
-                  <Image source={{ uri: story.media.thumbUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={6} />
+                  <Image source={{ uri: story.media.thumbUrl }} style={[StyleSheet.absoluteFill, styles.fullImage]} resizeMode="contain" blurRadius={6} />
                 ) : null}
                 <Image
                   key={story.id}
                   source={{ uri: story.media.url }}
-                  style={{ width: boxWidth, height: boxHeight }}
-                  resizeMode="cover"
+                  style={[styles.fullImage, { width: boxWidth, height: boxHeight }]}
+                  resizeMode="contain"
                   fadeDuration={0}
                   onLoad={() => setLoadedId(story.id)}
                   onError={() => setLoadedId(story.id)}
@@ -740,6 +740,8 @@ export default function StoryViewerScreen() {
 
 const styles = StyleSheet.create({
   mediaLoading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  // Pictures are never cropped: the whole image is shown, the rest is filled black.
+  fullImage: { backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: COLORS.black },
   flex: { flex: 1 },
   centerFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },

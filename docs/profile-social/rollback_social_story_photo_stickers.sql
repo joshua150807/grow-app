@@ -1,4 +1,4 @@
--- Emergency rollback for supabase/migrations/20261219120000_social_story_photo_stickers.sql (S22g).
+-- Emergency rollback for supabase/migrations/20270104120000_social_story_photo_stickers.sql (S22g).
 -- Strips photo sticker layers from stories (older API code does not know them) and drops the link
 -- table. The sticker uploads stay attached and are removed with the account/prefix cleanup.
 -- Run BEFORE rollback_social_post_location.sql. Deploy the older API first.

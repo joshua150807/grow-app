@@ -84,7 +84,8 @@ test('awardFeedbackPoints uses the legacy RPC when V2 is disabled on the server'
   const { service, calls, emitted } = setup({ api: async () => ({ growPoints: { awarded: false, points: 0, reason: 'disabled' } }) });
   assert.equal(await service.awardFeedbackPoints(), true);
   assert.deepEqual(calls[1], ['rpc', 'award_feedback_points', undefined]);
-  assert.equal(emitted.length, 0);
+  // Only a silent balance refresh, no toast.
+  assert.deepEqual(emitted, [{ silent: true }]);
 });
 
 test('awardVideoPoints does not fall back on client errors', async () => {

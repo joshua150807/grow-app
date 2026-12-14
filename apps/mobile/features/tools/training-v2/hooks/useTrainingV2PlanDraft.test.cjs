@@ -414,7 +414,7 @@ test('a direct switch to a different account instantly wipes whatever plan conte
   // A neutral, freshly-created empty state — never the previous owner's initialState (which
   // would still leak their loaded plan's name/units), and never a stale reference shared
   // with any other empty-state instance.
-  assert.deepEqual(dispatched[0].state, { name: '', weeklyGoal: '', units: [dispatched[0].state.units[0]] });
+  assert.deepEqual(dispatched[0].state, { name: '', weeklyGoal: '', category: 'gym', units: [dispatched[0].state.units[0]] });
   assert.equal(dispatched[0].state.units.length, 1);
   assert.equal(dispatched[0].state.units[0].exercises.length, 0);
 });
