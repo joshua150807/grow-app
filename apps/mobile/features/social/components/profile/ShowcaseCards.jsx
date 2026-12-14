@@ -31,7 +31,7 @@ function Card({ card, width, height, onPress }) {
         resizeMode="stretch"
       >
         <View style={styles.cardContent}>
-          <CardArt cardKey={card.key} size={Math.round(height * 0.36)} />
+          <CardArt cardKey={card.key} size={Math.round(height * 0.44)} />
           <Text style={styles.cardTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{card.title}</Text>
           <View style={styles.subtitleRow}>
             <Text style={styles.cardSubtitle} numberOfLines={1}>{card.subtitle}</Text>
@@ -64,12 +64,12 @@ export default function ShowcaseCards({ showcase, onOpen }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', justifyContent: 'center', gap: GAP, marginTop: sv(20) },
+  row: { flexDirection: 'row', justifyContent: 'center', gap: GAP, marginTop: sv(16) },
   cardImage: { borderRadius: s(16) },
   cardContent: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(7), paddingBottom: sv(9) },
-  cardTitle: { color: PROFILE_THEME.name, fontSize: sf(13), fontWeight: '800', marginTop: sv(6) },
+  cardTitle: { color: PROFILE_THEME.name, fontSize: sf(12), fontWeight: '800', marginTop: sv(4) },
   subtitleRow: { flexDirection: 'row', alignItems: 'center', marginTop: sv(4), maxWidth: '100%' },
-  cardSubtitle: { flexShrink: 1, color: PROFILE_THEME.textSoft, fontSize: sf(11.5) },
+  cardSubtitle: { flexShrink: 1, color: PROFILE_THEME.textSoft, fontSize: sf(10.5) },
   extra: {
     marginLeft: s(5),
     paddingHorizontal: s(6),

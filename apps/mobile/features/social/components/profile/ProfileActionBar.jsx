@@ -7,7 +7,7 @@ import { s, sf, sv } from '../../../../constants/layout';
 import { GoldFrame } from './GoldVisuals';
 import { PROFILE_THEME } from './profileTheme';
 
-export const ACTION_BAR_HEIGHT = sv(48);
+export const ACTION_BAR_HEIGHT = sv(36);
 
 /**
  * One gold-framed button of the bottom bar. `flex` is its share of the row; `icon` alone makes a
@@ -30,11 +30,11 @@ export function ProfileActionButton({ label, icon, onPress, flex = 1, busy = fal
         (pressed || disabled) && styles.dimmed,
       ]}
     >
-      <GoldFrame width={width} height={ACTION_BAR_HEIGHT} radius={s(15)} strokeWidth={1.4} fill={filled ? 'card' : 'button'} glow={filled}>
+      <GoldFrame width={width} height={ACTION_BAR_HEIGHT} radius={s(13)} strokeWidth={1.3} fill={filled ? 'card' : 'button'} glow={filled}>
         <View style={styles.content}>
           {busy ? <ActivityIndicator color={PROFILE_THEME.goldText} /> : (
             <>
-              {icon ? <Ionicons name={icon} size={s(iconOnly ? 22 : 19)} color={PROFILE_THEME.goldText} /> : null}
+              {icon ? <Ionicons name={icon} size={s(iconOnly ? 19 : 16)} color={PROFILE_THEME.goldText} /> : null}
               {label ? <Text style={[styles.label, icon && styles.labelWithIcon]} numberOfLines={1}>{label}</Text> : null}
             </>
           )}
@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
   fade: { position: 'absolute', left: 0, bottom: 0 },
   row: { flexDirection: 'row', gap: s(10) },
   content: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(10) },
-  label: { color: PROFILE_THEME.name, fontSize: sf(16), fontWeight: '800' },
+  label: { color: PROFILE_THEME.name, fontSize: sf(14.5), fontWeight: '700' },
   labelWithIcon: { marginLeft: s(8) },
   dimmed: { opacity: 0.7 },
 });

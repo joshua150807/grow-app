@@ -13,7 +13,7 @@ export function TopIcon({ icon, label, onPress, badge = 0 }) {
       accessibilityLabel={badge > 0 ? `${label}, ${badge} neu` : label}
       style={({ pressed }) => [styles.icon, pressed && styles.pressed]}
     >
-      <Ionicons name={icon} size={s(26)} color={PROFILE_THEME.goldText} />
+      <Ionicons name={icon} size={s(25)} color={PROFILE_THEME.goldText} />
       {badge > 0 ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{badge > 30 ? '30+' : badge}</Text>
@@ -30,7 +30,7 @@ export function TopIcon({ icon, label, onPress, badge = 0 }) {
 export default function ProfileTopBar({ username, isPrivate, onTogglePrivacy, left = null, right = null }) {
   const status = (
     <View style={styles.status}>
-      <Ionicons name={isPrivate ? 'lock-closed-outline' : 'lock-open-outline'} size={s(22)} color={PROFILE_THEME.goldText} />
+      <Ionicons name={isPrivate ? 'lock-closed-outline' : 'lock-open-outline'} size={s(20)} color={PROFILE_THEME.goldText} />
       <View style={styles.pill}>
         <Text style={styles.pillText}>{isPrivate ? 'Privat' : 'Öffentlich'}</Text>
       </View>
@@ -69,22 +69,22 @@ const styles = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center' },
   pill: {
     marginLeft: s(8),
-    paddingHorizontal: s(10),
-    paddingVertical: sv(3),
-    borderRadius: s(14),
-    borderWidth: 1.2,
+    paddingHorizontal: s(9),
+    paddingVertical: sv(2),
+    borderRadius: s(12),
+    borderWidth: 1,
     borderColor: PROFILE_THEME.goldMid,
   },
-  pillText: { color: PROFILE_THEME.goldText, fontSize: sf(14), fontWeight: '800' },
+  pillText: { color: PROFILE_THEME.goldText, fontSize: sf(13.5), fontWeight: '700' },
   username: {
     flexShrink: 1,
     marginLeft: s(8),
     color: PROFILE_THEME.textSoft,
-    fontSize: sf(15),
-    fontWeight: '500',
+    fontSize: sf(14),
+    fontWeight: '400',
   },
   right: { flexDirection: 'row', alignItems: 'center', marginLeft: s(6) },
-  icon: { width: s(40), height: 44, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: s(38), height: 44, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
     top: sv(4),
