@@ -20,6 +20,7 @@ with checks(migration, ok) as (values
   ('20270101120000_add_leitfragen_letters',        to_regclass('public.leitfragen_letters') is not null),
   ('20270102120000_social_story_sticker_responses', to_regclass('public.story_sticker_responses') is not null),
   ('20270103120000_social_post_location',          exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'posts' and column_name = 'location_name')),
-  ('20270104120000_social_story_photo_stickers',   to_regclass('public.story_photo_stickers') is not null)
+  ('20270104120000_social_story_photo_stickers',   to_regclass('public.story_photo_stickers') is not null),
+  ('20270105120000_social_profile_showcase_reposts', to_regclass('public.social_video_reposts') is not null)
 )
 select migration, ok from checks order by migration;

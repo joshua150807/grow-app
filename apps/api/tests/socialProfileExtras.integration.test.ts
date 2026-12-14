@@ -21,7 +21,7 @@ const stranger = '33333333-3333-4333-8333-333333333333';
 const noConsent = '44444444-4444-4444-8444-444444444444';
 const asUser = (id: string) => ({ id, email: null, role: 'authenticated' });
 const noAvatars = async () => new Map<string, string>();
-const MIGRATION = new URL('../../../supabase/migrations/20270102120000_social_profile_showcase_reposts.sql', import.meta.url);
+const MIGRATION = new URL('../../../supabase/migrations/20270105120000_social_profile_showcase_reposts.sql', import.meta.url);
 const ROLLBACK = new URL('../../../docs/profile-social/rollback_social_profile_showcase_reposts.sql', import.meta.url);
 
 describe('profile cards and Seed reposts (PostgreSQL)', () => {
