@@ -16,9 +16,9 @@ export const SOCIAL_MIGRATIONS = [
   '20261214120000_social_tags_mentions.sql',
   '20261215120000_social_close_friends.sql',
   '20261216120000_social_story_stickers.sql',
-  '20270102120000_social_story_sticker_responses.sql',
   '20270103120000_social_post_location.sql',
   '20270104120000_social_story_photo_stickers.sql',
+  '20270105120000_social_story_sticker_responses.sql',
 ] as const;
 
 /** Later community migrations (after Social-Profil), applied by setupSocialDatabase. */
