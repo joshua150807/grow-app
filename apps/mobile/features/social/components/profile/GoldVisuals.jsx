@@ -91,7 +91,7 @@ export function EnergyGlow({ width, height }) {
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Image
         source={PROFILE_ASSETS.energyGlow}
-        style={{ position: 'absolute', width: glowWidth, height: glowHeight, top, left: width * 0.3 - glowWidth / 2, opacity: 0.8 }}
+        style={{ position: 'absolute', width: glowWidth, height: glowHeight, top, left: width * 0.3 - glowWidth / 2, opacity: 0.55 }}
         resizeMode="contain"
       />
       <Image
@@ -102,7 +102,7 @@ export function EnergyGlow({ width, height }) {
           height: glowHeight,
           top,
           left: width * 0.7 - glowWidth / 2,
-          opacity: 0.8,
+          opacity: 0.55,
           transform: [{ scaleX: -1 }, { scaleY: -1 }],
         }}
         resizeMode="contain"

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { router, useFocusEffect } from 'expo-router';
 
 import { COLORS } from '../../../constants/colors';
@@ -22,7 +22,7 @@ const TABS = [
   { key: 'posts', icon: 'apps', label: 'Beiträge' },
   // Profil-Redesign: reposted feed videos ("Seeds").
   { key: 'seeds', icon: 'seeds', label: 'Seeds' },
-  { key: 'tagged', icon: 'camera-account', family: 'mci', label: 'Markiert' },
+  { key: 'tagged', icon: 'tagged', label: 'Markiert' },
 ];
 // B10: only on your own profile, only you see it.
 const SAVED_TAB = { key: 'saved', icon: 'bookmark-outline', activeIcon: 'bookmark', label: 'Gespeichert' };
@@ -46,9 +46,21 @@ function SeedsIcon({ size, active = true }) {
   return (
     <Image
       source={PROFILE_ASSETS.seedsTab}
-      style={{ width, height: size, opacity: active ? 1 : 0.6 }}
+      style={{ width, height: size, opacity: active ? 1 : 0.85 }}
       resizeMode="contain"
     />
+  );
+}
+
+/** Outline camera with a person inside (the design's "Markiert" icon). */
+function TaggedIcon({ color, size }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={2.5} y={6} width={19} height={14} rx={3} stroke={color} strokeWidth={1.7} />
+      <Path d="M8 6 L9.6 3.6 H14.4 L16 6" stroke={color} strokeWidth={1.7} strokeLinejoin="round" />
+      <Circle cx={12} cy={11.6} r={2.6} stroke={color} strokeWidth={1.7} />
+      <Path d="M7.6 18.6 C8.4 16.1 10 15.2 12 15.2 C14 15.2 15.6 16.1 16.4 18.6" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
   );
 }
 
@@ -56,7 +68,7 @@ function TabIcon({ item, active }) {
   const color = active ? PROFILE_THEME.goldBright : PROFILE_THEME.goldMid;
   const size = s(27);
   if (item.icon === 'seeds') return <SeedsIcon size={size} active={active} />;
-  if (item.family === 'mci') return <MaterialCommunityIcons name={item.icon} size={size} color={color} />;
+  if (item.icon === 'tagged') return <TaggedIcon color={color} size={size} />;
   return <Ionicons name={active && item.activeIcon ? item.activeIcon : item.icon} size={size} color={color} />;
 }
 
