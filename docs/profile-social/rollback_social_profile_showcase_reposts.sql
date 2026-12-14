@@ -1,4 +1,4 @@
--- Rollback for supabase/migrations/20270101120000_social_profile_showcase_reposts.sql.
+-- Rollback for supabase/migrations/20270102120000_social_profile_showcase_reposts.sql.
 -- Deletes all profile cards and reposts. Run only after the API no longer serves the routes.
 
 DROP TABLE IF EXISTS public.social_video_reposts;
