@@ -49,6 +49,12 @@ export function normalizePostTag(raw) {
   return { userId: raw.user.id, username: raw.user.username, position: Number.isInteger(raw.position) && raw.position >= 0 ? raw.position : 0, x, y };
 }
 
+/** S22e: place of a post (name + town), null without one. */
+export function normalizePostLocation(raw) {
+  if (!raw || typeof raw.name !== 'string' || !raw.name.trim()) return null;
+  return { name: raw.name.trim(), locality: typeof raw.locality === 'string' ? raw.locality.trim() : '' };
+}
+
 export function normalizePostData(raw) {
   if (!raw || typeof raw.id !== 'string') return null;
   const author = normalizeAuthor(raw.author);
@@ -58,6 +64,7 @@ export function normalizePostData(raw) {
     id: raw.id,
     author,
     caption: typeof raw.caption === 'string' ? raw.caption : '',
+    location: normalizePostLocation(raw.location),
     commentsEnabled: raw.comments_enabled !== false,
     status: POST_STATUSES.has(raw.status) ? raw.status : 'published',
     media,

@@ -16,6 +16,9 @@ export const SOCIAL_MIGRATIONS = [
   '20261214120000_social_tags_mentions.sql',
   '20261215120000_social_close_friends.sql',
   '20261216120000_social_story_stickers.sql',
+  '20270102120000_social_story_sticker_responses.sql',
+  '20270103120000_social_post_location.sql',
+  '20270104120000_social_story_photo_stickers.sql',
 ] as const;
 
 /** Later community migrations (after Social-Profil), applied by setupSocialDatabase. */
@@ -99,6 +102,8 @@ const TEARDOWN_SQL = `
       execute 'drop function if exists ' || fn.signature || ' cascade';
     end loop;
   end $$;
+  drop table if exists public.story_photo_stickers cascade;
+  drop table if exists public.story_sticker_responses cascade;
   drop table if exists public.story_poll_votes, public.story_question_answers, public.story_mentions cascade;
   drop table if exists public.close_friends, public.social_mentions, public.post_tags cascade;
   drop table if exists public.story_likes, public.highlight_stories, public.highlights, public.story_views, public.stories cascade;

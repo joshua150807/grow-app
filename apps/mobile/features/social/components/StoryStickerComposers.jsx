@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
@@ -17,7 +17,7 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 250;
 
-function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
+export function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
   // The frame covers the whole screen (status bar included): keep its buttons below the
   // status bar / Dynamic Island, or "Fertig" ends up under the battery icon.
   const insets = useSafeAreaInsets();

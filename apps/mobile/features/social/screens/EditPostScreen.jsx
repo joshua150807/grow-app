@@ -15,18 +15,21 @@ import { communityStyles } from '../../community/styles/communityStyles';
 import MediaCarousel from '../components/MediaCarousel';
 import MentionSuggestionList from '../components/MentionSuggestionList';
 import TagPeopleSheet from '../components/TagPeopleSheet';
+import PostLocationRow from '../components/PostLocationRow';
+import { samePlace } from '../utils/places';
 import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { getPost, updatePost } from '../services/postApi';
 import { fromPostTags, tagSummary, toApiTags } from '../utils/postTags';
 import { MAX_CAPTION_LENGTH, captionRemaining } from '../utils/postDraft';
 
-/** Edit caption, tagged people (S20) and the comments switch of an own post. Images stay as they are. */
+/** Edit caption, tagged people (S20), the place (S22e) and the comments switch of an own post. Images stay as they are. */
 export default function EditPostScreen() {
   const { postId } = useLocalSearchParams();
   const [post, setPost] = useState(null);
   const [caption, setCaption] = useState('');
   const [commentsEnabled, setCommentsEnabled] = useState(true);
   const [tags, setTags] = useState([]);
+  const [location, setLocation] = useState(null);
   const [tagging, setTagging] = useState(false);
   const [selection, setSelection] = useState(undefined);
   const [forcedSelection, setForcedSelection] = useState(undefined);
@@ -44,6 +47,7 @@ export default function EditPostScreen() {
         setCaption(loaded.caption);
         setCommentsEnabled(loaded.commentsEnabled);
         setTags(fromPostTags(loaded));
+        setLocation(loaded.location);
       })
       .catch((err) => { if (active) setError(getCommunityErrorMessage(err, 'Der Beitrag konnte nicht geladen werden.')); });
     return () => { active = false; };
@@ -51,6 +55,7 @@ export default function EditPostScreen() {
 
   const tagKey = (list) => JSON.stringify(list.map((tag) => [tag.key, tag.userId, tag.x, tag.y]));
   const tagsChanged = Boolean(post) && tagKey(tags) !== tagKey(fromPostTags(post));
+  const locationChanged = Boolean(post) && !samePlace(location, post.location);
 
   const save = useCallback(async () => {
     if (!post || saving) return;
@@ -62,6 +67,8 @@ export default function EditPostScreen() {
         caption: caption.trim(),
         commentsEnabled,
         ...(tagsChanged ? { tags: toApiTags(tags, post.media.map((item) => item.id)) } : {}),
+        // Only sent when changed: older APIs do not know the field.
+        ...(locationChanged ? { location } : {}),
       });
       router.back();
     } catch (err) {
@@ -69,9 +76,9 @@ export default function EditPostScreen() {
     } finally {
       setSaving(false);
     }
-  }, [caption, commentsEnabled, post, saving, tags, tagsChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [caption, commentsEnabled, location, locationChanged, post, saving, tags, tagsChanged]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const changed = post && (caption.trim() !== post.caption || commentsEnabled !== post.commentsEnabled || tagsChanged);
+  const changed = post && (caption.trim() !== post.caption || commentsEnabled !== post.commentsEnabled || tagsChanged || locationChanged);
   const remaining = captionRemaining(caption);
 
   return (
@@ -131,6 +138,7 @@ export default function EditPostScreen() {
                   </View>
                   <Ionicons name="chevron-forward" size={s(16)} color={COLORS.textFaint} />
                 </Pressable>
+                <PostLocationRow value={location} onChange={setLocation} disabled={saving} />
                 <View style={styles.switchRow}>
                   <Text style={[styles.switchTitle, styles.flex]}>Kommentare erlauben</Text>
                   <Switch

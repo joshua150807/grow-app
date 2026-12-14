@@ -51,7 +51,9 @@
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-        "android.permission.ACCESS_MEDIA_LOCATION"
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
       ]
     },
     "plugins": [
@@ -103,6 +105,15 @@
           "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen kannst.",
           "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Sprachnachrichten aufnehmen, Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
           "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Grow nutzt deinen ungefähren Standort nur, wenn du einen Standort-Sticker zu deiner Story hinzufügst, um Orte in deiner Nähe vorzuschlagen. Gespeichert wird nur der Ortsname, nie deine Position.",
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       [

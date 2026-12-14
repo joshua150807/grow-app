@@ -26,6 +26,8 @@ export const loadViewShot = () => load('viewShot', () => require('react-native-v
 export const loadMediaLibrary = () => load('mediaLibrary', () => require('expo-media-library'));
 export const loadFileSystem = () => load('fileSystem', () => require('expo-file-system'));
 export const loadCamera = () => load('camera', () => require('expo-camera'));
+export const loadLocation = () => load('location', () => require('expo-location'));
+export const loadSkia = () => load('skia', () => require('@shopify/react-native-skia'));
 /* eslint-enable global-require */
 
 export function canDraw() {
@@ -43,6 +45,21 @@ export function canSave(kind = 'image') {
 export function canUseCamera() {
   const camera = loadCamera();
   return Boolean(camera?.CameraView && camera?.requestCameraPermissionsAsync);
+}
+
+/** S22b: place suggestions from the current position (expo-location). Without it: typing only. */
+export function canLocate() {
+  const location = loadLocation();
+  return Boolean(location?.requestForegroundPermissionsAsync && location?.reverseGeocodeAsync);
+}
+
+/**
+ * S22d: post filters and adjustments render with Skia and are written to a file with expo-file-system.
+ * Without them (older build) the post editor offers cropping only.
+ */
+export function canFilter() {
+  const skia = loadSkia();
+  return Boolean(skia?.Skia?.ColorFilter?.MakeMatrix && skia?.Canvas && loadFileSystem()?.File);
 }
 
 /** Tests only. */

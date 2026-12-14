@@ -6,6 +6,7 @@ import {
   Easing,
   Image,
   KeyboardAvoidingView,
+  Linking,
   PanResponder,
   Platform,
   Pressable,
@@ -43,8 +44,20 @@ import {
   unlikeStory,
   updateHighlight,
   votePoll,
+  answerQuiz,
+  voteSlider,
 } from '../services/storyApi';
-import { MAX_ANSWER_LENGTH, MAX_REPLY_LENGTH, firstUnseenIndex, stepIndex, storyDurationMs } from '../utils/storyState';
+import {
+  MAX_ANSWER_LENGTH,
+  MAX_REPLY_LENGTH,
+  firstUnseenIndex,
+  linkHost,
+  prefetchUrls,
+  stepIndex,
+  storyDurationMs,
+  storyMediaReady,
+} from '../utils/storyState';
+import { mapsUrl } from '../utils/places';
 import { getStoryQueue, neighborUser, swipeAxis, swipeResult } from '../utils/storyQueue';
 import { viewersParams } from '../utils/storyViewersTabs';
 
@@ -82,6 +95,8 @@ export default function StoryViewerScreen() {
   const [notice, setNotice] = useState(null);
   const [answerDraft, setAnswerDraft] = useState(null);
   const [answering, setAnswering] = useState(false);
+  // S22h: id of the photo story whose picture has loaded (its timer waits for it).
+  const [loadedId, setLoadedId] = useState(null);
   const noticeOpacity = useRef(new Animated.Value(0)).current;
   const progress = useRef(new Animated.Value(0)).current;
   const progressValue = useRef(0);
@@ -224,15 +239,29 @@ export default function StoryViewerScreen() {
     void markStoryViewed(story.id).catch(() => null);
   }, [story]);
 
-  // Progress bar drives the timing; it stops while paused and resumes where it stopped.
+  // S22h: the next stories load in the background, so they show at once.
   useEffect(() => {
-    if (!story || paused || dragging || reportTarget || answerDraft) return undefined;
+    for (const url of prefetchUrls(stories, index)) void Image.prefetch(url).catch(() => null);
+  }, [index, stories]);
+
+  // S22h: a picture that never loads must not stop the row: go on after a few seconds.
+  useEffect(() => {
+    if (!story || storyMediaReady(story, loadedId)) return undefined;
+    const timer = setTimeout(() => setLoadedId(story.id), 8000);
+    return () => clearTimeout(timer);
+  }, [loadedId, story]);
+  const mediaReady = storyMediaReady(story, loadedId);
+
+  // Progress bar drives the timing; it stops while paused and resumes where it stopped.
+  // S22h: it also waits until the picture is there.
+  useEffect(() => {
+    if (!story || !mediaReady || paused || dragging || reportTarget || answerDraft) return undefined;
     const total = storyDurationMs(story);
     const remaining = Math.max(0, total * (1 - progressValue.current));
     const animation = Animated.timing(progress, { toValue: 1, duration: remaining, easing: Easing.linear, useNativeDriver: false });
     animation.start(({ finished }) => { if (finished) go(1); });
     return () => animation.stop();
-  }, [answerDraft, dragging, go, paused, progress, reportTarget, story]);
+  }, [answerDraft, dragging, go, mediaReady, paused, progress, reportTarget, story]);
 
   const onPressBox = useCallback((event) => {
     if (paused) return;
@@ -373,6 +402,68 @@ export default function StoryViewerScreen() {
     }
   }, [patchStory, story]);
 
+  // S22b: quiz (the right answer comes back with the answer) and emoji slider.
+  const quizAnswer = useCallback(async (option) => {
+    if (!story?.quiz || story.quiz.myAnswer !== null) return;
+    const storyId = story.id;
+    patchStory(storyId, (item) => ({ quiz: { ...item.quiz, myAnswer: option } }));
+    try {
+      const result = await answerQuiz(storyId, option);
+      patchStory(storyId, (item) => ({
+        quiz: { ...item.quiz, myAnswer: result.myAnswer, correct: result.correct },
+        overlays: item.overlays.map((layer) => (layer.type === 'quiz' ? { ...layer, correct: result.correct } : layer)),
+      }));
+      void Haptics.notificationAsync(result.correct === option ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error).catch(() => null);
+    } catch (err) {
+      if (err?.code === 'ALREADY_VOTED') return;
+      patchStory(storyId, (item) => ({ quiz: { ...item.quiz, myAnswer: null } }));
+      Alert.alert('Nicht gespeichert', getCommunityErrorMessage(err, 'Deine Antwort konnte nicht gespeichert werden.'));
+    }
+  }, [patchStory, story]);
+
+  const slide = useCallback(async (value) => {
+    setPaused(false);
+    if (!story?.slider || story.slider.myValue !== null) return;
+    const storyId = story.id;
+    patchStory(storyId, (item) => ({ slider: { ...item.slider, myValue: value } }));
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => null);
+    try {
+      const result = await voteSlider(storyId, value);
+      patchStory(storyId, (item) => ({ slider: { ...item.slider, myValue: result.myValue, average: result.average } }));
+    } catch (err) {
+      if (err?.code === 'ALREADY_VOTED') return;
+      patchStory(storyId, (item) => ({ slider: { ...item.slider, myValue: null } }));
+      Alert.alert('Nicht gespeichert', getCommunityErrorMessage(err, 'Deine Antwort konnte nicht gespeichert werden.'));
+    }
+  }, [patchStory, story]);
+
+  /** S22b: links leave the app only after a question that shows the domain. */
+  const openLink = useCallback((url) => {
+    const host = linkHost(url);
+    if (!host) return;
+    setPaused(true);
+    Alert.alert('Link öffnen?', `Du verlässt Grow und öffnest ${host}. Öffne nur Links, denen du vertraust.`, [
+      { text: 'Abbrechen', style: 'cancel', onPress: () => setPaused(false) },
+      {
+        text: 'Öffnen',
+        onPress: () => {
+          setPaused(false);
+          Linking.openURL(url).catch(() => Alert.alert('Link nicht geöffnet', 'Der Link konnte nicht geöffnet werden.'));
+        },
+      },
+      ...(story && !story.isOwn ? [{
+        text: 'Story melden',
+        style: 'destructive',
+        onPress: () => { setPaused(false); setReportTarget({ type: 'story', id: story.id, userId: story.author.id, username: story.author.username }); },
+      }] : []),
+    ], { cancelable: true, onDismiss: () => setPaused(false) });
+  }, [story]);
+
+  /** S22b: a place opens the maps app with its name (no position is stored). */
+  const openLocation = useCallback((place) => {
+    Linking.openURL(mapsUrl(place, Platform.OS)).catch(() => null);
+  }, []);
+
   const sendAnswer = useCallback(async () => {
     const body = answerDraft?.text.trim();
     if (!story || !body || answering) return;
@@ -404,6 +495,14 @@ export default function StoryViewerScreen() {
     isOwn: story.isOwn,
     active: story.isActive && story.status === 'published',
     onVote: vote,
+    quiz: story.quiz,
+    slider: story.slider,
+    onQuiz: quizAnswer,
+    onSlide: slide,
+    onSlideStart: () => setPaused(true),
+    onSlideCancel: () => setPaused(false),
+    onLink: openLink,
+    onLocation: openLocation,
     onAnswer: (prompt) => setAnswerDraft({ prompt, text: '' }),
     onMention: (mentionedId) => router.push(`/user/${mentionedId}`),
     onOpenResults: (tab) => router.push({ pathname: '/social/stories/viewers/[storyId]', params: viewersParams(story, tab) }),
@@ -471,9 +570,26 @@ export default function StoryViewerScreen() {
                 onEnd={() => go(1)}
               />
             ) : story.media.url ? (
-              <Image source={{ uri: story.media.url }} style={[styles.fullImage, { width: boxWidth, height: boxHeight }]} resizeMode="contain" />
+              <>
+                {/* S22h: the small preview shows at once, the full picture fades in over it. */}
+                {story.media.thumbUrl && story.media.thumbUrl !== story.media.url && !mediaReady ? (
+                  <Image source={{ uri: story.media.thumbUrl }} style={[StyleSheet.absoluteFill, styles.fullImage]} resizeMode="contain" blurRadius={6} />
+                ) : null}
+                <Image
+                  key={story.id}
+                  source={{ uri: story.media.url }}
+                  style={[styles.fullImage, { width: boxWidth, height: boxHeight }]}
+                  resizeMode="contain"
+                  fadeDuration={0}
+                  onLoad={() => setLoadedId(story.id)}
+                  onError={() => setLoadedId(story.id)}
+                />
+                {!mediaReady ? (
+                  <View pointerEvents="none" style={styles.mediaLoading}><ActivityIndicator color={COLORS.white} /></View>
+                ) : null}
+              </>
             ) : null}
-            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={capturing ? null : stickerInteraction} />
+            <StoryOverlayLayer overlays={story.overlays} width={boxWidth} height={boxHeight} interaction={capturing ? null : stickerInteraction} still={capturing} />
             </View>
 
             {notice ? (
@@ -623,6 +739,7 @@ export default function StoryViewerScreen() {
 }
 
 const styles = StyleSheet.create({
+  mediaLoading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
   // Pictures are never cropped: the whole image is shown, the rest is filled black.
   fullImage: { backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: COLORS.black },

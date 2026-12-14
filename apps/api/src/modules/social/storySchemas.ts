@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { clientMessageIdSchema, uuidSchema } from '../community/communitySchemas.js';
+import { checkStoryLink, MAX_LINK_URL } from './storyLinks.js';
 
 export const STORY_LIFETIME_HOURS = 24;
 export const MAX_STORIES_PER_DAY = 50;
@@ -24,6 +25,25 @@ export const STORY_VIEWERS_PAGE_SIZE = 50;
 export const STORY_ARCHIVE_PAGE_SIZE = 30;
 export const STORY_URL_TTL_SECONDS = 60 * 60;
 export const MAX_STORY_REPLY_LENGTH = 500;
+/** S22b: caption and the new stickers. */
+export const MAX_STORY_CAPTION = 300;
+export const MAX_STORY_HASHTAGS = 10;
+export const MAX_HASHTAG_LENGTH = 30;
+export const MAX_COUNTDOWN_TITLE = 40;
+export const MAX_COUNTDOWN_DAYS = 365;
+export const MAX_LINK_LABEL = 30;
+export const MAX_LOCATION_NAME = 60;
+export const MIN_QUIZ_OPTIONS = 2;
+export const MAX_QUIZ_OPTIONS = 4;
+export const MAX_SLIDER_QUESTION = 80;
+/** S22g: text fonts and animations (the app maps each font to a system font of the device). */
+export const STORY_TEXT_FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'] as const;
+export const STORY_TEXT_ANIMATIONS = ['none', 'typewriter', 'pop', 'fade', 'pulse', 'wobble', 'float'] as const;
+/** S22g: photo stickers on video stories (each its own checked image upload). */
+export const MAX_STORY_PHOTOS = 5;
+export const STORY_PHOTO_SHAPES = ['rounded', 'circle', 'frame', 'heart'] as const;
+/** S22h: shapes as layers (filled or as an outline). */
+export const STORY_SHAPES = ['square', 'circle', 'heart', 'star', 'arrow', 'line'] as const;
 
 /** Quick reactions offered in the viewer; a reply with exactly one of these reads as a reaction. */
 export const STORY_REACTIONS = ['😂', '😮', '😍', '😢', '👏', '🔥', '🎉', '💯'] as const;
@@ -46,9 +66,11 @@ export const textOverlaySchema = z.object({
   text: z.string().trim().min(1).max(150),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#FFFFFF'),
   background: z.enum(['none', 'solid', 'soft']).default('none'),
-  font: z.enum(['classic', 'bold', 'serif', 'mono']).default('classic'),
+  font: z.enum(STORY_TEXT_FONTS).default('classic'),
   /** S17b; older stories have none (= center). */
   align: z.enum(['left', 'center', 'right']).optional(),
+  /** S22g; older stories and apps have none (= still text). */
+  animation: z.enum(STORY_TEXT_ANIMATIONS).optional(),
   ...common,
 }).strict();
 
@@ -90,6 +112,95 @@ export const questionOverlaySchema = z.object({
 }).strict();
 
 /**
+ * S22b: caption at the bottom of the story ("Bildunterschrift"). No position: the app always draws
+ * it at the bottom. Checked like every other text.
+ */
+export const captionOverlaySchema = z.object({
+  type: z.literal('caption'),
+  text: z.string().trim().min(1).max(MAX_STORY_CAPTION),
+}).strict();
+
+/** S22b: #hashtag sticker (letters, digits, underscore). */
+export const hashtagOverlaySchema = z.object({
+  type: z.literal('hashtag'),
+  tag: z.string().trim().regex(new RegExp(`^[\\p{L}\\p{N}_]{1,${MAX_HASHTAG_LENGTH}}$`, 'u')),
+  ...common,
+}).strict();
+
+/** S22b: countdown to a moment up to a year ahead (checked against the server clock on create). */
+export const countdownOverlaySchema = z.object({
+  type: z.literal('countdown'),
+  title: z.string().trim().min(1).max(MAX_COUNTDOWN_TITLE),
+  ends_at: z.string().datetime({ offset: true }),
+  ...common,
+}).strict();
+
+/** S22b: link sticker. The URL is normalised and checked (https, public host, no short links). */
+export const linkOverlaySchema = z.object({
+  type: z.literal('link'),
+  url: z.string().trim().min(1).max(MAX_LINK_URL).transform((value, ctx) => {
+    const check = checkStoryLink(value);
+    if (!check.ok) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: check.reason });
+      return z.NEVER;
+    }
+    return check.url;
+  }),
+  label: z.string().trim().max(MAX_LINK_LABEL).default(''),
+  ...common,
+}).strict();
+
+/** S22b: place name and town. No coordinates are stored. */
+export const locationOverlaySchema = z.object({
+  type: z.literal('location'),
+  name: z.string().trim().min(1).max(MAX_LOCATION_NAME),
+  locality: z.string().trim().max(MAX_LOCATION_NAME).default(''),
+  ...common,
+}).strict();
+
+/** S22b: quiz with one right answer. Viewers only learn it after they answered. */
+export const quizOverlaySchema = z.object({
+  type: z.literal('quiz'),
+  question: z.string().trim().max(MAX_POLL_QUESTION).default(''),
+  options: z.array(z.string().trim().min(1).max(MAX_POLL_OPTION)).min(MIN_QUIZ_OPTIONS).max(MAX_QUIZ_OPTIONS),
+  correct: z.number().int().min(0).max(MAX_QUIZ_OPTIONS - 1),
+  ...common,
+}).strict().refine((quiz) => quiz.correct < quiz.options.length, { message: 'The right answer does not exist.', path: ['correct'] });
+
+/** S22b: emoji slider (0-100); the author sees the average and every answer. */
+export const sliderOverlaySchema = z.object({
+  type: z.literal('slider'),
+  question: z.string().trim().max(MAX_SLIDER_QUESTION).default(''),
+  emoji: z.string().trim().min(1).max(16),
+  ...common,
+}).strict();
+
+/**
+ * S22g: photo sticker. `upload_id` names an own, unused image upload (purpose story); the server
+ * checks it when the story is created. Viewers get a signed `url` instead of the upload id.
+ */
+export const photoOverlaySchema = z.object({
+  type: z.literal('photo'),
+  upload_id: uuidSchema,
+  shape: z.enum(STORY_PHOTO_SHAPES).default('rounded'),
+  /** Width / height of the photo (rounded and frame keep it; circle and heart are square). */
+  ratio: z.number().finite().min(0.5).max(2).default(1),
+  ...common,
+}).strict();
+
+/** S22h: a shape (square, circle, heart, star, arrow, line), moved, scaled and rotated like any layer. */
+export const shapeOverlaySchema = z.object({
+  type: z.literal('shape'),
+  shape: z.enum(STORY_SHAPES),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#FFFFFF'),
+  style: z.enum(['fill', 'outline']).default('fill'),
+  ...common,
+}).strict();
+
+/** What a viewer gets for a photo sticker: a signed link instead of the upload id. */
+export type PhotoOverlayView = Omit<z.infer<typeof photoOverlaySchema>, 'upload_id'> & { url: string };
+
+/**
  * S17b-2: freehand drawing over the whole story. Points are flat [x, y, x, y, …] pairs relative
  * to the story box (0..1); width is relative to the box width.
  */
@@ -106,7 +217,8 @@ export const drawingOverlaySchema = z.object({
     .refine((strokes) => strokes.reduce((sum, stroke) => sum + stroke.points.length / 2, 0) <= MAX_DRAWING_POINTS, `At most ${MAX_DRAWING_POINTS} points per drawing.`),
 }).strict();
 
-export const overlaySchema = z.discriminatedUnion('type', [
+// z.discriminatedUnion cannot hold refined objects (quiz), so the type is checked by z.union.
+export const overlaySchema = z.union([
   textOverlaySchema,
   emojiOverlaySchema,
   timeOverlaySchema,
@@ -114,9 +226,23 @@ export const overlaySchema = z.discriminatedUnion('type', [
   pollOverlaySchema,
   questionOverlaySchema,
   drawingOverlaySchema,
+  captionOverlaySchema,
+  hashtagOverlaySchema,
+  countdownOverlaySchema,
+  linkOverlaySchema,
+  locationOverlaySchema,
+  quizOverlaySchema,
+  sliderOverlaySchema,
+  photoOverlaySchema,
+  shapeOverlaySchema,
 ]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
 export type PollOverlay = z.infer<typeof pollOverlaySchema>;
+export type QuizOverlay = z.infer<typeof quizOverlaySchema>;
+export type SliderOverlay = z.infer<typeof sliderOverlaySchema>;
+export type PhotoOverlay = z.infer<typeof photoOverlaySchema>;
+/** S22b: stickers people answer with a number (quiz: option index, slider: 0-100). */
+export type ResponseSticker = 'quiz' | 'slider';
 
 /** At most one poll and one question; each person mentioned once, at most 10. */
 export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCtx) {
@@ -124,6 +250,21 @@ export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCt
   if (count('poll') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one poll per story.', path: ['overlays'] });
   if (count('question') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one question per story.', path: ['overlays'] });
   if (count('drawing') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one drawing per story.', path: ['overlays'] });
+  // S22b
+  for (const type of ['caption', 'countdown', 'link', 'location', 'quiz', 'slider'] as const) {
+    if (count(type) > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most one ${type} per story.`, path: ['overlays'] });
+  }
+  if (count('hashtag') > MAX_STORY_HASHTAGS) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_HASHTAGS} hashtags per story.`, path: ['overlays'] });
+  }
+  // S22g
+  const photos = overlays.flatMap((overlay) => (overlay.type === 'photo' ? [overlay.upload_id] : []));
+  if (photos.length > MAX_STORY_PHOTOS) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_PHOTOS} photo stickers per story.`, path: ['overlays'] });
+  }
+  if (new Set(photos).size !== photos.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Each photo can be used once.', path: ['overlays'] });
+  }
   const mentions = overlays.flatMap((overlay) => (overlay.type === 'mention' ? [overlay.user_id] : []));
   if (mentions.length > MAX_STORY_MENTIONS) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most ${MAX_STORY_MENTIONS} mentions per story.`, path: ['overlays'] });
@@ -142,9 +283,23 @@ export const createStorySchema = z.object({
   upload_id: uuidSchema,
   overlays: z.array(overlaySchema).max(MAX_STORY_OVERLAYS).default([]),
   audience: z.enum(STORY_AUDIENCES).default('everyone'),
-}).strict().superRefine((value, ctx) => checkStickerLimits(value.overlays, ctx));
+}).strict().superRefine((value, ctx) => {
+  checkStickerLimits(value.overlays, ctx);
+  if (value.overlays.some((overlay) => overlay.type === 'photo' && overlay.upload_id === value.upload_id)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'The story media cannot be a photo sticker.', path: ['overlays'] });
+  }
+});
+
+/** S22g: the upload ids of the photo stickers of a story, in layer order. */
+export function photoUploadIds(overlays: StoryOverlay[] | null | undefined): string[] {
+  return (overlays ?? []).flatMap((overlay) => (overlay.type === 'photo' ? [overlay.upload_id] : []));
+}
 
 export const pollVoteSchema = z.object({ option: z.number().int().min(0).max(MAX_POLL_OPTIONS - 1) }).strict();
+/** S22b */
+export const quizAnswerSchema = z.object({ option: z.number().int().min(0).max(MAX_QUIZ_OPTIONS - 1) }).strict();
+export const sliderVoteSchema = z.object({ value: z.number().int().min(0).max(100) }).strict();
+export const responsesQuerySchema = z.object({ sticker: z.enum(['quiz', 'slider']), cursor: z.string().max(200).optional() }).strict();
 export const questionAnswerSchema = z.object({ body: z.string().trim().min(1).max(MAX_ANSWER_LENGTH) }).strict();
 export const answerParamsSchema = z.object({ id: uuidSchema, answerId: uuidSchema }).strict();
 
@@ -187,7 +342,8 @@ export type Story = {
   id: string;
   author: StoryAuthor;
   media: StoryMedia;
-  overlays: StoryOverlay[];
+  /** S22g: photo layers carry `url` instead of `upload_id`. */
+  overlays: Array<Exclude<StoryOverlay, PhotoOverlay> | PhotoOverlayView>;
   /** Only the author ever sees anything but "published". */
   status: StoryStatus;
   created_at: string;
@@ -208,7 +364,16 @@ export type Story = {
   poll: { my_vote: number | null; results: { counts: number[]; total: number } | null } | null;
   /** S17b: set when the story has a question. answer_count only for the author. */
   question: { my_answer_count: number; can_answer: boolean; answer_count: number | null } | null;
+  /**
+   * S22b: set when the story has a quiz. `correct` only for the author and after answering (the
+   * quiz layer in `overlays` carries no `correct` for anybody else); counts for the author only.
+   */
+  quiz?: { my_answer: number | null; correct: number | null; results: { counts: number[]; total: number } | null } | null;
+  /** S22b: set when the story has a slider. Average after answering (author: always), count author only. */
+  slider?: { my_value: number | null; average: number | null; count: number | null } | null;
 };
+
+export type StickerResponder = { id: string; username: string; avatar_url: string | null; value: number; answered_at: string };
 
 export type PollVoter = { id: string; username: string; avatar_url: string | null; option: number; voted_at: string };
 export type QuestionAnswer = { id: string; body: string; author: StoryAuthor; created_at: string };
