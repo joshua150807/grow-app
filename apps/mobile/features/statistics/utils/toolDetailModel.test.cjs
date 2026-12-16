@@ -86,6 +86,16 @@ test('steps name the measured days and keep gaps', () => {
   assert.equal(metric(empty, 'Schritte gesamt').value, null);
 });
 
+test('steps on a single day show only the step count', () => {
+  const day = { period: 'day', isCurrent: true };
+  const model = buildToolDetail('steps', { total: 50, average: 50, days_with_data: 1, best_day: { date: '2026-12-15', steps: 50 } }, day);
+  assert.deepEqual(model.metrics, [{ label: 'Schritte', value: '50' }]);
+  assert.deepEqual(model.notices, []);
+  assert.equal(model.chart, null);
+  const empty = buildToolDetail('steps', { total: 0, average: null, days_with_data: 0, best_day: null }, day);
+  assert.equal(metric(empty, 'Schritte').value, null);
+});
+
 test('leitfragen show progress per life area, the next open area and old answers separately', () => {
   const [firstArea, secondArea] = leitfragenAreas.LEITFRAGEN_AREAS;
   const total = leitfragenAreas.LEITFRAGEN_AREAS.reduce((sum, area) => sum + area.questions.length, 0);
