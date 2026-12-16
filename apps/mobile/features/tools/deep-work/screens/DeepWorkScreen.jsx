@@ -1,6 +1,5 @@
 import { BackHandler } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { Stack, useRouter, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback } from 'react';
 
 import { useDeepWorkSession } from '../hooks/useDeepWorkSession';

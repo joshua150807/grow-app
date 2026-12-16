@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   // Pictures are never cropped: the whole image is shown, the rest is filled black.
   fullImage: { backgroundColor: '#000' },
   empty: { backgroundColor: COLORS.darkCard },
-  burst: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  burst: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   tagBadge: {
     position: 'absolute', left: s(10), bottom: s(10), width: s(24), height: s(24), borderRadius: s(12),
     backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',

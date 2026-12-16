@@ -88,7 +88,7 @@ function loadCapabilities(modules) {
 
 test('S17b-2: features hide when the native modules are missing (older builds)', () => {
   const { mod: old } = loadCapabilities({
-    'react-native-svg': null, 'react-native-view-shot': null, 'expo-media-library': null, 'expo-file-system': null,
+    'react-native-svg': null, 'react-native-view-shot': null, 'expo-media-library/legacy': null, 'expo-file-system': null,
   });
   assert.equal(old.canDraw(), false);
   assert.equal(old.canSave('image'), false);
@@ -98,7 +98,7 @@ test('S17b-2: features hide when the native modules are missing (older builds)',
   const { mod } = loadCapabilities({
     'react-native-svg': { Svg: () => null },
     'react-native-view-shot': { captureRef: async () => 'file://x.jpg' },
-    'expo-media-library': { saveToLibraryAsync: async () => {} },
+    'expo-media-library/legacy': { saveToLibraryAsync: async () => {} },
     'expo-file-system': { File: class {} },
   });
   assert.equal(mod.canDraw(), true);
@@ -108,7 +108,7 @@ test('S17b-2: features hide when the native modules are missing (older builds)',
   const { mod: partial } = loadCapabilities({
     'react-native-svg': {},
     'react-native-view-shot': {},
-    'expo-media-library': { saveToLibraryAsync: async () => {} },
+    'expo-media-library/legacy': { saveToLibraryAsync: async () => {} },
     'expo-file-system': {},
   });
   assert.equal(partial.canDraw(), false);

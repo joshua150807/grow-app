@@ -18,12 +18,11 @@ import {
   Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { useFocusEffect } from "@react-navigation/native";
 
 import FeedbackHero from "../components/FeedbackHero";
 import FeedbackTypeCards from "../components/FeedbackTypeCards";

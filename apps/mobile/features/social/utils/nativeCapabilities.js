@@ -23,7 +23,9 @@ function load(name, loader) {
 /* eslint-disable global-require */
 export const loadSvg = () => load('svg', () => require('react-native-svg'));
 export const loadViewShot = () => load('viewShot', () => require('react-native-view-shot'));
-export const loadMediaLibrary = () => load('mediaLibrary', () => require('expo-media-library'));
+// SDK 56 moved saveToLibraryAsync/requestPermissionsAsync(writeOnly) to the legacy entry; the root
+// import now only offers the object API and throws for the old functions.
+export const loadMediaLibrary = () => load('mediaLibrary', () => require('expo-media-library/legacy'));
 export const loadFileSystem = () => load('fileSystem', () => require('expo-file-system'));
 export const loadCamera = () => load('camera', () => require('expo-camera'));
 export const loadLocation = () => load('location', () => require('expo-location'));

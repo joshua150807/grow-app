@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation } from 'expo-router';
 
 import FeedbackScreen from '../../../features/feedback/screens/FeedbackScreen';
 import { shouldResetProfileStackOnBlur } from '../../../features/feedback/utils/feedbackNavigation';

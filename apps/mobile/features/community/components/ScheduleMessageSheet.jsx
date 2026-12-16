@@ -160,7 +160,7 @@ export default function ScheduleMessageSheet({ visible, messagePreview, onSchedu
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     backgroundColor: COLORS.background,
     borderTopLeftRadius: s(22),

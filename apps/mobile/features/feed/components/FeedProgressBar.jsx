@@ -86,7 +86,7 @@ export default function FeedProgressBar({
   const bottomOffset = progressLineBottom - TOUCH_ZONE_BELOW_LINE;
 
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFillObject}>
+    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {isScrubbing && (
         <View
           pointerEvents="none"

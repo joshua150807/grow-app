@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
   highlights: { marginTop: sv(14) },
   followsYou: { color: PROFILE_THEME.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(8) },
   menuRoot: { flex: 1, justifyContent: 'flex-end' },
-  menuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  menuBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   menuSheet: {
     borderTopLeftRadius: s(24),
     borderTopRightRadius: s(24),

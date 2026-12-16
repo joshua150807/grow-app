@@ -473,7 +473,7 @@ test('editor uses usePreventRemove instead of a manual beforeRemove listener, an
   // listener's preventDefault() can take effect) — usePreventRemove is the react-navigation
   // primitive built specifically to avoid that race for native-stack.
   assert.match(editor, /usePreventRemove\(dirty \|\| saving \|\| finishing,/);
-  assert.match(editor, /from '@react-navigation\/native'/);
+  assert.match(editor, /from 'expo-router\/react-navigation'/);
   assert.doesNotMatch(editor, /addListener\(\s*['"]beforeRemove['"]/);
   assert.doesNotMatch(editor, /useFocusEffect/);
 
@@ -499,7 +499,7 @@ test('a target set only shows kg and Wiederholungen, with no RIR or rest-seconds
 
 test('the session screen guards every way of leaving (header back, hardware back, iOS swipe) through one usePreventRemove, with exactly the three required options and no silent or extra leave path', () => {
   const session = read('./TrainingV2SessionActiveScreen.jsx');
-  assert.match(session, /from '@react-navigation\/native'/);
+  assert.match(session, /from 'expo-router\/react-navigation'/);
   assert.match(session, /usePreventRemove\(Boolean\(draft\),/);
   // Same reasoning as the plan editor's own usePreventRemove use: a hand-rolled
   // beforeRemove/BackHandler listener races an interactive swipe-back, usePreventRemove does

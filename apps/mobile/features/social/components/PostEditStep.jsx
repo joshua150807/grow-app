@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
   emptyText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '800', marginTop: sv(8) },
   videoHint: { color: COLORS.textDim, fontSize: sf(12), textAlign: 'center', marginTop: sv(6), lineHeight: sf(17) },
   preparing: {
-    ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
+    ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
   },
   preparingText: { color: COLORS.textSecondary, fontSize: sf(13), marginTop: sv(10) },
   aspectRow: { flexDirection: 'row', justifyContent: 'center', gap: s(8), paddingTop: sv(10) },

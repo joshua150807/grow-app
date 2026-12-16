@@ -629,7 +629,7 @@ const styles = StyleSheet.create({
   },
   chipText: { color: '#F4EFF6', fontSize: sf(13), fontWeight: '600', marginLeft: s(6), letterSpacing: 0.6 },
   cardMulti: { position: 'absolute', top: s(14), right: s(14) },
-  playWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  playWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   play: {
     width: s(58),
     height: s(58),
@@ -681,7 +681,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: COLORS.darkCard2,
   },
-  storyExpired: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  storyExpired: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)' },
   // System messages
   systemRow: {
     flexDirection: 'row',

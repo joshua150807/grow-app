@@ -1,4 +1,4 @@
-import { TabActions } from '@react-navigation/native';
+import { TabActions } from 'expo-router/react-navigation';
 
 /**
  * Opening your own profile from a root-stack screen (e.g. the story viewer). router.push('/(tabs)/profile')

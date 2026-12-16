@@ -9,8 +9,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { useFocusEffect, useIsFocused } from "@react-navigation/native";
-import { router } from "expo-router";
+import { router, useFocusEffect, useIsFocused } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 
 import { COLORS } from "../../../constants/colors";
@@ -713,7 +712,7 @@ const styles = StyleSheet.create({
     zIndex: 20,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: COLORS.background,
     justifyContent: "center",
     alignItems: "center",

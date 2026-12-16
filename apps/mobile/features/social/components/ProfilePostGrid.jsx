@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   tile: { backgroundColor: COLORS.darkCard },
   image: { width: '100%', height: '100%', backgroundColor: COLORS.darkCard },
   badge: { position: 'absolute', top: s(6), right: s(6), textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
-  pending: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
+  pending: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' },
   pendingText: { color: COLORS.gold, fontSize: sf(11), fontWeight: '800', marginTop: sv(2) },
   loader: { marginVertical: sv(16) },
   moreButton: { alignItems: 'center', paddingVertical: sv(14) },
