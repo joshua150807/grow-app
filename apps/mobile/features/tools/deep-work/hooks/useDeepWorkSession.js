@@ -26,7 +26,8 @@ import {
 
 const deepWorkDoneSound = require('../../../../assets/sounds/deepwork-done.mp3');
 
-function buildDeepWorkNotificationTexts(taskName, endsAt) {
+function buildDeepWorkNotificationTexts(taskName, endsAt, totalMinutes) {
+  const totalMs = Math.max(Number(totalMinutes) || 0, 0) * 60 * 1000;
   return {
     running: {
       title: 'Deep Work läuft weiter',
@@ -35,6 +36,16 @@ function buildDeepWorkNotificationTexts(taskName, endsAt) {
     end: {
       title: 'Deep Work geschafft',
       body: 'Deine Fokus-Session ist vorbei. Öffne Grow, um sie abzuschließen.',
+    },
+    // iOS Live Activity. The bar starts at the session start (end minus the full length), so
+    // it stays right after a pause.
+    liveActivity: {
+      title: taskName || 'Deep Work',
+      subtitle: 'Deep Work läuft',
+      doneTitle: 'Deep Work geschafft',
+      doneSubtitle: 'Öffne Grow, um sie abzuschließen.',
+      symbol: 'brain.head.profile',
+      ...(totalMs > 0 ? { startedAt: endsAt - totalMs } : {}),
     },
   };
 }
@@ -84,7 +95,7 @@ export function useDeepWorkSession() {
   useBackgroundTimerNotifications(
     'deep-work',
     phase === 'running' ? endTimestamp : null,
-    (endsAt) => buildDeepWorkNotificationTexts(taskName, endsAt),
+    (endsAt) => buildDeepWorkNotificationTexts(taskName, endsAt, totalMinutes),
   );
 
   const getCurrentUserId = useCallback(async () => {

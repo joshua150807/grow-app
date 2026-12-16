@@ -281,6 +281,14 @@ export default function TrainingV2SessionActiveScreen() {
       title: 'Satzpause vorbei',
       body: nextExerciseName ? `Weiter mit ${nextExerciseName}.` : 'Alle Sätze erledigt. Schließe dein Training ab.',
     },
+    // iOS Live Activity: the countdown stays on the Lock Screen and in the Dynamic Island.
+    liveActivity: {
+      title: 'Satzpause',
+      subtitle: nextExerciseName ? `Weiter mit ${nextExerciseName}` : 'Alle Sätze erledigt',
+      doneTitle: 'Satzpause vorbei',
+      doneSubtitle: nextExerciseName ? `Weiter mit ${nextExerciseName}` : 'Schließe dein Training ab',
+      symbol: 'dumbbell.fill',
+    },
   }));
   // While this training is open, other tabs show a bar with the rest timer that leads back
   // here (e.g. watching the feed during a Satzpause). Switching tabs keeps this screen open.
