@@ -337,10 +337,10 @@ export default function TrainingV2SessionActiveScreen() {
   // in flight is instead handled inside the callback below (see `if (saving) return;`), which
   // blocks a second, concurrent leave attempt without popping a second dialog and without ever
   // letting it slip through unconfirmed.
-  usePreventRemove(Boolean(draft), ({ data }) => {
+  usePreventRemove(Boolean(draft), ({ repeat }) => {
     if (bypassLeaveGuardRef.current) {
       bypassLeaveGuardRef.current = false;
-      navigation.dispatch(data.action);
+      repeat();
       return;
     }
     if (saving) return;
@@ -356,7 +356,7 @@ export default function TrainingV2SessionActiveScreen() {
           onPress: async () => {
             const outcome = await save('incomplete');
             if (outcome.queued) showQueuedNotice();
-            if (outcome.ok) navigation.dispatch(data.action);
+            if (outcome.ok) repeat();
             else if (outcome.error) Alert.alert('Speichern nicht möglich', saveErrorMessage(outcome.error));
           },
         },
@@ -365,7 +365,7 @@ export default function TrainingV2SessionActiveScreen() {
           style: 'destructive',
           onPress: async () => {
             const outcome = await discard();
-            if (outcome.ok) navigation.dispatch(data.action);
+            if (outcome.ok) repeat();
             else if (outcome.error) Alert.alert('Verwerfen nicht möglich', saveErrorMessage(outcome.error));
           },
         },

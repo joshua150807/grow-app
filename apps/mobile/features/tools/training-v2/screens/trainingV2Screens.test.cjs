@@ -475,6 +475,10 @@ test('editor uses usePreventRemove instead of a manual beforeRemove listener, an
   assert.match(editor, /usePreventRemove\(dirty \|\| saving \|\| finishing,/);
   assert.match(editor, /from 'expo-router\/react-navigation'/);
   assert.doesNotMatch(editor, /addListener\(\s*['"]beforeRemove['"]/);
+  // expo-router 58 blocks a re-dispatch of the prevented action while the guard is armed; only
+  // repeat() lifts the guard first, so every leave path has to go through it.
+  assert.match(editor, /usePreventRemove\(dirty \|\| saving \|\| finishing, \(\{ repeat \}\) =>/);
+  assert.doesNotMatch(editor, /dispatch\(data\.action\)/);
   assert.doesNotMatch(editor, /useFocusEffect/);
 
   const route = read('../../../../app/(tabs)/tools/training-v2-plan-editor.jsx');
@@ -505,11 +509,14 @@ test('the session screen guards every way of leaving (header back, hardware back
   // beforeRemove/BackHandler listener races an interactive swipe-back, usePreventRemove does
   // not — so no manual listener may exist alongside it here either.
   assert.doesNotMatch(session, /addListener\(\s*['"]beforeRemove['"]/);
+  assert.match(session, /usePreventRemove\(Boolean\(draft\), \(\{ repeat \}\) =>/);
+  assert.doesNotMatch(session, /dispatch\(data\.action\)/);
+  assert.equal((session.match(/repeat\(\);/g) || []).length, 3);
   assert.doesNotMatch(session, /BackHandler/);
   assert.match(session, /text: 'Training fortsetzen', style: 'cancel'/);
   assert.match(session, /text: draft\?\.pendingSave \? 'Speichern erneut versuchen' : 'Unvollständig speichern'/);
   assert.match(session, /text:\s*\n?\s*'Training verwerfen'/);
-  assert.match(session, /navigation\.dispatch\(data\.action\)/);
+  assert.match(session, /if \(outcome\.ok\) repeat\(\);/);
   // No second, differently-worded discard path that could leave without going through the
   // three-option guard above (this screen used to have its own separate "Verwerfen" link).
   assert.doesNotMatch(session, /discardLink/);
@@ -539,7 +546,7 @@ test('a leave attempt while a save is already in flight is blocked silently (no 
   const session = read('./TrainingV2SessionActiveScreen.jsx');
   const guardBody = session.slice(session.indexOf('usePreventRemove(Boolean(draft),'), session.indexOf("Alert.alert(\n      'Training verlassen?'"));
   assert.match(guardBody, /if \(bypassLeaveGuardRef\.current\) \{/);
-  assert.match(guardBody, /navigation\.dispatch\(data\.action\)/);
+  assert.match(guardBody, /bypassLeaveGuardRef\.current = false;\s*repeat\(\);/);
   assert.match(guardBody, /if \(saving\) return;/);
   // The saving-check must come after the bypass check, and before Alert.alert — a concurrent
   // leave attempt during an in-flight save must never reach the dialog.
@@ -561,7 +568,7 @@ test('the guard\'s three options are wired to the correct effect: "Training verw
   const session = read('./TrainingV2SessionActiveScreen.jsx');
   const discardBlock = session.slice(session.indexOf("'Training verwerfen'"), session.indexOf("'Training verwerfen'") + 200);
   assert.match(discardBlock, /await discard\(\);/);
-  assert.match(discardBlock, /navigation\.dispatch\(data\.action\)/);
+  assert.match(discardBlock, /if \(outcome\.ok\) repeat\(\);/);
   const saveBlock = session.slice(session.indexOf("'Unvollständig speichern'"), session.indexOf("'Unvollständig speichern'") + 250);
   assert.match(saveBlock, /await save\('incomplete'\)/);
   // "Training fortsetzen" is the plain cancel entry with no onPress at all — selecting it must

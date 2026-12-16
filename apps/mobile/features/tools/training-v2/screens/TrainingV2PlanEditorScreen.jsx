@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 
 import { COLORS } from '../../../../constants/colors';
@@ -28,7 +28,6 @@ export default function TrainingV2PlanEditorScreen() {
   const planId = Array.isArray(params.planId) ? params.planId[0] : params.planId;
   const rawCategory = Array.isArray(params.category) ? params.category[0] : params.category;
   const initialCategory = TRAINING_V2_PLAN_CATEGORIES.some((item) => item.key === rawCategory) ? rawCategory : 'gym';
-  const navigation = useNavigation();
   const [finishing, setFinishing] = useState(false);
   const finishingRef = useRef(false);
   const allowLeaveRef = useRef(false);
@@ -68,10 +67,12 @@ export default function TrainingV2PlanEditorScreen() {
   // A hand-rolled navigation-event subscription only learns about the removal after the JS
   // bridge round-trip, which is too late for a gesture-driven pop and is exactly what caused
   // screens to disappear natively while still being tracked in JS navigation state.
-  usePreventRemove(dirty || saving || finishing, ({ data }) => {
+  // Leaving goes through `repeat()`: since expo-router 58 it lifts the guard before re-dispatching
+  // the blocked action; dispatching that action directly would be blocked again.
+  usePreventRemove(dirty || saving || finishing, ({ repeat }) => {
     if (allowLeaveRef.current) {
       allowLeaveRef.current = false;
-      navigation.dispatch(data.action);
+      repeat();
       return;
     }
     if (saving || finishingRef.current) return;
@@ -94,7 +95,7 @@ export default function TrainingV2PlanEditorScreen() {
               if (!mountedRef.current) return;
               dispatch({ type: 'HYDRATE', state: initialState });
               allowLeaveRef.current = true;
-              navigation.dispatch(data.action);
+              repeat();
             } catch (error) {
               Alert.alert('Verwerfen nicht möglich', error.message ?? 'Der Entwurf konnte nicht entfernt werden. Bitte versuche es erneut.');
             } finally {
