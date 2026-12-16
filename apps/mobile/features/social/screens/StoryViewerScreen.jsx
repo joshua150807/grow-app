@@ -19,6 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useNavigation } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 
 import { COLORS } from '../../../constants/colors';
@@ -60,6 +61,7 @@ import {
 import { mapsUrl } from '../utils/places';
 import { getStoryQueue, neighborUser, swipeAxis, swipeResult } from '../utils/storyQueue';
 import { viewersParams } from '../utils/storyViewersTabs';
+import { openOwnProfileFromStack } from '../utils/ownProfileNavigation';
 
 /**
  * Story viewer (S10, S13): a user's active stories (`userId`) or a highlight (`highlightId`).
@@ -72,6 +74,8 @@ import { viewersParams } from '../utils/storyViewersTabs';
  */
 export default function StoryViewerScreen() {
   const params = useLocalSearchParams();
+  const navigation = useNavigation();
+  const openOwnProfile = () => openOwnProfileFromStack(navigation, () => router.push('/(tabs)/profile'));
   const routeUserId = typeof params.userId === 'string' ? params.userId : null;
   const highlightId = typeof params.highlightId === 'string' ? params.highlightId : null;
   const queueToken = typeof params.queue === 'string' ? params.queue : null;
@@ -612,7 +616,7 @@ export default function StoryViewerScreen() {
               <View style={styles.authorRow}>
                 <Pressable
                   style={styles.author}
-                  onPress={() => router.push(story.isOwn ? '/(tabs)/profile' : `/user/${story.author.id}`)}
+                  onPress={() => (story.isOwn ? openOwnProfile() : router.push(`/user/${story.author.id}`))}
                   accessibilityRole="button"
                 >
                   <UserAvatar uri={story.author.avatarUrl} username={story.author.username} size={s(32)} />
