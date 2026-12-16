@@ -58,11 +58,22 @@ export default function SwipeableChatRow({ actions = [], enabled = true, openId,
     });
   }, [rowId, translateX, width]);
 
+  // The actions sit behind the row. The row card is see-through while pressed, so without this
+  // they shimmered through on every tap; now they only appear as far as the row is swiped open.
+  const actionsOpacity = useMemo(() => translateX.interpolate({
+    inputRange: [-s(24), 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  }), [translateX]);
+
   if (!enabled || actions.length === 0) return children;
 
   return (
     <View style={styles.wrap}>
-      <View style={[styles.actions, { width }]}>
+      <Animated.View
+        style={[styles.actions, { width, opacity: actionsOpacity }]}
+        pointerEvents={open ? 'auto' : 'none'}
+      >
         {actions.map((action) => (
           <Pressable
             key={action.key}
@@ -78,7 +89,7 @@ export default function SwipeableChatRow({ actions = [], enabled = true, openId,
             <Text style={[styles.label, action.tone === 'gold' && styles.labelDark]} numberOfLines={1}>{action.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </Animated.View>
       <Animated.View style={{ transform: [{ translateX }] }} {...responder.panHandlers}>
         {children}
         {open ? (
