@@ -19,6 +19,7 @@ function loadVideoUpload({ poster = null } = {}) {
       MediaUploadError: class MediaUploadError extends Error { constructor(code, message) { super(message); this.code = code; } },
       uploadImage: async () => ({ id: 'img' }),
     },
+    './nativeFileUpload': { createNativeFileUploader: () => null },
     './postApi': { createMediaUpload: async () => null, completeMediaUpload: async () => null },
   });
   return { module, calls, poster };
@@ -50,7 +51,7 @@ test('normalizes stories, overlays and video posters', () => {
   assert.equal(story.status, 'pending_review');
   assert.equal(story.viewCount, 4);
   assert.equal(story.overlays.length, 2);
-  assert.deepEqual(story.overlays[0], { type: 'text', text: 'Hi', color: '#FFFFFF', background: 'none', font: 'serif', align: 'center', x: 1, y: 0, scale: 1, rotation: 0 });
+  assert.deepEqual(story.overlays[0], { type: 'text', text: 'Hi', color: '#FFFFFF', background: 'none', font: 'serif', align: 'center', animation: 'none', x: 1, y: 0, scale: 1, rotation: 0 });
   assert.equal(stories.normalizeStoryData({ ...rawStory, view_count: null }).viewCount, null);
   assert.equal(stories.normalizeStoryData({ id: 'x' }), null);
   assert.throws(() => stories.normalizeStory({}));
@@ -197,7 +198,7 @@ test('activity list (S14): normalizes, words and the unseen dot', () => {
 // S19: profile picture preview
 const avatarPreview = loadModule(path.resolve(__dirname, './utils/avatarPreview.js'));
 
-test('avatar preview opens only for real pictures and closes on release', () => {
+test('avatar preview opens only for real pictures and stays open after release until closed', () => {
   const seen = [];
   const unsubscribe = avatarPreview.subscribeAvatarPreview((value) => seen.push(value));
   assert.equal(avatarPreview.showAvatarPreview({ uri: null, username: 'a' }), false);
@@ -208,9 +209,11 @@ test('avatar preview opens only for real pictures and closes on release', () => 
   assert.equal(props.delayLongPress, avatarPreview.AVATAR_PREVIEW_DELAY_MS);
   props.onLongPress();
   assert.deepEqual(avatarPreview.getAvatarPreview(), { uri: 'https://cdn/a.jpg', username: 'alpha' });
-  props.onPressOut();
+  // Lifting the finger keeps the zoomable viewer open; it closes via hideAvatarPreview.
+  assert.equal(props.onPressOut, undefined);
+  avatarPreview.hideAvatarPreview();
   assert.equal(avatarPreview.getAvatarPreview(), null);
-  props.onPressOut();
+  avatarPreview.hideAvatarPreview();
   assert.equal(seen.length, 2);
   unsubscribe();
 });
@@ -474,4 +477,166 @@ test('S17b: viewers tabs, sticker API calls, activity texts', async () => {
     { type: 'story_answer', created_at: 't', actor: { id: 'b' }, story_id: 's1', comment_id: 'q', comment: 'Beine' },
   ] });
   assert.deepEqual(page.items.map((item) => activity.activityText(item)), ['hat dich in einer Story erwähnt.', 'hat auf deine Frage geantwortet: „Beine“']);
+});
+
+test('S22a editor: text size, centre snapping and the bin', () => {
+  const text = state.createTextOverlay('Hallo', { scale: 2 });
+  assert.equal(text.scale, 2);
+  assert.equal(state.createTextOverlay('Hallo', { scale: 99 }).scale, 4);
+  assert.equal(state.createTextOverlay('Hallo').scale, 1);
+
+  assert.equal(state.snapToCenter(0.51), 0.5);
+  assert.equal(state.snapToCenter(0.48), 0.5);
+  assert.equal(state.snapToCenter(0.4), 0.4);
+  assert.equal(state.snapToCenter(2), 1);
+  const drag = state.snapDrag({ x: 0.505, y: 0.3 });
+  assert.deepEqual(drag.patch, { x: 0.5, y: 0.3 });
+  assert.deepEqual(drag.snapped, { x: true, y: false });
+  assert.deepEqual(state.snapDrag({ scale: 2 }).patch, { scale: 2 });
+
+  assert.equal(state.sliderToTextScale(0), state.MIN_TEXT_SCALE);
+  assert.equal(state.sliderToTextScale(1), state.MAX_TEXT_SCALE);
+  assert.equal(state.sliderToTextScale(-5), state.MIN_TEXT_SCALE);
+  assert.equal(state.sliderToTextScale(state.textScaleToSlider(1.5)), 1.5);
+  assert.equal(state.textScaleToSlider(Number.NaN), state.textScaleToSlider(1));
+
+  assert.equal(state.isOverBin({ x: 0.5, y: 0.95 }), true);
+  assert.equal(state.isOverBin({ x: 0.1, y: 0.95 }), false, 'bottom corners stay');
+  assert.equal(state.isOverBin({ x: 0.5, y: 0.8 }), false);
+  assert.equal(state.isOverBin(null), false);
+
+  // Every emoji fits the API limit (16 characters) and none appears twice.
+  assert.ok(state.STORY_EMOJIS.every((emoji) => emoji.length <= 16));
+  assert.equal(new Set(state.STORY_EMOJIS).size, state.STORY_EMOJIS.length);
+});
+
+test('S22c: caption and new stickers come from the API and go back to it', () => {
+  const at = { x: 0.4, y: 0.6, scale: 1, rotation: 0 };
+  const story = stories.normalizeStoryData({
+    ...rawStory,
+    overlays: [
+      { type: 'caption', text: 'Neuer PR' },
+      { type: 'hashtag', tag: 'Beintag', ...at },
+      { type: 'countdown', title: 'Wettkampf', ends_at: '2027-01-01T10:00:00Z', ...at },
+      { type: 'countdown', title: 'kaputt', ends_at: 'morgen', ...at },
+      { type: 'link', url: 'https://example.com/plan', label: 'Plan', ...at },
+      { type: 'link', url: 'javascript:alert(1)', ...at },
+      { type: 'location', name: 'Park', locality: 'Köln', ...at },
+      { type: 'quiz', question: 'Q', options: ['A', 'B', 'C'], ...at },
+      { type: 'slider', question: 'Wie hart?', emoji: '🔥', ...at },
+    ],
+    quiz: { my_answer: null, correct: null, results: null },
+    slider: { my_value: 80, average: 64.4, count: null },
+  });
+  assert.deepEqual(story.overlays.map((layer) => layer.type), ['caption', 'hashtag', 'countdown', 'link', 'location', 'quiz', 'slider']);
+  assert.equal(story.overlays.find((layer) => layer.type === 'quiz').correct, null, 'viewers get no answer before answering');
+  assert.equal(story.overlays.find((layer) => layer.type === 'countdown').endsAt, '2027-01-01T10:00:00Z');
+  assert.deepEqual(story.quiz, { myAnswer: null, correct: null, results: null });
+  assert.deepEqual(story.slider, { myValue: 80, average: 64, count: null });
+  assert.equal(stories.normalizeStoryData(rawStory).quiz, null, 'older APIs: no quiz state');
+
+  assert.deepEqual(stories.normalizeQuizAnswer({ my_answer: 1, correct: 2 }), { myAnswer: 1, correct: 2 });
+  assert.throws(() => stories.normalizeQuizAnswer({}));
+  assert.deepEqual(stories.normalizeSliderVote({ my_value: 30, average: 50 }), { myValue: 30, average: 50 });
+  assert.deepEqual(stories.normalizeResponders({ responders: [{ id: 'u', username: 'a', value: 2 }, { id: 'x' }], next_cursor: null }).responders.map((item) => item.value), [2]);
+});
+
+test('S22c: editor helpers for links, hashtags, countdowns and quizzes', () => {
+  assert.deepEqual(state.checkLink('Example.com/plan#oben'), { url: 'https://example.com/plan', host: 'example.com' });
+  assert.equal(state.checkLink('https://www.grow.app').host, 'www.grow.app');
+  for (const bad of ['', 'http://example.com', 'javascript:alert(1)', 'https://user@example.com', 'https://10.0.0.1', 'https://intranet', 'https://bit.ly/x', 'https://example.com:8080', 'https://my.local']) {
+    assert.ok(state.checkLink(bad).problem, bad);
+  }
+  assert.equal(state.linkHost('https://www.example.com/x'), 'example.com');
+  assert.equal(state.linkHost('javascript:x'), '');
+
+  assert.equal(state.cleanHashtag('#Bein tag'), 'Bein_tag');
+  assert.equal(state.cleanHashtag('Größe'), 'Größe');
+  assert.equal(state.cleanHashtag('a-b'), null);
+  assert.equal(state.cleanHashtag('x'.repeat(31)), null);
+
+  const now = Date.parse('2026-12-10T10:00:00Z');
+  assert.ok(state.countdownProblem('2026-12-10T09:00:00Z', now));
+  assert.ok(state.countdownProblem('2028-01-01T00:00:00Z', now));
+  assert.equal(state.countdownProblem('2026-12-12T10:00:00Z', now), null);
+  assert.deepEqual(state.countdownParts('2026-12-12T13:05:00Z', now), { days: 2, hours: 3, minutes: 5 });
+  assert.equal(state.countdownParts('2026-12-10T09:00:00Z', now), null);
+
+  const quiz = state.createQuizOverlay('Q', ['', 'Drei', 'Vier', ''], 2);
+  assert.deepEqual([quiz.options, quiz.correct], [['Drei', 'Vier'], 1], 'the right answer follows when empty ones are dropped');
+  assert.equal(state.createQuizOverlay('Q', ['A', ''], 0), null);
+  assert.equal(state.createQuizOverlay('Q', ['A', 'B', ''], 2), null, 'the right answer must not be empty');
+
+  const list = [state.createLinkOverlay('example.com')];
+  assert.match(state.stickerProblem(list, 'link'), /Link/);
+  assert.equal(state.stickerProblem(list, 'hashtag'), null);
+  assert.match(state.stickerProblem(Array.from({ length: 10 }, () => state.createHashtagOverlay('gym')), 'hashtag'), /Hashtags/);
+
+  const api = state.toApiOverlays([
+    { id: 'c', type: 'caption', text: '  Hallo  ' },
+    state.createHashtagOverlay('#gym'),
+    state.createCountdownOverlay('Wettkampf', new Date(Date.now() + 86_400_000)),
+    state.createLinkOverlay('example.com', 'Plan'),
+    state.createLocationOverlay('Park', 'Köln'),
+    quiz,
+    state.createSliderOverlay('Wie hart?', '🔥'),
+  ]);
+  assert.deepEqual(api.map((layer) => layer.type), ['caption', 'hashtag', 'countdown', 'link', 'location', 'quiz', 'slider']);
+  assert.deepEqual(api[0], { type: 'caption', text: 'Hallo' });
+  assert.equal(api[1].tag, 'gym');
+  assert.ok(api[2].ends_at && !('endsAt' in api[2]));
+  assert.equal(api[5].correct, 1);
+});
+
+test('S22c: quiz and slider tabs for the author', () => {
+  const tabs = loadModule(path.resolve(__dirname, './utils/storyViewersTabs.js'));
+  assert.deepEqual(tabs.viewerTabs({ hasQuiz: true, hasSlider: true }), ['viewers', 'quiz', 'slider']);
+  const params = tabs.viewersParams({ id: 's1', overlays: [{ type: 'quiz', options: ['A', 'B'], correct: 1 }, { type: 'slider', emoji: '🔥' }] }, 'quiz');
+  assert.deepEqual(params, { storyId: 's1', quiz: '{"options":["A","B"],"correct":1}', slider: '🔥', tab: 'quiz' });
+  assert.deepEqual(tabs.parseQuizParam(params.quiz), { options: ['A', 'B'], correct: 1 });
+  assert.equal(tabs.parseQuizParam('kaputt'), null);
+  assert.equal(tabs.parseQuizParam('{"options":["A"]}'), null);
+});
+
+// TestFlight 1.0.11 (52) crashed while posting: videos now stream from disk via a native uploader
+// instead of a JS Blob through React Native's legacy networking module.
+test('video upload uses the native file uploader when the build has one', async () => {
+  const { module } = loadVideoUpload();
+  const calls = [];
+  let read = false;
+  let fetched = false;
+  const upload = await module.uploadVideo({ uri: 'file:///v.mov', type: 'video', duration: 5000 }, {
+    purpose: 'story',
+    makePoster: async () => null,
+    read: async () => { read = true; return { size: 1 }; },
+    fetchImpl: async () => { fetched = true; return { ok: true }; },
+    fileUploader: {
+      size: async (uri) => { calls.push(['size', uri]); return 4321; },
+      put: async (url, uri, headers) => { calls.push(['put', url, uri, headers]); return { ok: true, status: 200 }; },
+    },
+    api: {
+      createMediaUpload: async (input) => { calls.push(['grant', input.byteSize]); return { upload: { id: 'v' }, uploadUrl: 'https://r2/put', uploadHeaders: { 'Content-Type': 'video/quicktime' } }; },
+      completeMediaUpload: async (id) => ({ id, moderationStatus: 'pending_review' }),
+    },
+  });
+  assert.equal(upload.id, 'v');
+  assert.equal(read, false);
+  assert.equal(fetched, false);
+  assert.deepEqual(calls, [
+    ['size', 'file:///v.mov'],
+    ['grant', 4321],
+    ['put', 'https://r2/put', 'file:///v.mov', { 'Content-Type': 'video/quicktime' }],
+  ]);
+
+  await assert.rejects(module.uploadVideo({ uri: 'file:///v.mov', type: 'video' }, {
+    makePoster: async () => null,
+    fileUploader: { size: async () => 10, put: async () => ({ ok: false, status: 403 }) },
+    api: { createMediaUpload: async () => ({ upload: { id: 'v' }, uploadUrl: 'https://x', uploadHeaders: {} }), completeMediaUpload: async () => null },
+  }), { code: 'MEDIA_UPLOAD_FAILED' });
+  await assert.rejects(module.uploadVideo({ uri: 'file:///v.mov', type: 'video' }, {
+    makePoster: async () => null,
+    fileUploader: { size: async () => NaN, put: async () => ({ ok: true }) },
+    api: { createMediaUpload: async () => null, completeMediaUpload: async () => null },
+  }), { code: 'MEDIA_INVALID' });
+  assert.equal(module.createNativeFileUploader(), null);
 });

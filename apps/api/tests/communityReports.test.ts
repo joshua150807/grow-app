@@ -214,6 +214,24 @@ describe('social content reports (S7)', () => {
     await server.close();
   });
 
+  it('reports notes through the social targets (B7)', async () => {
+    const repo = repository();
+    const targets = socialTargets({ resolve: vi.fn(async () => ({ target_user_id: authorId, snapshot: { note_body: 'Abendrunde?' } })) });
+    const server = socialApp(repo, targets);
+    const response = await server.inject({
+      method: 'POST', url: '/v1/reports', headers: auth('user'),
+      payload: { target_type: 'note', target_id: postId, reason: 'harassment' },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(targets.resolve).toHaveBeenCalledWith(user.id, 'note', postId);
+    expect(repo.createSocialReport).toHaveBeenCalledWith(
+      user.id,
+      { target_type: 'note', target_id: postId, reason: 'harassment' },
+      { target_user_id: authorId, snapshot: { note_body: 'Abendrunde?' } },
+    );
+    await server.close();
+  });
+
   it('answers 404 for content the reporter may not see, and without social targets', async () => {
     for (const targets of [socialTargets({ resolve: vi.fn(async () => null) }), null]) {
       const repo = repository();
@@ -259,6 +277,64 @@ describe('social content reports (S7)', () => {
     expect(response.statusCode).toBe(400);
     expect(targets.remove).not.toHaveBeenCalled();
     expect(repo.reviewReport).not.toHaveBeenCalled();
+    await server.close();
+  });
+});
+
+describe('B4: reported photo messages', () => {
+  const photoRow = { ...reportRow, snapshot: { body: null, image_upload_ids: ['u1', 'u2'] } };
+
+  it('shows previews of the reported photos and releases them after the decision', async () => {
+    const previews = vi.fn(async (ids: string[]) => ids.map((id) => `https://r2/${id}`));
+    const release = vi.fn(async () => undefined);
+    const repo = repository({
+      listReports: vi.fn(async () => [photoRow]),
+      getReport: vi.fn(async () => ({ ...photoRow, status: 'actioned' as const })),
+    });
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repo, async (id) => roles[id] ?? null, null, previews, release),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(previews).toHaveBeenCalledWith(['u1', 'u2']);
+    expect(list.json().reports[0].preview_urls).toEqual(['https://r2/u1', 'https://r2/u2']);
+
+    const review = await server.inject({ method: 'PATCH', url: `/v1/admin/reports/${reportId}`, headers: auth('ceo'), payload: { status: 'dismissed' } });
+    expect(review.statusCode).toBe(200);
+    expect(release).toHaveBeenCalledWith(reportRow.target_id);
+    await server.close();
+  });
+
+  it('lists text message reports without previews', async () => {
+    const previews = vi.fn(async () => ['x']);
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repository(), async (id) => roles[id] ?? null, null, previews),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(list.json().reports[0].preview_urls).toEqual([]);
+    expect(previews).not.toHaveBeenCalled();
+    await server.close();
+  });
+});
+
+describe('B6: reported GIF messages', () => {
+  it('shows the GIPHY link as preview and ignores foreign links', async () => {
+    const gifRow = { ...reportRow, snapshot: { body: 'GIF', gif_url: 'https://media2.giphy.com/media/abc/200w.gif' } };
+    const evilRow = { ...reportRow, id: '99999999-9999-4999-8999-999999999999', snapshot: { body: 'GIF', gif_url: 'https://evil.test/x.gif' } };
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repository({ listReports: vi.fn(async () => [gifRow, evilRow]) }), async (id) => roles[id] ?? null, null, vi.fn(async () => [])),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(list.json().reports[0].preview_urls).toEqual(['https://media2.giphy.com/media/abc/200w.gif']);
+    expect(list.json().reports[1].preview_urls).toEqual([]);
     await server.close();
   });
 });

@@ -49,12 +49,13 @@ export function getSocialSettings() {
   return requestApiV1('/v1/social/me/settings', {}, normalizeSocialSettings);
 }
 
-/** Sends only what changes: `isPrivate` and/or `storyReplies` (S18b). */
-export function updateSocialSettings({ isPrivate, storyReplies, tagPermission } = {}) {
+/** Sends only what changes: `isPrivate`, `storyReplies` (S18b), `tagPermission` (S20), `showcaseVisibility`. */
+export function updateSocialSettings({ isPrivate, storyReplies, tagPermission, showcaseVisibility } = {}) {
   const body = {
     ...(isPrivate !== undefined ? { is_private: Boolean(isPrivate) } : {}),
     ...(storyReplies !== undefined ? { story_replies: storyReplies } : {}),
     ...(tagPermission !== undefined ? { tag_permission: tagPermission } : {}),
+    ...(showcaseVisibility !== undefined ? { showcase_visibility: showcaseVisibility } : {}),
   };
   return requestApiV1('/v1/social/me/settings', { method: 'PATCH', body }, normalizeSocialSettings);
 }

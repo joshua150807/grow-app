@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -8,27 +8,61 @@ import ToolStateCard from '../../../components/ui/ToolStateCard';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import CommunityTopBar from '../components/CommunityTopBar';
 import ErrorBanner from '../components/ErrorBanner';
 import PillButton from '../components/PillButton';
 import ReportSheet from '../components/ReportSheet';
-import UserAvatar from '../components/UserAvatar';
 import { useMountedRef } from '../hooks/useMountedRef';
 import { useRelationshipActions } from '../hooks/useRelationshipActions';
 import { getCommunityUser } from '../services/communityApi';
 import { openDirectConversation } from '../services/conversationApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
+import { formatMutualPreview } from '../utils/peopleSuggestions';
 import { applyRelationshipResult, getRelationshipAction } from '../utils/relationshipActions';
 import { communityStyles } from '../styles/communityStyles';
 import ProfileHighlights from '../../social/components/ProfileHighlights';
 import ProfilePostGrid from '../../social/components/ProfilePostGrid';
-import StoryRing from '../../social/components/StoryRing';
+import ProfileActionBar, { ACTION_BAR_HEIGHT, ProfileActionButton } from '../../social/components/profile/ProfileActionBar';
+import ProfileHero, { HeroAvatar } from '../../social/components/profile/ProfileHero';
+import ProfileTopBar, { TopIcon } from '../../social/components/profile/ProfileTopBar';
+import ShowcaseCards from '../../social/components/profile/ShowcaseCards';
+import ShowcaseSheet from '../../social/components/profile/ShowcaseSheet';
+import { PROFILE_THEME } from '../../social/components/profile/profileTheme';
 import { useProfileStories } from '../../social/hooks/useProfileStories';
-import SocialProfileHeader from '../../social/components/SocialProfileHeader';
+import { useShowcase } from '../../social/hooks/useShowcase';
+import { showAvatarPreview } from '../../social/utils/avatarPreview';
 import { useFollowActions } from '../../social/hooks/useFollowActions';
 import { acceptFollowRequest, declineFollowRequest, getSocialProfile } from '../../social/services/socialApi';
 import { isSocialUnavailableError, refreshSocialAvailability, useSocialAvailability } from '../../social/socialAvailability';
 import { applyFollowResult, getFollowAction } from '../../social/utils/followState';
+
+/** "…" menu of someone else's profile: friendship, report, block. */
+function ProfileMenu({ visible, items, onClose }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.menuRoot}>
+        <Pressable style={styles.menuBackdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Schließen" />
+        <View style={[styles.menuSheet, { paddingBottom: Math.max(insets.bottom, sv(12)) + sv(6) }]}>
+          {items.map((item) => (
+            <Pressable
+              key={item.key}
+              onPress={() => { onClose(); setTimeout(item.onPress, 250); }}
+              disabled={item.disabled}
+              style={({ pressed }) => [styles.menuRow, pressed && styles.pressed, item.disabled && styles.disabled]}
+              accessibilityRole="button"
+            >
+              <Ionicons name={item.icon} size={s(19)} color={item.danger ? COLORS.errorLight : PROFILE_THEME.goldText} />
+              <Text style={[styles.menuText, item.danger && styles.menuTextDanger]}>{item.label}</Text>
+            </Pressable>
+          ))}
+          <Pressable onPress={onClose} style={({ pressed }) => [styles.menuRow, styles.menuCancel, pressed && styles.pressed]} accessibilityRole="button">
+            <Text style={styles.menuCancelText}>Abbrechen</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Modal>
+  );
+}
 
 function confirm(title, message, confirmLabel, onConfirm) {
   Alert.alert(title, message, [
@@ -55,6 +89,10 @@ export default function UserProfileScreen() {
   const [social, setSocial] = useState(null);
   const [respondingRequest, setRespondingRequest] = useState(false);
   const storyRing = useProfileStories(targetId, socialAvailable && Boolean(social?.canViewContent));
+  const { showcase } = useShowcase(targetId, socialAvailable);
+  const [openCard, setOpenCard] = useState(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const insets = useSafeAreaInsets();
 
   const loadSocial = useCallback(async () => {
     if (!targetId || !socialAvailable) {
@@ -179,12 +217,62 @@ export default function UserProfileScreen() {
 
   const action = user ? getRelationshipAction(user.relationship) : null;
   const busy = user ? actions.busyIds.has(user.id) || (user.friendshipId && actions.busyIds.has(user.friendshipId)) : false;
+  const canAct = Boolean(user) && !user.isSelf && !user.blockedByMe;
+  const avatarUri = user ? (user.avatarUrl ?? social?.avatarUrl ?? null) : null;
+  const canSeeContent = Boolean(social?.canViewContent) && !user?.blockedByMe;
+
+  const menuItems = [];
+  if (canAct && action) {
+    if (user.relationship === 'friends') {
+      menuItems.push({ key: 'remove', icon: 'person-remove-outline', label: 'Freund entfernen', onPress: handleRemoveFriend });
+    } else {
+      menuItems.push({
+        key: 'friend',
+        icon: action.icon,
+        label: action.key === 'add' ? 'Als Freund hinzufügen' : action.key === 'cancel' ? 'Freundschaftsanfrage zurückziehen' : 'Freundschaftsanfrage annehmen',
+        onPress: handleRelationship,
+        disabled: Boolean(busy),
+      });
+    }
+  }
+  if (user && !user.isSelf) {
+    menuItems.push({
+      key: 'report',
+      icon: 'flag-outline',
+      label: 'Melden',
+      danger: true,
+      onPress: () => setReportTarget({ type: 'user', id: user.id, userId: user.id, username: user.username, canBlock: !user.blockedByMe }),
+    });
+    menuItems.push({
+      key: 'block',
+      icon: 'ban-outline',
+      label: user.blockedByMe ? 'Blockierung aufheben' : 'Blockieren',
+      danger: !user.blockedByMe,
+      onPress: handleBlockToggle,
+    });
+  }
+
+  const follow = social && canAct ? getFollowAction(social.followStatus, { followsYou: social.followsYou }) : null;
+  const showBar = canAct && (follow || user.canMessage);
 
   return (
-    <SafeAreaView style={communityStyles.screen} edges={['top']}>
+    <SafeAreaView style={styles.screen} edges={['top']}>
       <Stack.Screen options={{ animation: 'slide_from_right', gestureEnabled: true }} />
-      <CommunityTopBar onBack={() => router.back()} />
-      <ScrollView contentContainerStyle={communityStyles.contentNoTabBar} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + (showBar ? ACTION_BAR_HEIGHT + sv(36) : sv(24)) }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <ProfileTopBar
+          username={user?.username ?? social?.username ?? ''}
+          isPrivate={social ? social.isPrivate : true}
+          left={(
+            <Pressable onPress={() => router.back()} hitSlop={s(8)} accessibilityRole="button" accessibilityLabel="Zurück" style={styles.back}>
+              <Ionicons name="chevron-back" size={s(26)} color={PROFILE_THEME.goldText} />
+            </Pressable>
+          )}
+          right={menuItems.length ? <TopIcon icon="ellipsis-horizontal" label="Weitere Optionen" onPress={() => setMenuOpen(true)} /> : null}
+        />
+
         {showLoading ? <ToolStateCard loading title="Profil wird geladen" /> : null}
         {!user && error ? (
           <ToolStateCard
@@ -199,44 +287,29 @@ export default function UserProfileScreen() {
 
         {user ? (
           <View>
-            {social ? (
-              <SocialProfileHeader
-                profile={{ ...social, avatarUrl: user.avatarUrl ?? social.avatarUrl }}
-                avatar={(
-                  <StoryRing
-                    uri={user.avatarUrl ?? social.avatarUrl}
-                    username={user.username}
-                    size={s(86)}
-                    state={storyRing.state}
-                    closeFriends={storyRing.closeFriends}
-                    preview
-                    onPress={storyRing.state !== 'none' ? () => router.push({ pathname: '/social/stories/[userId]', params: { userId: social.id } }) : undefined}
-                    accessibilityLabel={`Story von ${user.username}`}
-                  />
-                )}
-                onPressFollowers={social.canViewContent ? () => openFollows('followers') : undefined}
-                onPressFollowing={social.canViewContent ? () => openFollows('following') : undefined}
-              >
-                {!social.isSelf && !user.blockedByMe ? (() => {
-                  const follow = getFollowAction(social.followStatus, { followsYou: social.followsYou });
-                  return (
-                    <PillButton
-                      label={follow.label}
-                      icon={follow.icon}
-                      variant={follow.variant}
-                      busy={followActions.busyIds.has(social.id)}
-                      onPress={handleFollow}
-                    />
-                  );
-                })() : null}
-              </SocialProfileHeader>
-            ) : (
-              <View style={styles.hero}>
-                <UserAvatar uri={user.avatarUrl} username={user.username} size={s(96)} preview />
-                <Text style={styles.username}>@{user.username}</Text>
-                {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
-              </View>
-            )}
+            <ProfileHero
+              username={user.username}
+              followers={social?.counts.followers ?? 0}
+              following={social?.counts.following ?? 0}
+              onPressFollowers={social?.canViewContent ? () => openFollows('followers') : undefined}
+              onPressFollowing={social?.canViewContent ? () => openFollows('following') : undefined}
+              growPoints={null}
+              bio={user.bio || social?.bio || ''}
+              avatar={(
+                <HeroAvatar
+                  uri={avatarUri}
+                  username={user.username}
+                  storyState={storyRing.state}
+                  onPress={storyRing.state !== 'none' && social
+                    ? () => router.push({ pathname: '/social/stories/[userId]', params: { userId: social.id } })
+                    : (avatarUri ? () => showAvatarPreview({ uri: avatarUri, username: user.username }) : undefined)}
+                  onLongPress={avatarUri ? () => showAvatarPreview({ uri: avatarUri, username: user.username }) : undefined}
+                  accessibilityLabel={storyRing.state !== 'none' ? `Story von ${user.username}` : `Profilbild von ${user.username}`}
+                />
+              )}
+            />
+
+            {social?.followsYou && canAct ? <Text style={styles.followsYou}>Folgt dir</Text> : null}
 
             {social?.requestedYou && !user.blockedByMe ? (
               <View style={[communityStyles.card, styles.requestCard]}>
@@ -248,82 +321,69 @@ export default function UserProfileScreen() {
               </View>
             ) : null}
 
-            <ErrorBanner message={actions.error || followActions.error} onDismiss={() => { actions.setError(null); followActions.setError(null); }} />
-
-            {!user.isSelf && !user.blockedByMe ? (
-              <View style={styles.actions}>
-                <PillButton
-                  label={action.label}
-                  icon={action.icon}
-                  busy={Boolean(busy)}
-                  disabled={action.disabled}
-                  variant={action.key === 'cancel' || action.disabled ? 'secondary' : 'primary'}
-                  onPress={handleRelationship}
-                />
-                {user.relationship === 'friends' ? (
-                  <PillButton
-                    label="Nachricht"
-                    icon="chatbubble-ellipses-outline"
-                    busy={openingChat}
-                    onPress={handleMessage}
-                  />
-                ) : null}
-              </View>
+            {canAct && formatMutualPreview(user.mutualFriends) ? (
+              <Pressable
+                onPress={() => router.push({ pathname: '/user/mutual/[userId]', params: { userId: user.id, username: user.username } })}
+                style={styles.mutualRow}
+                accessibilityRole="button"
+                accessibilityLabel="Gemeinsame Freunde anzeigen"
+              >
+                <Ionicons name="people-outline" size={s(16)} color={COLORS.textSecondary} />
+                <Text style={styles.mutualText} numberOfLines={2}>
+                  Gemeinsame Freunde: <Text style={styles.mutualNames}>{formatMutualPreview(user.mutualFriends)}</Text>
+                </Text>
+              </Pressable>
             ) : null}
+
+            <ErrorBanner message={actions.error || followActions.error} onDismiss={() => { actions.setError(null); followActions.setError(null); }} />
 
             {user.blockedByMe ? (
               <Text style={styles.blockedNote}>Du hast diese Person blockiert.</Text>
             ) : null}
 
-            {!user.isSelf ? (
-              <View style={communityStyles.card}>
-                {user.relationship === 'friends' ? (
-                  <Pressable onPress={handleRemoveFriend} style={styles.menuRow} accessibilityRole="button">
-                    <Ionicons name="person-remove-outline" size={s(18)} color={COLORS.textSecondary} />
-                    <Text style={styles.menuText}>Freund entfernen</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  onPress={() => setReportTarget({
-                    type: 'user',
-                    id: user.id,
-                    userId: user.id,
-                    username: user.username,
-                    canBlock: !user.blockedByMe,
-                  })}
-                  style={styles.menuRow}
-                  accessibilityRole="button"
-                >
-                  <Ionicons name="flag-outline" size={s(18)} color={COLORS.errorLight} />
-                  <Text style={[styles.menuText, styles.menuTextDanger]}>Melden</Text>
-                </Pressable>
-                <Pressable onPress={handleBlockToggle} style={styles.menuRow} accessibilityRole="button">
-                  <Ionicons name="ban-outline" size={s(18)} color={COLORS.errorLight} />
-                  <Text style={[styles.menuText, styles.menuTextDanger]}>
-                    {user.blockedByMe ? 'Blockierung aufheben' : 'Blockieren'}
-                  </Text>
-                </Pressable>
+            {!user.blockedByMe ? <ShowcaseCards showcase={showcase} onOpen={setOpenCard} /> : null}
+
+            {social ? (
+              <View style={styles.highlights}>
+                <ProfileHighlights
+                  userId={social.id}
+                  isSelf={social.isSelf}
+                  canView={canSeeContent}
+                  horizontalInset={s(16)}
+                />
               </View>
             ) : null}
 
             {social ? (
-              <ProfileHighlights
-                userId={social.id}
-                isSelf={social.isSelf}
-                canView={social.canViewContent && !user.blockedByMe}
-                horizontalInset={s(16)}
-              />
-            ) : null}
-
-            {social ? (
               <ProfilePostGrid
-                profile={{ ...social, blockedByMe: user.blockedByMe, canViewContent: social.canViewContent && !user.blockedByMe }}
+                profile={{ ...social, blockedByMe: user.blockedByMe, canViewContent: canSeeContent }}
                 horizontalInset={s(16)}
               />
             ) : null}
           </View>
         ) : null}
       </ScrollView>
+
+      {showBar ? (
+        <ProfileActionBar bottom={insets.bottom}>
+          {follow ? (
+            <ProfileActionButton
+              label={follow.label}
+              icon={follow.key === 'follow' ? 'person-add-outline' : follow.icon}
+              filled={follow.key === 'follow'}
+              busy={followActions.busyIds.has(social.id)}
+              onPress={handleFollow}
+              flex={1.15}
+            />
+          ) : null}
+          {user.canMessage ? (
+            <ProfileActionButton label="Nachricht" icon="chatbubble-ellipses-outline" busy={openingChat} onPress={handleMessage} />
+          ) : null}
+        </ProfileActionBar>
+      ) : null}
+
+      <ProfileMenu visible={menuOpen} items={menuItems} onClose={() => setMenuOpen(false)} />
+      <ShowcaseSheet card={openCard} showcase={showcase} username={user?.username} onClose={() => setOpenCard(null)} />
       <ReportSheet
         target={reportTarget}
         onClose={() => setReportTarget(null)}
@@ -337,24 +397,44 @@ export default function UserProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  hero: {
+  screen: { flex: 1, backgroundColor: PROFILE_THEME.background },
+  content: { paddingHorizontal: s(16) },
+  back: { width: s(34), height: 44, justifyContent: 'center', marginLeft: -s(6) },
+  highlights: { marginTop: sv(14) },
+  followsYou: { color: PROFILE_THEME.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(8) },
+  menuRoot: { flex: 1, justifyContent: 'flex-end' },
+  menuBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  menuSheet: {
+    borderTopLeftRadius: s(24),
+    borderTopRightRadius: s(24),
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: 'rgba(231,201,138,0.3)',
+    backgroundColor: '#0F0814',
+    paddingTop: sv(8),
+    paddingHorizontal: s(8),
+  },
+  menuCancel: { justifyContent: 'center' },
+  menuCancelText: { color: PROFILE_THEME.textSoft, fontSize: sf(15), fontWeight: '700', textAlign: 'center', flex: 1 },
+  pressed: { opacity: 0.7 },
+  disabled: { opacity: 0.45 },
+  mutualRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: sv(10),
-    marginBottom: sv(18),
+    justifyContent: 'center',
+    paddingHorizontal: s(16),
+    marginBottom: sv(14),
   },
-  username: {
-    color: COLORS.textPrimary,
-    fontSize: sf(22),
-    fontWeight: '900',
-    marginTop: sv(12),
-  },
-  bio: {
+  mutualText: {
     color: COLORS.textSecondary,
-    fontSize: sf(14),
-    lineHeight: sf(20),
+    fontSize: sf(13),
+    marginLeft: s(6),
+    flexShrink: 1,
     textAlign: 'center',
-    marginTop: sv(8),
-    maxWidth: s(300),
+  },
+  mutualNames: {
+    color: COLORS.textPrimary,
+    fontWeight: '700',
   },
   actions: {
     flexDirection: 'row',
@@ -379,7 +459,8 @@ const styles = StyleSheet.create({
   menuRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: sv(10),
+    paddingVertical: sv(14),
+    paddingHorizontal: s(14),
   },
   menuText: {
     color: COLORS.textSecondary,

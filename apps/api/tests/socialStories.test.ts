@@ -100,6 +100,8 @@ function stickerRepo(overrides: Partial<StoryStickerRepository> = {}): StoryStic
   return {
     votePoll: vi.fn(async () => true),
     listPollVoters: vi.fn(async () => []),
+    respond: vi.fn(async () => true),
+    listResponses: vi.fn(async () => []),
     addAnswer: vi.fn(async (_storyId: string, _authorId: string, _body: string, outcome: ModerationOutcome) => ({
       id: '12121212-1212-4212-8212-121212121212',
       status: outcome.decision === 'approved' ? 'published' as const : 'pending_review' as const,
@@ -151,11 +153,18 @@ function moderation(outcome = approved): ModerationService {
 function notifier(): CommunityNotifier {
   return {
     notifyNewMessage: vi.fn(async () => undefined),
+    notifyReaction: vi.fn(async () => undefined),
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),
     notifyModerationQueued: vi.fn(async () => undefined),
     notifySocialActivity: vi.fn(async () => undefined),
+    notifyNoteLike: vi.fn(async () => undefined),
+    notifyChallengeInvite: vi.fn(async () => undefined),
+    notifyChallengeGoal: vi.fn(async () => undefined),
+    notifyChallengeReminder: vi.fn(async () => undefined),
+    notifyChallengeResult: vi.fn(async () => undefined),
+    notifyChallengeCancelled: vi.fn(async () => undefined),
   };
 }
 
@@ -999,5 +1008,279 @@ describe('story stickers', () => {
     expect((await adminApp(repository(), storage(), stickers).inject({
       method: 'PATCH', url: `/v1/admin/social/moderation/${uploadId}`, headers, payload: { target_type: 'story_answer', action: 'approve' },
     })).statusCode).toBe(403);
+  });
+});
+
+describe('S22b: caption and new stickers', () => {
+  const at = { x: 0.5, y: 0.5 };
+  const future = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+  const quiz = { type: 'quiz', question: 'Wie viele Sätze?', options: ['3', '4', '5'], correct: 1, ...at };
+  const slider = { type: 'slider', question: 'Wie hart war es?', emoji: '🔥', ...at };
+  const create = (setup: Setup, overlays: unknown[]) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays },
+  });
+  const quizRow = (overrides: Partial<StoryRow> = {}) => storyRow({
+    overlays: [{ ...quiz, scale: 1, rotation: 0 } as StoryRow['overlays'][number], { ...slider, scale: 1, rotation: 0 } as StoryRow['overlays'][number]],
+    ...overrides,
+  });
+
+  it('accepts caption, hashtag, countdown, link, location, quiz and slider', async () => {
+    const repo = repository();
+    const response = await create({ repo }, [
+      { type: 'caption', text: 'Neuer PR heute!' },
+      { type: 'hashtag', tag: 'Beintag_2026', ...at },
+      { type: 'hashtag', tag: 'Kraftsport', ...at },
+      { type: 'countdown', title: 'Wettkampf', ends_at: future, ...at },
+      { type: 'link', url: 'Example.com/plan?x=1#top', label: 'Mein Plan', ...at },
+      { type: 'location', name: 'McFit Mitte', locality: 'Berlin', ...at },
+      quiz,
+      slider,
+    ]);
+    expect(response.statusCode).toBe(201);
+    const stored = (repo.createStory as ReturnType<typeof vi.fn>).mock.calls[0]![0].overlays;
+    expect(stored.find((layer: { type: string }) => layer.type === 'link')).toEqual(expect.objectContaining({ url: 'https://example.com/plan?x=1', label: 'Mein Plan' }));
+  });
+
+  it('refuses unsafe links and broken stickers', async () => {
+    const link = (url: string) => ({ type: 'link', url, ...at });
+    const bad: unknown[][] = [
+      [link('http://example.com')],
+      [link('javascript:alert(1)')],
+      [link('https://user:pw@example.com')],
+      [link('https://192.168.0.1/x')],
+      [link('https://localhost/x')],
+      [link('https://bit.ly/abc')],
+      [link('https://www.pornhub.com')],
+      [link('https://example.com:8080')],
+      [link('https://intranet')],
+      [link('https://a.com'), link('https://b.com')],
+      [{ type: 'caption', text: 'a' }, { type: 'caption', text: 'b' }],
+      [{ type: 'caption', text: 'x'.repeat(301) }],
+      [{ type: 'hashtag', tag: 'mit leerzeichen', ...at }],
+      [{ type: 'hashtag', tag: '#doppelt', ...at }],
+      Array.from({ length: 11 }, () => ({ type: 'hashtag', tag: 'gym', ...at })),
+      [{ type: 'countdown', title: 'Vorbei', ends_at: '2020-01-01T00:00:00Z', ...at }],
+      [{ type: 'countdown', title: 'Zu weit', ends_at: new Date(Date.now() + 400 * 86400000).toISOString(), ...at }],
+      [{ type: 'countdown', title: 'Kein Datum', ends_at: 'morgen', ...at }],
+      [{ ...quiz, correct: 3 }],
+      [{ ...quiz, options: ['1', '2', '3', '4', '5'] }],
+      [quiz, quiz],
+      [{ type: 'location', name: '', ...at }],
+      [{ type: 'location', name: 'Ort', lat: 52.5, ...at }],
+    ];
+    for (const overlays of bad) {
+      expect((await create({}, overlays)).statusCode, JSON.stringify(overlays).slice(0, 80)).toBe(400);
+    }
+  });
+
+  it('checks every new text with the overlay check', () => {
+    expect(overlayText([
+      { type: 'caption', text: 'Unterschrift' },
+      { type: 'hashtag', tag: 'gym', x: 0, y: 0, scale: 1, rotation: 0 },
+      { type: 'link', url: 'https://example.com/', label: 'Plan', x: 0, y: 0, scale: 1, rotation: 0 },
+      { type: 'location', name: 'Park', locality: 'Köln', x: 0, y: 0, scale: 1, rotation: 0 },
+      { type: 'quiz', question: 'Q', options: ['A', 'B'], correct: 0, x: 0, y: 0, scale: 1, rotation: 0 },
+    ])).toBe('Unterschrift\n#gym\nPlan\nhttps://example.com/\nPark, Köln\nQ\nA\nB');
+  });
+
+  it('hides the right quiz answer until the viewer answered', async () => {
+    const before = await app({ repo: repository({ listActiveStories: vi.fn(async () => [quizRow()]) }) })
+      .inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    const story = before.json().stories[0];
+    expect(story.overlays.find((layer: { type: string }) => layer.type === 'quiz').correct).toBeUndefined();
+    expect(story.quiz).toEqual({ my_answer: null, correct: null, results: null });
+    expect(story.slider).toEqual({ my_value: null, average: null, count: null });
+
+    const after = await app({ repo: repository({ listActiveStories: vi.fn(async () => [quizRow({ my_quiz_answer: 0, my_slider_value: 80, slider_average: 64, slider_count: 5 })]) }) })
+      .inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    const answered = after.json().stories[0];
+    expect(answered.overlays.find((layer: { type: string }) => layer.type === 'quiz').correct).toBe(1);
+    expect(answered.quiz).toEqual({ my_answer: 0, correct: 1, results: null });
+    expect(answered.slider).toEqual({ my_value: 80, average: 64, count: null });
+
+    const own = await app({ repo: repository({ listActiveStories: vi.fn(async () => [quizRow({ author_id: me.id, quiz_counts: { 1: 3, 2: 1 }, slider_average: 70, slider_count: 2 })]) }) })
+      .inject({ method: 'GET', url: `/v1/social/users/${me.id}/stories`, headers });
+    expect(own.json().stories[0].quiz).toEqual({ my_answer: null, correct: 1, results: { counts: [0, 3, 1], total: 4 } });
+    expect(own.json().stories[0].slider).toEqual({ my_value: null, average: 70, count: 2 });
+  });
+
+  it('answers quiz and slider once, only on visible stories of others', async () => {
+    const stickers = stickerRepo();
+    const repo = repository({ getStory: vi.fn(async () => quizRow({ slider_average: 50, slider_count: 1 })) });
+    const quizAnswer = await app({ repo, stickers }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/quiz/answer`, headers, payload: { option: 2 } });
+    expect(quizAnswer.json()).toEqual({ my_answer: 2, correct: 1 });
+    expect(stickers.respond).toHaveBeenCalledWith(storyId, me.id, 'quiz', 2);
+    const sliderVote = await app({ repo, stickers }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/slider/vote`, headers, payload: { value: 90 } });
+    expect(sliderVote.json()).toEqual({ my_value: 90, average: 70 });
+
+    expect((await app({ repo }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/quiz/answer`, headers, payload: { option: 3 } })).statusCode).toBe(400);
+    const twice = await app({ repo, stickers: stickerRepo({ respond: vi.fn(async () => false) }) })
+      .inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/quiz/answer`, headers, payload: { option: 0 } });
+    expect(twice.json().error.code).toBe('ALREADY_VOTED');
+    const ownRepo = repository({ getStory: vi.fn(async () => quizRow({ author_id: me.id })) });
+    expect((await app({ repo: ownRepo }).inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/slider/vote`, headers, payload: { value: 5 } })).statusCode).toBe(400);
+    const noQuiz = await app().inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/quiz/answer`, headers, payload: { option: 0 } });
+    expect(noQuiz.json().error.code).toBe('STICKER_NOT_FOUND');
+    const hidden = await app({ repo, follows: followRepo(profile({ is_private: true })) })
+      .inject({ method: 'PUT', url: `/v1/social/stories/${storyId}/slider/vote`, headers, payload: { value: 5 } });
+    expect(hidden.statusCode).toBe(404);
+  });
+
+  it('lists quiz and slider answers for the author only', async () => {
+    const stickers = stickerRepo({ listResponses: vi.fn(async () => [{ id: authorId, username: 'bravo', avatar_path: null, value: 1, answered_at: '2026-12-11 10:00:00+00' }]) });
+    const own = repository({ getStory: vi.fn(async () => quizRow({ author_id: me.id })) });
+    const listed = await app({ repo: own, stickers }).inject({ method: 'GET', url: `/v1/social/stories/${storyId}/responses?sticker=quiz`, headers });
+    expect(listed.json()).toEqual({ responders: [{ id: authorId, username: 'bravo', avatar_url: null, value: 1, answered_at: '2026-12-11 10:00:00+00' }], next_cursor: null });
+    const foreign = await app({ repo: repository({ getStory: vi.fn(async () => quizRow()) }), stickers })
+      .inject({ method: 'GET', url: `/v1/social/stories/${storyId}/responses?sticker=slider`, headers });
+    expect(foreign.statusCode).toBe(404);
+  });
+});
+
+describe('S22g: more fonts and text animations', () => {
+  const at = { x: 0.5, y: 0.5 };
+  const create = (setup: Setup, overlays: unknown[]) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays },
+  });
+
+  it('accepts the new fonts and animations and keeps them', async () => {
+    const repo = repository();
+    const response = await create({ repo }, [
+      { type: 'text', text: 'Leg day', font: 'script', animation: 'typewriter', ...at },
+      { type: 'text', text: 'PR!', font: 'neon', animation: 'pulse', ...at },
+      { type: 'text', text: 'Ohne Animation', font: 'condensed', ...at },
+    ]);
+    expect(response.statusCode).toBe(201);
+    const stored = (repo.createStory as ReturnType<typeof vi.fn>).mock.calls[0]![0].overlays;
+    expect(stored[0]).toEqual(expect.objectContaining({ font: 'script', animation: 'typewriter' }));
+    expect(stored[1]).toEqual(expect.objectContaining({ font: 'neon', animation: 'pulse' }));
+    // Older apps send no animation: nothing is added.
+    expect(stored[2]).not.toHaveProperty('animation');
+  });
+
+  it('refuses unknown fonts and animations', async () => {
+    for (const layer of [
+      { type: 'text', text: 'x', font: 'comic-sans', ...at },
+      { type: 'text', text: 'x', animation: 'explode', ...at },
+      { type: 'emoji', emoji: '🔥', animation: 'pulse', ...at },
+    ]) {
+      const response = await create({ repo: repository() }, [layer]);
+      expect(response.statusCode).toBe(400);
+    }
+  });
+});
+
+describe('S22g: photo stickers on video stories', () => {
+  const at = { x: 0.4, y: 0.3 };
+  const photoA = 'abababab-abab-4bab-8bab-abababababab';
+  const photoB = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+  const photo = (id: string, extra: Record<string, unknown> = {}) => ({ type: 'photo', upload_id: id, shape: 'circle', ratio: 1.2, ...at, ...extra });
+  const create = (setup: Setup, overlays: unknown[]) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays },
+  });
+
+  it('passes the sticker uploads to the repository and stores the layer', async () => {
+    const repo = repository();
+    const response = await create({ repo }, [photo(photoA), photo(photoB, { shape: 'heart' }), { type: 'text', text: 'Hi', ...at }]);
+    expect(response.statusCode).toBe(201);
+    const input = (repo.createStory as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(input.photoUploadIds).toEqual([photoA, photoB]);
+    expect(input.overlays[0]).toEqual({ type: 'photo', upload_id: photoA, shape: 'circle', ratio: 1.2, x: 0.4, y: 0.3, scale: 1, rotation: 0 });
+  });
+
+  it('refuses too many, doubled, foreign-shaped or story-media stickers', async () => {
+    const ids = ['11111111-aaaa-4aaa-8aaa-000000000001', '11111111-aaaa-4aaa-8aaa-000000000002', '11111111-aaaa-4aaa-8aaa-000000000003',
+      '11111111-aaaa-4aaa-8aaa-000000000004', '11111111-aaaa-4aaa-8aaa-000000000005', '11111111-aaaa-4aaa-8aaa-000000000006'];
+    for (const overlays of [
+      ids.map((id) => photo(id)),
+      [photo(photoA), photo(photoA)],
+      [photo(uploadId)],
+      [photo('not-a-uuid')],
+      [photo(photoA, { shape: 'star' })],
+      [photo(photoA, { ratio: 5 })],
+      [photo(photoA, { url: 'https://evil.example/x.jpg' })],
+    ]) {
+      const repo = repository();
+      const response = await create({ repo }, overlays);
+      expect(response.statusCode).toBe(400);
+      expect(repo.createStory).not.toHaveBeenCalled();
+    }
+  });
+
+  it('maps an unusable or blocked sticker upload to the media error', async () => {
+    for (const reason of ['invalid_upload', 'blocked_media'] as const) {
+      const repo = repository({ createStory: vi.fn(async () => ({ ok: false as const, reason })) });
+      const response = await create({ repo }, [photo(photoA)]);
+      expect(response.statusCode).toBe(422);
+      expect(response.json().error.code).toBe('POST_MEDIA_INVALID');
+    }
+  });
+
+  it('gives viewers a signed link instead of the upload id and drops removed stickers', async () => {
+    const row = storyRow({
+      kind: 'video', object_key: 'social/v.mp4', display_key: null, thumb_key: null, poster_key: 'social/p.jpg',
+      overlays: [photo(photoA, { scale: 1, rotation: 0 }), photo(photoB, { scale: 1, rotation: 0 })] as StoryRow['overlays'],
+      photo_keys: { [photoA]: 'social/a_d.jpg' },
+    });
+    const repo = repository({ listActiveStories: vi.fn(async () => [row]) });
+    const response = await app({ repo }).inject({ method: 'GET', url: `/v1/social/users/${authorId}/stories`, headers });
+    expect(response.statusCode).toBe(200);
+    const overlays = response.json().stories[0].overlays;
+    expect(overlays).toEqual([{ type: 'photo', url: 'https://r2/get/social/a_d.jpg', shape: 'circle', ratio: 1.2, x: 0.4, y: 0.3, scale: 1, rotation: 0 }]);
+    expect(JSON.stringify(response.json())).not.toContain(photoA);
+  });
+
+  it('shows the stickers in the admin queue and deletes their files with the story', async () => {
+    const queueRepo = repository({
+      listQueue: vi.fn(async () => [{
+        ...storyRow({ status: 'pending_review', kind: 'video', object_key: 'social/v.mp4', display_key: null, thumb_key: null, poster_key: 'social/p.jpg', photo_keys: { [photoA]: 'social/a_d.jpg' } }),
+        upload_id: uploadId, categories: [],
+      }]),
+      countQueue: vi.fn(async () => 1),
+    });
+    const queue = await adminApp(queueRepo).inject({ method: 'GET', url: '/v1/admin/social/moderation', headers: adminHeaders });
+    expect(queue.json().items[0].preview_urls).toEqual(['https://r2/get/social/p.jpg', 'https://r2/get/social/a_d.jpg']);
+
+    const store = storage();
+    const repo = repository({
+      deleteStory: vi.fn(async () => ({
+        object_key: 'social/v.mp4', display_key: null, thumb_key: null,
+        stickers: [{ object_key: 'social/a.jpg', display_key: 'social/a_d.jpg', thumb_key: null }],
+      })),
+    });
+    expect((await app({ repo, store }).inject({ method: 'DELETE', url: `/v1/social/stories/${storyId}`, headers })).statusCode).toBe(204);
+    expect(store.deleteObject).toHaveBeenCalledWith('social/v.mp4');
+    expect(store.deleteObject).toHaveBeenCalledWith('social/a.jpg');
+    expect(store.deleteObject).toHaveBeenCalledWith('social/a_d.jpg');
+  });
+});
+
+describe('S22h: shapes', () => {
+  const at = { x: 0.5, y: 0.5 };
+  const create = (setup: Setup, overlays: unknown[]) => app(setup).inject({
+    method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays },
+  });
+
+  it('accepts every shape, filled or as an outline, and keeps it', async () => {
+    const repo = repository();
+    const shapes = ['square', 'circle', 'heart', 'star', 'arrow', 'line'].map((shape, index) => ({
+      type: 'shape', shape, color: '#E7C98A', style: index % 2 ? 'outline' : 'fill', ...at, rotation: 15,
+    }));
+    const response = await create({ repo }, shapes);
+    expect(response.statusCode).toBe(201);
+    const stored = (repo.createStory as ReturnType<typeof vi.fn>).mock.calls[0]![0].overlays;
+    expect(stored[1]).toEqual({ type: 'shape', shape: 'circle', color: '#E7C98A', style: 'outline', x: 0.5, y: 0.5, scale: 1, rotation: 15 });
+    expect(overlayText(stored)).toBe('');
+  });
+
+  it('refuses unknown shapes, colours and extra fields', async () => {
+    for (const layer of [
+      { type: 'shape', shape: 'triangle', ...at },
+      { type: 'shape', shape: 'square', color: 'red', ...at },
+      { type: 'shape', shape: 'square', style: 'dashed', ...at },
+      { type: 'shape', shape: 'square', text: 'versteckt', ...at },
+    ]) {
+      expect((await create({ repo: repository() }, [layer])).statusCode).toBe(400);
+    }
   });
 });

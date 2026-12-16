@@ -24,11 +24,20 @@ import type { ToolStatisticsService } from './modules/profileStatistics/toolStat
 import type { HabitCollectionService } from './modules/habitCollections/habitCollectionService.js';
 import type { ToolOrderService } from './modules/toolOrder/toolOrderService.js';
 import type { CommunitySocialService } from './modules/community/socialService.js';
+import type { GroupProfileService } from './modules/community/groupProfileService.js';
+import type { ScheduledMessageService } from './modules/community/scheduledMessageService.js';
+import type { PresenceService } from './modules/community/presenceService.js';
+import type { NoteService } from './modules/community/noteService.js';
+import type { PeopleService } from './modules/community/peopleService.js';
+import type { ChallengeService } from './modules/community/challengeService.js';
+import type { MessageActionService } from './modules/community/messageActionService.js';
 import type { ConversationService } from './modules/community/conversationService.js';
 import type { VideoShareService } from './modules/community/videoShareService.js';
 import type { ReportService } from './modules/community/reportService.js';
 import type { PushTokenService } from './modules/community/pushTokenService.js';
 import type { FollowService } from './modules/social/followService.js';
+import type { ShowcaseService } from './modules/social/showcaseService.js';
+import type { VideoRepostService } from './modules/social/videoRepostService.js';
 import type { MediaUploadService } from './modules/social/mediaUploadService.js';
 import type { PostService } from './modules/social/postService.js';
 import type { PostShareService } from './modules/social/postShareService.js';
@@ -45,8 +54,11 @@ import type { TrainingTemplateService } from './modules/trainingTemplates/traini
 import type { TrainingSessionService } from './modules/trainingSessions/trainingSessionService.js';
 import type { RecommendationRatingService } from './modules/recommendationRatings/recommendationRatingService.js';
 import type { AdminVideoRatingService } from './modules/adminVideoRatings/adminVideoRatingService.js';
+import type { AdminFeedbackService } from './modules/adminFeedback/adminFeedbackService.js';
 import type { GrowPointsService } from './modules/growPoints/growPointsService.js';
 import type { LeitfragenService } from './modules/leitfragen/leitfragenService.js';
+import type { LeitfragenLetterService } from './modules/leitfragen/leitfragenLetterService.js';
+import type { RunService } from './modules/runs/runService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -64,10 +76,19 @@ export type BuildAppOptions = {
   toolOrderService?: ToolOrderService;
   communitySocialService?: CommunitySocialService;
   conversationService?: ConversationService;
+  scheduledMessageService?: ScheduledMessageService;
+  groupProfileService?: GroupProfileService;
+  presenceService?: PresenceService;
+  noteService?: NoteService;
+  peopleService?: PeopleService;
+  challengeService?: ChallengeService;
+  messageActionService?: MessageActionService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
   followService?: FollowService;
+  showcaseService?: ShowcaseService;
+  videoRepostService?: VideoRepostService;
   mediaUploadService?: MediaUploadService;
   postService?: PostService;
   postShareService?: PostShareService;
@@ -89,8 +110,11 @@ export type BuildAppOptions = {
   trainingAnalyticsService?: TrainingAnalyticsService;
   recommendationRatingService?: RecommendationRatingService;
   adminVideoRatingService?: AdminVideoRatingService;
+  adminFeedbackService?: AdminFeedbackService;
   growPointsService?: GrowPointsService;
   leitfragenService?: LeitfragenService;
+  leitfragenLetterService?: LeitfragenLetterService;
+  runService?: RunService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -135,10 +159,19 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     toolOrderService: options.toolOrderService,
     communitySocialService: options.communitySocialService,
     conversationService: options.conversationService,
+    scheduledMessageService: options.scheduledMessageService,
+    groupProfileService: options.groupProfileService,
+    presenceService: options.presenceService,
+    noteService: options.noteService,
+    peopleService: options.peopleService,
+    challengeService: options.challengeService,
+    messageActionService: options.messageActionService,
     videoShareService: options.videoShareService,
     reportService: options.reportService,
     pushTokenService: options.pushTokenService,
     followService: options.followService,
+    showcaseService: options.showcaseService,
+    videoRepostService: options.videoRepostService,
     mediaUploadService: options.mediaUploadService,
     postService: options.postService,
     postShareService: options.postShareService,
@@ -151,8 +184,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     trainingAnalyticsService: options.trainingAnalyticsService,
     recommendationRatingService: options.recommendationRatingService,
     adminVideoRatingService: options.adminVideoRatingService,
+    adminFeedbackService: options.adminFeedbackService,
     growPointsService: options.growPointsService,
     leitfragenService: options.leitfragenService,
+    leitfragenLetterService: options.leitfragenLetterService,
+    runService: options.runService,
   });
 
   return app;

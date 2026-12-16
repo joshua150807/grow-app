@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLORS } from '../../../constants/colors';
@@ -30,6 +31,7 @@ import {
 } from '../profileEdit';
 import { isProfileApiV1Enabled, updateMyProfileV1 } from '../services/profiles';
 import MyProfileSocialView from '../../social/screens/MyProfileSocialView';
+import { refreshGrowPointsOnFocus } from '../../gamification/services/growPointsRefresh';
 import { useSocialAvailability } from '../../social/socialAvailability';
 
 const MOCK_GROW_COINS = 0;
@@ -71,6 +73,9 @@ function ProfileEditModal({
   isSaving,
   saveError,
   isV1Enabled,
+  canChangeAvatar,
+  onChangeAvatar,
+  onEditShowcase,
   onClose,
   onDraftChange,
   onSave,
@@ -114,7 +119,33 @@ function ProfileEditModal({
           >
             <View style={styles.editHandle} />
             <Text style={styles.editTitle}>Profil bearbeiten</Text>
-            <Text style={styles.editSubtitle}>Passe deinen Benutzernamen und deinen Leitsatz an.</Text>
+            <Text style={styles.editSubtitle}>Passe dein Profilbild, deinen Benutzernamen und deinen Leitsatz an.</Text>
+
+            {canChangeAvatar ? (
+              <Pressable
+                onPress={onChangeAvatar}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.avatarChangeButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="camera-outline" size={s(18)} color={COLORS.softGold} />
+                <Text style={styles.avatarChangeText}>Profilbild ändern</Text>
+              </Pressable>
+            ) : null}
+
+            {onEditShowcase ? (
+              <Pressable
+                onPress={onEditShowcase}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.showcaseButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="trophy-outline" size={s(18)} color={COLORS.softGold} />
+                <View style={styles.showcaseText}>
+                  <Text style={styles.avatarChangeText}>Ziel, Erfolge & Top 5</Text>
+                  <Text style={styles.showcaseHint}>Wähle aus, was auf deinem Profil als Karte erscheint.</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={s(18)} color={COLORS.textDim} />
+              </Pressable>
+            ) : null}
 
             <Text style={styles.inputLabel}>Username</Text>
             <TextInput
@@ -232,9 +263,10 @@ export default function ProfileScreen() {
     if (!hasFocusedProfileRef.current) {
       hasFocusedProfileRef.current = true;
     } else if (profileApiV1Enabled) {
-      reloadProfile?.().catch(() => {});
+      // Throttled (see growPointsRefresh.js): awards already refresh the balance right away.
+      refreshGrowPointsOnFocus();
     }
-  }, [profileApiV1Enabled, reloadProfile]));
+  }, [profileApiV1Enabled]));
 
   const handleAvatarImageError = useCallback(() => {
     setAvatarImageFailed(true);
@@ -266,6 +298,20 @@ export default function ProfileScreen() {
     if (isSavingProfile) return;
     setProfileSaveError('');
     setEditVisible(false);
+  }
+
+  // The camera/library picker must not open on top of the closing edit sheet (iOS cannot
+  // present it over a dismissing modal), so the sheet closes first.
+  function handleEditShowcase() {
+    if (isSavingProfile) return;
+    setEditVisible(false);
+    setTimeout(() => { if (isMountedRef.current) router.push('/profile/showcase'); }, 250);
+  }
+
+  function handleChangeAvatarFromEdit() {
+    if (isSavingProfile) return;
+    setEditVisible(false);
+    setTimeout(() => { if (isMountedRef.current) showAvatarActions(); }, 400);
   }
 
   const tabBarBottom = IS_SAMSUNG_ANDROID && insets.bottom > SAMSUNG_LARGE_NAV_INSET_THRESHOLD
@@ -325,6 +371,9 @@ export default function ProfileScreen() {
         isSaving={isSavingProfile}
         saveError={profileSaveError}
         isV1Enabled={profileApiV1Enabled}
+        canChangeAvatar={isAvatarEditingEnabled && !isUpdatingAvatar}
+        onChangeAvatar={handleChangeAvatarFromEdit}
+        onEditShowcase={socialAvailable ? handleEditShowcase : undefined}
         onClose={handleEditClose}
         onDraftChange={() => { if (profileSaveError) setProfileSaveError(''); }}
         onSave={handleProfileSave}
@@ -336,6 +385,32 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.background },
   modalRoot: { flex: 1, justifyContent: 'flex-end' },
+  avatarChangeButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: s(8),
+    marginTop: sv(14),
+    paddingHorizontal: s(14),
+    paddingVertical: sv(10),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+  },
+  avatarChangeText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '800' },
+  showcaseButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(10),
+    marginTop: sv(12),
+    paddingHorizontal: s(14),
+    paddingVertical: sv(11),
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+  },
+  showcaseText: { flex: 1 },
+  showcaseHint: { color: COLORS.textDim, fontSize: sf(11.5), marginTop: sv(2) },
   modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.62)' },
   editSheet: {
     maxHeight: '76%',

@@ -25,6 +25,21 @@ export function getDateForDayIndex(dayIndex) {
   return formatLocalDate(date);
 }
 
+// The day row always shows the current week (Mo–So), so every day after today lies in the future.
+export function isFutureDayIndex(dayIndex, todayIndex = getTodayIndex()) {
+  return Number.isInteger(dayIndex) && dayIndex > todayIndex;
+}
+
+// Label above the habit list: "HEUTE" for today, otherwise the selected weekday.
+const DAY_LABELS = ['MONTAG', 'DIENSTAG', 'MITTWOCH', 'DONNERSTAG', 'FREITAG', 'SAMSTAG', 'SONNTAG'];
+
+export function getDayHeading(dayIndex, todayIndex = getTodayIndex()) {
+  if (dayIndex === todayIndex) return 'HEUTE';
+  if (dayIndex === todayIndex - 1) return 'GESTERN';
+  if (dayIndex === todayIndex + 1) return 'MORGEN';
+  return DAY_LABELS[dayIndex] ?? 'HEUTE';
+}
+
 export function getAllDayIndexes() {
   return [0, 1, 2, 3, 4, 5, 6];
 }

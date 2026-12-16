@@ -1,5 +1,9 @@
 import { supabase } from "../../../services/supabaseClient";
+import { requestApiV1 } from "../../../services/apiClient";
 import { logger } from "../../../lib/logger";
+
+// Reiter der Admin-Feedback-Ansicht. Neue Feedbacks landen automatisch in "technical".
+export const ADMIN_FEEDBACK_VIEWS = ["technical", "design", "archived"];
 
 const isPublicUrl = (value) =>
   typeof value === "string" && /^https?:\/\//i.test(value);
@@ -58,21 +62,57 @@ export function normalizeAdminFeedbackItem(item, index = 0) {
     imagePaths,
     imageUrl: imageUrls[0] ?? null,
     status: feedback.status ?? "new",
+    category: feedback.admin_category === "design" ? "design" : "technical",
+    archivedAt:
+      typeof feedback.archived_at === "string" && feedback.archived_at
+        ? feedback.archived_at
+        : null,
     createdAt: feedback.created_at ?? null,
     raw: feedback,
   };
 }
 
-export async function loadAdminFeedbackList(limit = 100) {
-  const { data, error } = await supabase.rpc("get_admin_feedback_list", {
-    limit_count: limit,
-  });
+function count(value) {
+  return Number.isInteger(value) && value >= 0 ? value : 0;
+}
 
-  if (error) {
-    throw error;
+export function normalizeAdminFeedbackList(payload) {
+  if (!Array.isArray(payload?.items)) {
+    throw new Error("Invalid admin feedback response.");
   }
+  const counts = payload.counts ?? {};
+  return {
+    items: payload.items.map(normalizeAdminFeedbackItem),
+    counts: {
+      technical: count(counts.technical),
+      design: count(counts.design),
+      archived: count(counts.archived),
+    },
+  };
+}
 
-  return (data ?? []).map(normalizeAdminFeedbackItem);
+/** One tab of the admin feedback list (via the backend, which checks the admin role). */
+export function loadAdminFeedbackList({ view = "technical", limit = 100 } = {}) {
+  return requestApiV1(
+    "/v1/admin/feedback",
+    { query: { view, limit } },
+    normalizeAdminFeedbackList,
+  );
+}
+
+/** Moves feedback between "technical" and "design" and/or archives or restores it. */
+export function updateAdminFeedback(feedbackId, { category, archived } = {}) {
+  return requestApiV1(
+    `/v1/admin/feedback/${encodeURIComponent(feedbackId)}`,
+    {
+      method: "PATCH",
+      body: {
+        ...(category ? { category } : {}),
+        ...(typeof archived === "boolean" ? { archived } : {}),
+      },
+    },
+    (payload) => payload?.feedback ?? null,
+  );
 }
 
 export async function deleteAdminFeedback(feedbackId, imagePaths = []) {

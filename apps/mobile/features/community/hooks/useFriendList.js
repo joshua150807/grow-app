@@ -4,10 +4,11 @@ import { getFriends } from '../services/communityApi';
 import { getCommunityErrorMessage } from '../utils/communityErrors';
 import { useMountedRef } from './useMountedRef';
 
-export function useFriendList() {
+/** `enabled: false` skips loading (C4 admin create screen has no invitations). */
+export function useFriendList({ enabled = true } = {}) {
   const mountedRef = useMountedRef();
   const [friends, setFriends] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState(null);
 
   const reload = useCallback(async () => {
@@ -24,8 +25,8 @@ export function useFriendList() {
   }, [mountedRef]);
 
   useEffect(() => {
-    void reload();
-  }, [reload]);
+    if (enabled) void reload();
+  }, [enabled, reload]);
 
   return { friends, loading, error, reload };
 }

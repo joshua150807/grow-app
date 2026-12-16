@@ -18,12 +18,18 @@ const TAG_OPTIONS = [
   { value: 'off', label: 'Niemand' },
 ];
 
+const SHOWCASE_OPTIONS = [
+  { value: 'everyone', label: 'Alle' },
+  { value: 'followers', label: 'Nur Follower' },
+];
+
 /** "Privates Profil" switch, "Story-Antworten von" (S18b) and "Wer darf mich markieren" (S20)
  * for the settings screen (rendered only while Social is available). */
 export default function PrivacySettingsCard({ cardStyle }) {
   const [isPrivate, setIsPrivate] = useState(null);
   const [storyReplies, setStoryReplies] = useState(null);
   const [tagPermission, setTagPermission] = useState(null);
+  const [showcaseVisibility, setShowcaseVisibility] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
@@ -31,7 +37,7 @@ export default function PrivacySettingsCard({ cardStyle }) {
   useEffect(() => {
     mountedRef.current = true;
     getSocialSettings()
-      .then((settings) => { if (mountedRef.current) { setIsPrivate(settings.isPrivate); setStoryReplies(settings.storyReplies); setTagPermission(settings.tagPermission); } })
+      .then((settings) => { if (mountedRef.current) { setIsPrivate(settings.isPrivate); setStoryReplies(settings.storyReplies); setTagPermission(settings.tagPermission); setShowcaseVisibility(settings.showcaseVisibility); } })
       .catch((err) => { if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht geladen werden.')); });
     return () => { mountedRef.current = false; };
   }, []);
@@ -45,6 +51,7 @@ export default function PrivacySettingsCard({ cardStyle }) {
         setIsPrivate(settings.isPrivate);
         setStoryReplies(settings.storyReplies);
         setTagPermission(settings.tagPermission);
+        setShowcaseVisibility(settings.showcaseVisibility);
       }
     } catch (err) {
       if (mountedRef.current) setError(getCommunityErrorMessage(err, 'Einstellung konnte nicht gespeichert werden.'));
@@ -109,6 +116,15 @@ export default function PrivacySettingsCard({ cardStyle }) {
         disabled={saving}
         onChange={(value) => { void save({ tagPermission: value }); }}
       />
+      <View style={styles.divider} />
+      <OptionGroup
+        label="Ziel, Erfolge & Top 5 sehen"
+        hint="Wer die Karten auf deinem Profil sehen darf. Blockierte Personen sehen sie nie."
+        options={SHOWCASE_OPTIONS}
+        value={showcaseVisibility}
+        disabled={saving}
+        onChange={(value) => { void save({ showcaseVisibility: value }); }}
+      />
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
@@ -133,7 +149,7 @@ function OptionGroup({ label, hint, options, value, disabled, onChange }) {
               accessibilityState={{ selected: active, disabled: locked }}
               accessibilityLabel={`${label}: ${option.label}`}
             >
-              <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={1}>{option.label}</Text>
+              <Text style={[styles.optionText, active && styles.optionTextActive]} numberOfLines={2}>{option.label}</Text>
             </Pressable>
           );
         })}
@@ -159,6 +175,7 @@ const styles = StyleSheet.create({
   option: {
     flex: 1,
     minHeight: sv(36),
+    paddingVertical: sv(4),
     borderRadius: s(10),
     borderWidth: 1,
     borderColor: COLORS.borderMid,
@@ -167,7 +184,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(6),
   },
   optionActive: { borderColor: COLORS.gold, backgroundColor: COLORS.toolsCard },
-  optionText: { color: COLORS.textDim, fontSize: sf(12.5), fontWeight: '700' },
+  optionText: { color: COLORS.textDim, fontSize: sf(12.5), fontWeight: '700', textAlign: 'center' },
   optionTextActive: { color: COLORS.gold },
   pressed: { opacity: 0.75 },
   error: { color: COLORS.errorLight, fontSize: sf(11.5), paddingHorizontal: s(16), paddingBottom: sv(12) },

@@ -302,3 +302,53 @@ test('sessionSetPlaceholders shows last session values as grey hints, falling ba
   assert.deepEqual(sessionSetPlaceholders({ weightKg: 0, reps: null }), { weight: '0 kg', reps: 'Wdh.' });
   assert.deepEqual(sessionSetPlaceholders(null), { weight: 'kg', reps: 'Wdh.' });
 });
+
+// Confirming a set with empty fields used to save it without kg/reps, so the next session showed
+// only some of the last values.
+test('confirming a set takes the shown last values over for empty fields only', () => {
+  const m = require('../testing/loadModule.cjs').loadModule(__dirname, './trainingV2SessionModel.js');
+  const last = { orderIndex: 1, setType: 'work', weightKg: 62.5, reps: 8 };
+  const empty = { orderIndex: 1, weightKg: null, reps: null };
+  assert.deepEqual(
+    { weightKg: m.applyLastSetToEmptyFields(empty, last).weightKg, reps: m.applyLastSetToEmptyFields(empty, last).reps },
+    { weightKg: 62.5, reps: 8 },
+  );
+  const typed = m.applyLastSetToEmptyFields({ orderIndex: 1, weightInput: '70', weightKg: 70, reps: null, repsInput: '' }, last);
+  assert.equal(typed.weightKg, 70);
+  assert.equal(typed.reps, 8);
+  assert.equal(m.applyLastSetToEmptyFields(empty, null), empty);
+  assert.equal(m.applyLastSetToEmptyFields(empty, { weightKg: null, reps: null }).weightKg, null);
+
+  const state = { exercises: [{ sets: [{ ...empty, completed: false }] }] };
+  const { state: next } = m.completeSessionSet(state, 0, 0, { completedAt: '2026-12-09T10:00:00.000Z', lastSet: last });
+  assert.equal(next.exercises[0].sets[0].completed, true);
+  assert.equal(next.exercises[0].sets[0].weightKg, 62.5);
+  assert.equal(next.exercises[0].sets[0].reps, 8);
+});
+
+test('last set is matched by orderIndex, else by position', () => {
+  const m = require('../testing/loadModule.cjs').loadModule(__dirname, './trainingV2SessionModel.js');
+  const lastSets = [{ orderIndex: 0, reps: 10 }, { orderIndex: 2, reps: 6 }];
+  assert.equal(m.findLastSetForSessionSet(lastSets, { orderIndex: 2 }, 1).reps, 6);
+  assert.equal(m.findLastSetForSessionSet(lastSets, { orderIndex: 1 }, 1).reps, 6);
+  assert.equal(m.findLastSetForSessionSet(lastSets, { orderIndex: 5 }, 5), null);
+  assert.equal(m.findLastSetForSessionSet(undefined, {}, 0), null);
+});
+
+test('nextOpenExerciseName names the exercise of the next open set after a rest', () => {
+  const { nextOpenExerciseName } = require('../testing/loadModule.cjs').loadModule(__dirname, './trainingV2SessionModel.js');
+  const exercise = (exerciseName, ...completed) => ({ exerciseName, sets: completed.map((done) => ({ completed: done })) });
+  // More sets of the same exercise are open: stay with it.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('Seitheben', true, false), exercise('Trizeps', false)] }, 0, 0), 'Seitheben');
+  // Last set of Seitheben done: continue with the next exercise.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('Seitheben', true, true), exercise('Trizeps', false)] }, 0, 1), 'Trizeps');
+  // Fully done exercises in between are skipped.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', true), exercise('B', true), exercise('C', false)] }, 0, 0), 'C');
+  // At the end of the plan an exercise skipped further up comes next.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', false), exercise('B', true)] }, 1, 0), 'A');
+  // An earlier open set of the current exercise still counts once nothing else is left.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', false, true)] }, 0, 1), 'A');
+  // Everything done: no name.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', true), exercise('B', true)] }, 1, 0), null);
+  assert.equal(nextOpenExerciseName(null, 0, 0), null);
+});

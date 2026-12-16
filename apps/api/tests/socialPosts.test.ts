@@ -9,6 +9,7 @@ import type { FollowRepository, SocialProfileRow } from '../src/modules/social/f
 import type { CommentRow, PostRepository, PostRow } from '../src/modules/social/postRepository.js';
 import { createPostService, type TagNotification } from '../src/modules/social/postService.js';
 import type { TagCandidateRow, TagRepository } from '../src/modules/social/tagRepository.js';
+import type { SavedPostRepository } from '../src/modules/social/savedPostRepository.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const authorId = '22222222-2222-4222-8222-222222222222';
@@ -128,11 +129,18 @@ function moderation(outcome = approved): ModerationService {
 function notifier(): CommunityNotifier {
   return {
     notifyNewMessage: vi.fn(async () => undefined),
+    notifyReaction: vi.fn(async () => undefined),
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),
     notifyModerationQueued: vi.fn(async () => undefined),
     notifySocialActivity: vi.fn(async () => undefined),
+    notifyNoteLike: vi.fn(async () => undefined),
+    notifyChallengeInvite: vi.fn(async () => undefined),
+    notifyChallengeGoal: vi.fn(async () => undefined),
+    notifyChallengeReminder: vi.fn(async () => undefined),
+    notifyChallengeResult: vi.fn(async () => undefined),
+    notifyChallengeCancelled: vi.fn(async () => undefined),
   };
 }
 
@@ -170,6 +178,9 @@ const ROUTES: Array<['GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', string]> = [
   ['PUT', `/v1/social/posts/${postId}/like`],
   ['DELETE', `/v1/social/posts/${postId}/like`],
   ['GET', `/v1/social/posts/${postId}/likes`],
+  ['PUT', `/v1/social/posts/${postId}/save`],
+  ['DELETE', `/v1/social/posts/${postId}/save`],
+  ['GET', '/v1/social/saved'],
   ['GET', `/v1/social/posts/${postId}/comments`],
   ['POST', `/v1/social/posts/${postId}/comments`],
   ['DELETE', `/v1/social/comments/${commentId}`],
@@ -198,7 +209,7 @@ describe('social posts API', () => {
     });
     expect(response.statusCode).toBe(201);
     expect(mod.moderateText).toHaveBeenCalledWith('Leg day');
-    expect(repo.createPost).toHaveBeenCalledWith({ authorId: me.id, uploadIds: [uploadId], caption: 'Leg day', commentsEnabled: true, captionOutcome: approved });
+    expect(repo.createPost).toHaveBeenCalledWith({ authorId: me.id, uploadIds: [uploadId], caption: 'Leg day', commentsEnabled: true, location: null, captionOutcome: approved });
     expect(response.json().post).toMatchObject({
       id: postId, is_own: true, status: 'published',
       media: [{ id: uploadId, url: 'https://r2/get/social/a_d.jpg', thumb_url: 'https://r2/get/social/a_t.jpg', width: 1440 }],
@@ -595,5 +606,163 @@ describe('social post tags and mentions', () => {
     expect(response.json()).toEqual({ user: { id: friendId, username: 'Friend' } });
     const missing = await app().inject({ method: 'GET', url: '/v1/social/users/by-username/nobody', headers });
     expect(missing.statusCode).toBe(404);
+  });
+});
+
+describe('post location (S22e)', () => {
+  const place = { name: 'Gold Gym', locality: 'Berlin' };
+
+  it('stores a place, checks it with the caption and returns it', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id, location_name: 'Gold Gym', location_locality: 'Berlin' })) });
+    const mod = moderation();
+    const response = await app({ repo, mod }).inject({
+      method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], caption: 'Leg day', location: { name: ' Gold Gym ', locality: 'Berlin' } },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(mod.moderateText).toHaveBeenCalledWith('Leg day\nGold Gym, Berlin');
+    expect(repo.createPost).toHaveBeenCalledWith(expect.objectContaining({ location: place, captionOutcome: approved }));
+    expect(response.json().post.location).toEqual(place);
+  });
+
+  it('checks a place without caption and holds the post when it is flagged', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id, caption: '' })) });
+    const mod = moderation(held);
+    await app({ repo, mod }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], location: { name: 'Bad place' } } });
+    expect(mod.moderateText).toHaveBeenCalledWith('Bad place');
+    expect(repo.createPost).toHaveBeenCalledWith(expect.objectContaining({ location: { name: 'Bad place', locality: '' }, captionOutcome: held }));
+  });
+
+  it('answers null without a place and keeps old clients working', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id })) });
+    const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId] } });
+    expect(repo.createPost).toHaveBeenCalledWith(expect.objectContaining({ location: null }));
+    expect(response.json().post.location).toBeNull();
+  });
+
+  it.each([
+    [{ name: '' }],
+    [{ name: 'x'.repeat(61) }],
+    [{ name: 'Ok', locality: 'y'.repeat(61) }],
+    [{ name: 'Ok', latitude: 52.5 }],
+    ['Berlin'],
+  ])('validates places %#', async (location) => {
+    const repo = repository();
+    const response = await app({ repo }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], location } });
+    expect(response.statusCode).toBe(400);
+    expect(repo.createPost).not.toHaveBeenCalled();
+  });
+
+  it('changes, keeps and removes the place and re-checks only on change', async () => {
+    const repo = repository({ getPost: vi.fn(async () => postRow({ author_id: me.id, location_name: 'Gold Gym', location_locality: 'Berlin' })) });
+    const mod = moderation();
+    const server = app({ repo, mod });
+
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { location: place } });
+    expect(mod.moderateText).not.toHaveBeenCalled();
+    expect(repo.updatePost).not.toHaveBeenCalled();
+
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { location: { name: 'Park', locality: 'Hamburg' } } });
+    expect(mod.moderateText).toHaveBeenLastCalledWith('Leg day\nPark, Hamburg');
+    expect(repo.updatePost).toHaveBeenLastCalledWith(postId, me.id, { caption: undefined, commentsEnabled: undefined, location: { name: 'Park', locality: 'Hamburg' } }, approved);
+
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { location: null } });
+    expect(mod.moderateText).toHaveBeenLastCalledWith('Leg day');
+    expect(repo.updatePost).toHaveBeenLastCalledWith(postId, me.id, { caption: undefined, commentsEnabled: undefined, location: null }, approved);
+
+    // A new caption is checked together with the place that stays.
+    await server.inject({ method: 'PATCH', url: `/v1/social/posts/${postId}`, headers, payload: { caption: 'Push day' } });
+    expect(mod.moderateText).toHaveBeenLastCalledWith('Push day\nGold Gym, Berlin');
+  });
+
+  it('shows the place to admins in the queue and in report snapshots', async () => {
+    const row = { ...postRow({ status: 'pending_review', location_name: 'Gold Gym', location_locality: '' }), categories: ['word_filter'] };
+    const queue = createPostService({
+      repository: repository({ listPostQueue: vi.fn(async () => [row]) }),
+      followRepository: followRepo(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(),
+      lookupRole: async () => 'admin', tagRepository: tagRepository(),
+    });
+    const listed = await queue.listQueue(admin, 10, 0);
+    expect(listed.posts[0]).toMatchObject({ caption: 'Leg day', location: 'Gold Gym' });
+
+    const service = createPostService({
+      repository: repository({ getPost: vi.fn(async () => postRow({ location_name: 'Gold Gym', location_locality: 'Berlin' })) }),
+      followRepository: followRepo(), storage: storage(), moderation: moderation(), signAvatars: async () => new Map(),
+      lookupRole: async () => 'user', tagRepository: tagRepository(),
+    });
+    const target = await service.reportTarget(me.id, 'post', postId);
+    expect(target?.snapshot).toMatchObject({ location: 'Gold Gym, Berlin' });
+  });
+});
+
+describe('B10: discover, saved posts and comment preview', () => {
+  function savedRepo(overrides: Partial<SavedPostRepository> = {}): SavedPostRepository {
+    return {
+      listDiscover: vi.fn(async () => [postRow()]),
+      getExtras: vi.fn(async () => ({
+        saved: new Set([postId]),
+        previews: new Map([[postId, [{ post_id: postId, id: commentId, author_id: me.id, author_username: 'alpha', body: 'Stark!', created_at: '2026-12-09 10:05:00+00' }]]]),
+      })),
+      save: vi.fn(async () => undefined),
+      unsave: vi.fn(async () => undefined),
+      listSaved: vi.fn(async () => []),
+      ...overrides,
+    };
+  }
+
+  function server(saved: SavedPostRepository | null, repo = repository()) {
+    return buildApp({
+      authTokenVerifier: verify,
+      socialEnabled: true,
+      rateLimit: { disabled: true },
+      communityNotifier: notifier(),
+      postService: createPostService({
+        repository: repo, followRepository: followRepo(), storage: storage(), moderation: moderation(),
+        signAvatars: async () => new Map(), lookupRole: async () => 'user', tagRepository: tagRepository(), savedPostRepository: saved,
+      }),
+    });
+  }
+
+  it('serves discover with an offset cursor and the extras', async () => {
+    const saved = savedRepo();
+    const response = await server(saved).inject({ method: 'GET', url: '/v1/social/feed?view=discover&cursor=o10', headers });
+    expect(response.statusCode).toBe(200);
+    expect(saved.listDiscover).toHaveBeenCalledWith(me.id, 10, 11);
+    expect(response.json().posts[0]).toMatchObject({
+      saved_by_me: true,
+      comment_preview: [{ id: commentId, author: { id: me.id, username: 'alpha' }, body: 'Stark!' }],
+    });
+    expect(response.json().next_cursor).toBeNull();
+  });
+
+  it('rejects bad discover cursors and unknown views', async () => {
+    const app = server(savedRepo());
+    expect((await app.inject({ method: 'GET', url: '/v1/social/feed?view=discover&cursor=o999999', headers })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/v1/social/feed?view=hot', headers })).statusCode).toBe(400);
+  });
+
+  it('keeps the following feed working when the extras fail (migration not run yet)', async () => {
+    const repo = repository({ listFeed: vi.fn(async () => [postRow()]) });
+    const response = await server(savedRepo({ getExtras: vi.fn(async () => { throw new Error('relation does not exist'); }) }), repo)
+      .inject({ method: 'GET', url: '/v1/social/feed', headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().posts[0].saved_by_me).toBeUndefined();
+  });
+
+  it('saves visible published posts only and unsaves without checks', async () => {
+    const saved = savedRepo();
+    const app = server(saved);
+    expect((await app.inject({ method: 'PUT', url: `/v1/social/posts/${postId}/save`, headers })).json()).toEqual({ saved: true });
+    expect(saved.save).toHaveBeenCalledWith(me.id, postId);
+    expect((await app.inject({ method: 'DELETE', url: `/v1/social/posts/${postId}/save`, headers })).json()).toEqual({ saved: false });
+
+    const pending = server(savedRepo(), repository({ getPost: vi.fn(async () => postRow({ author_id: me.id, status: 'pending_review' })) }));
+    expect((await pending.inject({ method: 'PUT', url: `/v1/social/posts/${postId}/save`, headers })).statusCode).toBe(404);
+  });
+
+  it('lists saved posts and needs a login', async () => {
+    const app = server(savedRepo({ listSaved: vi.fn(async () => [{ id: postId, status: 'published' as const, created_at: '2026-12-09 10:00:00+00', saved_at: '2026-12-10 10:00:00+00', media_count: 2, thumb_key: 'social/a_t.jpg', kind: 'image' as const }]) }));
+    const response = await app.inject({ method: 'GET', url: '/v1/social/saved', headers });
+    expect(response.json()).toEqual({ posts: [expect.objectContaining({ id: postId, media_count: 2 })], next_cursor: null });
+    expect((await app.inject({ method: 'GET', url: '/v1/social/saved' })).statusCode).toBe(401);
   });
 });

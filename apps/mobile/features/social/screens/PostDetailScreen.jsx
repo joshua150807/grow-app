@@ -91,6 +91,7 @@ export default function PostDetailScreen() {
             onDoubleTapLike={actions.likeFromDoubleTap}
             onComments={actions.openComments}
             onLikers={actions.openLikers}
+            onSave={actions.toggleSave}
             onAuthor={actions.openAuthor}
             onShare={post.status === 'published' ? setSharePost : undefined}
             onMore={openMore}

@@ -17,6 +17,7 @@ function conversations(overrides: Partial<ConversationRepository> = {}): Convers
     sendPostShare: vi.fn(async () => ({ message_id: messageId, inserted: true })),
     markRead: fn(), setMute: fn(), deleteMessage: fn(), createGroup: fn(), renameGroup: fn(), addGroupMembers: fn(),
     removeGroupMember: fn(), leaveConversation: fn(),
+    changesCursor: vi.fn(async () => '2026-12-01 10:00:00+00'),
     ...overrides,
   } as ConversationRepository;
 }

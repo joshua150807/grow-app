@@ -20,7 +20,7 @@ async function flush() {
   await new Promise(resolve => setImmediate(resolve));
 }
 
-async function createHarness({ completed = false } = {}) {
+async function createHarness({ completed = false, futureDay = false } = {}) {
   const filename = path.resolve(__dirname, './useHabits.js');
   const code = transformFileSync(filename, {
     babelrc: false,
@@ -87,7 +87,7 @@ async function createHarness({ completed = false } = {}) {
           return { data: { subscription: { unsubscribe() {} } } };
         } } },
       },
-      '../utils/habitUtils': { getDateForDayIndex: () => '2026-07-21' },
+      '../utils/habitUtils': { getDateForDayIndex: () => '2026-07-21', isFutureDayIndex: () => futureDay },
       '../services/habitCache': {
         getHabitsCacheKey: userId => userId ? `habits:${userId}` : null,
         getHabitCompletionsCacheKey: (userId, date) => userId && date ? `habitCompletions:${userId}:${date}` : null,
@@ -269,5 +269,26 @@ test('worker key is cleaned after success so a later tap starts a fresh reconcil
   assert.equal(harness.requests.length, 2);
   assert.equal(harness.requests[1].targetState, false);
   harness.requests[1].gate.resolve();
+  await flush();
+});
+
+test('a habit on a future day cannot be ticked off in advance', async () => {
+  const harness = await createHarness({ futureDay: true });
+  harness.result.toggle('habit-a');
+  await flush();
+  assert.equal(harness.requests.length, 0);
+  assert.equal(harness.completedWrites().length, 0);
+  assert.deepEqual(harness.cache.get(harness.completionKey), []);
+  assert.equal(harness.errorWrites().length, 1);
+  assert.match(harness.errorWrites()[0].value, /kommende Tage/);
+});
+
+test('an already ticked habit on a future day can still be un-ticked', async () => {
+  const harness = await createHarness({ completed: true, futureDay: true });
+  harness.result.toggle('habit-a');
+  await flush();
+  assert.equal(harness.requests.length, 1);
+  assert.equal(harness.requests[0].targetState, false);
+  harness.requests[0].gate.resolve();
   await flush();
 });

@@ -65,7 +65,7 @@ S17b-2 ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migr
 - [x] Laufzeitprüfung: Die nativen Module (`react-native-svg`, `react-native-view-shot`, `expo-media-library`, `expo-file-system`) werden erst beim Bedarf geladen. Fehlen sie (alter Build mit neuem OTA), sind Pinsel- und Speichern-Knopf unsichtbar und Zeichnungen anderer werden einfach nicht angezeigt – kein Absturz.
 - [x] Berechtigungen: iOS fragt nur „Fotos hinzufügen“ (`NSPhotoLibraryAddUsageDescription`). Android 13+ speichert ohne Abfrage; `READ_MEDIA_IMAGES/VIDEO/VISUAL_USER_SELECTED` und `ACCESS_MEDIA_LOCATION` sind blockiert (Google-Play-Richtlinie zu Foto-Berechtigungen). Android ≤ 12 fragt nach Speicherzugriff.
 - Alte App-Versionen ignorieren die Zeichen-Ebene (unbekannter Typ), die Story selbst bleibt sichtbar.
-- Wichtig für den nativen Build: **neue App-Version** (z. B. 1.0.12) setzen, weil `runtimeVersion` = `appVersion` ist. Sonst bekäme der alte Build das OTA mit Code, der die neuen Module erwartet (abgefangen, aber dann ohne Zeichnen/Speichern).
+- Nativer Build bleibt auf Version 1.0.11 (Entscheidung 09.12.2026). Alte 1.0.11-Builds bekommen das OTA mit, Zeichnen, Speichern und die Kamera sind dort ausgeblendet. Die Absicherung über das Laden bei Bedarf ist dafür gebaut.
 - Rollback: Der S17b-1-Rollback entfernt auch Zeichen-Ebenen. Kein eigener Rollback nötig.
 - Gerätetest (nativer Build): Foto-Story → zeichnen mit allen 3 Werkzeugen, Rückgängig, Alles löschen, Text darüber ziehen → teilen → im Viewer bei B gleich aussehend (auch auf anderem Bildschirmformat). Speichern im Editor und im Viewer (Foto mit Ebenen, Video ohne Ebenen) auf iPhone und Android 13+ (keine Abfrage) sowie, wenn möglich, Android ≤ 12 (Abfrage). Berechtigung ablehnen → Hinweis „in den Einstellungen erlauben“. Alter Build (1.0.11) mit neuem OTA: kein Pinsel-/Speichern-Knopf, kein Absturz.
 
@@ -204,3 +204,178 @@ Umsetzung: neue Tabellen `post_tags` und `social_mentions` (Backend-only), Spalt
 - [x] ~~Link nach außen~~: entschieden, nicht bauen. Teilen nur innerhalb der App.
 
 Hinweis: „Beitrag an einen Account senden, antippen, Beitrag ansehen, weiter aufs Profil“ gibt es schon (S7), allerdings nur in Chats mit Freunden. Nach S18b auch in angenommenen Anfrage-Chats.
+
+---
+
+## S22 – Story- und Beitrags-Erstellung überarbeiten (Wunsch 10.12.2026)
+Gründer nach dem Gerätetest: Oben im Story-Editor sind die Bearbeiten-Knöpfe halb verdeckt, die Bedienung ist nicht gut. Ziel: Funktionsumfang und Ablauf wie Instagram (Optik im Grow-Design, App-Store-Guideline 4.1).
+
+**S22a Story-Editor: Layout und Bedienung**  ✅ Code fertig – Gerätetest offen (nur OTA, kein nativer Build, keine Migration, kein Backend)
+- [x] **Fehler behoben:** Text-Editor, Umfrage, Frage und @Erwähnung hatten oben einen festen Abstand (`paddingTop: sv(56)`) und lagen auf iPhones mit Dynamic Island/Notch halb unter der Statusleiste. Jetzt richten sie sich nach dem sicheren Bereich (`useSafeAreaInsets`).
+- [x] Die Story füllt den Bildschirm (9:16, abgerundet, direkt unter der Statusleiste). X oben links, Werkzeuge als Spalte rechts: **Aa** (Text), **Sticker**, **Zeichnen**; der Pfeil darunter klappt **Speichern** und **Anderes Foto/Video** mit Beschriftung aus.
+- [x] Auf die Story tippen öffnet den Text-Editor.
+- [x] Text-Editor: oben Ausrichtung, Farbmodus, Hintergrund, „Fertig“; links ein Regler für die Textgröße; über der Tastatur die Schriften (in ihrer eigenen Schrift) bzw. im Farbmodus die 12 Farben. Beim Bearbeiten verschwindet der alte Text aus der Story.
+- [x] Ziehen: goldene Hilfslinien in der Mitte (waagrecht/senkrecht) mit Einrasten und kurzem Vibrieren. Während des Ziehens verschwinden die Knöpfe, unten erscheint ein runder Papierkorb, der beim Darüberziehen größer wird (nur unten in der Mitte, Ebenen in den unteren Ecken bleiben).
+- [x] Sticker-Fach als Blatt von unten: Kacheln, die wie der Sticker aussehen (Uhrzeit, @ERWÄHNUNG, UMFRAGE, FRAGEN), darunter 48 Emojis (bisher 16).
+- [x] Leiste unten: „Deine Story“ (mit eigenem Profilbild), „Enge Freunde“ (grüner Stern, lange drücken = Liste) teilen sofort; der goldene Pfeil öffnet „Teilen“ mit Auswahl, „Liste“-Link und Prüfhinweis. Fortschritt beim Hochladen direkt auf der Story.
+- Kompatibilität: Daten wie bisher (`stories.overlays`). Neu ist nur, dass Texte mit einer Größe (`scale`) ab Start entstehen; die API erlaubt 0,3–4 schon heute. Alte App-Versionen zeigen die Stories unverändert.
+- Gerätetest (iPhone mit Dynamic Island, iPhone SE, Android):
+  1. Story aufnehmen → Editor: X, Werkzeug-Spalte und die Leiste unten sind vollständig sichtbar, nichts unter Statusleiste oder Home-Balken.
+  2. „Aa“ und Tippen auf die Story → Text-Editor: „Fertig“ und die drei Knöpfe oben sind ganz sichtbar. Größe mit dem Regler links, Schrift, Farbe, Hintergrund, Ausrichtung ändern → „Fertig“ → Text antippen → alle Einstellungen sind wieder da.
+  3. Umfrage, Frage, @Erwähnung öffnen: „Abbrechen“/„Fertig“ oben ganz sichtbar.
+  4. Text in die Mitte ziehen → Hilfslinie + Vibration; auf den Papierkorb ziehen → wird größer, loslassen löscht. Emoji in die untere linke Ecke ziehen → bleibt.
+  5. Pfeil → „Teilen“ → „Enge Freunde“ wählen → Teilen. Danach „Deine Story“ direkt antippen. Beide Storys erscheinen richtig im Viewer, Texte an derselben Stelle und in derselben Größe wie im Editor.
+  6. Pfeil unter den Werkzeugen → Speichern und Anderes Foto/Video erscheinen mit Beschriftung.
+
+**Entscheidungen des Gründers (10.12.2026):** Filter kommen rein (nativer Build ist ok). Standort- und Link-Sticker ja, „aber ordentlich“. Reihenfolge egal, am Ende muss alles drin sein.
+
+**S22b Backend: Bildunterschrift und neue Sticker**  ✅ Code fertig – Migration und Deploy offen
+- Neue Ebenen in `stories.overlays` (geprüft mit Zod, `.strict()`):
+  - `caption` – Bildunterschrift unten auf der Story, ≤ 300 Zeichen, höchstens 1, ohne Position (die App setzt sie immer unten hin)
+  - `hashtag` – `#tag` (Buchstaben, Ziffern, `_`, ≤ 30), höchstens 10
+  - `countdown` – Titel ≤ 40 + `ends_at`; muss beim Erstellen in der Zukunft liegen, höchstens 365 Tage
+  - `link` – siehe unten, höchstens 1
+  - `location` – Ortsname + Stadt (je ≤ 60), höchstens 1. **Keine Koordinaten** (Datenschutz)
+  - `quiz` – Frage, 2–4 Antworten, eine richtige; höchstens 1
+  - `slider` – Emoji-Regler mit Frage, 0–100; höchstens 1
+- Alle Texte (auch Link, Ort, Hashtag) laufen durch die bestehende Ebenenprüfung (Wortfilter + KI); auffällige Storys landen in der Admin-Moderation, dort ist auch der volle Link zu sehen.
+- **Link „ordentlich“** (`storyLinks.ts`): nur `https`, nur öffentliche Domains (keine IP-Adressen, kein `localhost`/`.local`/`.internal` …), keine Logins in der URL, keine fremden Ports, **keine Kurzlinks** (bit.ly, tinyurl, linktr.ee … verstecken das Ziel), Sperrliste für Seiten gegen die Community-Regeln (Erwachsene, Glücksspiel, IP-Logger). Die URL wird vereinheitlicht gespeichert (ohne `#…`). Die App zeigt die Domain und fragt vor dem Öffnen.
+- **Quiz:** Wer die Story ansieht, bekommt die richtige Antwort erst nach der eigenen Antwort (die API entfernt `correct` aus der Ebene). Nur die Autorin/der Autor sieht die Verteilung. **Regler:** Durchschnitt erst nach der eigenen Antwort; Anzahl und Einzelantworten nur für die Autorin/den Autor. Jede Antwort ist endgültig.
+- API (neu): `PUT /v1/social/stories/:id/quiz/answer` `{ option }`, `PUT /v1/social/stories/:id/slider/vote` `{ value }`, `GET /v1/social/stories/:id/responses?sticker=quiz|slider` (nur eigene Story). Story-Antwort hat zusätzlich `quiz` und `slider`.
+- Migration: `supabase/migrations/20270105120000_social_story_sticker_responses.sql` (Tabelle `story_sticker_responses`, backend-only). **Vor dem Deploy der API ausführen**, sonst schlagen alle Story-Abfragen fehl (die API liest die Tabelle). Kontrolle: `select to_regclass('public.story_sticker_responses');` → `story_sticker_responses`.
+- Rollback: `docs/profile-social/rollback_social_story_sticker_responses.sql` (entfernt Antworten und die neuen Ebenen). Muss **vor** dem S17b-1-Rollback laufen; vorher die alte API deployen.
+- Alte App-Versionen ignorieren die neuen Ebenen (unbekannter Typ), die Story selbst bleibt sichtbar.
+- Tests: `tests/socialStories.test.ts` (Abschnitt S22b), `tests/socialStickers.integration.test.ts` (echte Datenbank).
+
+**S22c App: Bildunterschrift und neue Sticker in Editor und Viewer**  ✅ Code fertig – Gerätetest offen (OTA für alles außer „Orte in der Nähe“; das braucht den nativen Build mit `expo-location`)
+- Editor: unten auf der Story „Bildunterschrift hinzufügen …“ (≤ 300 Zeichen, antippen zum Ändern, leer + Fertig entfernt sie). Im Sticker-Fach neu: **Standort, Link, Hashtag, Quiz, Emoji-Regler, Countdown**. Alle Sticker lassen sich antippen und bearbeiten (Position, Größe und Drehung bleiben).
+  - Link: Prüfung schon beim Tippen (https, keine Kurzlinks, keine IP-Adressen …) mit Hinweis, welche Domain andere sehen.
+  - Standort: Ort eintippen geht immer. Mit dem neuen nativen Build zusätzlich „Orte in meiner Nähe vorschlagen“ (nur ungefährer Standort, nur während der Nutzung; gespeichert wird nur der Name). Android: genauer und Hintergrund-Standort sind blockiert.
+  - Countdown: Datum und Uhrzeit wählen (bis 1 Jahr). Quiz: 2–4 Antworten, Buchstabe antippen = richtige Antwort. Regler: Frage + eines von 8 Emojis.
+- Viewer: Quiz antippen → sofort grün/rot (Vibration), Regler ziehen (Story pausiert dabei) → Durchschnitt. Link antippen → „Link öffnen? Du verlässt Grow und öffnest example.com“ mit Öffnen / Abbrechen / Story melden. Standort öffnet Apple/Google Maps mit dem Ortsnamen. Countdown zählt live, danach „Beendet“.
+- Eigene Story: Quiz zeigt Prozente und die richtige Antwort, Regler Anzahl und Durchschnitt; antippen öffnet die Zuschauerliste mit den neuen Tabs **Quiz** (wer was, ✓/✗, „x von y richtig“) und **Regler** (wer wie viel %).
+- Gerätetest (nach Migration S22b + API-Deploy, A und B):
+  1. A: Story mit Bildunterschrift, Hashtag, Standort (eingetippt), Link `example.com`, Countdown morgen, Quiz (richtig = B), Regler → teilen. Link `bit.ly/x` → Hinweis, „Fertig“ gesperrt.
+  2. B öffnet: Bildunterschrift unten, Countdown zählt. Quiz falsch antippen → rot + richtige grün. Regler ziehen → Durchschnitt. Link → Rückfrage mit Domain → öffnet Browser. Standort → Karten-App.
+  3. A: Prozente am Quiz, Regler „1 Antwort“; Tabs Quiz/Regler zeigen B.
+  4. Nativer Build: „Orte in meiner Nähe vorschlagen“ → Abfrage „Beim Verwenden der App“ → Vorschläge (Straße/Viertel/Stadt). Ablehnen → Hinweis, Eintippen geht weiter.
+  5. Alte App-Version: Story von A öffnet ohne Absturz, neue Sticker fehlen einfach.
+
+**S22d App: Beitrags-Flow wie Instagram (Bearbeiten → Details)**  ✅ Code fertig – Gerätetest offen (Zuschneiden per OTA; **Filter und Anpassungen brauchen den nativen Build** mit `@shopify/react-native-skia`). Kein Backend, keine Migration.
+- Schritt 1 **Bearbeiten**: große Vorschau des ausgewählten Fotos, darunter Formate für den ganzen Beitrag (**Original**, **1:1**, **4:5**, **1,91:1** – „Original“ richtet sich nach dem ersten Foto, begrenzt auf 4:5 … 1,91:1 wie im Feed). Ziehen verschiebt den Ausschnitt, zwei Finger zoomen (bis 5×), dabei Drittel-Raster. Leiste mit allen Fotos/Videos: antippen = auswählen, ✕ = entfernen, + = mehr, Pfeile = Reihenfolge.
+- **Filter** (eigene Grow-Looks: Normal, Gold, Morgen, Fokus, Frisch, Nacht, Vintage, Sepia, Klassik, Kontrast) als Vorschaukacheln mit dem echten Foto; aktiven Filter nochmal antippen = Stärke 0–100. **Bearbeiten**: Helligkeit, Kontrast, Sättigung, Wärme, Verblassen mit Regler, Abbrechen stellt den alten Wert wieder her. „Look auf alle“ übernimmt Filter + Anpassungen (nicht den Zuschnitt) für alle Fotos. Alles live in der Vorschau (Skia).
+- Videos: werden ohne Zuschnitt und Filter geteilt (Hinweis im Editor), wie bisher.
+- „Weiter“ rechnet nur geänderte Fotos neu: Zuschnitt + Verkleinern auf 1440 px mit `expo-image-manipulator` (dreht dabei auch nach EXIF richtig), danach der Filter mit Skia → JPEG im Cache. Danach geht der normale Upload-Weg (inkl. KI-Prüfung im Backend) unverändert weiter. Ergebnisse und Uploads sind pro Foto und Bearbeitung gespeichert: zurück, ein Foto ändern, wieder „Weiter“ → nur dieses Foto wird neu hochgeladen, das alte Upload wird gelöscht.
+- Schritt 2 **Details** wie bisher (Bildunterschrift mit @-Vorschlägen, Personen markieren auf den fertigen Fotos, Kommentare), „Zurück“ führt zum Bearbeiten. Wird ein Zuschnitt nachträglich geändert, werden die Markierungen auf diesem Foto entfernt (mit Hinweis), weil sie sonst an der falschen Stelle säßen.
+- Alte Builds (OTA): ohne Skia nur Zuschneiden, Hinweis „Filter … nach dem nächsten App-Update“. Ohne Bildbearbeitungs-Modul wird das Foto unverändert hochgeladen (wie bisher).
+- Keine eigene Galerie im App-Stil: Android blockiert bei uns `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` (Play-Richtlinie), deshalb bleibt die Auswahl über die System-Fotoauswahl.
+- **Nativer Build nötig** (Filter, und „Orte in der Nähe“ aus S22c): neue App-Version setzen (`runtimeVersion` = App-Version), dann EAS Build. Neue native Module: `@shopify/react-native-skia` 2.2.12, `expo-location`.
+- Tests: `apps/mobile/features/social/photoEdit.test.cjs` (Zuschnitt-Mathematik, Farbmatrizen, Signaturen, Verarbeitung mit Test-Doubles).
+- Gerätetest (iPhone + Android, nativer Build):
+  1. Neuer Beitrag → 3 Fotos (hochkant, quer, quadratisch) + 1 Video auswählen → Bearbeiten öffnet sich, erstes Foto groß.
+  2. Format 1:1 / 4:5 / 1,91:1 / Original durchschalten → Vorschau passt sich an. Foto ziehen und zoomen → Raster erscheint, Rand des Fotos wird nie sichtbar.
+  3. Filter „Gold“ → Vorschau ändert sich sofort; nochmal antippen → Stärke 50 → Fertig. Bearbeiten → Kontrast +40 → Abbrechen (zurück auf 0) → Wärme +30 → Fertig (Punkt unter „Wärme“). „Look auf alle“.
+  4. Video auswählen → Hinweis „ohne Zuschnitt und Filter“. Reihenfolge mit den Pfeilen ändern, ein Foto entfernen.
+  5. „Weiter“ → kurzer Fortschritt → Details zeigen die fertigen Fotos im gewählten Format mit Filter. Person markieren → teilen → Beitrag im Feed: Format, Ausschnitt, Filter und Markierung stimmen. Hochkant-Foto mit „Original“: nicht gedreht.
+  6. Zurück aus Details → Zuschnitt eines markierten Fotos ändern → „Weiter“ → Hinweis „Markierungen entfernt“.
+  7. Alte App-Version mit OTA: Bearbeiten zeigt den Hinweis statt der Filter, Zuschneiden geht, Teilen funktioniert.
+
+**S22e Standort im Beitrag** (Wunsch 10.12.2026)  ✅ Code fertig – Migration, Deploy und Gerätetest offen
+- Beim Erstellen (Details) und beim Bearbeiten eines Beitrags: „Standort hinzufügen“ → dieselbe Ortssuche wie beim Story-Sticker (Eintippen geht immer; mit dem nativen Build auch Orte in der Nähe). ✕ entfernt den Ort.
+- Im Feed und in der Beitragsansicht steht der Ort unter dem Namen; antippen öffnet Apple/Google Maps mit dem Ortsnamen.
+- Gespeichert werden nur **Name + Stadt** (je ≤ 60 Zeichen), **keine Koordinaten**. Der Ort wird zusammen mit der Bildunterschrift geprüft (Wortfilter + KI); ist er auffällig, geht der Beitrag in die Admin-Moderation. Admins sehen den Ort in der Moderationsliste und in Meldungen.
+- API: `location: { name, locality }` bei `POST /v1/social/posts`, bei `PATCH /v1/social/posts/:id` zusätzlich `null` zum Entfernen. Beitrag in der Antwort hat `location` (oder `null`).
+- Migration: `supabase/migrations/20270103120000_social_post_location.sql` (zwei Spalten an `posts`, mit Prüfregeln). **Vor dem Deploy der API ausführen** (die API liest die Spalten). Kontrolle: `select column_name from information_schema.columns where table_name = 'posts' and column_name like 'location%';` → 2 Zeilen.
+- **Reihenfolge:** Migration → API → App-Update (OTA). Die App schickt `location` nur mit, wenn ein Ort gesetzt ist; ohne Ort klappt sie auch mit der alten API. Alte App-Versionen zeigen keinen Ort, sonst unverändert.
+- Rollback: `docs/profile-social/rollback_social_post_location.sql` (vorher alte API deployen).
+- Tests: `tests/socialPosts.test.ts` (Abschnitt S22e), `tests/socialPosts.integration.test.ts` (echte Datenbank), `apps/mobile/features/social/postLocation.test.cjs`.
+- Gerätetest: Beitrag mit Ort „Gold Gym, Berlin“ teilen → Ort unter dem Namen, antippen öffnet Karten. Bearbeiten → anderen Ort → Fertig; dann ✕ → Fertig → Ort weg. Beitrag ohne Ort wie bisher.
+
+**S22f Story-Erstellung: Abgleich mit Instagram (Design und Bedienung)** (Wunsch 10.12.2026)  ✅ Code fertig – Gerätetest offen. Kein Backend, keine Migration. Foto verschieben/zoomen und „Erstellen“ brauchen `react-native-view-shot` (nativer Build); ohne bleibt es wie bisher.
+- Geprüft: Kamera, Editor, Text-Editor, Sticker-Fach, Ziehen/Löschen, Teilen. Gefunden und behoben:
+  - **Fotos aus der Galerie wurden hart auf 9:16 abgeschnitten** (Querformat verlor die Hälfte). Jetzt: ganzes Foto über einer unscharfen Kopie, mit einem Finger verschieben, mit zwei Fingern zoomen; nahe „füllt die Story“ rastet es ein. Eigene Kamerafotos und Fotos nahe 9:16 füllen die Story sofort. Beim Teilen wird die Fotoebene als 1080×1920-Bild gerendert (ohne Ebenen, die bleiben Daten und werden weiter geprüft), der Viewer zeigt es exakt so. Videos füllen die Story wie bisher.
+  - **„Erstellen“ (Aa) in der Kamera:** Story nur mit Text auf einem Grow-Farbverlauf (7 Verläufe, Werkzeug „Hintergrund“ wechselt). Text-Editor öffnet sofort, Textfarbe passt zum Hintergrund; leer kann sie nicht geteilt werden.
+  - Angetippte/gezogene Ebene kommt nach vorne. Über dem Papierkorb wird sie kleiner und blasser.
+  - Kleine Sticker lassen sich leichter greifen und zoomen (größerer Greifbereich).
+  - Text-Editor: Tippen neben den Text = Fertig.
+  - Sticker-Fach mit **Suche** (Sticker-Namen und deutsche Emoji-Begriffe, z. B. „kaffee“, „herz“), bleibt über der Tastatur.
+  - Kamera: Bedienhinweis verschwindet nach 4 Sekunden statt die Vorschau dauerhaft zu verdecken.
+- Bewusst nicht drin (Grund): **Musik** (Lizenz, S17c) · **GIFs** (externer Dienst mit API-Schlüssel und eigener Moderation) · ~~Foto-Sticker, Textanimationen, weitere Schriften~~ → S22g · **AR-Effekte, Boomerang, Layout, Freihändig** (eigene Kamera-Features, eigenes Ticket) · **letztes Galeriefoto als Vorschau in der Kamera** (Android: Fotozugriff ist bei uns gesperrt).
+- Tests: `apps/mobile/features/social/storyEditor.test.cjs`.
+- Gerätetest (nativer Build):
+  1. Kamera: Hinweis verschwindet nach ~4 s. „Aa Erstellen“ → Verlauf + Tastatur; Text schreiben; „Hintergrund“ wechselt den Verlauf; leer sind Teilen-Knöpfe ausgegraut; teilen → Viewer zeigt Verlauf + Text.
+  2. Querformat-Foto aus der Galerie → ganz sichtbar mit unscharfem Rand; verschieben, zoomen, fast bildschirmfüllend loslassen → rastet ein. Teilen → Viewer zeigt genau diesen Ausschnitt, Texte an derselben Stelle.
+  3. Kamerafoto → füllt die Story wie bisher.
+  4. Zwei Texte übereinander → hinteren antippen/ziehen → liegt vorn. Auf den Papierkorb ziehen → wird klein und blass, loslassen löscht.
+  5. Text-Editor: neben den Text tippen → übernommen. Sticker-Fach: „kaffee“ → ☕, „umfr“ → Umfrage, „xyz“ → „Nichts gefunden.“
+  6. Alte App-Version mit OTA: Fotos füllen die Story wie bisher, kein „Erstellen“, sonst alles wie vorher.
+
+**S22g Foto-Sticker, weitere Schriften, Textanimationen** (Wunsch 11.12.2026; Foto-Sticker auf Videos nachgezogen)  ✅ Code fertig – Gerätetest offen. Migration `20261219120000` (Foto-Sticker auf Videos).
+- **Schriften:** 6 neue (Schreibschrift, Marker, Schreibmaschine, Schmal, Elegant, Neon), insgesamt 10. Es sind Systemschriften des Geräts (iOS: Snell Roundhand, Marker Felt, American Typewriter, Avenir Next Condensed, Didot, Avenir Next; Android: die passenden System-Familien). Es werden keine Schriftdateien ausgeliefert, deshalb geht das auch per OTA. „Neon“ leuchtet in der gewählten Farbe (weiß → pink).
+- **Textanimationen:** Tippen, Pop, Einblenden, Puls, Wackeln, Schweben, oder keine. Neuer Knopf oben im Text-Editor; die Leiste zeigt die gewählte Animation live. Der Text bewegt sich im Editor und im Viewer. Beim Speichern aufs Gerät und bei „Bewegung reduzieren“ (Bedienungshilfen) steht er still.
+- **Foto-Sticker:** Kachel „Foto“ im Sticker-Fach → Foto aus der Galerie. Es lässt sich verschieben, zoomen und drehen; Antippen wechselt die Form (abgerundet → Kreis → Polaroid → Herz). Höchstens 5 pro Story. Foto-Sticker liegen immer unter allen anderen Ebenen und unter der Zeichnung (Editor und Viewer gleich).
+  - **Foto-Storys** (mit `react-native-view-shot`): Beim Teilen wird der Sticker **ins Story-Bild eingerechnet**. Er läuft durch dieselbe Bildprüfung wie die Story und braucht keinen eigenen Speicher. Alte App-Versionen sehen ihn auch.
+  - **Video-Storys** (und Builds ohne view-shot): Jeder Sticker wird als **eigenes Bild hochgeladen** (Zweck „story“, dieselbe KI-Bildprüfung wie jedes Bild) und als Ebene `{ type: "photo", upload_id, shape, ratio }` geteilt.
+    - Das Backend prüft in derselben Transaktion wie die Story: eigener Upload, Bild, bereit, noch nicht benutzt, nicht das Story-Video selbst.
+    - Ein blockiertes Bild lehnt die ganze Story ab; die App entfernt dann nur diesen Sticker und sagt Bescheid. Ein noch ungeprüftes Bild hält die Story zur Prüfung zurück; die Admin-Freigabe gibt auch die Sticker frei. Admins sehen die Sticker-Bilder in der Moderationsliste.
+    - Löschen, Admin-Entfernen und Konto-Löschen nehmen die Sticker-Dateien mit.
+    - Zuschauer bekommen statt der Upload-ID einen signierten Link (1 Stunde, wie das Story-Medium).
+    - Alte App-Versionen zeigen Foto-Sticker auf Videos nicht (unbekannte Ebene), die Story selbst schon.
+  - Das Herz braucht `react-native-svg` (ohne: nur die anderen Formen).
+- API: Text-Ebene `font` kennt die neuen Werte, dazu optional `animation` (`none|typewriter|pop|fade|pulse|wobble|float`). Die App schickt `animation` nur, wenn eine gewählt ist. Neue Ebene `photo` (siehe oben), höchstens 5, jede Upload-ID nur einmal.
+- Migration: `supabase/migrations/20270104120000_social_story_photo_stickers.sql`. Die neue Tabelle `story_photo_stickers` (Story ↔ Sticker-Upload) ist backend-only: RLS an, keine Rechte für App-Clients. **Vor dem Deploy der API ausführen** (die API liest die Tabelle in jeder Story-Abfrage). Kontrolle: `select to_regclass('public.story_photo_stickers');` → nicht leer.
+- **Reihenfolge:** Migration → API → App-Update (OTA). Die alte API lehnt die neuen Schriften, Animationen und Foto-Ebenen ab. Alte App-Versionen zeigen neue Schriften als „Klassisch“ und den Text ohne Animation; die Story geht nicht verloren.
+- Rollback: `docs/profile-social/rollback_social_story_photo_stickers.sql` (vorher alte API deployen; läuft vor allen älteren Social-Rollbacks). Entfernt Foto-Ebenen aus Storys und entwertet die Sticker-Uploads.
+- Tests: `apps/api/tests/socialStories.test.ts` (Abschnitte S22g), `apps/api/tests/socialStories.integration.test.ts` (S22g, echte Datenbank: Prüfung, Freigabe, Entfernen, Löschen, backend-only, Rollback), `apps/mobile/features/social/storyEditor.test.cjs`.
+- Gerätetest (nativer Build, iOS und Android):
+  1. Text-Editor: alle 10 Schriften durchtippen → jede sieht anders aus (Android: Schreibschrift/Marker je nach Gerät). Neon mit Weiß und mit Gold.
+  2. Animation „Tippen“ wählen → Fertig → Text tippt sich in der Story ein, die Box springt nicht. Alle Animationen kurz ansehen. Teilen → Viewer spielt sie. „Speichern“ → Bild zeigt ganzen Text.
+  3. iOS „Bewegung reduzieren“ an → Text steht still.
+  4. Sticker → Foto → Galeriefoto erscheint; ziehen, zoomen, drehen; Antippen wechselt die Form inkl. Herz. Text darüber legen. Teilen → Viewer zeigt das Foto genau an der Stelle, unter dem Text.
+  5. Story mit Foto-Sticker auf einem Verlauf („Erstellen“) teilen → klappt.
+  6. **Video-Story** mit zwei Foto-Stickern (Kreis + Herz) und Text darüber teilen → Viewer zeigt beide an der Stelle, unter dem Text, das Video läuft. Story löschen → klappt.
+  7. Video-Story mit einem auffälligen Foto als Sticker → Hinweis „Foto-Sticker entfernt“, Sticker ist weg, erneut teilen klappt.
+  8. Admin: Video-Story mit Sticker in der Moderationsliste → Vorschau zeigt Poster und Sticker-Bild.
+  9. Alte App-Version: eine Story mit neuer Schrift und Animation ansehen → klassische Schrift, steht still, sonst normal. Video-Story mit Foto-Sticker → Video ohne Sticker.
+
+### S22h – Lesbare Sticker, schnelleres Laden, Formen (Wunsch 13.12.2026)  ✅ Code fertig – Gerätetest offen
+
+- **„Weißer Kasten“ nach dem Posten (Umfrage, Erwähnung, Link, Ort, Countdown …):**
+  - Ursache: Die Schrift war hellgold (#E7C98A) auf weißem Grund, also Kontrast ≈ 1,6 : 1 und praktisch unsichtbar.
+  - Fix: Neue Farbe `GOLD_INK` (#8A6A2E, ≈ 5 : 1) für Text und Icons auf weißen Stickern, im Sticker-Fach und im Viewer.
+  - Zusätzlich hatten die Ebenen einen Anker mit Höhe 0. Unter Android/Fabric kann das Zeichnen und Antippen ausfallen. Jetzt hat jede Ebene einen vollen Anker (`layerAnchor`) in Editor, Viewer und Medien-Ebene.
+- **Schneller anschauen:**
+  - Signierte Medien-Links bleiben 30 Minuten gleich (`stableSigning`, `MEDIA_URL_STABLE_SECONDS`). Vorher kam bei jedem Abruf ein neuer Link, und der Bild-Cache griff nie.
+  - Der Story-Viewer lädt die nächsten 2 Storys vorab. Bis das Bild da ist, zeigt er ein unscharfes Vorschaubild und einen Spinner.
+  - Der Fortschrittsbalken startet erst, wenn das Bild geladen ist (Sicherung nach 8 s).
+- **Schneller hochladen:**
+  - Story: Das Medium wird schon nach der Auswahl im Hintergrund hochgeladen, wenn nichts eingerechnet werden muss (Video oder Foto ohne Ebenen). Beim Teilen wird der Upload weiterverwendet, wenn sich nichts geändert hat.
+  - Beitrag: Alle Fotos und Videos laden beim Wechsel zu „Details“ parallel im Hintergrund hoch. Teilen wartet nur noch auf den Rest.
+  - Verworfene oder geänderte Uploads werden auf dem Server gelöscht (`services/uploadCache.js`). Blockierte Bilder entfernt die App einzeln und meldet sie.
+- **Formen:**
+  - Im Sticker-Fach gibt es den Abschnitt „Formen“: Viereck, Kreis, Herz, Stern, Pfeil, Linie, jeweils gefüllt und als Umriss (Linie nur gefüllt).
+  - Formen lassen sich frei verschieben, zoomen und drehen. Antippen wechselt die Farbe.
+  - Herz, Stern und Pfeil brauchen `react-native-svg`; ohne sie sind nur Viereck, Kreis und Linie da.
+  - API: Neue Ebene `{ type: "shape", shape, color, style: fill|outline }`.
+- **Reihenfolge:** API → App-Update. Die alte API lehnt Form-Ebenen ab. Alte App-Versionen lassen Formen weg; die Story bleibt. Keine neue Migration.
+- Tests: `apps/api/tests/r2StableSigning.test.ts`, `apps/api/tests/socialStories.test.ts` (S22h), `apps/mobile/features/social/storyLoading.test.cjs`.
+- Gerätetest (nativer Build, iOS und Android):
+  1. Story mit Umfrage, Frage, Erwähnung, Link, Ort und Countdown teilen und im Viewer ansehen → alle Texte klar lesbar, Abstimmen und Antippen funktionieren (vor allem Android).
+  2. Sticker → Formen: Viereck gefüllt, Kreis als Umriss, Herz, Stern, Pfeil, Linie. Verschieben, drehen, zoomen; Antippen wechselt die Farbe. Teilen → Viewer zeigt sie gleich.
+  3. Video-Story wählen und ein paar Sekunden warten → Teilen geht deutlich schneller als vorher.
+  4. Beitrag mit 4 Fotos → Weiter → kurz warten → Teilen ist fast sofort fertig. Ein Foto zurück entfernen → der Beitrag hat nur 3.
+  5. Story-Viewer: durch mehrere Storys tippen → kaum Wartezeit, Balken läuft erst mit sichtbarem Bild. Feed erneut öffnen → Bilder kommen aus dem Cache.
+
+### Merge nach `social-profile-dev` (14.12.2026)
+
+- Die drei S22-Migrationen wurden umbenannt, weil ihre Zeitstempel mit Community-Migrationen auf dev kollidierten:
+  - `20261217120000_social_story_sticker_responses` → `20270105120000_social_story_sticker_responses`
+  - `20261218120000_social_post_location` → `20270103120000_social_post_location`
+  - `20261219120000_social_story_photo_stickers` → `20270104120000_social_story_photo_stickers`
+- Nachtrag: Das Profil-Redesign (PR #54) hat ebenfalls `20270102120000` belegt, deshalb liegt die Sticker-Antworten-Migration jetzt auf `20270105120000`.
+- Der Inhalt ist unverändert. Alle drei sind seit 14.12.2026 in der Datenbank eingespielt. Kontrolle: `scripts/sql/check_migrations_2026-12.sql`.
+- Von dev übernommen: Schutz gegen doppeltes Teilen und den Hinweis nach dem Schließen (Story), ungeschnittene Bilder im Viewer (`contain`), „Bild antippen zum Vergrößern“ unter „Details“ beim Beitrag. Die schwebende Werkzeugleiste von dev ist durch die S22a/S22f-Leiste ersetzt.
+
+**Danach noch offen**
+- **Musik** bleibt bei S17c (Lizenz).
+- **Countdown-Erinnerung** („Erinnere mich“) bräuchte Push-Benachrichtigungen zum Endzeitpunkt – eigenes Ticket.

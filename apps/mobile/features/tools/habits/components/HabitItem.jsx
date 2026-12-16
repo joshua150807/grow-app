@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../../constants/colors';
@@ -6,6 +6,21 @@ import { s, sv, sf } from '../../../../constants/layout';
 import PressableScale from '../../../../components/ui/PressableScale';
 import { triggerHaptic } from '../../../../lib/haptics';
 import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
+
+// Deleting is destructive, so the trash button always asks once before calling onDelete.
+export function confirmHabitDelete(habit, onDelete, alert = (...args) => Alert.alert(...args)) {
+  if (!habit?.id || typeof onDelete !== 'function') return;
+  void triggerHaptic('medium');
+  const name = typeof habit.name === 'string' && habit.name.trim() ? `„${habit.name.trim()}“` : 'diese Gewohnheit';
+  alert(
+    'Gewohnheit löschen?',
+    `Willst du ${name} wirklich löschen?`,
+    [
+      { text: 'Abbrechen', style: 'cancel' },
+      { text: 'Löschen', style: 'destructive', onPress: () => onDelete(habit.id) },
+    ],
+  );
+}
 
 export function HabitItem({
   habit,
@@ -18,13 +33,18 @@ export function HabitItem({
   showActions = true,
   dragProps = null,
   isEditing = false,
+  locked = false,
 }) {
   // Holding the card or the check starts moving the habit (only open habits in a sortable list).
   const canDrag = !done && Boolean(dragProps);
   const hasLinkedTool = Boolean(habit.linked_tool_route && habit.linked_tool_title);
 
+  // A locked habit (a future day) can't be ticked yet; the tap still reaches onToggle so the
+  // screen can explain why, and an already ticked one can still be un-ticked.
+  const isLocked = locked && !done;
+
   const handleToggle = () => {
-    void triggerHaptic(done ? 'selection' : 'light');
+    void triggerHaptic(done || isLocked ? 'selection' : 'light');
     onToggle(habit.id);
   };
 
@@ -68,9 +88,12 @@ export function HabitItem({
             accessibilityRole="checkbox"
             accessibilityState={{ checked: !!done }}
           >
-            <View pointerEvents="none" style={[styles.checkbox, done && styles.checkboxDone]}>
+            <View pointerEvents="none" style={[styles.checkbox, done && styles.checkboxDone, isLocked && styles.checkboxLocked]}>
               {done && (
                 <Ionicons name="checkmark" size={s(13)} color={COLORS.black} />
+              )}
+              {isLocked && (
+                <Ionicons name="lock-closed" size={s(11)} color={COLORS.textDim} />
               )}
             </View>
           </PressableScale>
@@ -127,20 +150,17 @@ export function HabitItem({
               <Ionicons name="create-outline" size={s(17)} color={COLORS.gold} />
             </PressableScale>
 
-            {done && (
-              <PressableScale
-                style={styles.trashBtn}
-                activeScale={0.92}
-                activeOpacity={0.82}
-                onPress={() => {
-                  void triggerHaptic('medium');
-                  onDelete(habit.id);
-                }}
-                hitSlop={s(8)}
-              >
-                <Ionicons name="trash-outline" size={s(16)} color={COLORS.white} />
-              </PressableScale>
-            )}
+            <PressableScale
+              style={styles.trashBtn}
+              activeScale={0.92}
+              activeOpacity={0.82}
+              onPress={() => confirmHabitDelete(habit, onDelete)}
+              hitSlop={s(8)}
+              accessibilityRole="button"
+              accessibilityLabel="Gewohnheit löschen"
+            >
+              <Ionicons name="trash-outline" size={s(16)} color={COLORS.white} />
+            </PressableScale>
           </View>}
         </View>
       </View>
@@ -214,6 +234,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.gold,
     borderColor: COLORS.gold,
   },
+  checkboxLocked: {
+    opacity: 0.6,
+  },
   habitTextWrap: {
     flex: 1,
   },
@@ -273,7 +296,7 @@ const styles = StyleSheet.create({
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: s(6),
+    gap: s(8),
   },
   actionBtn: {
     width: s(28),

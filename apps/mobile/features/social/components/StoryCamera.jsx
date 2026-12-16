@@ -36,8 +36,12 @@ const RING_STROKE = s(5);
  *
  * onCapture(asset) gets an expo-image-picker-like asset, onPickLibrary opens the system picker
  * (no photo read permission needed), onSwitchToPost opens the post flow.
+ * S22f: onCreate (optional) adds "Erstellen" on the left: a story without photo, only text on a
+ * gradient. The usage hint fades after a few seconds instead of covering the preview all the time.
  */
-export default function StoryCamera({ onCapture, onPickLibrary, onClose, onSwitchToPost }) {
+const HINT_MS = 4000;
+
+export default function StoryCamera({ onCapture, onPickLibrary, onClose, onSwitchToPost, onCreate }) {
   const camera = loadCamera();
   const { height: screenHeight } = useWindowDimensions();
   const plan = useMemo(() => recordingPlan(Platform.OS), []);
@@ -52,6 +56,7 @@ export default function StoryCamera({ onCapture, onPickLibrary, onClose, onSwitc
   const [elapsed, setElapsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [showHint, setShowHint] = useState(true);
   const live = useRef({});
   const readyWaiters = useRef([]);
   const lastTap = useRef(0);
@@ -72,6 +77,11 @@ export default function StoryCamera({ onCapture, onPickLibrary, onClose, onSwitc
   }, [camera]);
 
   useEffect(() => { void askPermissions(); }, [askPermissions]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowHint(false), HINT_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!recording) return undefined;
@@ -289,6 +299,22 @@ export default function StoryCamera({ onCapture, onPickLibrary, onClose, onSwitc
           ) : <View style={styles.iconPlaceholder} />}
         </View>
 
+        {onCreate && !recording ? (
+          <View style={styles.leftTools} pointerEvents="box-none">
+            <Pressable
+              onPress={onCreate}
+              disabled={busy}
+              style={({ pressed }) => [styles.leftTool, pressed && styles.pressed]}
+              hitSlop={s(6)}
+              accessibilityRole="button"
+              accessibilityLabel="Erstellen: Story nur mit Text"
+            >
+              <View style={styles.leftToolButton}><Text style={styles.leftToolText}>Aa</Text></View>
+              <Text style={styles.leftToolLabel}>Erstellen</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <View style={styles.bottom} pointerEvents="box-none">
@@ -315,9 +341,11 @@ export default function StoryCamera({ onCapture, onPickLibrary, onClose, onSwitc
               <Ionicons name="camera-reverse-outline" size={s(28)} color={COLORS.white} />
             </Pressable>
           </View>
-          {!recording ? (
-            <Text style={styles.hint}>Tippen für ein Foto · Halten für ein Video (max. {MAX_VIDEO_SECONDS.story} s)</Text>
-          ) : <Text style={styles.hint}>Zum Zoomen nach oben schieben</Text>}
+          {recording ? (
+            <Text style={styles.hint}>Zum Zoomen nach oben schieben</Text>
+          ) : (
+            <Text style={[styles.hint, !showHint && styles.hidden]}>Tippen für ein Foto · Halten für ein Video (max. {MAX_VIDEO_SECONDS.story} s)</Text>
+          )}
           <View style={[styles.modes, recording && styles.hidden]}>
             <Text style={[styles.mode, styles.modeActive]}>STORY</Text>
             <Pressable onPress={onSwitchToPost} disabled={recording || busy} hitSlop={s(8)} accessibilityRole="button" accessibilityLabel="Zum Beitrag wechseln">
@@ -377,6 +405,18 @@ const styles = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingHorizontal: s(34) },
   side: { width: s(46), height: s(46), borderRadius: s(12), backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
+  pressed: { opacity: 0.6 },
+  leftTools: { position: 'absolute', left: s(14), top: '22%' },
+  leftTool: { flexDirection: 'row', alignItems: 'center', gap: s(10) },
+  leftToolButton: {
+    width: s(44), height: s(44), borderRadius: s(22), backgroundColor: 'rgba(0,0,0,0.38)',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  leftToolText: { color: COLORS.white, fontSize: sf(18), fontWeight: '800' },
+  leftToolLabel: {
+    color: COLORS.white, fontSize: sf(13), fontWeight: '800',
+    textShadowColor: 'rgba(0,0,0,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3,
+  },
   shutterWrap: { width: SHUTTER + RING_STROKE * 2, height: SHUTTER + RING_STROKE * 2, alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', left: 0, top: 0 },
   ringFallback: { position: 'absolute', width: SHUTTER + RING_STROKE * 2, height: SHUTTER + RING_STROKE * 2, borderRadius: SHUTTER, borderWidth: RING_STROKE, borderColor: 'rgba(255,255,255,0.85)' },

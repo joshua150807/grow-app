@@ -1,21 +1,94 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { router, useFocusEffect } from 'expo-router';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
-import { getProfilePosts, getTaggedPosts } from '../services/postApi';
+import { getProfilePosts, getSavedPosts, getTaggedPosts } from '../services/postApi';
+import { getProfileReposts } from '../services/profileExtrasApi';
 import ProfileContentPlaceholder from './ProfileContentPlaceholder';
+import { PROFILE_ASSETS, SEEDS_TAB_RATIO } from './profile/profileAssets';
+import { GOLD_STOPS, PROFILE_THEME } from './profile/profileTheme';
 
 const COLUMNS = 3;
 const GAP = 2;
+// Profil-Redesign: portrait tiles (4:5).
+const TILE_RATIO = 1.25;
 
 const TABS = [
-  { key: 'posts', icon: 'grid', label: 'Beiträge' },
-  { key: 'tagged', icon: 'person-circle-outline', label: 'Markiert' },
+  { key: 'posts', icon: 'apps', label: 'Beiträge' },
+  // Profil-Redesign: reposted feed videos ("Seeds").
+  { key: 'seeds', icon: 'seeds', label: 'Seeds' },
+  { key: 'tagged', icon: 'tagged', label: 'Markiert' },
 ];
+// B10: only on your own profile, only you see it.
+const SAVED_TAB = { key: 'saved', icon: 'bookmark-outline', activeIcon: 'bookmark', label: 'Gespeichert' };
+
+async function fetchTab(tab, userId, cursor) {
+  if (tab === 'saved') return getSavedPosts(cursor);
+  if (tab === 'tagged') return getTaggedPosts(userId, cursor);
+  if (tab === 'seeds') {
+    const page = await getProfileReposts(userId, cursor);
+    return {
+      posts: page.videos.map((video) => ({ id: video.id, thumbUrl: video.thumbnail, kind: 'seed', status: 'published', mediaCount: 1 })),
+      nextCursor: page.nextCursor,
+    };
+  }
+  return getProfilePosts(userId, cursor);
+}
+
+/** Leaf with a play triangle (designed artwork): the Seeds tab. Dimmed while inactive. */
+function SeedsIcon({ size, active = true }) {
+  const width = size * SEEDS_TAB_RATIO;
+  return (
+    <Image
+      source={PROFILE_ASSETS.seedsTab}
+      style={{ width, height: size, opacity: active ? 1 : 0.85 }}
+      resizeMode="contain"
+    />
+  );
+}
+
+/** Outline camera with a person inside (the design's "Markiert" icon). */
+function TaggedIcon({ color, size }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={2.5} y={6} width={19} height={14} rx={3} stroke={color} strokeWidth={1.7} />
+      <Path d="M8 6 L9.6 3.6 H14.4 L16 6" stroke={color} strokeWidth={1.7} strokeLinejoin="round" />
+      <Circle cx={12} cy={11.6} r={2.6} stroke={color} strokeWidth={1.7} />
+      <Path d="M7.6 18.6 C8.4 16.1 10 15.2 12 15.2 C14 15.2 15.6 16.1 16.4 18.6" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
+function TabIcon({ item, active }) {
+  const color = active ? PROFILE_THEME.goldBright : PROFILE_THEME.goldMid;
+  const size = s(27);
+  if (item.icon === 'seeds') return <SeedsIcon size={size} active={active} />;
+  if (item.icon === 'tagged') return <TaggedIcon color={color} size={size} />;
+  return <Ionicons name={active && item.activeIcon ? item.activeIcon : item.icon} size={size} color={color} />;
+}
+
+function GoldLine({ width }) {
+  if (!width) return null;
+  return (
+    <Svg width={width} height={3} style={tabStyles.line} pointerEvents="none">
+      <Defs>
+        <LinearGradient id="tabLine" x1="0" y1="0" x2="1" y2="0">
+          {GOLD_STOPS.map((stop) => <Stop key={stop.offset} offset={stop.offset} stopColor={stop.color} />)}
+        </LinearGradient>
+      </Defs>
+      <Rect x={0} y={0} width={width} height={3} rx={1.5} fill="url(#tabLine)" />
+    </Svg>
+  );
+}
+
+const tabStyles = StyleSheet.create({
+  line: { position: 'absolute', bottom: 0, left: s(4) },
+});
 
 /**
  * Three-column post grid below the profile header (S5), with a "Markiert" tab (S20). Private profiles show the lock notice,
@@ -25,6 +98,8 @@ const TABS = [
 export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate }) {
   const { width } = useWindowDimensions();
   const tile = Math.floor((width - GAP * (COLUMNS - 1)) / COLUMNS);
+  const tileHeight = Math.round(tile * TILE_RATIO);
+  const [tabWidth, setTabWidth] = useState(0);
   const [posts, setPosts] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -41,7 +116,7 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
     setLoading(true);
     setError(null);
     try {
-      const page = tab === 'tagged' ? await getTaggedPosts(userId, nextCursor) : await getProfilePosts(userId, nextCursor);
+      const page = await fetchTab(tab, userId, nextCursor);
       if (requestId !== requestRef.current) return;
       setPosts((current) => {
         if (!nextCursor) return page.posts;
@@ -75,24 +150,48 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
 
   const empty = loaded && posts.length === 0 && !error;
   const emptyTagged = tab === 'tagged';
+  const tabs = profile.isSelf ? [...TABS, SAVED_TAB] : TABS;
 
   return (
     <View style={[styles.wrap, { marginHorizontal: -horizontalInset }]}>
-      <View style={styles.tabRow}>
-        {TABS.map((item) => (
+      <View style={[styles.tabRow, { marginHorizontal: horizontalInset }]}>
+        {tabs.map((item) => (
           <Pressable
             key={item.key}
             onPress={() => switchTab(item.key)}
-            style={[styles.tab, tab === item.key && styles.tabActive]}
+            onLayout={(event) => setTabWidth(event.nativeEvent.layout.width)}
+            style={styles.tab}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === item.key }}
             accessibilityLabel={item.label}
           >
-            <Ionicons name={item.icon} size={s(21)} color={tab === item.key ? COLORS.textPrimary : COLORS.textFaint} />
+            <TabIcon item={item} active={tab === item.key} />
+            {tab === item.key ? <GoldLine width={Math.max(0, tabWidth - s(8))} /> : null}
           </Pressable>
         ))}
       </View>
-      {empty ? (
+      {tab === 'saved' && !empty ? <Text style={styles.savedHint}>Nur du kannst sehen, was du gespeichert hast.</Text> : null}
+      {empty && tab === 'saved' ? (
+        <View style={styles.empty}>
+          <View style={styles.iconRing}>
+            <Ionicons name="bookmark-outline" size={s(26)} color={COLORS.softGold} />
+          </View>
+          <Text style={styles.emptyTitle}>Noch nichts gespeichert</Text>
+          <Text style={styles.emptyHint}>Tippe bei einem Beitrag auf das Lesezeichen, um ihn hier zu sammeln. Nur du siehst diese Liste.</Text>
+        </View>
+      ) : null}
+      {empty && tab === 'seeds' ? (
+        <View style={styles.empty}>
+          <View style={styles.iconRing}>
+            <SeedsIcon size={s(26)} />
+          </View>
+          <Text style={styles.emptyTitle}>{profile.isSelf ? 'Noch keine Seeds gepostet' : 'Noch keine Seeds'}</Text>
+          {profile.isSelf ? (
+            <Text style={styles.emptyHint}>Tippe im Feed bei einem Video auf das Repost-Symbol. Es erscheint dann hier auf deinem Profil.</Text>
+          ) : null}
+        </View>
+      ) : null}
+      {empty && tab !== 'saved' && tab !== 'seeds' ? (
         <View style={styles.empty}>
           <View style={styles.iconRing}>
             <Ionicons name={emptyTagged ? 'person-circle-outline' : 'camera-outline'} size={s(26)} color={COLORS.softGold} />
@@ -119,13 +218,15 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
         {posts.map((post, index) => (
           <Pressable
             key={post.id}
-            onPress={() => router.push({ pathname: '/social/post/[postId]', params: { postId: post.id } })}
-            style={[styles.tile, { width: tile, height: tile, marginRight: index % COLUMNS === COLUMNS - 1 ? 0 : GAP }]}
+            onPress={() => (post.kind === 'seed'
+              ? router.push({ pathname: '/social/reposts/[userId]', params: { userId, initialIndex: String(index) } })
+              : router.push({ pathname: '/social/post/[postId]', params: { postId: post.id } }))}
+            style={[styles.tile, { width: tile, height: tileHeight, marginRight: index % COLUMNS === COLUMNS - 1 ? 0 : GAP }]}
             accessibilityRole="button"
-            accessibilityLabel="Beitrag öffnen"
+            accessibilityLabel={post.kind === 'seed' ? 'Seed abspielen' : 'Beitrag öffnen'}
           >
             {post.thumbUrl ? <Image source={{ uri: post.thumbUrl }} style={styles.image} /> : <View style={styles.image} />}
-            {post.kind === 'video' ? <Ionicons name="play" size={s(16)} color={COLORS.white} style={styles.badge} /> : null}
+            {post.kind === 'video' || post.kind === 'seed' ? <Ionicons name="play" size={s(16)} color={COLORS.white} style={styles.badge} /> : null}
             {post.kind !== 'video' && post.mediaCount > 1 ? <Ionicons name="copy" size={s(15)} color={COLORS.white} style={styles.badge} /> : null}
             {post.status === 'pending_review' ? (
               <View style={styles.pending}>
@@ -139,7 +240,7 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
       {loading ? <ActivityIndicator color={COLORS.softGold} style={styles.loader} /> : null}
       {!loading && cursor ? (
         <Pressable onPress={() => load(cursor)} style={styles.moreButton} accessibilityRole="button">
-          <Text style={styles.moreText}>Weitere Beiträge laden</Text>
+          <Text style={styles.moreText}>{tab === 'seeds' ? 'Weitere Seeds laden' : 'Weitere Beiträge laden'}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -147,10 +248,9 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
 }
 
 const styles = StyleSheet.create({
-  wrap: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COLORS.borderSubtle },
-  tabRow: { flexDirection: 'row' },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: sv(10), borderBottomWidth: 1.5, borderBottomColor: 'transparent' },
-  tabActive: { borderBottomColor: COLORS.textPrimary },
+  wrap: { marginTop: sv(8) },
+  tabRow: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: PROFILE_THEME.divider, marginBottom: sv(14) },
+  tab: { flex: 1, alignItems: 'center', paddingTop: sv(8), paddingBottom: sv(14) },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: GAP },
   tile: { backgroundColor: COLORS.darkCard },
   image: { width: '100%', height: '100%', backgroundColor: COLORS.darkCard },
@@ -163,6 +263,7 @@ const styles = StyleSheet.create({
   error: { paddingHorizontal: s(16), paddingVertical: sv(10) },
   errorText: { color: COLORS.errorLight, fontSize: sf(13) },
   empty: { alignItems: 'center', paddingVertical: sv(36), paddingHorizontal: s(24) },
+  savedHint: { color: COLORS.textDim, fontSize: sf(12), textAlign: 'center', paddingVertical: sv(10) },
   emptyHint: { color: COLORS.textDim, fontSize: sf(13), textAlign: 'center', marginTop: sv(6) },
   iconRing: {
     width: s(60),

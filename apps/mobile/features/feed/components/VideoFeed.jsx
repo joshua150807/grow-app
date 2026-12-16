@@ -21,6 +21,13 @@ import { getCurrentUserId } from "../../../services/authUser";
 import { logger } from "../../../lib/logger";
 import { isCommunityEnabled } from "../../community/communityFlags";
 import ShareVideoSheet from "../../community/components/ShareVideoSheet";
+import { useSocialAvailability } from "../../social/socialAvailability";
+import {
+  REPOST_STATUS_BATCH,
+  getRepostedVideoIds,
+  repostVideo,
+  unrepostVideo,
+} from "../../social/services/profileExtrasApi";
 
 const GROW_LOGO_HEADER = require("../../../assets/images/grow_banner_lossless.webp");
 const { height } = Dimensions.get("window");
@@ -67,6 +74,11 @@ export default function VideoFeed({
     minimumViewTime: 60,
   });
   const [isAppActive, setIsAppActive] = useState(true);
+  // Profil-Redesign: Seeds can be reposted to the own profile while the Social-Profil is on.
+  const repostEnabled = useSocialAvailability() === true;
+  const [repostedIds, setRepostedIds] = useState(() => new Set());
+  const repostCheckedRef = useRef(new Set());
+  const repostRequestRef = useRef(new Set());
 
   const clearVideoReadyFallbackTimer = useCallback(() => {
     if (videoReadyFallbackTimerRef.current) {
@@ -448,6 +460,60 @@ export default function VideoFeed({
     });
   }, [feedData.length]);
 
+  // Asks once per video whether it is reposted already (batches of 50).
+  useEffect(() => {
+    if (!repostEnabled) return undefined;
+    const unchecked = feedData
+      .map((video) => video.id)
+      .filter((id) => !repostCheckedRef.current.has(id));
+    if (unchecked.length === 0) return undefined;
+    unchecked.forEach((id) => repostCheckedRef.current.add(id));
+    let cancelled = false;
+    (async () => {
+      for (let start = 0; start < unchecked.length; start += REPOST_STATUS_BATCH) {
+        const batch = unchecked.slice(start, start + REPOST_STATUS_BATCH);
+        try {
+          const reposted = await getRepostedVideoIds(batch);
+          if (cancelled || !isMountedRef.current) return;
+          if (reposted.length > 0) {
+            setRepostedIds((current) => {
+              const next = new Set(current);
+              reposted.forEach((id) => next.add(id));
+              return next;
+            });
+          }
+        } catch (error) {
+          batch.forEach((id) => repostCheckedRef.current.delete(id));
+          logger.warn("Repost-Status konnte nicht geladen werden:", error?.code ?? "UNKNOWN");
+          return;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [feedData, repostEnabled]);
+
+  const handleToggleRepost = useCallback(async (id) => {
+    if (!id || repostRequestRef.current.has(id)) return;
+    repostRequestRef.current.add(id);
+    const wasReposted = repostedIds.has(id);
+    const apply = (reposted) => setRepostedIds((current) => {
+      const next = new Set(current);
+      if (reposted) next.add(id); else next.delete(id);
+      return next;
+    });
+    apply(!wasReposted);
+    try {
+      if (wasReposted) await unrepostVideo(id); else await repostVideo(id);
+    } catch (error) {
+      logger.warn("Repost fehlgeschlagen:", error?.code ?? "UNKNOWN");
+      if (isMountedRef.current) apply(wasReposted);
+    } finally {
+      repostRequestRef.current.delete(id);
+    }
+  }, [repostedIds]);
+
   const [shareVideoItem, setShareVideoItem] = useState(null);
   const handleShare = useCallback((item) => setShareVideoItem(item), []);
   const handleCloseShare = useCallback(() => setShareVideoItem(null), []);
@@ -464,6 +530,8 @@ export default function VideoFeed({
         setIsMuted={setIsMuted}
         onToggleSaved={() => handleToggleSaved(item.id)}
         onShare={COMMUNITY_SHARE_ENABLED ? () => handleShare(item) : undefined}
+        reposted={repostedIds.has(item.id)}
+        onToggleRepost={repostEnabled ? () => handleToggleRepost(item.id) : undefined}
         onScrubStart={disableFeedScroll}
         onScrubEnd={enableFeedScroll}
         onRatingDragStart={disableFeedScroll}
@@ -481,11 +549,14 @@ export default function VideoFeed({
       enableFeedScroll,
       handleInitialVideoReady,
       handleShare,
+      handleToggleRepost,
       handleToggleSaved,
       isAppActive,
       isDisabled,
       isFocused,
       isMuted,
+      repostEnabled,
+      repostedIds,
       userId,
     ],
   );

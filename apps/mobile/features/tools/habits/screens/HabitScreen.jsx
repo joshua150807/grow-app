@@ -18,6 +18,7 @@ import {
   getTodayIndex,
   getAllDayIndexes,
   getDateForDayIndex,
+  getDayHeading,
 } from '../utils/habitUtils';
 
 import { useHabits } from '../hooks/useHabits';
@@ -56,6 +57,7 @@ export default function HabitsScreen() {
     actionError,
     loadHabits,
     setActionError,
+    selectedDayIsFuture,
     toggle,
     remove,
     add,
@@ -346,7 +348,7 @@ export default function HabitsScreen() {
         </View>
 
         <View style={styles.progressRow}>
-          <Text style={styles.sectionTitle}>HEUTE</Text>
+          <Text style={styles.sectionTitle}>{getDayHeading(selectedDay)}</Text>
           <Text style={styles.counter}>{visualProgress.completed}/{visualProgress.total} erledigt</Text>
         </View>
         <View style={styles.progressCard}>
@@ -371,6 +373,7 @@ export default function HabitsScreen() {
             onPress={() => router.push({ pathname: '/tools/habits-collection-detail', params: { collectionId: item.id } })} />
         ) : (
           <HabitItem habit={item} selectedDay={selectedDay} done={false} dragProps={dragProps} isEditing={isEditing}
+            locked={selectedDayIsFuture}
             onToggle={handleToggleHabit} onDelete={remove} onEdit={openEditModal}
             onOpenLinkedTool={handleOpenLinkedTool} />
         )}

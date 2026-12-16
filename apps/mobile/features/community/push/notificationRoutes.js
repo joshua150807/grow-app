@@ -17,6 +17,9 @@ export function getNotificationRoute(data) {
       return '/community/requests';
     case 'friend_accepted':
       return isId(data.user_id) ? `/user/${data.user_id}` : '/community';
+    // B7: a heart on the own note opens the chats tab with the note row.
+    case 'note_like':
+      return '/community';
     case 'admin_report':
       return '/admin-reports';
     case 'admin_moderation':
@@ -39,6 +42,14 @@ export function getNotificationRoute(data) {
       return isId(data.user_id) ? `/social/stories/${data.user_id}` : '/social/activity';
     case 'social_story_answer':
       return isId(data.story_id) ? `/social/stories/viewers/${data.story_id}?question=1&tab=answers` : '/social/activity';
+    // C3: invitations, reached goals and reminders open the challenge.
+    case 'challenge_invite':
+    case 'challenge_goal':
+    case 'challenge_reminder':
+    // C4: the result the morning after and a cancelled challenge.
+    case 'challenge_result':
+    case 'challenge_cancelled':
+      return isId(data.challenge_id) ? `/community/challenge/${data.challenge_id}` : '/community';
     default:
       return null;
   }

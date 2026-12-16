@@ -10,7 +10,7 @@ import {
 } from '../../../tools/habits/services/habits';
 import { getCurrentUserId } from '../../../../services/authUser';
 import { supabase } from '../../../../services/supabaseClient';
-import { getDateForDayIndex } from '../utils/habitUtils';
+import { getDateForDayIndex, isFutureDayIndex } from '../utils/habitUtils';
 import {
   getHabitCompletionsCacheKey,
   getHabitPendingCacheKey,
@@ -27,6 +27,8 @@ import {
   OFFLINE_WRITE_MESSAGE,
   shouldKeepCachedDataOnError,
 } from '../../../../lib/offline/offlineGuard';
+
+export const FUTURE_DAY_MESSAGE = 'Gewohnheiten für kommende Tage kannst du erst an dem Tag abhaken.';
 
 function normalizeDays(days) {
   if (!Array.isArray(days)) return [];
@@ -94,6 +96,7 @@ function applyPendingCompletionMutations(ids, userId, localDate) {
 
 export function useHabits(selectedDay) {
   const selectedDate = getDateForDayIndex(selectedDay);
+  const selectedDayIsFuture = isFutureDayIndex(selectedDay);
   const [ownerUserId, setOwnerUserId] = useState(null);
   const [habits, setHabits] = useState([]);
   const [completedIds, setCompletedIds] = useState(() => new Set());
@@ -382,6 +385,14 @@ export function useHabits(selectedDay) {
       completionWorkersRef.current.set(workerKey, worker);
     }
 
+    // Habits for upcoming days can't be ticked off in advance; un-ticking stays possible
+    // so older entries for future days can still be cleaned up.
+    if (!worker.desired && selectedDayIsFuture) {
+      if (!worker.running) completionWorkersRef.current.delete(workerKey);
+      if (mountedRef.current) setActionError(FUTURE_DAY_MESSAGE);
+      return;
+    }
+
     worker.desired = !worker.desired;
     completionsRequestRef.current += 1;
     setPendingCompletionMutation(mutationOwnerId, mutationDate, id, worker.desired);
@@ -393,7 +404,7 @@ export function useHabits(selectedDay) {
       setCompletedIds(optimistic);
     }
     void runCompletionWorker(workerKey, worker);
-  }, [runCompletionWorker, selectedDate]);
+  }, [runCompletionWorker, selectedDate, selectedDayIsFuture]);
 
   const remove = useCallback(async (id) => {
     if (blockIfOffline()) {
@@ -517,6 +528,7 @@ export function useHabits(selectedDay) {
     setActionError,
     loadHabits,
     loadCompletions,
+    selectedDayIsFuture,
     toggle,
     remove,
     add,

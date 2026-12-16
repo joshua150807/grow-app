@@ -40,6 +40,7 @@ Deshalb gilt:
 - Social-Profil V1 (Folgen, Beiträge, Likes, Kommentare, Stories, Highlights, Gefolgt-Feed) – siehe `docs/profile-social/v1-scope.md`
 - Store/Shop V1 – eigener Plan
 - App Store Pflichtkram
+- Lauf-Tool V1 (Apple Health + Health Connect Import, siehe Abschnitt 13a)
 - Finales Testing
 
 ### Sollte vor Release
@@ -341,6 +342,47 @@ Ziel: lieber wenige Tools richtig gut als viele halbgar.
 - leere States
 - Fehlerfälle
 - kleine Verbesserungen für echten Nutzen
+
+---
+
+## 13a. Lauf-Tool V1
+
+Status: Muss vor Release (iOS und Android).
+
+### Grundentscheidung
+
+- Grow baut **kein eigenes GPS-Tracking**. Gelaufen wird mit der App, die der Nutzer ohnehin nutzt (Strava, Apple Watch, Garmin, Nike Run Club, ...).
+- Grow liest die fertigen Läufe aus **Apple Health (iOS)** und **Health Connect (Android)**. Dorthin schreiben die gängigen Tracker ihre Läufe, ohne dass wir pro Anbieter eine Partner-API brauchen.
+- **Keine direkte Strava-API in V1** (Partner-Review, Athleten-Limit, strenge Nutzungsbedingungen für Daten und KI). Kann nach Release ergänzt werden.
+- Nur **lesen**, nichts in Health schreiben.
+
+### Ablauf für Nutzer
+
+1. Laufen bleibt eine Einheit im Trainingsplan-Tool.
+2. Startet der Nutzer eine Lauf-Einheit im Trainingsplan, landet er im **Lauf-Tool** (mit Bezug auf Plan und Tag).
+3. Im Lauf-Tool startet er den Lauf erneut. Der Button öffnet die gewählte Tracker-App (z. B. Strava).
+4. Nach dem Lauf importiert Grow den Lauf aus Apple Health / Health Connect, zeigt ihn im Lauf-Tool und hakt die geplante Einheit ab.
+5. Fallback: Lauf manuell eintragen (wie heute schon im Training-Tool möglich).
+
+### Tickets
+
+1. ✅ **Backend + DB:** Tabelle `run_activities` (Owner-gebunden, RLS nur Lesen, Schreiben nur über Backend), `POST /v1/runs/import` (Batch, idempotent über Quelle + externe ID), `GET /v1/runs`. Zod-Validation und Tests.
+2. ✅ (Code) **Native Health-Anbindung:** Expo Config Plugins für HealthKit und Health Connect, Berechtigungstexte, neuer Dev-Build. Kein EAS-Update möglich, neuer Store-Build nötig.
+3. ✅ (Code) **Lauf-Tool Screen:** Läufe holen, ans Backend senden, Liste und Detail, Leer- und Fehlerzustände, Berechtigung abgelehnt.
+4. ✅ (Code) **Trainingsplan-Verknüpfung:** Lauf-Einheit starten → Lauf-Tool. Importierten Lauf der geplanten Einheit zuordnen (Ownership-Prüfung im Backend). Button für Tracker-App per Deep Link.
+4b. ✅ (Code) **Trainingsplan-Verknüpfung für Training V2:** In „Mein Training“ ist eine Lauf-Einheit auswählbar, „Lauf starten“ öffnet das Lauf-Tool mit Plan und Einheit. „Eintragen“ (`POST /v1/runs/:id/assign` mit `plan_id` + `unit_id`) speichert über den normalen V2-Speicherweg eine abgeschlossene Laufeinheit in `training_sessions_v2` (Start/Ende aus dem Lauf, Zyklus springt weiter, Idempotenz über die Lauf-ID). Ohne Lauf-Daten: „Ohne Lauf-Daten abhaken“. Neue Spalte `run_activities.training_session_v2_id` (Migration `20261218120000`, Rückbau in `docs/running/rollback_run_activities.sql`). Offen: Der Server schlägt als „Nächstes Training“ weiterhin nur Krafteinheiten vor (Lauf-Einheit von Hand antippen); Grow Points gibt es für Läufe noch nicht (Plausibilitätsprüfung verlangt Sätze); Distanz/Pace stehen nur im Lauf-Tool, nicht im V2-Verlauf.
+5. 🟡 **Store-Pflicht:** Texte und Datenschutz-Abschnitt in der App fertig (`docs/store-health-declarations.md`), Einreichen offen. Datenschutzerklärung (Gesundheitsdaten), App Privacy Labels (Health & Fitness), Health-Connect-Deklaration in der Play Console, Review-Notizen.
+
+Status-Hinweis: „(Code)“ heißt umgesetzt und getestet ohne Gerät. Abnahme auf echtem iPhone/Android steht aus (`docs/running-health-integration.md`).
+
+Test-Stand (09.12.2026): Das Lauf-Tool liegt auf `claude/social-profile-dev` und wird mit dem nativen Test-Build (`community-testflight`, API `community-test`) von Admin/CEO getestet. Merge nach `main` erst nach dieser Abnahme.
+
+### Wichtig
+
+- Gesundheitsdaten nie für Werbung oder Tracking nutzen, nicht an Dritte weitergeben.
+- Nur die minimal nötigen Felder speichern (Start, Ende, Dauer, Distanz, Quelle). Keine GPS-Route in V1.
+- Laufdaten für den KI Mentor erst nach Mentor V1 und nur als Zusammenfassung.
+- Play-Console-Freigabe für Health Connect früh beantragen, die Prüfung dauert.
 
 ---
 

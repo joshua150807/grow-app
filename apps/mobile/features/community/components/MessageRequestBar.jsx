@@ -30,7 +30,7 @@ export default function MessageRequestBar({ conversation, onAccepted, onGone, on
   const accept = useCallback(() => run('accept', () => acceptMessageRequest(conversation.id), onAccepted), [conversation, onAccepted, run]);
 
   const decline = useCallback(() => {
-    Alert.alert('Anfrage löschen?', `${username} erfährt davon nichts. Antwortet die Person später wieder auf eine Story, kommt eine neue Anfrage.`, [
+    Alert.alert('Anfrage löschen?', `${username} erfährt davon nichts. Eine neue Anfrage von dieser Person kommt frühestens in 30 Tagen. Willst du gar nichts mehr von ihr hören, blockiere sie.`, [
       { text: 'Abbrechen', style: 'cancel' },
       { text: 'Löschen', style: 'destructive', onPress: () => { void run('decline', () => declineMessageRequest(conversation.id), onGone); } },
     ]);
@@ -48,7 +48,7 @@ export default function MessageRequestBar({ conversation, onAccepted, onGone, on
   return (
     <View style={styles.wrap}>
       <Text style={styles.title}>{username} möchte dir schreiben</Text>
-      <Text style={styles.hint}>Ihr seid nicht befreundet. Nimmst du an, könnt ihr chatten, ohne befreundet zu sein.</Text>
+      <Text style={styles.hint}>Ihr seid nicht befreundet. Nimmst du an, könnt ihr chatten, ohne befreundet zu sein. Bis dahin sieht {username} nicht, ob du die Nachrichten gelesen hast.</Text>
       <View style={styles.row}>
         <Action label="Blockieren" tone="danger" onPress={block} busy={busy === 'block'} disabled={Boolean(busy)} />
         <Action label="Löschen" onPress={decline} busy={busy === 'decline'} disabled={Boolean(busy)} />
@@ -78,28 +78,32 @@ function Action({ label, tone, onPress, busy, disabled }) {
 
 const styles = StyleSheet.create({
   wrap: {
-    borderTopWidth: 1,
-    borderTopColor: COLORS.borderDeep,
+    marginHorizontal: s(14),
+    marginBottom: sv(10),
     paddingHorizontal: s(16),
-    paddingTop: sv(12),
-    paddingBottom: sv(12),
-    backgroundColor: COLORS.toolsCard,
+    paddingTop: sv(14),
+    paddingBottom: sv(14),
+    borderRadius: s(20),
+    borderWidth: 1.2,
+    borderColor: 'rgba(231,201,138,0.45)',
+    backgroundColor: '#150E19',
   },
-  title: { color: COLORS.textPrimary, fontSize: sf(15), fontWeight: '800', textAlign: 'center' },
-  hint: { color: COLORS.textDim, fontSize: sf(12), lineHeight: sf(17), textAlign: 'center', marginTop: sv(4) },
-  row: { flexDirection: 'row', gap: s(8), marginTop: sv(12) },
+  title: { color: COLORS.white, fontSize: sf(17), fontWeight: '700', textAlign: 'center' },
+  hint: { color: '#BDB6C2', fontSize: sf(13), lineHeight: sf(18), textAlign: 'center', marginTop: sv(4) },
+  row: { flexDirection: 'row', gap: s(8), marginTop: sv(14) },
   action: {
     flex: 1,
-    minHeight: sv(42),
-    borderRadius: s(12),
-    borderWidth: 1,
-    borderColor: COLORS.goldBorder,
+    minHeight: sv(44),
+    borderRadius: s(13),
+    borderWidth: 1.2,
+    borderColor: 'rgba(231,201,138,0.6)',
+    backgroundColor: '#0B080D',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primary: { backgroundColor: COLORS.gold, borderColor: COLORS.gold },
+  primary: { backgroundColor: '#D9B46C', borderColor: '#F3D99A' },
   pressed: { opacity: 0.75 },
-  actionText: { color: COLORS.softGold, fontSize: sf(14), fontWeight: '800' },
-  primaryText: { color: COLORS.background },
+  actionText: { color: COLORS.softGold, fontSize: sf(15), fontWeight: '700' },
+  primaryText: { color: '#1A1206' },
   dangerText: { color: COLORS.errorLight },
 });

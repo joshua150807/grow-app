@@ -101,7 +101,32 @@ function main(argv = process.argv.slice(2)) {
     console.error(`Could not start eas: ${result.error.message}`);
     return 1;
   }
-  return result.status ?? 1;
+  if (result.status !== 0) return result.status ?? 1;
+  uploadSentrySourcemaps(path.resolve(__dirname, '..'));
+  return 0;
+}
+
+/**
+ * Sends the update's source maps to Sentry so crash reports show real file/line numbers. Needs
+ * SENTRY_AUTH_TOKEN in the environment or apps/mobile/.env.local (never commit it). A missing
+ * token or a failed upload only prints a hint: the update itself is already published.
+ */
+function uploadSentrySourcemaps(mobileRoot, { env = process.env, spawn = spawnSync, platform = process.platform } = {}) {
+  if (findMissingLocalEnv(mobileRoot, env, ['SENTRY_AUTH_TOKEN']).length) {
+    console.log('Sentry: SENTRY_AUTH_TOKEN fehlt (apps/mobile/.env.local) – Source Maps nicht hochgeladen.');
+    return false;
+  }
+  const upload = spawn('npx', shellArgs(['sentry-expo-upload-sourcemaps', 'dist'], platform), {
+    stdio: 'inherit',
+    shell: platform === 'win32',
+    cwd: mobileRoot,
+    env,
+  });
+  if (upload.error || upload.status !== 0) {
+    console.log('Sentry: Source Maps konnten nicht hochgeladen werden. Das Update ist trotzdem live.');
+    return false;
+  }
+  return true;
 }
 
 if (require.main === module) {
@@ -113,4 +138,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig, shellArgs };
+module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig, shellArgs, uploadSentrySourcemaps };

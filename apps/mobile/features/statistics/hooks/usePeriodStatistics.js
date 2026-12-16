@@ -2,10 +2,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { logger } from '../../../lib/logger';
+import { captureError } from '../../../lib/sentry';
 import { isProfileApiV1Enabled } from '../../profile/services/profiles';
 import { normalizeStatisticsPeriod } from '../statisticsLabels';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const RETRY_DELAY_MS = 800;
+
+// Network hiccups, a token refresh in flight or a cold server: worth one quiet retry before showing an error.
+// An invalid response or a client error would fail again the same way.
+function isRetryable(error) {
+  if (error?.code === 'PROFILE_API_INVALID_RESPONSE' || error?.code === 'PROFILE_API_V1_DISABLED') return false;
+  const status = Number(error?.status);
+  return !Number.isFinite(status) || status === 401 || status === 408 || status === 429 || status >= 500;
+}
+
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function normalizeAnchor(value) {
   const key = Array.isArray(value) ? value[0] : value;
@@ -34,13 +46,24 @@ export function usePeriodStatistics(loader, { initialPeriod, initialAnchor = nul
     requestSequenceRef.current = sequence;
     setStatus((current) => (current === 'ready' ? 'refreshing' : 'loading'));
     try {
-      const next = await loader({ period, anchor });
+      let next;
+      try {
+        next = await loader({ period, anchor });
+      } catch (firstError) {
+        if (!isRetryable(firstError) || sequence !== requestSequenceRef.current) throw firstError;
+        logger.debug(`[${logLabel}] Load failed, retrying:`, firstError?.code ?? 'UNKNOWN');
+        await wait(RETRY_DELAY_MS);
+        if (sequence !== requestSequenceRef.current) return;
+        next = await loader({ period, anchor });
+      }
       if (sequence !== requestSequenceRef.current) return;
       setData(next);
       setStatus('ready');
     } catch (error) {
       if (sequence !== requestSequenceRef.current) return;
       logger.debug(`[${logLabel}] Load failed:`, error?.code ?? 'UNKNOWN');
+      // Reported so the cause of "Statistiken konnten nicht geladen werden" shows up in Sentry.
+      captureError(new Error(`[${logLabel}] ${error?.code ?? 'UNKNOWN'} (status ${error?.status ?? '-'}): ${error?.message ?? ''}`));
       setStatus('error');
     }
   }, [anchor, enabled, loader, logLabel, period]);

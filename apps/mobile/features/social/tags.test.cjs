@@ -114,3 +114,17 @@ test('activity shows tags and mentions; pushes open the post', () => {
     'hat dich in einem Beitrag erwähnt.',
   ]);
 });
+
+test('a dragged tag moves to the new spot and stays inside the photo', () => {
+  const tags = [{ key: 'a', userId: 'u1', username: 'anna', x: 0.2, y: 0.2 }, { key: 'a', userId: 'u2', username: 'ben', x: 0.5, y: 0.5 }];
+  const moved = postTags.moveTag(tags, 'u1', 0.7, 1.4);
+  assert.deepEqual(moved[0], { key: 'a', userId: 'u1', username: 'anna', x: 0.7, y: 1 });
+  assert.deepEqual(moved[1], tags[1]);
+});
+
+test('tag search starts with the first letter and ignores an @', () => {
+  assert.equal(postTags.tagSearchTerm('m'), 'm');
+  assert.equal(postTags.tagSearchTerm(' @Max_1 '), 'Max_1');
+  assert.equal(postTags.tagSearchTerm(''), null);
+  assert.equal(postTags.tagSearchTerm('max power'), null);
+});

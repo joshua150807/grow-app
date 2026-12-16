@@ -119,6 +119,7 @@ test('failed submission shows the error and no success popup', async () => {
 test('admin normalization parses JSON, deduplicates in order and safely falls back', () => {
   const service = transform(path.resolve(__dirname, '../admin/services/adminFeedback.js'), {
     '../../../services/supabaseClient': { supabase: {} }, '../../../lib/logger': { logger: { error() {} } },
+    '../../../services/apiClient': { requestApiV1: async () => null },
   });
   const modern = service.normalizeAdminFeedbackItem({ feedback: JSON.stringify({
     image_urls: JSON.stringify(['https://b', 'https://a', 'https://b', '', 'bucket/path']),
@@ -137,11 +138,38 @@ test('admin deletion cleanup is deduplicated and never changes successful RPC re
     const service = transform(path.resolve(__dirname, '../admin/services/adminFeedback.js'), {
       '../../../services/supabaseClient': { supabase: { rpc: async () => ({ error: null }), storage: { from: () => bucket } } },
       '../../../lib/logger': { logger: { error() {} } },
+      '../../../services/apiClient': { requestApiV1: async () => null },
     });
     await assert.doesNotReject(service.deleteAdminFeedback('id', ['u/a', 'u/a', 'u/b']));
     assert.deepEqual(removals, [['u/a', 'u/b']]);
     removals.length = 0; await service.deleteAdminFeedback('id', []); assert.deepEqual(removals, []);
   }
+});
+
+test('admin feedback tabs load and change through the backend', async () => {
+  const calls = [];
+  const service = transform(path.resolve(__dirname, '../admin/services/adminFeedback.js'), {
+    '../../../services/supabaseClient': { supabase: {} }, '../../../lib/logger': { logger: { error() {} } },
+    '../../../services/apiClient': { requestApiV1: async (url, options, normalize) => {
+      calls.push({ url, options });
+      return normalize(url.endsWith('/feedback')
+        ? { items: [{ username: 'josh', feedback: { id: 'f1', message: 'Toll', admin_category: 'design', archived_at: '2026-12-11T08:00:00Z' } }],
+          counts: { technical: 4, design: 2, archived: -1 } }
+        : { feedback: { id: 'f1', admin_category: 'design', archived_at: null } });
+    } },
+  });
+  const list = await service.loadAdminFeedbackList({ view: 'design' });
+  assert.deepEqual(calls[0], { url: '/v1/admin/feedback', options: { query: { view: 'design', limit: 100 } } });
+  assert.equal(list.items[0].category, 'design');
+  assert.equal(list.items[0].archivedAt, '2026-12-11T08:00:00Z');
+  assert.deepEqual(list.counts, { technical: 4, design: 2, archived: 0 });
+  assert.equal(service.normalizeAdminFeedbackItem({ feedback: { id: 'x' } }).category, 'technical');
+  assert.throws(() => service.normalizeAdminFeedbackList({}));
+
+  await service.updateAdminFeedback('f 1', { category: 'design' });
+  await service.updateAdminFeedback('f1', { archived: false });
+  assert.deepEqual(calls[1], { url: '/v1/admin/feedback/f%201', options: { method: 'PATCH', body: { category: 'design' } } });
+  assert.deepEqual(calls[2].options.body, { archived: false });
 });
 
 test('lightbox helpers clamp indexes and reposition for reopen or width changes', () => {

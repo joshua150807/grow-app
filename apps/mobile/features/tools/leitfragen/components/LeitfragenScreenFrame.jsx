@@ -12,6 +12,7 @@ export default function LeitfragenScreenFrame({
   title,
   subtitle = null,
   counter = null,
+  titleAccessory = null,
   onBack,
   children,
 }) {
@@ -39,7 +40,13 @@ export default function LeitfragenScreenFrame({
             ) : null}
             <Text style={styles.headerEyebrow}>GROW</Text>
             {counter ? <Text style={styles.headerCounter}>{counter}</Text> : null}
-            {title ? <Text style={styles.headerTitle}>{title}</Text> : null}
+            {title && titleAccessory ? (
+              <View style={styles.headerTitleRow}>
+                <Text style={[styles.headerTitle, styles.headerTitleInRow]}>{title}</Text>
+                {titleAccessory}
+              </View>
+            ) : null}
+            {title && !titleAccessory ? <Text style={styles.headerTitle}>{title}</Text> : null}
             {subtitle ? <Text style={styles.headerSubtitle}>{subtitle}</Text> : null}
           </View>
           {children}

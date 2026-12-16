@@ -9,12 +9,16 @@ export type PollVoterRow = { id: string; username: string; avatar_path: string |
 export type AnswerRow = { id: string; body: string; author_id: string; author_username: string; author_avatar_path: string | null; created_at: string };
 export type AnswerQueueRow = AnswerRow & { story_id: string; story_author_id: string; categories: string[] | null };
 export type AnswerStatus = 'published' | 'pending_review';
+export type ResponderRow = { id: string; username: string; avatar_path: string | null; value: number; answered_at: string };
 
 /** S17b: poll votes, question answers and story mentions. All tables are backend-only. */
 export type StoryStickerRepository = {
   /** True when the vote is new; a second vote is refused (votes cannot be changed). */
   votePoll(storyId: string, voterId: string, option: number): Promise<boolean>;
   listPollVoters(storyId: string, cursor: KeysetCursor | null, limit: number): Promise<PollVoterRow[]>;
+  /** S22b: quiz or slider answer; true when new (answers cannot be changed). */
+  respond(storyId: string, voterId: string, sticker: 'quiz' | 'slider', value: number): Promise<boolean>;
+  listResponses(storyId: string, sticker: 'quiz' | 'slider', cursor: KeysetCursor | null, limit: number): Promise<ResponderRow[]>;
   addAnswer(storyId: string, authorId: string, body: string, outcome: ModerationOutcome): Promise<{ id: string; status: AnswerStatus }>;
   /** Published answers, newest first, without people the story's author ($viewer) blocked or is blocked by. */
   listAnswers(storyId: string, viewerId: string, cursor: KeysetCursor | null, limit: number): Promise<AnswerRow[]>;
@@ -89,6 +93,28 @@ export function createStoryStickerRepository(db: Queryable | null = null): Story
           order by vote.created_at desc, profile.id desc
           limit $4`,
         [storyId, cursor?.t ?? null, cursor?.id ?? null, limit],
+      );
+      return result.rows;
+    },
+
+    async respond(storyId, voterId, sticker, value) {
+      const result = await pool().query(
+        `insert into public.story_sticker_responses (story_id, voter_id, sticker, value) values ($1, $2, $3, $4) on conflict do nothing`,
+        [storyId, voterId, sticker, value],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async listResponses(storyId, sticker, cursor, limit) {
+      const result = await pool().query<ResponderRow>(
+        `select profile.id, profile.username, profile.avatar_path, response.value::int as value, response.created_at::text as answered_at
+           from public.story_sticker_responses as response
+           join public.profiles as profile on profile.id = response.voter_id
+          where response.story_id = $1 and response.sticker = $2
+            and ($3::timestamptz is null or (response.created_at, profile.id) < ($3::timestamptz, $4::uuid))
+          order by response.created_at desc, profile.id desc
+          limit $5`,
+        [storyId, sticker, cursor?.t ?? null, cursor?.id ?? null, limit],
       );
       return result.rows;
     },

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
@@ -16,13 +17,28 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 250;
 
-function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
+export function Frame({ title, onCancel, onDone, doneDisabled = false, children }) {
+  // The frame covers the whole screen (status bar included): keep its buttons below the
+  // status bar / Dynamic Island, or "Fertig" ends up under the battery icon.
+  const insets = useSafeAreaInsets();
+  // Tapping an empty spot closes the frame like in the text editor: it places the sticker when
+  // "Fertig" would work, otherwise it cancels.
+  const closeFromBackdrop = () => {
+    if (onDone && !doneDisabled) onDone();
+    else onCancel();
+  };
   return (
-    <KeyboardAvoidingView style={styles.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView
+      style={[styles.frame, { paddingTop: insets.top + sv(12) }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <Pressable style={StyleSheet.absoluteFill} onPress={closeFromBackdrop} accessible={false} />
       <View style={styles.top}>
-        <Pressable onPress={onCancel} hitSlop={s(10)} style={styles.chip} accessibilityRole="button">
-          <Text style={styles.chipText}>Abbrechen</Text>
-        </Pressable>
+        <View style={styles.chipPlaceholder}>
+          <Pressable onPress={onCancel} hitSlop={s(10)} style={styles.close} accessibilityRole="button" accessibilityLabel="Abbrechen">
+            <Ionicons name="close" size={s(22)} color={COLORS.white} />
+          </Pressable>
+        </View>
         <Text style={styles.title}>{title}</Text>
         {onDone ? (
           <Pressable onPress={onDone} disabled={doneDisabled} style={[styles.chip, styles.chipDone, doneDisabled && styles.disabled]} accessibilityRole="button">
@@ -174,11 +190,12 @@ export function MentionPicker({ onCancel, onPick }) {
 }
 
 const styles = StyleSheet.create({
-  frame: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.82)', paddingTop: sv(56) },
+  frame: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.82)' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(16), marginBottom: sv(18) },
   title: { color: COLORS.white, fontSize: sf(16), fontWeight: '900' },
   chip: { minWidth: s(80), height: s(36), borderRadius: s(18), backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(12) },
-  chipPlaceholder: { minWidth: s(80) },
+  chipPlaceholder: { minWidth: s(80), alignItems: 'flex-start' },
+  close: { width: s(36), height: s(36), borderRadius: s(18), backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
   chipText: { color: COLORS.white, fontSize: sf(13), fontWeight: '800' },
   chipDone: { backgroundColor: COLORS.gold },
   chipDoneText: { color: COLORS.background },

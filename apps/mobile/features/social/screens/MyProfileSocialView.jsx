@@ -1,51 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 
-import { COLORS } from '../../../constants/colors';
-import { s, sf, sv } from '../../../constants/layout';
-import UserAvatar from '../../community/components/UserAvatar';
+import { s, sv } from '../../../constants/layout';
+import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import ProfileHighlights from '../components/ProfileHighlights';
 import ProfilePostGrid from '../components/ProfilePostGrid';
+import ProfileActionBar, { ACTION_BAR_HEIGHT, ProfileActionButton } from '../components/profile/ProfileActionBar';
+import ProfileHero, { HeroAvatar } from '../components/profile/ProfileHero';
+import ProfileTopBar, { TopIcon } from '../components/profile/ProfileTopBar';
+import ShowcaseCards from '../components/profile/ShowcaseCards';
+import ShowcaseSheet from '../components/profile/ShowcaseSheet';
+import { PROFILE_THEME } from '../components/profile/profileTheme';
 import { useProfileStories } from '../hooks/useProfileStories';
-import SocialProfileHeader from '../components/SocialProfileHeader';
-import { avatarPreviewProps } from '../utils/avatarPreview';
-import { getFollowRequests, getSocialProfile } from '../services/socialApi';
+import { useShowcase } from '../hooks/useShowcase';
+import { showAvatarPreview } from '../utils/avatarPreview';
+import { getFollowRequests, getSocialProfile, updateSocialSettings } from '../services/socialApi';
 import { isSocialUnavailableError, refreshSocialAvailability } from '../socialAvailability';
 
-const AVATAR_SIZE = s(86);
-
-function IconButton({ icon, label, onPress }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      hitSlop={s(6)}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
-    >
-      <Ionicons name={icon} size={s(21)} color={COLORS.softGold} />
-    </Pressable>
-  );
-}
-
-function ActionButton({ label, icon, onPress, flex = false }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.actionButton, flex && styles.actionButtonFlex, pressed && styles.pressed]}
-    >
-      {icon ? <Ionicons name={icon} size={s(15)} color={COLORS.softGold} /> : null}
-      <Text style={[styles.actionText, icon && styles.actionTextWithIcon]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 /**
- * Own profile in the social layout (Social-Profil V1, S4). ProfileScreen stays the host and keeps
- * editing, avatar upload and saving; this view only renders. Statistics moved into a small button.
+ * Own profile (Profil-Redesign). ProfileScreen stays the host and keeps editing, avatar upload and
+ * saving; this view renders and handles the social bits (privacy switch, requests, stories).
  */
 export default function MyProfileSocialView({
   userId,
@@ -53,9 +28,7 @@ export default function MyProfileSocialView({
   bio,
   avatarUrl,
   hasRemoteAvatar,
-  isAvatarEditingEnabled,
   isUpdatingAvatar,
-  onAvatarPress,
   onAvatarError,
   growPoints,
   topPadding,
@@ -67,8 +40,11 @@ export default function MyProfileSocialView({
 }) {
   const [social, setSocial] = useState(null);
   const [requestCount, setRequestCount] = useState(0);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [openCard, setOpenCard] = useState(null);
   const requestIdRef = useRef(0);
   const mountedRef = useRef(true);
+  const { showcase } = useShowcase(userId);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -108,12 +84,14 @@ export default function MyProfileSocialView({
     counts: social?.counts ?? { posts: 0, followers: 0, following: 0 },
   }), [avatarUrl, bio, hasRemoteAvatar, social, userId, username]);
 
+  // Follower / Gefolgt / Anfragen / Vorschläge in one place.
   const openFollows = useCallback((type) => {
     if (!userId) return;
     router.push({ pathname: '/social/follows/[userId]', params: { userId, type, username: profile.username } });
   }, [profile.username, userId]);
 
   const openCreate = useCallback(() => router.push('/social/create-post'), []);
+  const openCreateStory = useCallback(() => router.push('/social/create-story'), []);
   const stories = useProfileStories(userId);
   const openCreateMenu = useCallback(() => {
     Alert.alert('Erstellen', undefined, [
@@ -122,216 +100,118 @@ export default function MyProfileSocialView({
       { text: 'Abbrechen', style: 'cancel' },
     ]);
   }, []);
-  const pressAvatar = useCallback(() => {
-    if (stories.state === 'none' || !userId) { onAvatarPress?.(); return; }
-    Alert.alert('Profilbild', undefined, [
-      { text: 'Story ansehen', onPress: () => router.push({ pathname: '/social/stories/[userId]', params: { userId } }) },
-      ...(isAvatarEditingEnabled ? [{ text: 'Profilbild ändern', onPress: () => onAvatarPress?.() }] : []),
-      { text: 'Abbrechen', style: 'cancel' },
-    ]);
-  }, [isAvatarEditingEnabled, onAvatarPress, stories.state, userId]);
 
-  const avatar = (
-    <Pressable
-      onPress={pressAvatar}
-      {...avatarPreviewProps(hasRemoteAvatar ? avatarUrl : null, profile.username)}
-      disabled={(!isAvatarEditingEnabled && stories.state === 'none' && !hasRemoteAvatar) || isUpdatingAvatar}
-      accessibilityRole="button"
-      accessibilityLabel="Profilbild ändern"
-      style={[styles.avatarWrap, stories.state !== 'none' && styles.avatarStory]}
-    >
-      {hasRemoteAvatar ? (
-        <Image source={{ uri: avatarUrl }} onError={onAvatarError} style={styles.avatarImage} />
-      ) : (
-        <UserAvatar uri={null} username={profile.username} size={AVATAR_SIZE} />
-      )}
-      {isUpdatingAvatar ? (
-        <View style={styles.avatarBusy}>
-          <ActivityIndicator color={COLORS.softGold} />
-        </View>
-      ) : null}
-      {isAvatarEditingEnabled ? (
-        <View style={styles.avatarBadge}>
-          <Ionicons name="add" size={s(14)} color={COLORS.background} />
-        </View>
-      ) : null}
-    </Pressable>
-  );
+  const togglePrivacy = useCallback(() => {
+    if (!social || savingPrivacy) return;
+    const makePublic = social.isPrivate;
+    const apply = async () => {
+      setSavingPrivacy(true);
+      try {
+        const settings = await updateSocialSettings({ isPrivate: !makePublic });
+        if (mountedRef.current) setSocial((current) => (current ? { ...current, isPrivate: settings.isPrivate } : current));
+        void load();
+      } catch (error) {
+        Alert.alert('Nicht gespeichert', getCommunityErrorMessage(error, 'Die Einstellung konnte nicht gespeichert werden.'));
+      } finally {
+        if (mountedRef.current) setSavingPrivacy(false);
+      }
+    };
+    Alert.alert(
+      makePublic ? 'Profil öffentlich machen?' : 'Profil privat machen?',
+      makePublic
+        ? 'Alle können dann deine Beiträge, Seeds, Stories und Follower sehen. Offene Follow-Anfragen werden automatisch bestätigt.'
+        : 'Nur Personen, die du bestätigst, sehen dann deine Beiträge, Seeds, Stories und Follower.',
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        { text: makePublic ? 'Öffentlich machen' : 'Privat machen', onPress: () => { void apply(); } },
+      ],
+    );
+  }, [load, savingPrivacy, social]);
+
+  // Like Instagram: a tap on your picture opens your live story, a long press shows the picture
+  // large (zoomable). Without a story the tap shows the picture. The "+" starts a new story.
+  const hasStory = stories.state !== 'none';
+  const showPicture = useCallback(() => {
+    if (hasRemoteAvatar) showAvatarPreview({ uri: avatarUrl, username: profile.username });
+  }, [avatarUrl, hasRemoteAvatar, profile.username]);
+  const pressAvatar = useCallback(() => {
+    if (hasStory && userId) {
+      router.push({ pathname: '/social/stories/[userId]', params: { userId } });
+      return;
+    }
+    showPicture();
+  }, [hasStory, showPicture, userId]);
+
+  const barBottom = Math.max(0, bottomPadding - sv(8));
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[styles.content, { paddingTop: topPadding, paddingBottom: bottomPadding }]}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={styles.topBar}>
-        <Text style={styles.topTitle} numberOfLines={1}>{profile.username ? `@${profile.username}` : 'Profil'}</Text>
-        <View style={styles.topIcons}>
-          <IconButton icon="add-circle-outline" label="Beitrag oder Story erstellen" onPress={openCreateMenu} />
-          <IconButton icon="chatbox-ellipses-outline" label="Feedback senden" onPress={onFeedbackPress} />
-          <IconButton icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} />
-        </View>
-      </View>
-
-      <SocialProfileHeader
-        profile={profile}
-        avatar={avatar}
-        onPressFollowers={() => openFollows('followers')}
-        onPressFollowing={() => openFollows('following')}
+    <View style={styles.screen}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: topPadding, paddingBottom: bottomPadding + ACTION_BAR_HEIGHT + sv(24) },
+        ]}
+        showsVerticalScrollIndicator={false}
       >
-        <ActionButton label="Profil bearbeiten" onPress={onEditProfile} flex />
-        <ActionButton label="Statistiken" icon="stats-chart-outline" onPress={onOpenStatistics} flex />
-      </SocialProfileHeader>
+        <ProfileTopBar
+          username={profile.username}
+          isPrivate={profile.isPrivate}
+          onTogglePrivacy={social ? togglePrivacy : undefined}
+          right={(
+            <>
+              <TopIcon icon="heart-outline" label="Follow-Anfragen" badge={requestCount} onPress={() => openFollows('requests')} />
+              <TopIcon icon="add-circle-outline" label="Beitrag oder Story erstellen" onPress={openCreateMenu} />
+              <TopIcon icon="chatbox-ellipses-outline" label="Feedback senden" onPress={onFeedbackPress} />
+              <TopIcon icon="settings-outline" label="Einstellungen" onPress={onSettingsPress} />
+            </>
+          )}
+        />
 
-      <View style={styles.pointsRow}>
-        <Ionicons name="leaf-outline" size={s(15)} color={COLORS.mutedGold} />
-        <Text style={styles.pointsText}>{growPoints} Grow Points</Text>
-      </View>
+        <ProfileHero
+          username={profile.username}
+          followers={profile.counts.followers}
+          following={profile.counts.following}
+          onPressFollowers={() => openFollows('followers')}
+          onPressFollowing={() => openFollows('following')}
+          growPoints={growPoints}
+          bio={profile.bio}
+          avatar={(
+            <HeroAvatar
+              uri={profile.avatarUrl}
+              username={profile.username}
+              storyState={stories.state === 'none' ? 'none' : 'unseen'}
+              onPress={hasRemoteAvatar || hasStory ? pressAvatar : undefined}
+              onLongPress={hasRemoteAvatar ? showPicture : undefined}
+              onPlus={openCreateStory}
+              busy={isUpdatingAvatar}
+              onImageError={onAvatarError}
+              accessibilityLabel={hasStory ? 'Deine Story ansehen' : 'Profilbild groß anzeigen'}
+            />
+          )}
+        />
 
-      {requestCount > 0 ? (
-        <Pressable
-          onPress={() => router.push('/social/requests')}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.requestsRow, pressed && styles.pressed]}
-        >
-          <Ionicons name="person-add-outline" size={s(18)} color={COLORS.softGold} />
-          <Text style={styles.requestsText}>Follow-Anfragen</Text>
-          <View style={styles.requestsBadge}>
-            <Text style={styles.requestsBadgeText}>{requestCount > 30 ? '30+' : requestCount}</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={s(16)} color={COLORS.textDim} />
-        </Pressable>
-      ) : null}
+        <ShowcaseCards showcase={showcase} onOpen={setOpenCard} />
 
-      <ProfileHighlights userId={userId} isSelf horizontalInset={s(16)} />
+        <View style={styles.highlights}>
+          <ProfileHighlights userId={userId} isSelf horizontalInset={s(16)} />
+        </View>
 
-      <ProfilePostGrid profile={profile} horizontalInset={s(16)} onCreate={openCreate} />
-    </ScrollView>
+        <ProfilePostGrid profile={profile} horizontalInset={s(16)} onCreate={openCreate} />
+      </ScrollView>
+
+      <ProfileActionBar bottom={barBottom}>
+        <ProfileActionButton label="Profil bearbeiten" onPress={onEditProfile} flex={1.15} />
+        <ProfileActionButton label="Statistiken" icon="bar-chart-outline" onPress={onOpenStatistics} />
+      </ProfileActionBar>
+
+      <ShowcaseSheet card={openCard} showcase={showcase} username={profile.username} onClose={() => setOpenCard(null)} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.background },
+  screen: { flex: 1, backgroundColor: PROFILE_THEME.background },
   content: { paddingHorizontal: s(16) },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: sv(48),
-  },
-  topTitle: {
-    flexShrink: 1,
-    color: COLORS.paleGold,
-    fontSize: sf(21),
-    fontWeight: '900',
-  },
-  topIcons: { flexDirection: 'row', alignItems: 'center' },
-  iconButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarWrap: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-  },
-  // Gold story ring while your story is live.
-  avatarStory: {
-    width: AVATAR_SIZE + s(8),
-    height: AVATAR_SIZE + s(8),
-    borderRadius: (AVATAR_SIZE + s(8)) / 2,
-    borderWidth: s(2.5),
-    borderColor: COLORS.gold,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarImage: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
-    backgroundColor: COLORS.darkCard,
-  },
-  avatarBusy: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: AVATAR_SIZE / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-  avatarBadge: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    width: s(24),
-    height: s(24),
-    borderRadius: s(12),
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: COLORS.gold,
-    borderWidth: 2,
-    borderColor: COLORS.background,
-  },
-  actionButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: sv(38),
-    paddingHorizontal: s(14),
-    borderRadius: s(12),
-    borderWidth: 1,
-    borderColor: COLORS.goldBorder,
-    backgroundColor: COLORS.darkCard,
-  },
-  actionButtonFlex: { flex: 1 },
-  actionText: {
-    color: COLORS.softGold,
-    fontSize: sf(13),
-    fontWeight: '800',
-  },
-  actionTextWithIcon: { marginLeft: s(6) },
-  pointsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: sv(12),
-  },
-  pointsText: {
-    color: COLORS.mutedGold,
-    fontSize: sf(13),
-    fontWeight: '700',
-    marginLeft: s(6),
-  },
-  requestsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: sv(50),
-    paddingHorizontal: s(14),
-    marginBottom: sv(14),
-    borderRadius: s(14),
-    borderWidth: 1,
-    borderColor: COLORS.goldBorder,
-    backgroundColor: COLORS.darkCard,
-  },
-  requestsText: {
-    flex: 1,
-    color: COLORS.textPrimary,
-    fontSize: sf(14),
-    fontWeight: '700',
-    marginLeft: s(10),
-  },
-  requestsBadge: {
-    minWidth: s(24),
-    paddingHorizontal: s(7),
-    paddingVertical: sv(2),
-    borderRadius: s(12),
-    backgroundColor: COLORS.gold,
-    alignItems: 'center',
-    marginRight: s(8),
-  },
-  requestsBadgeText: {
-    color: COLORS.background,
-    fontSize: sf(12),
-    fontWeight: '900',
-  },
-  pressed: { opacity: 0.72 },
+  highlights: { marginTop: sv(14) },
 });

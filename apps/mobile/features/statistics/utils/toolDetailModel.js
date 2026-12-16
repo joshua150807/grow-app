@@ -176,8 +176,16 @@ function habits(data, context) {
   };
 }
 
-function steps(data) {
+function steps(data, context) {
   const days = asCount(data.days_with_data);
+  // A single day only has one value, so average, best day and the gap notice would just repeat it.
+  if (context.period === 'day') {
+    return {
+      metrics: [{ label: 'Schritte', value: days > 0 ? formatInteger(asCount(data.total)) : null }],
+      chart: null,
+      sections: [],
+    };
+  }
   const average = asNumber(data.average);
   const best = asObject(data.best_day);
   return {

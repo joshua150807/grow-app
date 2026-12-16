@@ -25,6 +25,30 @@ export type TrainingRoutesOptions = {
   trainingSessionService?: TrainingSessionService;
 };
 
+// Older app builds parse plan/template objects strictly and reject unknown keys, so the plan
+// category is only sent to clients that announce support with this header.
+export const PLAN_CATEGORIES_HEADER = 'x-grow-plan-categories';
+
+type CategoryCarrier = { category?: unknown };
+
+function stripCategory<T extends CategoryCarrier>(value: T): T {
+  if (!value || typeof value !== 'object' || !('category' in value)) return value;
+  const { category: _category, ...rest } = value;
+  return rest as T;
+}
+
+function supportsCategories(request: { headers: Record<string, unknown> }): boolean {
+  return request.headers[PLAN_CATEGORIES_HEADER] === '1';
+}
+
+function planOut<T extends CategoryCarrier>(request: { headers: Record<string, unknown> }, plan: T): T {
+  return supportsCategories(request) ? plan : stripCategory(plan);
+}
+
+function templateItemOut<T extends { template: CategoryCarrier }>(request: { headers: Record<string, unknown> }, item: T): T {
+  return supportsCategories(request) ? item : { ...item, template: stripCategory(item.template) };
+}
+
 export const trainingRoutes: FastifyPluginAsync<TrainingRoutesOptions> = async (app, options) => {
   let runtimeService: TrainingPlanService | null = null;
   const service = () => options.trainingPlanService
@@ -57,11 +81,11 @@ export const trainingRoutes: FastifyPluginAsync<TrainingRoutesOptions> = async (
   ));
 
   app.get('/training/templates', { preHandler: [app.requireAuth] }, async (request) => ({
-    templates: await templateService().list(request.auth.user!),
+    templates: (await templateService().list(request.auth.user!)).map((item) => templateItemOut(request, item)),
   }));
   app.get('/training/templates/:templateId', { preHandler: [app.requireAuth] }, async (request) => {
     const result = await templateService().get(request.auth.user!, request.params);
-    return { template: result.template, userPlan: result.userPlan };
+    return templateItemOut(request, { template: result.template, userPlan: result.userPlan });
   });
   app.put('/training/templates/:templateId/save', { preHandler: [app.requireAuth] }, async (request) => (
     templateService().save(request.auth.user!, request.params)
@@ -74,31 +98,31 @@ export const trainingRoutes: FastifyPluginAsync<TrainingRoutesOptions> = async (
   ));
 
   app.get('/training/plans', { preHandler: [app.requireAuth] }, async (request) => ({
-    plans: await service().list(request.auth.user!),
+    plans: (await service().list(request.auth.user!)).map((plan) => planOut(request, plan)),
   }));
   app.get('/training/plans/:id', { preHandler: [app.requireAuth] }, async (request) => ({
-    plan: await service().get(request.auth.user!, id(request)),
+    plan: planOut(request, await service().get(request.auth.user!, id(request))),
   }));
   app.post('/training/plans', { preHandler: [app.requireAuth] }, async (request, reply) => (
-    reply.code(201).send({ plan: await service().create(request.auth.user!, request.body) })
+    reply.code(201).send({ plan: planOut(request, await service().create(request.auth.user!, request.body)) })
   ));
   app.patch('/training/plans/:id', { preHandler: [app.requireAuth] }, async (request) => ({
-    plan: await service().update(request.auth.user!, id(request), request.body),
+    plan: planOut(request, await service().update(request.auth.user!, id(request), request.body)),
   }));
   app.post('/training/plans/:id/activate', { preHandler: [app.requireAuth] }, async (request) => ({
-    plan: await service().activate(request.auth.user!, id(request), request.body),
+    plan: planOut(request, await service().activate(request.auth.user!, id(request), request.body)),
   }));
   app.post('/training/plans/:id/schedule', { preHandler: [app.requireAuth] }, async (request) => ({
-    plan: await service().schedule(request.auth.user!, id(request), request.body),
+    plan: planOut(request, await service().schedule(request.auth.user!, id(request), request.body)),
   }));
   app.post('/training/plans/:id/reactivate', { preHandler: [app.requireAuth] }, async (request) => ({
-    plan: await service().reactivate(request.auth.user!, id(request), request.body),
+    plan: planOut(request, await service().reactivate(request.auth.user!, id(request), request.body)),
   }));
   app.post('/training/plans/:id/archive', { preHandler: [app.requireAuth] }, async (request) => ({
-    plan: await service().archive(request.auth.user!, id(request), request.body),
+    plan: planOut(request, await service().archive(request.auth.user!, id(request), request.body)),
   }));
   app.put('/training/plans/:id/weekly-goal', { preHandler: [app.requireAuth] }, async (request) => ({
-    plan: await service().updateWeeklyGoal(request.auth.user!, id(request), request.body),
+    plan: planOut(request, await service().updateWeeklyGoal(request.auth.user!, id(request), request.body)),
   }));
   app.delete('/training/plans/:id', { preHandler: [app.requireAuth] }, async (request, reply) => {
     await service().delete(request.auth.user!, id(request));

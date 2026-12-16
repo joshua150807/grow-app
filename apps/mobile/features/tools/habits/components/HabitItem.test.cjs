@@ -47,7 +47,7 @@ test('right-side and vertical free card areas belong to the root card Pressable'
 test('linked tool, edit and delete remain independent foreground controls', () => {
   assert.match(source, /onOpenLinkedTool\?\.\(habit\)/);
   assert.match(source, /onEdit\?\.\(habit\)/);
-  assert.match(source, /onDelete\(habit\.id\)/);
+  assert.match(source, /confirmHabitDelete\(habit, onDelete\)/);
 });
 
 test('check control retains ten-point hitSlop', () => {
@@ -93,4 +93,14 @@ test('holding the card or the check starts the drag for open habits; the grip is
 test('collection detail can hide edit and delete controls without changing the default', () => {
   assert.match(source, /showActions = true/);
   assert.match(source, /\{showActions && <View pointerEvents="box-none" style=\{styles\.actionRow\}>/);
+});
+
+test('trash button is always visible right of edit and asks for confirmation', () => {
+  const editIndex = source.indexOf('create-outline');
+  const trashIndex = source.indexOf('trash-outline');
+  assert.ok(editIndex > 0 && trashIndex > editIndex);
+  assert.doesNotMatch(source, /\{done && \(\s*<PressableScale\s+style=\{styles\.trashBtn\}/);
+  assert.match(source, /'Gewohnheit löschen\?'/);
+  assert.match(source, /wirklich löschen\?/);
+  assert.match(source, /style: 'destructive', onPress: \(\) => onDelete\(habit\.id\)/);
 });

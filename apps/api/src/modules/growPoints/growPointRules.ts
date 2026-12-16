@@ -17,7 +17,8 @@ export type GrowPointAction =
   | 'deep_work'
   | 'leitfragen_answer'
   | 'leitfragen_area_completed'
-  | 'recommendation_rated';
+  | 'recommendation_rated'
+  | 'challenge_completed';
 
 export type GrowPointRule = {
   action: GrowPointAction;
@@ -81,7 +82,20 @@ export const GROW_POINT_RULES: Record<GrowPointAction, GrowPointRule> = {
     label: 'Empfehlung bewertet',
     description: 'Eine Empfehlung zum ersten Mal bewerten.',
   },
+  // Community C4: fixed by duration, booked by the challenge tick the day after the end.
+  challenge_completed: {
+    action: 'challenge_completed',
+    points: 7,
+    dailyPointsLimit: null,
+    label: 'Grow-Challenge geschafft',
+    description: '7 Punkte pro Challenge-Tag, wenn du das Ziel einer Grow-Challenge erreichst.',
+  },
 };
+
+/** C4: Grow Points for a completed Grow challenge (7 per day, so 3 days = 21, 30 days = 210). */
+export function challengeRewardPoints(days: number): number {
+  return GROW_POINT_RULES.challenge_completed.points * Math.max(0, Math.round(days));
+}
 
 export const VIDEO = {
   minWatchRatio: 0.8,
