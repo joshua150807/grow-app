@@ -10,9 +10,9 @@ function editor({ saving = false, clear = async () => {} } = {}) {
     const screen = loadJsxModule(__dirname, './TrainingV2PlanEditorScreen.jsx', {
       react,
       'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
-      'expo-router': { useLocalSearchParams: () => ({ planId: 'plan' }), router: { replace: () => events.push('replace'), back() {} } },
-      '@react-navigation/native': { useNavigation: () => ({ dispatch: () => events.push('navigate') }),
-        usePreventRemove: (enabled, callback) => { guard = { enabled, callback }; } },
+      'expo-router': { useLocalSearchParams: () => ({ planId: 'plan' }), router: { replace: () => events.push('replace'), back() {} },
+        useNavigation: () => ({ dispatch: () => events.push('navigate') }) },
+      'expo-router/react-navigation': { usePreventRemove: (enabled, callback) => { guard = { enabled, callback }; } },
       '../../../../constants/colors': { COLORS: {} },
       '../components/TrainingV2StateView': {}, '../components/TrainingV2UnitEditorCard': {}, '../components/TrainingV2CategoryTabs': {},
       '../models/trainingV2ViewModel': { TRAINING_V2_PLAN_CATEGORIES: [{ key: 'gym' }] },

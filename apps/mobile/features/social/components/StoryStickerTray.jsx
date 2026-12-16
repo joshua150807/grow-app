@@ -124,7 +124,7 @@ function TileWithIcon({ icon, text }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: 'rgba(28,28,30,0.97)', borderTopLeftRadius: s(22), borderTopRightRadius: s(22) },
   handle: { alignSelf: 'center', width: s(40), height: s(5), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.35)', marginVertical: sv(10) },
   content: { paddingHorizontal: s(14), paddingBottom: sv(12) },

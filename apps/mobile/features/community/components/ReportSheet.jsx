@@ -155,7 +155,7 @@ export default function ReportSheet({ target, onClose, onBlocked }) {
 
 const styles = StyleSheet.create({
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   wrap: {

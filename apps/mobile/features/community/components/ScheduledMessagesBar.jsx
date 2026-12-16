@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   barText: { flex: 1, color: COLORS.textDim, fontSize: sf(12) },
   pressed: { opacity: 0.7 },
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     maxHeight: '70%', backgroundColor: COLORS.background,
     borderTopLeftRadius: s(22), borderTopRightRadius: s(22), borderWidth: 1, borderColor: COLORS.borderDeep,

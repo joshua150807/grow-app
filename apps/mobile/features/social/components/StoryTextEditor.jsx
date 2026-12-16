@@ -234,7 +234,7 @@ const SLIDER_WIDTH = s(30);
 const THUMB = s(22);
 
 const styles = StyleSheet.create({
-  screen: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.62)' },
+  screen: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.62)' },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(14), minHeight: s(44) },
   closeWrap: { minWidth: s(60), alignItems: 'flex-start' },
   topTools: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: s(14) },

@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   statLabel: { color: PROFILE_THEME.text, fontSize: sf(15), fontWeight: '400', marginTop: sv(1) },
   avatarSlot: { width: HERO_AVATAR_SIZE, height: HERO_AVATAR_SIZE },
   avatarImage: { width: '100%', height: '100%' },
-  avatarBusy: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
+  avatarBusy: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.45)' },
   points: { flexDirection: 'row', alignItems: 'center', marginTop: sv(12) },
   pointsIcon: { width: s(36) * GROW_POINTS_PIN_RATIO, height: s(36), marginRight: s(8) },
   pointsText: { color: PROFILE_THEME.goldText, fontSize: sf(22), fontWeight: '800' },

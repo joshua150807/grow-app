@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Keyboard, Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useNavigation, usePreventRemove } from '@react-navigation/native';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
 
 import { COLORS } from '../../../../constants/colors';
 import { TrainingV2StateView } from '../components/TrainingV2StateView';

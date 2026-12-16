@@ -144,7 +144,7 @@ export const styles = StyleSheet.create({
   },
 
   menuBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.10)',
     zIndex: 900,
     elevation: 900,

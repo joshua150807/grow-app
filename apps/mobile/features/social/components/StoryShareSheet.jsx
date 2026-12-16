@@ -75,7 +75,7 @@ export default function StoryShareSheet({ avatarUrl, username, video, onClose, o
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: COLORS.darkCard2, borderTopLeftRadius: s(22), borderTopRightRadius: s(22), paddingHorizontal: s(18) },
   handle: { alignSelf: 'center', width: s(40), height: s(5), borderRadius: s(3), backgroundColor: 'rgba(255,255,255,0.3)', marginVertical: sv(10) },
   title: { color: COLORS.white, fontSize: sf(17), fontWeight: '900', textAlign: 'center', marginBottom: sv(10) },

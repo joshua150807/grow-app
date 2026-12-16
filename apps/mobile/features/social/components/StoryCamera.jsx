@@ -393,7 +393,7 @@ function ShutterRing({ progress, recording }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#000000' },
-  overlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'space-between' },
+  overlay: { ...StyleSheet.absoluteFill, justifyContent: 'space-between' },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: s(16), paddingTop: sv(8) },
   iconPlaceholder: { width: s(26) },
   flashAuto: { position: 'absolute', right: -s(6), bottom: -s(2), color: COLORS.white, fontSize: sf(10), fontWeight: '900' },

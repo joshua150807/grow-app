@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
   thumbActive: { borderColor: COLORS.gold, opacity: 1 },
   thumbImage: { width: '100%', height: '100%' },
   revealWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

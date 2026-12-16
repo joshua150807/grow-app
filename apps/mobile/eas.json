@@ -12,7 +12,8 @@
       },
       "channel": "development",
       "env": {
-        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
     },
     "preview": {
@@ -22,7 +23,8 @@
       },
       "channel": "preview",
       "env": {
-        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
     },
     "beta": {
@@ -33,7 +35,8 @@
       "environment": "production",
       "channel": "beta",
       "env": {
-        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
     },
     "internal-testflight": {
@@ -44,7 +47,8 @@
       "channel": "internal-testflight",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://grow-api-production-4995.up.railway.app",
-        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
     },
     "community-testflight": {
@@ -56,7 +60,8 @@
       "environment": "production",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://grow-api-community-test.up.railway.app",
-        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
     },
     "production": {
@@ -66,7 +71,8 @@
       },
       "channel": "production",
       "env": {
-        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1"
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
       }
     },
     "training-v2-internal": {
@@ -74,7 +80,11 @@
       "distribution": "store",
       "environment": "production",
       "channel": "training-v2-internal",
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "SHARP_IGNORE_GLOBAL_LIBVIPS": "1",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1"
+      }
     }
   },
   "submit": {

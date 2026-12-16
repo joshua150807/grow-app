@@ -281,7 +281,7 @@ export const styles = StyleSheet.create({
   },
 
   editorMenuBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'transparent',
     zIndex: 30,
     elevation: 30,

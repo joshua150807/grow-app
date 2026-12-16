@@ -3,7 +3,7 @@
     "scheme": "growapp",
     "name": "Grow",
     "slug": "Grow",
-    "version": "1.0.12",
+    "version": "1.0.13",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/images/icon.png",
@@ -31,9 +31,6 @@
         ],
         "CFBundleAllowMixedLocalizations": true
       }
-    },
-    "androidNavigationBar": {
-      "enforceContrast": false
     },
     "android": {
       "permissions": [
@@ -137,6 +134,14 @@
           "NSHealthShareUsageDescription": "Grow liest deine Läufe aus Apple Health (Datum, Dauer, Distanz und App), damit du sie im Lauf-Tool und in deinem Trainingsplan siehst. Die Daten werden nicht für Werbung genutzt.",
           "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen.",
           "background": false
+        }
+      ],
+      "expo-splash-screen",
+      "expo-status-bar",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
         }
       ]
     ],

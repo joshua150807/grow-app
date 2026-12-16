@@ -211,7 +211,7 @@ export const styles = StyleSheet.create({
     backfaceVisibility: 'hidden',
   },
   pageTurnShadow: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: s(28),
     backgroundColor: 'rgba(0, 0, 0, 0.34)',
     zIndex: 2,

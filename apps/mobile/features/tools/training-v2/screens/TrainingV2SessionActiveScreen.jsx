@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useIsFocused, useNavigation, usePreventRemove } from '@react-navigation/native';
+import { router, useLocalSearchParams, useIsFocused, useNavigation } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
 
 import CompletionCelebration from '../../../../components/ui/CompletionCelebration';
 import { COLORS } from '../../../../constants/colors';

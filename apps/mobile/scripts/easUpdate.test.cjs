@@ -17,8 +17,16 @@ test('community OTA uses the channel and EXPO_PUBLIC values of its build profile
 test('beta OTA bundles with its EAS environment instead of the local .env', () => {
   const command = buildUpdateCommand(readEasConfig(), 'beta', 'Release');
   assert.equal(command.channel, 'beta');
-  assert.deepEqual(command.env, {});
+  assert.deepEqual(command.env, { EXPO_PUBLIC_USE_RN_FETCH: '1' });
   assert.deepEqual(command.args, ['update', '--channel', 'beta', '--environment', 'production', '--message', 'Release']);
+});
+
+test('every build profile and its OTA update keep React Native fetch (SDK 56 switched the default to expo/fetch)', () => {
+  const config = readEasConfig();
+  for (const name of Object.keys(config.build)) {
+    const command = buildUpdateCommand(config, name, 'msg');
+    assert.equal(command.env.EXPO_PUBLIC_USE_RN_FETCH, '1', name);
+  }
 });
 
 test('passes extra eas arguments through and only forwards public variables', () => {
