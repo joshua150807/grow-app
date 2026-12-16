@@ -3,10 +3,9 @@
     "scheme": "growapp",
     "name": "Grow",
     "slug": "Grow",
-    "version": "1.0.11",
+    "version": "1.0.12",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "icon": "./assets/images/icon.png",
     "splash": {
       "image": "./assets/images/grow-loading.png",
@@ -37,7 +36,6 @@
       "enforceContrast": false
     },
     "android": {
-      "edgeToEdgeEnabled": true,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
