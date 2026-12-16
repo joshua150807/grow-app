@@ -33,13 +33,18 @@ export function HabitItem({
   showActions = true,
   dragProps = null,
   isEditing = false,
+  locked = false,
 }) {
   // Holding the card or the check starts moving the habit (only open habits in a sortable list).
   const canDrag = !done && Boolean(dragProps);
   const hasLinkedTool = Boolean(habit.linked_tool_route && habit.linked_tool_title);
 
+  // A locked habit (a future day) can't be ticked yet; the tap still reaches onToggle so the
+  // screen can explain why, and an already ticked one can still be un-ticked.
+  const isLocked = locked && !done;
+
   const handleToggle = () => {
-    void triggerHaptic(done ? 'selection' : 'light');
+    void triggerHaptic(done || isLocked ? 'selection' : 'light');
     onToggle(habit.id);
   };
 
@@ -83,9 +88,12 @@ export function HabitItem({
             accessibilityRole="checkbox"
             accessibilityState={{ checked: !!done }}
           >
-            <View pointerEvents="none" style={[styles.checkbox, done && styles.checkboxDone]}>
+            <View pointerEvents="none" style={[styles.checkbox, done && styles.checkboxDone, isLocked && styles.checkboxLocked]}>
               {done && (
                 <Ionicons name="checkmark" size={s(13)} color={COLORS.black} />
+              )}
+              {isLocked && (
+                <Ionicons name="lock-closed" size={s(11)} color={COLORS.textDim} />
               )}
             </View>
           </PressableScale>
@@ -225,6 +233,9 @@ const styles = StyleSheet.create({
   checkboxDone: {
     backgroundColor: COLORS.gold,
     borderColor: COLORS.gold,
+  },
+  checkboxLocked: {
+    opacity: 0.6,
   },
   habitTextWrap: {
     flex: 1,
