@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAudioPlayer } from 'expo-audio';
 
 import { COLORS } from '../../constants/colors';
@@ -39,6 +40,7 @@ export default function CompletionCelebration({
   children = null,
 }) {
   const player = useAudioPlayer(completionSound);
+  const insets = useSafeAreaInsets();
   const text = message ?? COMPLETION_MESSAGE;
 
   const backdrop = useRef(new Animated.Value(0)).current;
@@ -78,7 +80,12 @@ export default function CompletionCelebration({
 
   return (
     <Modal visible={Boolean(visible)} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <Animated.View style={[styles.backdrop, { opacity: backdrop }]}>
+      <Animated.View
+        style={[
+          styles.backdrop,
+          { opacity: backdrop, paddingTop: insets.top + sv(16), paddingBottom: insets.bottom + sv(16) },
+        ]}
+      >
         <View style={styles.center}>
           <View style={styles.badgeArea} pointerEvents="none">
             <Animated.View
@@ -135,8 +142,19 @@ export default function CompletionCelebration({
             ]}
           >
             <Text style={styles.title}>{title}</Text>
-            <Text style={styles.message}>{text}</Text>
-            {children}
+            <Text style={[styles.message, children ? styles.messageWithChildren : null]}>{text}</Text>
+            {children ? (
+              // Extra content (e.g. a long list of new PRs) scrolls on its own so the button
+              // below always stays on screen and the user can leave the celebration.
+              <ScrollView
+                style={styles.childrenScroll}
+                contentContainerStyle={styles.childrenContent}
+                showsVerticalScrollIndicator
+                bounces={false}
+              >
+                {children}
+              </ScrollView>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               onPress={onClose}
@@ -164,10 +182,12 @@ const styles = StyleSheet.create({
   center: {
     alignItems: 'center',
     width: '100%',
+    maxHeight: '100%',
   },
   badgeArea: {
     width: s(240),
     height: s(240),
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -198,6 +218,7 @@ const styles = StyleSheet.create({
   content: {
     alignItems: 'center',
     width: '100%',
+    flexShrink: 1,
   },
   title: {
     color: COLORS.textPrimary,
@@ -214,6 +235,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: sv(30),
     paddingHorizontal: s(8),
+  },
+  messageWithChildren: {
+    marginBottom: sv(16),
+  },
+  childrenScroll: {
+    width: '100%',
+    flexGrow: 0,
+    flexShrink: 1,
+    marginBottom: sv(24),
+  },
+  childrenContent: {
+    flexGrow: 0,
   },
   button: {
     minWidth: s(200),
