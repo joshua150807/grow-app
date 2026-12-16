@@ -88,7 +88,9 @@ function drawLook(file, edit, skiaModule = loadSkia(), fileSystem = loadFileSyst
     counter += 1;
     const out = new fileSystem.File(fileSystem.Paths.cache, `grow-post-${Date.now()}-${counter}.jpg`);
     out.create({ overwrite: true });
-    out.write(bytes);
+    // expo-file-system 58 made File.write() asynchronous: wait for it, or the upload can read a
+    // file that is still being written.
+    await out.write(bytes);
     return { uri: out.uri, width, height };
   })();
 }

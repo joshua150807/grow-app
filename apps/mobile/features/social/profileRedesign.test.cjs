@@ -183,6 +183,16 @@ test('follow overview: requests and suggestions only on the own profile', () => 
   assert.match(screen, /segments=\{isOwn \? OWN_SEGMENTS : LIST_SEGMENTS\}/);
 });
 
+test('showcase editor guards unsaved changes with usePreventRemove and leaves only via repeat()', () => {
+  const screen = read('../profile/screens/ProfileShowcaseEditScreen.jsx');
+  // expo-router 58 removed the beforeRemove event; a listener on it would never fire.
+  assert.doesNotMatch(screen, /beforeRemove/);
+  assert.match(screen, /import \{ usePreventRemove \} from 'expo-router\/react-navigation';/);
+  assert.match(screen, /usePreventRemove\(dirty, \(\{ repeat \}\) =>/);
+  assert.match(screen, /if \(savedRef\.current\) \{\s*repeat\(\);/);
+  assert.match(screen, /text: 'Verwerfen', style: 'destructive', onPress: repeat/);
+});
+
 test('every new or touched redesign file is valid JSX', () => {
   for (const relative of [
     './components/profile/GoldVisuals.jsx',
