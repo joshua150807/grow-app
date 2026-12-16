@@ -334,3 +334,21 @@ test('last set is matched by orderIndex, else by position', () => {
   assert.equal(m.findLastSetForSessionSet(lastSets, { orderIndex: 5 }, 5), null);
   assert.equal(m.findLastSetForSessionSet(undefined, {}, 0), null);
 });
+
+test('nextOpenExerciseName names the exercise of the next open set after a rest', () => {
+  const { nextOpenExerciseName } = require('../testing/loadModule.cjs').loadModule(__dirname, './trainingV2SessionModel.js');
+  const exercise = (exerciseName, ...completed) => ({ exerciseName, sets: completed.map((done) => ({ completed: done })) });
+  // More sets of the same exercise are open: stay with it.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('Seitheben', true, false), exercise('Trizeps', false)] }, 0, 0), 'Seitheben');
+  // Last set of Seitheben done: continue with the next exercise.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('Seitheben', true, true), exercise('Trizeps', false)] }, 0, 1), 'Trizeps');
+  // Fully done exercises in between are skipped.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', true), exercise('B', true), exercise('C', false)] }, 0, 0), 'C');
+  // At the end of the plan an exercise skipped further up comes next.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', false), exercise('B', true)] }, 1, 0), 'A');
+  // An earlier open set of the current exercise still counts once nothing else is left.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', false, true)] }, 0, 1), 'A');
+  // Everything done: no name.
+  assert.equal(nextOpenExerciseName({ exercises: [exercise('A', true), exercise('B', true)] }, 1, 0), null);
+  assert.equal(nextOpenExerciseName(null, 0, 0), null);
+});

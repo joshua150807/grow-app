@@ -9,8 +9,8 @@ import CompletionCelebration from '../../../../components/ui/CompletionCelebrati
 import { COLORS } from '../../../../constants/colors';
 import { useTrainingV2Session } from '../hooks/useTrainingV2Session';
 import {
-  findLastSetForSessionSet, hasSessionProgress, parseSessionRepsInput, parseSessionWeightInput, sessionProgressSummary,
-  sessionSetPlaceholders,
+  findLastSetForSessionSet, hasSessionProgress, nextOpenExerciseName, parseSessionRepsInput, parseSessionWeightInput,
+  sessionProgressSummary, sessionSetPlaceholders,
 } from '../models/trainingV2SessionModel';
 import { getTrainingV2ExerciseProgress, getTrainingV2LastExerciseNote, getTrainingV2LastExerciseSets } from '../services/trainingV2Api';
 import { loadNewTrainingRecords } from '../utils/trainingV2NewRecords';
@@ -255,7 +255,11 @@ export default function TrainingV2SessionActiveScreen() {
 
   const restTimer = draft?.restTimer ?? null;
   const nowMs = useRestTimerTick(restTimer, draft, dismissTimer);
-  const restExerciseName = restTimer ? draft?.exercises?.[restTimer.exerciseIndex]?.exerciseName : null;
+  // After the rest the user continues with the next open set, which after the last set of an
+  // exercise belongs to the next exercise, not the one the timer was started from.
+  const nextExerciseName = restTimer && draft
+    ? nextOpenExerciseName(draft, restTimer.exerciseIndex, restTimer.setIndex)
+    : null;
   const hasRestTimer = Boolean(restTimer);
 
   // Das Overlay verdeckt die Eingabefelder: eine offene Tastatur (Zahlenfeld ohne
@@ -271,11 +275,11 @@ export default function TrainingV2SessionActiveScreen() {
   useBackgroundTimerNotifications('training-rest', restTimer?.endsAt ?? null, (endsAt) => ({
     running: {
       title: 'Satzpause läuft',
-      body: `Weiter um ${formatClockTime(endsAt)} Uhr${restExerciseName ? ` · ${restExerciseName}` : ''}`,
+      body: `Weiter um ${formatClockTime(endsAt)} Uhr${nextExerciseName ? ` · ${nextExerciseName}` : ''}`,
     },
     end: {
       title: 'Satzpause vorbei',
-      body: restExerciseName ? `Weiter mit ${restExerciseName}.` : 'Weiter mit dem nächsten Satz.',
+      body: nextExerciseName ? `Weiter mit ${nextExerciseName}.` : 'Alle Sätze erledigt. Schließe dein Training ab.',
     },
   }));
   // While this training is open, other tabs show a bar with the rest timer that leads back

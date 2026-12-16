@@ -226,6 +226,24 @@ export function hasSessionProgress(state) {
   ));
 }
 
+// Name of the exercise the user continues with after a rest: the exercise of the next open set,
+// looking first at later sets of the same exercise, then at the following exercises and finally
+// at skipped ones further up. Null once every set is completed.
+export function nextOpenExerciseName(state, exerciseIndex, setIndex) {
+  const exercises = Array.isArray(state?.exercises) ? state.exercises : [];
+  const hasOpenSet = (exercise, fromSetIndex = 0) => (
+    Array.isArray(exercise?.sets) && exercise.sets.slice(fromSetIndex).some((set) => !set.completed)
+  );
+  const current = exercises[exerciseIndex];
+  if (current && hasOpenSet(current, setIndex + 1)) return current.exerciseName ?? null;
+  const order = [
+    ...exercises.slice(exerciseIndex + 1),
+    ...exercises.slice(0, exerciseIndex + 1),
+  ];
+  const next = order.find((exercise) => hasOpenSet(exercise));
+  return next ? next.exerciseName ?? null : null;
+}
+
 export function sessionProgressSummary(state) {
   const sets = state.exercises.flatMap((exercise) => exercise.sets);
   return { completedSets: sets.filter((set) => set.completed).length, totalSets: sets.length };
