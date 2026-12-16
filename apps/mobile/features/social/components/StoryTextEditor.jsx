@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf, sv } from '../../../constants/layout';
@@ -34,7 +34,7 @@ const next = (list, value) => list[(list.indexOf(value) + 1) % list.length];
  * chosen animation plays in its chip and on the story once the text is placed.
  * `value` = { id, text, color, font, background, align, scale, animation }.
  */
-export default function StoryTextEditor({ value, boxWidth, onChange, onDone }) {
+export default function StoryTextEditor({ value, boxWidth, onChange, onDone, onCancel }) {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState('fonts');
   const set = (patch) => onChange({ ...value, ...patch });
@@ -50,6 +50,18 @@ export default function StoryTextEditor({ value, boxWidth, onChange, onDone }) {
       {/* S22f: tapping next to the text finishes, like in the big story apps. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={onDone} accessibilityLabel="Fertig" accessibilityRole="button" />
       <View style={styles.top} pointerEvents="box-none">
+        {/* X discards this edit: a new text is dropped, an existing one stays as it was. */}
+        <View style={styles.closeWrap}>
+          <Pressable
+            onPress={onCancel ?? onDone}
+            hitSlop={s(10)}
+            style={styles.topButton}
+            accessibilityRole="button"
+            accessibilityLabel="Abbrechen"
+          >
+            <Ionicons name="close" size={s(22)} color={COLORS.white} />
+          </Pressable>
+        </View>
         <View style={styles.topTools}>
           <Pressable
             onPress={() => set({ align: next(TEXT_ALIGNS, value.align ?? 'center') })}
@@ -224,7 +236,8 @@ const THUMB = s(22);
 const styles = StyleSheet.create({
   screen: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.62)' },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: s(14), minHeight: s(44) },
-  topTools: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: s(14), marginLeft: s(60) },
+  closeWrap: { minWidth: s(60), alignItems: 'flex-start' },
+  topTools: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: s(14) },
   topButton: {
     width: s(40), height: s(40), borderRadius: s(20), alignItems: 'center', justifyContent: 'center',
     backgroundColor: 'rgba(255,255,255,0.12)',

@@ -753,7 +753,7 @@ export default function CreateStoryScreen() {
         />
       ) : null}
 
-      {editing ? <StoryTextEditor value={editing} boxWidth={boxWidth} onChange={setEditing} onDone={finishText} /> : null}
+      {editing ? <StoryTextEditor value={editing} boxWidth={boxWidth} onChange={setEditing} onDone={finishText} onCancel={() => setEditing(null)} /> : null}
 
       {brush ? (
         <>
