@@ -55,6 +55,7 @@ import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deep
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
+import { useHomeWidgetsSync } from '../hooks/useHomeWidgetsSync';
 
 const SWIPE_BACK_GESTURE_DISTANCE = Math.round(Dimensions.get('window').width / 3);
 
@@ -367,6 +368,9 @@ export default function RootLayout() {
         logger.debug('[DeepWorkSync] Bootstrap failed:', error?.code ?? 'UNKNOWN');
       });
   }, [session?.user?.id, session?.access_token]);
+
+  // Home-Screen-Widgets (iOS): Daten des eingeloggten Nutzers, beim Abmelden geleert.
+  useHomeWidgetsSync(session === undefined ? undefined : session?.user?.id ?? null);
 
   // Offline geloggte Trainingseinheiten nach dem Start hochladen.
   useEffect(() => {

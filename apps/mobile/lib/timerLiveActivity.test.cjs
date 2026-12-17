@@ -274,5 +274,6 @@ test('app config registers the widget extension with its own bundle id and app g
   assert.ok(plugin, 'expo-widgets plugin is configured');
   assert.equal(plugin[1].bundleIdentifier, `${config.ios.bundleIdentifier}.widgets`);
   assert.equal(plugin[1].groupIdentifier, `group.${config.ios.bundleIdentifier}`);
-  assert.deepEqual(plugin[1].widgets, [], 'Live Activities are registered at runtime, not as widgets[]');
+  // Live Activities are registered at runtime; widgets[] holds only the Home Screen widgets.
+  assert.ok(plugin[1].widgets.every((widget) => !/Rest|DeepWork/.test(widget.name)));
 });
