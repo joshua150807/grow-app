@@ -5,7 +5,6 @@ import {
   Text,
   Image,
   ImageBackground,
-  InteractionManager,
   Pressable,
   Animated,
   Easing,
@@ -30,6 +29,7 @@ import {
 import { useProfile } from '../../../profile/hooks/useProfile';
 import { refreshGrowPointsOnFocus } from '../../../gamification/services/growPointsRefresh';
 import { logoutCurrentUser } from '../../../../services/authSession';
+import { runAfterInteractions } from '../../../../lib/runAfterInteractions';
 
 import TrackerBox from '../components/Trackerbox';
 import AnimatedToolsGridSwitcher from '../components/AnimatedToolsGridSwitcher';
@@ -111,7 +111,7 @@ export default function ToolsScreen() {
         }
       });
 
-    const preloadTask = InteractionManager.runAfterInteractions(() => {
+    const preloadTask = runAfterInteractions(() => {
       preloadToolPageBackgroundAssets().catch((err) => {
         logger.debug('Tool-Seiten-Hintergründe konnten nicht vorgeladen werden:', err);
       });
