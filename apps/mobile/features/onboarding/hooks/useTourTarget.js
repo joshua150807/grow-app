@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import { findNodeHandle, InteractionManager, Platform, StatusBar, UIManager, useWindowDimensions } from "react-native";
+import { findNodeHandle, Platform, StatusBar, UIManager, useWindowDimensions } from "react-native";
+import { runAfterInteractions } from "../../../lib/runAfterInteractions";
 import { usePathname } from "expo-router";
 
 import { useOnboarding } from "../context/OnboardingContext";
@@ -52,7 +53,7 @@ export function useTourTarget(id) {
     if (!isTourActive || !id) return undefined;
 
     const frame = requestAnimationFrame(measureTarget);
-    const interactionTask = InteractionManager.runAfterInteractions(measureTarget);
+    const interactionTask = runAfterInteractions(measureTarget);
     const timers = [80, 180, 360, 650, 1000].map((delay) =>
       setTimeout(measureTarget, delay),
     );
