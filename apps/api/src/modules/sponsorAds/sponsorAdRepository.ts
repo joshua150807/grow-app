@@ -35,9 +35,14 @@ export type CampaignRow = CampaignMediaRow & {
 
 export type MediaUploadCheckRow = {
   id: string;
+  owner_id: string;
+  purpose: string;
   kind: string;
   status: string;
   moderation_status: string;
+  attached_at: string | Date | null;
+  /** True when an ad campaign already uses this upload. */
+  used_by_campaign: boolean;
 };
 
 export type SponsorAdRepository = {
@@ -143,7 +148,9 @@ export function createSponsorAdRepository(db: Queryable | null = null): SponsorA
 
     async getMediaUpload(id) {
       const result = await pool().query<MediaUploadCheckRow>(
-        'select id, kind, status, moderation_status from public.social_media_uploads where id = $1::uuid',
+        `select m.id, m.owner_id, m.purpose, m.kind, m.status, m.moderation_status, m.attached_at,
+                exists (select 1 from public.ad_campaigns c where c.media_upload_id = m.id) as used_by_campaign
+           from public.social_media_uploads m where m.id = $1::uuid`,
         [id],
       );
       return result.rows[0] ?? null;

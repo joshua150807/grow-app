@@ -45,5 +45,5 @@ Vor größeren Änderungen lesen:
 
 - Keine komplette Monorepo-Migration ohne Freigabe.
 - Keine automatische Video-Freigabe zum Start.
-- Keine Ads/Affiliate-Aktivierung vor öffentlichem Release.
+- Werbung, Affiliate und Premium nur mit Kill-Switch einschalten (Entscheidung 17.12.2026: zum Release, siehe docs/monetization/v1-plan.md). Gesundheits- und Trainingsdaten nie für Werbung nutzen.
 - Keine privaten Chats erzwingen, wenn Release dadurch riskant wird.

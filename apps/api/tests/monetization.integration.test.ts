@@ -122,6 +122,9 @@ describe('monetization PostgreSQL migrations and repositories', () => {
 
   it('serves active campaigns and counts each user once per day', async () => {
     const repository = createSponsorAdRepository(pool);
+    expect(await repository.getMediaUpload(mediaId)).toMatchObject({
+      owner_id: userA, purpose: 'post', attached_at: null, used_by_campaign: false,
+    });
     const id = await repository.createCampaign({
       advertiserName: 'ESN', title: 'Protein', body: null, mediaUploadId: mediaId, ctaLabel: 'Zum Shop',
       ctaUrl: 'https://www.esn.com/', status: 'active', priority: 5,
@@ -130,6 +133,7 @@ describe('monetization PostgreSQL migrations and repositories', () => {
     }, userA);
     const { rows: media } = await pool.query('select attached_at from public.social_media_uploads where id = $1', [mediaId]);
     expect(media[0].attached_at).not.toBeNull();
+    expect((await repository.getMediaUpload(mediaId))?.used_by_campaign).toBe(true);
 
     expect((await repository.listServable(3)).map((row) => row.id)).toEqual([id]);
 

@@ -123,6 +123,13 @@ function campaignRow(overrides: Partial<CampaignRow> = {}): CampaignRow {
   };
 }
 
+function mediaRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: MEDIA_ID, owner_id: ADMIN_ID, purpose: 'post', kind: 'video', status: 'ready',
+    moderation_status: 'pending_review', attached_at: null, used_by_campaign: false, ...overrides,
+  };
+}
+
 function createRepository(overrides: Partial<SponsorAdRepository> = {}): SponsorAdRepository {
   return {
     listServable: vi.fn(async () => [campaignRow()]),
@@ -130,7 +137,7 @@ function createRepository(overrides: Partial<SponsorAdRepository> = {}): Sponsor
     purgeOldViews: vi.fn(async () => undefined),
     listCampaigns: vi.fn(async () => [campaignRow()]),
     getCampaign: vi.fn(async () => campaignRow()),
-    getMediaUpload: vi.fn(async () => ({ id: MEDIA_ID, kind: 'video', status: 'ready', moderation_status: 'pending_review' })),
+    getMediaUpload: vi.fn(async () => mediaRow()),
     createCampaign: vi.fn(async () => CAMPAIGN_ID),
     updateCampaign: vi.fn(async () => true),
     dailyStats: vi.fn(async () => [{ day: '2027-01-10', impressions: 12, clicks: 2 }]),
@@ -279,12 +286,36 @@ describe('admin ad campaigns', () => {
 
   it('refuses blocked or unfinished media', async () => {
     const repository = createRepository({
-      getMediaUpload: vi.fn(async () => ({ id: MEDIA_ID, kind: 'video', status: 'ready', moderation_status: 'blocked' })),
+      getMediaUpload: vi.fn(async () => mediaRow({ moderation_status: 'blocked' })),
     });
     const { app } = sponsorApp({ repository });
     const response = await app.inject({ method: 'POST', url: '/v1/admin/ad-campaigns', headers: adminHeaders, payload: validCampaign });
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('AD_MEDIA_INVALID');
+    await app.close();
+  });
+
+  it.each([
+    ['another user\'s upload', { owner_id: '44444444-4444-4444-8444-444444444444' }],
+    ['a chat photo', { purpose: 'chat' }],
+    ['media already attached to a post', { attached_at: '2027-01-01T00:00:00.000Z' }],
+  ])('refuses %s as ad media', async (_label, overrides) => {
+    const repository = createRepository({ getMediaUpload: vi.fn(async () => mediaRow(overrides)) });
+    const { app } = sponsorApp({ repository });
+    const response = await app.inject({ method: 'POST', url: '/v1/admin/ad-campaigns', headers: adminHeaders, payload: validCampaign });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('AD_MEDIA_INVALID');
+    expect(repository.createCampaign).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('allows media another campaign already uses', async () => {
+    const repository = createRepository({
+      getMediaUpload: vi.fn(async () => mediaRow({ owner_id: '44444444-4444-4444-8444-444444444444', attached_at: new Date(), used_by_campaign: true })),
+    });
+    const { app } = sponsorApp({ repository });
+    const response = await app.inject({ method: 'POST', url: '/v1/admin/ad-campaigns', headers: adminHeaders, payload: validCampaign });
+    expect(response.statusCode).toBe(200);
     await app.close();
   });
 

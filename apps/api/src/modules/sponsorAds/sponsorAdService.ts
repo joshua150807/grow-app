@@ -103,10 +103,16 @@ export function createSponsorAdService(deps: SponsorAdServiceDeps = {}): Sponsor
     await requireAdminOrCeoFromProfile(actor, lookupRole);
   }
 
-  async function checkMedia(mediaUploadId: string) {
+  async function checkMedia(mediaUploadId: string, actorId: string) {
     const media = await repository.getMediaUpload(mediaUploadId);
     if (!media || media.status !== 'ready' || !['image', 'video'].includes(media.kind) || media.moderation_status === 'blocked') {
       throw new AppError(400, 'AD_MEDIA_INVALID', 'The ad media must be a finished, unblocked photo or video upload.');
+    }
+    // Ads are public: only media the admin uploaded for this purpose, never someone else's
+    // post, chat photo or story. Media an ad already uses may be reused by every admin.
+    const freshOwnUpload = media.owner_id === actorId && media.purpose === 'post' && !media.attached_at;
+    if (!freshOwnUpload && !media.used_by_campaign) {
+      throw new AppError(400, 'AD_MEDIA_INVALID', 'The ad media must be your own new upload or media of another campaign.');
     }
   }
 
@@ -173,7 +179,7 @@ export function createSponsorAdService(deps: SponsorAdServiceDeps = {}): Sponsor
     async adminCreate(actor, body) {
       const input = campaignCreateSchema.parse(body);
       await requireAdmin(actor);
-      await checkMedia(input.mediaUploadId);
+      await checkMedia(input.mediaUploadId, actor.id);
       const id = await repository.createCampaign(input, actor.id);
       return adminCampaignResponseSchema.parse({ campaign: await toAdmin(await loadCampaign(id)) });
     },
@@ -188,7 +194,7 @@ export function createSponsorAdService(deps: SponsorAdServiceDeps = {}): Sponsor
       if (endsAt <= startsAt) {
         throw new AppError(400, 'VALIDATION_ERROR', 'endsAt must be after startsAt.');
       }
-      if (input.mediaUploadId) await checkMedia(input.mediaUploadId);
+      if (input.mediaUploadId) await checkMedia(input.mediaUploadId, actor.id);
       if (input.status === 'active' && !input.mediaUploadId && !existing.media_upload_id) {
         throw new AppError(400, 'AD_MEDIA_INVALID', 'A campaign needs media before it can go live.');
       }
