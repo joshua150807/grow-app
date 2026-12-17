@@ -5,6 +5,32 @@ import { supabase } from '../../../services/supabaseClient';
 import { getCurrentUserId } from '../../../services/authUser';
 
 const ADMIN_ROLES = ['ceo', 'admin'];
+// A request that never answers must not leave the screen on "wird geprüft" forever.
+export const ADMIN_ACCESS_TIMEOUT_MS = 15000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error('ADMIN_ACCESS_TIMEOUT');
+      error.code = 'ADMIN_ACCESS_TIMEOUT';
+      reject(error);
+    }, ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+async function loadRole() {
+  const userId = await getCurrentUserId();
+  if (!userId) return { userId: null, role: null };
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('role')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return { userId, role: profile?.role ?? 'user' };
+}
 
 export default function useAdminAccess() {
   const [isCheckingAccess, setIsCheckingAccess] = useState(true);
@@ -23,7 +49,7 @@ export default function useAdminAccess() {
         setIsCheckingAccess(true);
       }
 
-      const userId = await getCurrentUserId();
+      const { userId, role } = await withTimeout(loadRole(), ADMIN_ACCESS_TIMEOUT_MS);
 
       if (requestId !== activeRequestRef.current) return;
 
@@ -34,19 +60,6 @@ export default function useAdminAccess() {
         return;
       }
 
-      const { data: profile, error: profileError } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', userId)
-        .maybeSingle();
-
-      if (requestId !== activeRequestRef.current) return;
-
-      if (profileError) {
-        throw profileError;
-      }
-
-      const role = profile?.role ?? 'user';
       const allowed = ADMIN_ROLES.includes(role);
 
       setAdminRole(role);
@@ -56,7 +69,9 @@ export default function useAdminAccess() {
       if (requestId === activeRequestRef.current) {
         setHasAdminAccess(false);
         setAdminRole(null);
-        setAccessError('Admin-Zugriff konnte nicht geprüft werden.');
+        setAccessError(error?.code === 'ADMIN_ACCESS_TIMEOUT'
+          ? 'Die Prüfung hat zu lange gedauert. Prüfe deine Verbindung und versuche es erneut.'
+          : 'Admin-Zugriff konnte nicht geprüft werden.');
       }
     } finally {
       if (requestId === activeRequestRef.current) {
