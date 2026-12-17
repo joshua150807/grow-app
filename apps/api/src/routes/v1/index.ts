@@ -73,6 +73,10 @@ import type { GrowPointsService } from '../../modules/growPoints/growPointsServi
 import type { LeitfragenService } from '../../modules/leitfragen/leitfragenService.js';
 import type { LeitfragenLetterService } from '../../modules/leitfragen/leitfragenLetterService.js';
 import { runRoutes } from './runs.js';
+import { monetizationRoutes } from './monetization.js';
+import type { MonetizationService } from '../../modules/monetization/monetizationService.js';
+import type { AffiliateService } from '../../modules/affiliate/affiliateService.js';
+import type { SponsorAdService } from '../../modules/sponsorAds/sponsorAdService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -116,6 +120,9 @@ export type V1RoutesOptions = {
   leitfragenService?: LeitfragenService;
   leitfragenLetterService?: LeitfragenLetterService;
   runService?: RunService;
+  monetizationService?: MonetizationService;
+  affiliateService?: AffiliateService;
+  sponsorAdService?: SponsorAdService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -231,5 +238,10 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(runRoutes, {
     runService: options.runService,
+  });
+  await app.register(monetizationRoutes, {
+    monetizationService: options.monetizationService,
+    affiliateService: options.affiliateService,
+    sponsorAdService: options.sponsorAdService,
   });
 };
