@@ -149,7 +149,44 @@
         {
           "bundleIdentifier": "app.joingrow.grow.widgets",
           "groupIdentifier": "group.app.joingrow.grow",
-          "widgets": []
+          "widgets": [
+            {
+              "name": "GrowHabits",
+              "displayName": "Gewohnheiten heute",
+              "description": "Deine Gewohnheiten für heute und was schon erledigt ist.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            },
+            {
+              "name": "GrowSteps",
+              "displayName": "Schritte",
+              "description": "Deine Schritte von heute, Stand beim letzten Öffnen von Grow.",
+              "ios": {
+                "supportedFamilies": ["systemSmall"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            },
+            {
+              "name": "GrowPoints",
+              "displayName": "Grow Points",
+              "description": "Deine Grow Points und Coins.",
+              "ios": {
+                "supportedFamilies": ["systemSmall"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            },
+            {
+              "name": "GrowTraining",
+              "displayName": "Nächstes Training",
+              "description": "Die nächste Einheit aus deinem aktiven Trainingsplan.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            }
+          ]
         }
       ]
     ],
