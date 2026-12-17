@@ -33,6 +33,7 @@ function settings(overrides: Partial<MonetizationSettings> = {}): MonetizationSe
     SPONSOR_ADS_ENABLED: true,
     ADS_FEED_INTERVAL: 7,
     ADS_FIRST_SLOT_AFTER: 5,
+    ADS_NON_PERSONALIZED_ONLY: false,
     AFFILIATE_ENABLED: false,
     AMAZON_PARTNER_TAG: '',
     PREMIUM_ENABLED: false,
@@ -118,7 +119,7 @@ function rcEvent(overrides: Record<string, unknown> = {}) {
       period_type: 'NORMAL',
       expiration_at_ms: Date.parse('2027-02-10T12:00:00.000Z'),
       event_timestamp_ms: Date.parse('2027-01-10T11:00:00.000Z'),
-      environment: 'SANDBOX',
+      environment: 'SANDBOX' as const,
       store: 'APP_STORE',
       original_transaction_id: '1000000000000001',
       ...overrides,
@@ -142,7 +143,7 @@ describe('GET /v1/monetization/config', () => {
     const response = await app.inject({ method: 'GET', url: '/v1/monetization/config', headers: userHeaders });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
-      ads: { enabled: false, admob: false, sponsored: false, interval: 7, firstAfter: 5 },
+      ads: { enabled: false, admob: false, sponsored: false, interval: 7, firstAfter: 5, nonPersonalizedOnly: false },
       affiliate: { enabled: false },
       premium: {
         enabled: false,
@@ -162,11 +163,11 @@ describe('GET /v1/monetization/config', () => {
     const app = buildTestApp({
       settings: {
         ADS_ENABLED: true, ADMOB_ENABLED: false, AFFILIATE_ENABLED: true, AMAZON_PARTNER_TAG: 'grow-21',
-        PREMIUM_ENABLED: true, ADS_FEED_INTERVAL: 6,
+        PREMIUM_ENABLED: true, ADS_FEED_INTERVAL: 6, ADS_NON_PERSONALIZED_ONLY: true,
       },
     });
     const body = (await app.inject({ method: 'GET', url: '/v1/monetization/config', headers: userHeaders })).json();
-    expect(body.ads).toEqual({ enabled: true, admob: false, sponsored: true, interval: 6, firstAfter: 5 });
+    expect(body.ads).toEqual({ enabled: true, admob: false, sponsored: true, interval: 6, firstAfter: 5, nonPersonalizedOnly: true });
     expect(body.affiliate).toEqual({ enabled: true });
     expect(body.premium.enabled).toBe(true);
     await app.close();

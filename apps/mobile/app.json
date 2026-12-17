@@ -140,6 +140,23 @@
           "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen.",
           "background": false
         }
+      ],
+      [
+        "expo-tracking-transparency",
+        {
+          "userTrackingPermission": "Grow zeigt im Feed Werbung, damit die App kostenlos bleibt. Mit deiner Erlaubnis kann die Werbung besser zu dir passen. Gesundheits- und Trainingsdaten werden nie für Werbung genutzt."
+        }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "delayAppMeasurementInit": true,
+          "skAdNetworkItems": [
+            "cstr6suwn9.skadnetwork"
+          ]
+        }
       ]
     ],
     "extra": {

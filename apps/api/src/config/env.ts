@@ -55,6 +55,9 @@ const envSchema = z.object({
   // Ein Werbe-Seed nach ADS_FIRST_SLOT_AFTER Videos, danach alle ADS_FEED_INTERVAL Videos.
   ADS_FEED_INTERVAL: z.coerce.number().int().min(3).max(50).default(7),
   ADS_FIRST_SLOT_AFTER: z.coerce.number().int().min(1).max(50).default(5),
+  // Nur nicht-personalisierte Werbung und Kennzeichnung "unter Einwilligungsalter" (DSGVO Art. 8)
+  // für alle Nutzer, solange Grow kein Alter abfragt. "true" = vorsichtige Variante.
+  ADS_NON_PERSONALIZED_ONLY: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   AFFILIATE_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   // Amazon-PartnerNet-Tracking-ID, z. B. "grow-21". Ohne Tag bleiben Shop-Links aus.
   AMAZON_PARTNER_TAG: z.string().trim().regex(/^[A-Za-z0-9-]{1,64}$/).optional().or(z.literal('')),

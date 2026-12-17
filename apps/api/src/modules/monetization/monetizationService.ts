@@ -36,6 +36,7 @@ export type MonetizationSettings = Pick<AppConfig,
   | 'SPONSOR_ADS_ENABLED'
   | 'ADS_FEED_INTERVAL'
   | 'ADS_FIRST_SLOT_AFTER'
+  | 'ADS_NON_PERSONALIZED_ONLY'
   | 'AFFILIATE_ENABLED'
   | 'AMAZON_PARTNER_TAG'
   | 'PREMIUM_ENABLED'
@@ -126,6 +127,7 @@ export function createMonetizationService(deps: MonetizationServiceDeps = {}): M
           sponsored: adsOn && current.SPONSOR_ADS_ENABLED,
           interval: current.ADS_FEED_INTERVAL,
           firstAfter: current.ADS_FIRST_SLOT_AFTER,
+          nonPersonalizedOnly: current.ADS_NON_PERSONALIZED_ONLY,
         },
         affiliate: { enabled: current.AFFILIATE_ENABLED && Boolean(current.AMAZON_PARTNER_TAG) },
         premium: {

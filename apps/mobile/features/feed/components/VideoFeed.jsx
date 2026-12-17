@@ -28,11 +28,45 @@ import {
   repostVideo,
   unrepostVideo,
 } from "../../social/services/profileExtrasApi";
+import AdFeedItem from "../ads/AdFeedItem";
+import { isAdItem, planFeedAds, removeAdItems } from "../ads/adSlots";
+import {
+  getMonetizationSnapshot,
+  loadStoredMonetizationConfig,
+  refreshMonetizationConfig,
+  useMonetization,
+} from "../../monetization/monetizationState";
+import { getSponsoredAds } from "../../monetization/services/monetizationApi";
 
 const GROW_LOGO_HEADER = require("../../../assets/images/grow_banner_lossless.webp");
 const { height } = Dimensions.get("window");
 const VIDEO_READY_TIMEOUT_MS = 6500;
 const COMMUNITY_SHARE_ENABLED = isCommunityEnabled();
+// Werbe-Seeds: Config und Sponsor-Kampagnen dürfen den Feed-Start höchstens so lange aufhalten.
+const AD_PLAN_TIMEOUT_MS = 2000;
+const SPONSORED_REQUEST_LIMIT = 5;
+
+function withTimeout(promise, timeoutMs, fallback) {
+  let timer;
+  return Promise.race([
+    promise.catch(() => fallback),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallback), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** Loads the ad switches and sponsored campaigns in parallel with the videos. */
+async function loadAdPlanInputs() {
+  await loadStoredMonetizationConfig();
+  await withTimeout(refreshMonetizationConfig(), AD_PLAN_TIMEOUT_MS, null);
+  const ads = getMonetizationSnapshot().ads;
+  if (!ads.enabled) return { ads, sponsored: [] };
+  const sponsored = ads.sponsored
+    ? await withTimeout(getSponsoredAds(SPONSORED_REQUEST_LIMIT), AD_PLAN_TIMEOUT_MS, [])
+    : [];
+  return { ads, sponsored: Array.isArray(sponsored) ? sponsored : [] };
+}
 
 export default function VideoFeed({
   loadVideos,
@@ -47,6 +81,8 @@ export default function VideoFeed({
   syncSavedStateOnFocus = false,
   removeUnsavedVideos = false,
   isDisabled = false,
+  // Only the main Seeds feed shows ad Seeds (never saved videos or reposts).
+  showAds = false,
 }) {
   const [feedData, setFeedData] = useState([]);
   const [activeVideoId, setActiveVideoId] = useState(null);
@@ -79,6 +115,7 @@ export default function VideoFeed({
   const [repostedIds, setRepostedIds] = useState(() => new Set());
   const repostCheckedRef = useRef(new Set());
   const repostRequestRef = useRef(new Set());
+  const monetization = useMonetization({ refresh: showAds });
 
   const clearVideoReadyFallbackTimer = useCallback(() => {
     if (videoReadyFallbackTimerRef.current) {
@@ -197,6 +234,7 @@ export default function VideoFeed({
       setHasNoVideos(false);
       setIsInitialLoading(true);
 
+      const adPlanPromise = showAds ? loadAdPlanInputs().catch(() => null) : Promise.resolve(null);
       const videos = await loadVideos();
 
       if (!isCurrentRequest()) {
@@ -216,15 +254,26 @@ export default function VideoFeed({
         return;
       }
 
-      const safeInitialIndex = Math.max(
+      const safeVideoIndex = Math.max(
         0,
         Math.min(initialIndex, validVideos.length - 1),
       );
 
-      setFeedData(validVideos);
+      const adPlan = await adPlanPromise;
+
+      if (!isCurrentRequest()) {
+        return;
+      }
+
+      const feedItems = adPlan
+        ? planFeedAds(validVideos, adPlan.ads, adPlan.sponsored)
+        : validVideos;
+      const safeInitialIndex = Math.max(0, feedItems.indexOf(validVideos[safeVideoIndex]));
+
+      setFeedData(feedItems);
       setListInitialIndex(safeInitialIndex);
       setFeedInstanceKey((currentKey) => currentKey + 1);
-      setActiveVideoId(validVideos[safeInitialIndex].id);
+      setActiveVideoId(feedItems[safeInitialIndex].id);
       currentIndexRef.current = safeInitialIndex;
 
       startVideoReadyFallbackTimer();
@@ -247,6 +296,7 @@ export default function VideoFeed({
     errorMessage,
     initialIndex,
     loadVideos,
+    showAds,
     clearVideoReadyFallbackTimer,
     clearScrollFrame,
     scrollToIndex,
@@ -291,7 +341,7 @@ export default function VideoFeed({
           }
 
           setFeedData((prevData) =>
-            prevData.map((video) => ({
+            prevData.map((video) => (isAdItem(video) ? video : {
               ...video,
               saved: savedIds.includes(video.id),
             })),
@@ -464,6 +514,7 @@ export default function VideoFeed({
   useEffect(() => {
     if (!repostEnabled) return undefined;
     const unchecked = feedData
+      .filter((video) => !isAdItem(video))
       .map((video) => video.id)
       .filter((id) => !repostCheckedRef.current.has(id));
     if (unchecked.length === 0) return undefined;
@@ -518,8 +569,40 @@ export default function VideoFeed({
   const handleShare = useCallback((item) => setShareVideoItem(item), []);
   const handleCloseShare = useCallback(() => setShareVideoItem(null), []);
 
+  // An AdMob slot without an ad disappears while it is still ahead of the user. On screen it
+  // shows a Grow card instead (removing it would move the list under the user's finger).
+  const handleAdUnavailable = useCallback((adId) => {
+    setFeedData((prevData) => {
+      const adIndex = prevData.findIndex((item) => item.id === adId);
+      if (adIndex < 0 || adIndex <= currentIndexRef.current) return prevData;
+      return prevData.filter((item) => item.id !== adId);
+    });
+  }, []);
+
+  // Premium bought (or ads switched off) while the feed is open: remove the ads right away.
+  const adsAllowed = monetization.ads.enabled;
+  useEffect(() => {
+    if (!showAds || adsAllowed || !feedData.some(isAdItem)) return;
+    const { items, activeIndex } = removeAdItems(feedData, activeVideoId);
+    if (items.length === 0) return;
+    setFeedData(items);
+    currentIndexRef.current = activeIndex;
+    setActiveVideoId(items[activeIndex].id);
+    setListInitialIndex(activeIndex);
+    setFeedInstanceKey((currentKey) => currentKey + 1);
+  }, [activeVideoId, adsAllowed, feedData, showAds]);
+
   const renderItem = useCallback(
-    ({ item, index }) => (
+    ({ item, index }) => (isAdItem(item) ? (
+      <AdFeedItem
+        item={item}
+        isActive={item.id === activeVideoId}
+        isFeedFocused={isFocused && isAppActive && !isDisabled}
+        premiumEnabled={monetization.premium.enabled}
+        nonPersonalizedOnly={monetization.ads.nonPersonalizedOnly}
+        onUnavailable={handleAdUnavailable}
+      />
+    ) : (
       <FeedItem
         item={item}
         userId={userId}
@@ -542,11 +625,12 @@ export default function VideoFeed({
             : undefined
         }
       />
-    ),
+    )),
     [
       activeVideoId,
       disableFeedScroll,
       enableFeedScroll,
+      handleAdUnavailable,
       handleInitialVideoReady,
       handleShare,
       handleToggleRepost,
@@ -555,6 +639,8 @@ export default function VideoFeed({
       isDisabled,
       isFocused,
       isMuted,
+      monetization.ads.nonPersonalizedOnly,
+      monetization.premium.enabled,
       repostEnabled,
       repostedIds,
       userId,

@@ -1,4 +1,4 @@
-// Produkte – kuratiert vom Grow-Team. Shop-Links folgen erst nach Release (siehe SHOW_SHOP_LINKS).
+// Produkte – kuratiert vom Grow-Team. Kauf-Links kommen vom Backend (siehe recommendationsData.js).
 const product = (item) => ({ type: 'product', featured: false, shop: null, ...item });
 
 export const PRODUCTS = [

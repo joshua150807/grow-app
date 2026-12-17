@@ -9,16 +9,16 @@
 // - coverTone:    Farbschema für das generierte Platzhalter-Cover (siehe COVER_TONES)
 // - image:        optional, echtes Cover (require(...) oder { uri }) – ersetzt das Platzhalter-Cover
 // - originalTitle: optional, Originaltitel bei deutschen Ausgaben (wird klein angezeigt)
-// - shop:         vorbereitet für spätere Kauf-/Shop-Links ({ provider, url, priceLabel }).
-//                 Wird erst angezeigt, wenn SHOW_SHOP_LINKS aktiviert wird (nicht vor Release).
+// - shop:         bleibt null. Kauf-Links (Amazon-Partnerprogramm) liefert das Backend
+//                 (GET /v1/recommendations/shop-links, Schalter AFFILIATE_ENABLED), damit Partner-Tag
+//                 und Produkte ohne App-Update gepflegt werden. Zuordnung:
+//                 apps/api/src/modules/affiliate/recommendationShopLinks.ts
 
 import { BOOKS } from './items/books';
 import { PODCASTS } from './items/podcasts';
 import { VIDEOS } from './items/videos';
 import { DOCS } from './items/docs';
 import { PRODUCTS } from './items/products';
-
-export const SHOW_SHOP_LINKS = false;
 
 export const RECOMMENDATION_TYPES = [
   {

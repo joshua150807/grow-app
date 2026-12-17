@@ -13,6 +13,8 @@ import RatingStars from './RatingStars';
 import { REC_THEME } from '../styles/recommendationTheme';
 import { styles } from '../styles/recommendationDetailStyles';
 import { ratingStyles } from '../styles/recommendationCardStyles';
+import { useShopLinks } from '../../../monetization/useShopLinks';
+import { recordRecommendationShopClick } from '../../../monetization/services/monetizationApi';
 
 const COVER_WIDTH = s(104);
 const COVER_HEIGHT = s(150);
@@ -106,6 +108,8 @@ export default function RecommendationDetailSheet({
   const readingInfoOpen = Boolean(item) && readingInfoFor === item.id;
   const { translateY, panHandlers, onContentScroll } = useSwipeToClose(Boolean(item), onClose);
   const linkLabel = item?.url ? (LINK_LABELS[item.type] ?? 'Öffnen') : null;
+  const shopLinks = useShopLinks();
+  const shopLink = item ? shopLinks.links[item.id] : null;
 
   return (
     <Modal visible={!!item} transparent animationType="slide" onRequestClose={onClose}>
@@ -212,6 +216,29 @@ export default function RecommendationDetailSheet({
                   <Text style={styles.linkButtonText}>{linkLabel}</Text>
                   <Ionicons name="open-outline" size={14} color={REC_THEME.textMuted} />
                 </PressableScale>
+              ) : null}
+
+              {shopLink ? (
+                <View style={styles.shopBlock}>
+                  <PressableScale
+                    onPress={() => {
+                      recordRecommendationShopClick(item.id).catch(() => {});
+                      openExternalLink(shopLink.url);
+                    }}
+                    style={[styles.linkButton, styles.shopButton]}
+                    haptic="light"
+                    accessibilityRole="link"
+                    accessibilityLabel={`${shopLink.label}, Anzeige, Affiliate-Link`}
+                  >
+                    <Ionicons name="cart-outline" size={18} color={REC_THEME.gold} />
+                    <Text style={styles.linkButtonText}>{shopLink.label}</Text>
+                    <Ionicons name="open-outline" size={14} color={REC_THEME.textMuted} />
+                  </PressableScale>
+                  {/* Kennzeichnungspflicht (UWG/MStV) und Amazon-Partnerhinweis. */}
+                  <Text style={styles.shopDisclosure}>
+                    Anzeige · Affiliate-Link. {shopLinks.disclosure} Für dich ändert sich der Preis nicht.
+                  </Text>
+                </View>
               ) : null}
 
               <View style={styles.whyCard}>

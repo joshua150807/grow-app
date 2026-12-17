@@ -31,7 +31,7 @@ function loadEsModule(relativePath, baseDir = __dirname) {
 }
 
 const utils = loadEsModule('./recommendationUtils.js');
-const { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES, SHOW_SHOP_LINKS } = loadEsModule('../data/recommendationsData.js');
+const { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES } = loadEsModule('../data/recommendationsData.js');
 
 test('recommendation ids are unique and every type is known', () => {
   const ids = RECOMMENDATIONS.map((item) => item.id);
@@ -86,8 +86,8 @@ test('there is at least one featured entry', () => {
   assert.ok(featured.length >= 1);
 });
 
-test('shop links stay disabled before public release', () => {
-  assert.equal(SHOW_SHOP_LINKS, false);
+test('shop links never come from the static client data (the backend builds them)', () => {
+  assert.ok(RECOMMENDATIONS.every((item) => item.shop === null));
 });
 
 test('filterRecommendations handles all, saved and type filters', () => {

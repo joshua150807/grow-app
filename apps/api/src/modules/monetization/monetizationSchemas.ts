@@ -18,6 +18,8 @@ export const monetizationConfigSchema = z.object({
     sponsored: z.boolean(),
     interval: z.number().int(),
     firstAfter: z.number().int(),
+    /** Only non-personalised ads, users tagged as under the age of consent. */
+    nonPersonalizedOnly: z.boolean(),
   }),
   affiliate: z.object({
     enabled: z.boolean(),
