@@ -18,6 +18,8 @@ let loadedFromStorage = false;
 let storagePromise = null;
 let inflight = null;
 let lastRefreshAt = 0;
+// Bumped on sign-out: answers to requests started before it are dropped.
+let generation = 0;
 const listeners = new Set();
 
 function publish(next) {
@@ -51,16 +53,18 @@ export function refreshMonetizationConfig({ force = false, request = getMonetiza
   if (!force && lastRefreshAt && Date.now() - lastRefreshAt < REFRESH_MIN_INTERVAL_MS) {
     return Promise.resolve(current);
   }
+  const startedIn = generation;
   inflight = (async () => {
     try {
       const next = await request();
+      if (startedIn !== generation) return current;
       lastRefreshAt = Date.now();
       publish(next);
       persist(next);
     } catch {
       // Keep the last known state (offline, server error, signed out).
     } finally {
-      inflight = null;
+      if (startedIn === generation) inflight = null;
     }
     return current;
   })();
@@ -85,6 +89,8 @@ export function applyPremiumStatus(premium) {
 
 /** Clears the cached state on sign-out so the next account starts from the server's answer. */
 export function resetMonetizationState() {
+  generation += 1;
+  inflight = null;
   lastRefreshAt = 0;
   publish(DEFAULT_MONETIZATION_CONFIG);
   AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
@@ -111,5 +117,6 @@ export function resetMonetizationStateForTests() {
   storagePromise = null;
   inflight = null;
   lastRefreshAt = 0;
+  generation = 0;
   listeners.clear();
 }

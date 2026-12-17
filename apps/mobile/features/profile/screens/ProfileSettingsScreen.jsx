@@ -25,6 +25,8 @@ import { isCommunityEnabled } from '../../community/communityFlags';
 import ChatPrivacyCard from '../../community/components/ChatPrivacyCard';
 import PrivacySettingsCard from '../../social/components/PrivacySettingsCard';
 import { useSocialAvailability } from '../../social/socialAvailability';
+import { useMonetization } from '../../monetization/monetizationState';
+import { isAdMobAvailable, showAdPrivacyOptions } from '../../feed/ads/admob';
 import {
   changeCurrentUserPassword,
   validatePasswordChange,
@@ -75,6 +77,10 @@ export default function ProfileSettingsScreen() {
   const insets = useSafeAreaInsets();
   const { startTutorial } = useOnboarding();
   const socialAvailable = useSocialAvailability() === true;
+  const monetization = useMonetization();
+  const showPremiumRow = monetization.premium.enabled || monetization.premium.active;
+  // Google requires a way back into the consent choice once AdMob asked for it.
+  const showAdPrivacyRow = isAdMobAvailable() && !monetization.premium.active;
   const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
@@ -126,6 +132,17 @@ export default function ProfileSettingsScreen() {
       logoutFlightRef.current = false;
       setIsLoggingOut(false);
       Alert.alert('Logout fehlgeschlagen', 'Bitte versuche es erneut.');
+    }
+  }
+
+  async function openAdPrivacyOptions() {
+    const shown = await showAdPrivacyOptions();
+    if (!shown) {
+      Alert.alert(
+        'Werbe-Einstellungen',
+        'Für dich gibt es gerade keine Einwilligung zu verwalten. Grow zeigt dir nur nicht-personalisierte Werbung, '
+          + 'solange du nicht ausdrücklich zugestimmt hast. Gesundheits- und Trainingsdaten werden nie für Werbung genutzt.',
+      );
     }
   }
 
@@ -222,6 +239,25 @@ export default function ProfileSettingsScreen() {
           <>
             <Text style={styles.sectionTitle}>CHATS</Text>
             <ChatPrivacyCard cardStyle={styles.card} />
+          </>
+        ) : null}
+
+        {showPremiumRow || showAdPrivacyRow ? (
+          <>
+            <Text style={styles.sectionTitle}>PREMIUM & WERBUNG</Text>
+            <View style={styles.card}>
+              {showPremiumRow ? (
+                <SettingsRow
+                  icon="diamond-outline"
+                  label={monetization.premium.active ? 'Grow Premium (aktiv)' : 'Grow Premium'}
+                  onPress={() => router.push('/premium')}
+                />
+              ) : null}
+              {showPremiumRow && showAdPrivacyRow ? <View style={styles.divider} /> : null}
+              {showAdPrivacyRow ? (
+                <SettingsRow icon="options-outline" label="Werbe-Einstellungen" onPress={openAdPrivacyOptions} />
+              ) : null}
+            </View>
           </>
         ) : null}
 

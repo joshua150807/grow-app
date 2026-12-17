@@ -119,6 +119,48 @@ export default function PrivacyScreen() {
         Läufe bleiben gespeichert, bis du deinen Account löschst oder uns um Löschung bittest.
       </Text>
 
+      <Text style={styles.heading}>3b. Werbung, Affiliate-Links und Premium</Text>
+      <Text style={styles.text}>
+        <Text style={styles.subheading}>Werbung im Feed:{'\n'}</Text>
+        Im Feed zeigen wir in regelmäßigen Abständen einen als „Anzeige“ oder „Gesponsert“
+        gekennzeichneten Beitrag. Mit Grow Premium siehst du keine Werbung.{'\n\n'}
+        • Eigene Sponsor-Beiträge: Wir zählen pro Kampagne und Tag, wie oft sie angezeigt und
+        angetippt wurde. Damit jede Person pro Tag nur einmal zählt, speichern wir dazu deine
+        Nutzer-ID, die Kampagne und den Tag für rund fünf Wochen. Werbepartner erhalten nur die
+        zusammengezählten Zahlen, nie deine Daten.{'\n'}
+        • Google AdMob (Google Ireland Limited, Irland; Google LLC, USA): Füllt die übrigen
+        Werbeplätze. Dabei verarbeitet Google Geräte- und Nutzungsdaten wie IP-Adresse,
+        Werbe-ID (IDFA/GAID), Gerätetyp, Betriebssystem sowie Einblendungen und Klicks, um Anzeigen
+        auszuliefern, zu messen und Betrug zu verhindern. In der EU fragen wir über die
+        Einwilligungsplattform von Google (UMP) nach deiner Einwilligung. Personalisierte Werbung
+        gibt es nur mit deiner Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG) und
+        unter iOS zusätzlich nur, wenn du das Tracking erlaubst (App-Tracking-Transparenz).
+        Ohne Einwilligung zeigen wir nur nicht-personalisierte Werbung. Deine Auswahl kannst du
+        jederzeit in den Einstellungen unter „Werbe-Einstellungen“ ändern. Wir lassen nur
+        jugendfreie Anzeigen zu und schließen sensible Kategorien wie Alkohol, Glücksspiel,
+        Dating und sexuelle Inhalte aus. Die Übermittlung in die USA erfolgt auf Grundlage des
+        EU-US Data Privacy Framework bzw. der EU-Standardvertragsklauseln.{'\n'}
+        • Wir geben keine Inhalte deiner Leitfragen, Chats, Trainings- oder Gesundheitsdaten an
+        Werbenetzwerke weiter.{'\n\n'}
+        <Text style={styles.subheading}>Amazon-Partnerprogramm:{'\n'}</Text>
+        Als Amazon-Partner verdient Grow an qualifizierten Verkäufen. Einige Empfehlungen haben
+        einen als „Anzeige · Affiliate-Link“ gekennzeichneten Link zu Amazon. Erst wenn du ihn
+        antippst, öffnet sich Amazon (Amazon Europe Core S.à r.l., Luxemburg); ab dann gilt die
+        Datenschutzerklärung von Amazon. Amazon erfährt über den Link, dass du von Grow kommst,
+        aber nicht, wer du bei Grow bist. Wir zählen nur, wie oft ein Link pro Tag angetippt wurde,
+        ohne Bezug zu deiner Person. Für dich ändert sich der Preis nicht.{'\n\n'}
+        <Text style={styles.subheading}>Grow Premium (Abo):{'\n'}</Text>
+        Die Zahlung wickelt ausschließlich Apple (App Store) bzw. Google (Google Play) ab. Wir
+        erhalten keine Zahlungsdaten. Für die Verwaltung der Abos nutzen wir RevenueCat
+        (RevenueCat, Inc., USA). Übermittelt werden deine Grow-Nutzer-ID, die gekauften Produkte,
+        Kauf- und Ablaufzeitpunkte sowie Transaktionskennungen des Stores. Wir speichern, ob und
+        bis wann du Premium hast, und ein Protokoll der Abo-Ereignisse, solange dein Account
+        besteht. Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO). Die
+        Übermittlung in die USA erfolgt auf Grundlage der EU-Standardvertragsklauseln.{'\n'}
+        Wichtig: Wenn du deinen Grow-Account löschst, endet dein Abo nicht automatisch. Kündige es
+        bitte vorher in den Abo-Einstellungen deines App-Store- bzw. Google-Play-Kontos.
+      </Text>
+
       <Text style={styles.heading}>4. Zweck der Datenverarbeitung</Text>
       <Text style={styles.text}>
         • Bereitstellung und Betrieb der App{'\n'}
@@ -128,7 +170,8 @@ export default function PrivacyScreen() {
         • Bereitstellung der Leitfragen und des „Briefs an dich“ sowie Vergabe von Grow Points für ehrliche Antworten{'\n'}
         • Moderation von Meldungen und Schutz vor Missbrauch{'\n'}
         • automatische Prüfung von Fotos, Vorschaubildern und Texten in Beiträgen, Stories und Kommentaren auf verbotene Inhalte; Videos prüft zusätzlich ein Mensch vor der Veröffentlichung{'\n'}
-        • Gewährleistung der Sicherheit der Plattform
+        • Gewährleistung der Sicherheit der Plattform{'\n'}
+        • Finanzierung der App über Werbung, Affiliate-Links und Grow Premium (siehe 3b)
       </Text>
  
       <Text style={styles.heading}>5. Rechtsgrundlagen der Verarbeitung</Text>
@@ -181,7 +224,8 @@ export default function PrivacyScreen() {
         Benachrichtigung an Apple (APNs) bzw. Google (Firebase Cloud Messaging) weiter. Übermittelt
         werden der Push-Token sowie Titel und Text der Benachrichtigung (z. B. Absendername und eine
         Nachrichtenvorschau). Du kannst Benachrichtigungen jederzeit in den Einstellungen deines
-        Geräts deaktivieren.
+        Geräts deaktivieren.{'\n'}
+        • Google AdMob (Werbung), RevenueCat (Abo-Verwaltung) und Amazon (Partnerprogramm), siehe 3b.
       </Text>
  
       <Text style={styles.heading}>8. Rechte der Nutzer</Text>
