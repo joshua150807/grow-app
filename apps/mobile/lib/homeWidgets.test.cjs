@@ -197,7 +197,8 @@ function loadSync(overrides = {}) {
       },
     },
     '../features/tools/habits/services/habits': {
-      getHabits: async () => [{ id: 'water', name: 'Wasser', days: [3] }],
+      // Every day: this test runs with the real date.
+      getHabits: async () => [{ id: 'water', name: 'Wasser', days: [0, 1, 2, 3, 4, 5, 6] }],
       getCompletionsForDate: async (date) => { calls.completionsDate = date; return ['water']; },
       ...overrides.habits,
     },
