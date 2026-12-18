@@ -21,8 +21,10 @@ import { createWidget } from 'expo-widgets';
  * reference anything outside its own body (no helpers, no module constants); that is why the
  * colors repeat in every widget. The data comes in as JSON props from lib/homeWidgetsData.js.
  *
- * Background: containerBackground fills the whole widget on iOS 17+. iOS 16 has no container
- * background and no content margins, so the content also fills itself with the same color.
+ * Background: containerBackground fills the whole widget on iOS 17+, and the system removes it in
+ * the tinted and clear Home Screen modes. Only iOS 16 (no container background, no content margins
+ * in the environment) gets an own background fill; on iOS 17+ that fill would show up as a solid
+ * white block in those modes.
  *
  * This file is also the widgets' `initialLayout` (app.json), so the widgets render before the
  * app has run once. It must therefore only register the four widgets below.
@@ -34,9 +36,13 @@ function HabitsWidget(props, environment) {
   const text = '#F5F1E8';
   const muted = '#B9B2A3';
   const bg = '#111111';
+  // iOS 16 has no container background, so the content paints its own. iOS 17+ reports content
+  // margins; there the system owns the background and removes it in tinted/clear Home Screen
+  // modes, where an own fill would turn into a solid white block covering the text.
+  const ownFill = !environment || !environment.widgetContentMargins ? [background(bg)] : [];
   const fill = [
     frame({ maxWidth: 10000, maxHeight: 10000, alignment: 'topLeading' }),
-    background(bg),
+    ...ownFill,
     containerBackground(bg, 'widget'),
     widgetURL('growapp://widget/habits'),
   ];
@@ -84,7 +90,7 @@ function HabitsWidget(props, environment) {
     </VStack>
   );
 
-  if (environment.widgetFamily !== 'systemMedium') {
+  if (!environment || environment.widgetFamily !== 'systemMedium') {
     return <VStack alignment="leading" modifiers={fill}>{summary}</VStack>;
   }
 
@@ -119,12 +125,16 @@ function HabitsWidget(props, environment) {
   );
 }
 
-function StepsWidget(props) {
+function StepsWidget(props, environment) {
   'widget';
   const gold = '#E7C98A';
   const text = '#F5F1E8';
   const muted = '#B9B2A3';
   const bg = '#111111';
+  // iOS 16 has no container background, so the content paints its own. iOS 17+ reports content
+  // margins; there the system owns the background and removes it in tinted/clear Home Screen
+  // modes, where an own fill would turn into a solid white block covering the text.
+  const ownFill = !environment || !environment.widgetContentMargins ? [background(bg)] : [];
   const signedIn = props && props.signedIn === true;
   return (
     <VStack
@@ -132,7 +142,7 @@ function StepsWidget(props) {
       spacing={4}
       modifiers={[
         frame({ maxWidth: 10000, maxHeight: 10000, alignment: 'topLeading' }),
-        background(bg),
+        ...ownFill,
         containerBackground(bg, 'widget'),
         widgetURL('growapp://widget/steps'),
       ]}
@@ -158,12 +168,16 @@ function StepsWidget(props) {
   );
 }
 
-function PointsWidget(props) {
+function PointsWidget(props, environment) {
   'widget';
   const gold = '#E7C98A';
   const text = '#F5F1E8';
   const muted = '#B9B2A3';
   const bg = '#111111';
+  // iOS 16 has no container background, so the content paints its own. iOS 17+ reports content
+  // margins; there the system owns the background and removes it in tinted/clear Home Screen
+  // modes, where an own fill would turn into a solid white block covering the text.
+  const ownFill = !environment || !environment.widgetContentMargins ? [background(bg)] : [];
   const signedIn = props && props.signedIn === true;
   const enabled = signedIn && props.enabled === true;
   return (
@@ -172,7 +186,7 @@ function PointsWidget(props) {
       spacing={4}
       modifiers={[
         frame({ maxWidth: 10000, maxHeight: 10000, alignment: 'topLeading' }),
-        background(bg),
+        ...ownFill,
         containerBackground(bg, 'widget'),
         widgetURL('growapp://widget/points'),
       ]}
@@ -211,15 +225,19 @@ function TrainingWidget(props, environment) {
   const text = '#F5F1E8';
   const muted = '#B9B2A3';
   const bg = '#111111';
+  // iOS 16 has no container background, so the content paints its own. iOS 17+ reports content
+  // margins; there the system owns the background and removes it in tinted/clear Home Screen
+  // modes, where an own fill would turn into a solid white block covering the text.
+  const ownFill = !environment || !environment.widgetContentMargins ? [background(bg)] : [];
   const signedIn = props && props.signedIn === true;
-  const medium = environment.widgetFamily === 'systemMedium';
+  const medium = !!environment && environment.widgetFamily === 'systemMedium';
   return (
     <VStack
       alignment="leading"
       spacing={4}
       modifiers={[
         frame({ maxWidth: 10000, maxHeight: 10000, alignment: 'topLeading' }),
-        background(bg),
+        ...ownFill,
         containerBackground(bg, 'widget'),
         widgetURL('growapp://widget/training'),
       ]}
