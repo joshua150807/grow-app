@@ -65,7 +65,8 @@ test('uploads Sentry source maps after an update only when a token is available'
   const { uploadSentrySourcemaps } = require('./eas-update.cjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eas-sentry-'));
   const calls = [];
-  const spawn = (cmd, args, options) => { calls.push([cmd, args, options.cwd]); return { status: 0 }; };
+  const envs = [];
+  const spawn = (cmd, args, options) => { calls.push([cmd, args, options.cwd]); envs.push(options.env); return { status: 0 }; };
   const log = console.log;
   console.log = () => {};
   try {
@@ -74,6 +75,12 @@ test('uploads Sentry source maps after an update only when a token is available'
     fs.writeFileSync(path.join(dir, '.env.local'), 'SENTRY_AUTH_TOKEN=sntrys_test\n');
     assert.equal(uploadSentrySourcemaps(dir, { env: {}, spawn, platform: 'linux' }), true);
     assert.deepEqual(calls, [['npx', ['sentry-expo-upload-sourcemaps', 'dist'], dir]]);
+    assert.ok(fs.existsSync(envs[0].SENTRY_CLI_EXECUTABLE), 'the real sentry-cli binary, not the Node shim');
+    assert.doesNotMatch(envs[0].SENTRY_CLI_EXECUTABLE, /@sentry[\\/]cli[\\/]bin/);
+    uploadSentrySourcemaps(dir, { env: { SENTRY_CLI_EXECUTABLE: 'C:\\custom\\sentry-cli.exe' }, spawn, platform: 'win32' });
+    assert.equal(envs[1].SENTRY_CLI_EXECUTABLE, 'C:\\custom\\sentry-cli.exe', 'an own setting wins');
+    uploadSentrySourcemaps(dir, { env: {}, spawn, platform: 'linux', resolveCli: () => null });
+    assert.equal(envs[2].SENTRY_CLI_EXECUTABLE, undefined, 'without a binary the tool resolves it itself');
     assert.equal(uploadSentrySourcemaps(dir, { env: {}, spawn: () => ({ status: 1 }), platform: 'linux' }), false);
   } finally {
     console.log = log;

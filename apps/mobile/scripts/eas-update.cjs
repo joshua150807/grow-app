@@ -116,22 +116,42 @@ function main(argv = process.argv.slice(2)) {
  * SENTRY_AUTH_TOKEN in the environment or apps/mobile/.env.local (never commit it). A missing
  * token or a failed upload only prints a hint: the update itself is already published.
  */
-function uploadSentrySourcemaps(mobileRoot, { env = process.env, spawn = spawnSync, platform = process.platform } = {}) {
+function uploadSentrySourcemaps(mobileRoot, {
+  env = process.env,
+  spawn = spawnSync,
+  platform = process.platform,
+  resolveCli = resolveSentryCliBinary,
+} = {}) {
   if (findMissingLocalEnv(mobileRoot, env, ['SENTRY_AUTH_TOKEN']).length) {
     console.log('Sentry: SENTRY_AUTH_TOKEN fehlt (apps/mobile/.env.local) – Source Maps nicht hochgeladen.');
     return false;
   }
+  // sentry-expo-upload-sourcemaps starts @sentry/cli/bin/sentry-cli, a Node script with a
+  // shebang. Windows cannot start that directly (spawnSync ENOENT), so hand it the real binary
+  // (sentry-cli.exe) through the SENTRY_CLI_EXECUTABLE override it supports.
+  const cliBinary = env.SENTRY_CLI_EXECUTABLE || resolveCli(mobileRoot);
   const upload = spawn('npx', shellArgs(['sentry-expo-upload-sourcemaps', 'dist'], platform), {
     stdio: 'inherit',
     shell: platform === 'win32',
     cwd: mobileRoot,
-    env,
+    env: cliBinary ? { ...env, SENTRY_CLI_EXECUTABLE: cliBinary } : env,
   });
   if (upload.error || upload.status !== 0) {
     console.log('Sentry: Source Maps konnten nicht hochgeladen werden. Das Update ist trotzdem live.');
     return false;
   }
   return true;
+}
+
+/** Path of the platform's sentry-cli binary (e.g. sentry-cli.exe on Windows), or null. */
+function resolveSentryCliBinary(mobileRoot) {
+  try {
+    const helper = require.resolve('@sentry/cli/js/helper', { paths: [mobileRoot, __dirname] });
+    const binary = require(helper).getPath();
+    return binary && fs.existsSync(binary) ? binary : null;
+  } catch {
+    return null;
+  }
 }
 
 if (require.main === module) {
@@ -143,4 +163,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig, shellArgs, uploadSentrySourcemaps };
+module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig, resolveSentryCliBinary, shellArgs, uploadSentrySourcemaps };
