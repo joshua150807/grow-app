@@ -75,6 +75,8 @@ import type { LeitfragenLetterService } from '../../modules/leitfragen/leitfrage
 import { runRoutes } from './runs.js';
 import { socialMusicRoutes } from './socialMusic.js';
 import type { MusicService } from '../../modules/music/musicService.js';
+import { adminAnalyticsRoutes } from './adminAnalytics.js';
+import type { AdminAnalyticsService } from '../../modules/adminAnalytics/adminAnalyticsService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -119,6 +121,7 @@ export type V1RoutesOptions = {
   leitfragenLetterService?: LeitfragenLetterService;
   runService?: RunService;
   musicService?: MusicService;
+  adminAnalyticsService?: AdminAnalyticsService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -234,6 +237,9 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(runRoutes, {
     runService: options.runService,
+  });
+  await app.register(adminAnalyticsRoutes, {
+    adminAnalyticsService: options.adminAnalyticsService,
   });
   await app.register(socialMusicRoutes, {
     musicService: options.musicService,

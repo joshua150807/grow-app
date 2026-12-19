@@ -60,6 +60,7 @@ import type { LeitfragenService } from './modules/leitfragen/leitfragenService.j
 import type { LeitfragenLetterService } from './modules/leitfragen/leitfragenLetterService.js';
 import type { RunService } from './modules/runs/runService.js';
 import type { MusicService } from './modules/music/musicService.js';
+import type { AdminAnalyticsService } from './modules/adminAnalytics/adminAnalyticsService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -100,6 +101,7 @@ export type BuildAppOptions = {
   /** Overrides MUSIC_ENABLED (kill switch for music in stories and posts). */
   musicEnabled?: boolean;
   musicService?: MusicService;
+  adminAnalyticsService?: AdminAnalyticsService;
   /** Push notifications for community events. Defaults to silent in tests. */
   communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
@@ -183,6 +185,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     postShareService: options.postShareService,
     storyService: options.storyService,
     musicService: options.musicService,
+    adminAnalyticsService: options.adminAnalyticsService,
     activityService: options.activityService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,

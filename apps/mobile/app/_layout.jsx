@@ -55,6 +55,7 @@ import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deep
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
+import { ToolUsageTracker } from '../features/tools/analytics/hooks/useToolUsageTracking';
 
 const SWIPE_BACK_GESTURE_DISTANCE = Math.round(Dimensions.get('window').width / 3);
 
@@ -539,6 +540,7 @@ export default function RootLayout() {
         <StartupProfileContext.Provider value={startupProfileValue}>
           <OnboardingProvider isAuthenticated={Boolean(session?.user?.id)}>
             <RootErrorBoundary>
+              <ToolUsageTracker enabled={Boolean(session?.user?.id)} />
               <Stack
                 screenOptions={{
                   headerShown: false,
