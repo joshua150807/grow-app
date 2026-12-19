@@ -55,7 +55,7 @@ test('the hub never blocks its cards on the plan list, but still prefetches it a
   assert.match(hub, /<RefreshControl refreshing=\{refreshing\} onRefresh=\{refresh\}/);
 });
 
-test('the library route delegates to the isolated library screen, which is an honest placeholder with no muscle-group coupling and no legacy redirect', () => {
+test('the library route delegates to the isolated library screen, which loads through the /v1 library API with no muscle-group coupling and no legacy redirect', () => {
   const route = read('../../../../app/(tabs)/tools/training-v2-library.jsx');
   assert.match(route, /features\/tools\/training-v2\/screens\/TrainingV2LibraryScreen/);
   // The route now lives as a flat sibling directly under app/(tabs)/tools/ (not inside the
@@ -66,6 +66,7 @@ test('the library route delegates to the isolated library screen, which is an ho
   const library = read('./TrainingV2LibraryScreen.jsx');
   assert.match(library, /Übungsbibliothek/);
   assert.match(library, /router\.back\(\)/);
+  assert.match(library, /loadLibraryHome/);
   assert.doesNotMatch(library, /MUSCLE_GROUP_EXERCISES/);
   assert.doesNotMatch(library, /training-muscle-group/);
   assert.doesNotMatch(library, /fetch\(|\.from\(/);
@@ -153,7 +154,7 @@ test('the plans header has no leftover unicode arrows and no plus button, and it
   assert.doesNotMatch(screen, /styles\.editorLink\b/);
 
   // The empty state also uses a screen-local style (plansEmptyCard/...), not the emptyCard/
-  // emptyTitle/emptyText keys the library screen's placeholder still relies on.
+  // emptyTitle/emptyText keys of the shared training styles.
   assert.match(sections, /styles\.plansEmptyCard/);
   assert.doesNotMatch(sections, /styles\.emptyCard\b/);
 

@@ -1,0 +1,310 @@
+import { readFile } from 'node:fs/promises';
+import { describe, expect, it, vi } from 'vitest';
+import { buildApp } from '../src/app.js';
+import type { AuthTokenVerifier } from '../src/auth/types.js';
+import {
+  createExerciseLibraryRepository,
+  escapeLike,
+  type ExerciseLibraryRepository,
+  type LibraryRow,
+} from '../src/modules/exerciseLibrary/exerciseLibraryRepository.js';
+import { createExerciseLibraryService } from '../src/modules/exerciseLibrary/exerciseLibraryService.js';
+import {
+  EQUIPMENT_GROUP_KEYS,
+  LIBRARY_PAGE_SIZE,
+  MUSCLE_GROUPS,
+  POPULAR_FALLBACK,
+  equipmentGroupsOf,
+  libraryListQuerySchema,
+  linesOf,
+  muscleGroupOf,
+} from '../src/modules/exerciseLibrary/exerciseLibrarySchemas.js';
+import type { MediaStorage } from '../src/modules/media/r2Storage.js';
+
+const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
+const verify: AuthTokenVerifier = async (token) => (token === 'me' ? me : null);
+const headers = { authorization: 'Bearer me' };
+const EX = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const EX2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+const MUSCLES = ['abs', 'abductors', 'adductors', 'biceps', 'calves', 'chest', 'forearms', 'front_delts', 'glutes', 'hamstrings',
+  'hip_flexors', 'lats', 'lower_back', 'obliques', 'quadriceps', 'rear_delts', 'side_delts', 'traps', 'triceps', 'upper_back'];
+
+function row(overrides: Partial<LibraryRow> = {}): LibraryRow {
+  return {
+    id: EX,
+    system_key: 'barbell_bench_press',
+    name: 'Bankdrücken',
+    category: 'strength',
+    load_type: 'total_weight',
+    main_muscle: 'chest',
+    supporting_muscles: ['triceps', 'front_delts'],
+    equipment: ['barbell', 'bench'],
+    goals: ['muscle_building', 'strength', 'unknown_goal'],
+    difficulty: 'intermediate',
+    is_home: false,
+    is_gym: true,
+    image_key: 'exercises/barbell_bench_press/image.jpg',
+    video_key: 'exercises/barbell_bench_press/video.mp4',
+    execution_instructions: 'Lege dich auf die Bank.\n\n  Senke die Stange zur Brust. \nDrücke sie hoch.',
+    common_mistakes: 'Po hebt ab.\nEllbogen zu weit außen.',
+    safety_notes: '  Mit Spotter trainieren.  ',
+    is_favorite: false,
+    ...overrides,
+  };
+}
+
+function repository(overrides: Partial<ExerciseLibraryRepository> = {}): ExerciseLibraryRepository {
+  return {
+    list: vi.fn(async () => ({ rows: [row()], hasMore: false })),
+    find: vi.fn(async (_user: string, id: string) => (id === EX ? row() : null)),
+    similar: vi.fn(async () => [row({ id: EX2, name: 'Schrägbankdrücken', video_key: null, image_key: null })]),
+    popular: vi.fn(async () => [row()]),
+    bySystemKeys: vi.fn(async () => [row(), row({ id: EX2, system_key: 'pull_up', name: 'Klimmzug', main_muscle: 'lats' })]),
+    catalogFacts: vi.fn(async () => [
+      { main_muscle: 'chest', equipment: ['barbell', 'bench'], goals: ['muscle_building', 'strength'] },
+      { main_muscle: 'lats', equipment: ['pull_up_bar'], goals: ['muscle_building'] },
+      { main_muscle: 'glutes', equipment: ['mat'], goals: ['rehab', 'mobility'] },
+      { main_muscle: null, equipment: ['treadmill'], goals: [] },
+    ]),
+    favoriteCount: vi.fn(async () => 3),
+    addFavorite: vi.fn(async (_user: string, id: string) => id === EX),
+    removeFavorite: vi.fn(async () => undefined),
+    findMedia: vi.fn(async () => null),
+    setMedia: vi.fn(async () => true),
+    ...overrides,
+  };
+}
+
+function storage(): MediaStorage {
+  return {
+    createReadUrl: vi.fn(async (key: string) => `https://media.example/${key}?sig=1`),
+  } as unknown as MediaStorage;
+}
+
+function app(repo = repository(), store: MediaStorage | null = storage()) {
+  return buildApp({
+    authTokenVerifier: verify,
+    rateLimit: { disabled: true },
+    exerciseLibraryService: createExerciseLibraryService({ repository: repo, storage: store }),
+  });
+}
+
+describe('exercise library groups', () => {
+  it('maps every training muscle to exactly one of the seven groups', () => {
+    for (const muscle of MUSCLES) {
+      const groups = Object.values(MUSCLE_GROUPS).filter((group) => (group.muscles as readonly string[]).includes(muscle));
+      expect(groups, muscle).toHaveLength(1);
+    }
+    expect(muscleGroupOf('lower_back')).toBe('back');
+    expect(muscleGroupOf(null)).toBeNull();
+  });
+
+  it('puts exercises into equipment groups', () => {
+    expect(equipmentGroupsOf([])).toEqual(['bodyweight']);
+    expect(equipmentGroupsOf(['mat', 'pull_up_bar'])).toEqual(['bodyweight', 'other']);
+    expect(equipmentGroupsOf(['dumbbell', 'bench'])).toEqual(['dumbbells']);
+    expect(equipmentGroupsOf(['barbell', 'landmine'])).toEqual(['barbell', 'other']);
+    expect(equipmentGroupsOf(['treadmill'])).toEqual(['machines']);
+    expect(equipmentGroupsOf(['cable'])).toEqual(['cable']);
+    expect(EQUIPMENT_GROUP_KEYS).toHaveLength(6);
+  });
+
+  it('splits stored text into lines', () => {
+    expect(linesOf('a\n\n b \n')).toEqual(['a', 'b']);
+    expect(linesOf(null)).toEqual([]);
+  });
+
+  it('validates list queries strictly', () => {
+    expect(libraryListQuerySchema.parse({ ids: `${EX}, ${EX2},${EX}` }).ids).toEqual([EX, EX2]);
+    expect(libraryListQuerySchema.parse({ favorites: 'true' }).favorites).toBe(true);
+    expect(libraryListQuerySchema.safeParse({ ids: 'not-a-uuid' }).success).toBe(false);
+    expect(libraryListQuerySchema.safeParse({ muscle_group: 'neck' }).success).toBe(false);
+    expect(libraryListQuerySchema.safeParse({ goal: 'cardio' }).success).toBe(false);
+    expect(libraryListQuerySchema.safeParse({ offset: '5000' }).success).toBe(false);
+    expect(libraryListQuerySchema.safeParse({ scope: 'private' }).success).toBe(false);
+    expect(libraryListQuerySchema.safeParse({ q: 'x'.repeat(61) }).success).toBe(false);
+  });
+
+  it('escapes LIKE wildcards in searches', () => {
+    expect(escapeLike('50%_a\\b')).toBe('50\\%\\_a\\\\b');
+  });
+});
+
+describe('exercise library routes', () => {
+  it('requires a login', async () => {
+    const server = await app();
+    const response = await server.inject({ method: 'GET', url: '/v1/training/library/home' });
+    expect(response.statusCode).toBe(401);
+    await server.close();
+  });
+
+  it('returns groups, goals, popular exercises and the favorite count', async () => {
+    const repo = repository();
+    const server = await app(repo);
+    const response = await server.inject({ method: 'GET', url: '/v1/training/library/home', headers });
+    expect(response.statusCode).toBe(200);
+    const body = response.json();
+    expect(body.muscle_groups.map((group: { key: string }) => group.key)).toEqual(['chest', 'back', 'legs', 'shoulders', 'arms', 'abs', 'glutes']);
+    expect(body.muscle_groups.find((group: { key: string }) => group.key === 'chest')).toEqual({ key: 'chest', label: 'Brust', count: 1 });
+    expect(body.equipment_groups.find((group: { key: string }) => group.key === 'bodyweight').count).toBe(2);
+    expect(body.equipment_groups.find((group: { key: string }) => group.key === 'machines').count).toBe(1);
+    expect(body.goals.find((goal: { key: string }) => goal.key === 'rehab')).toEqual({ key: 'rehab', label: 'Rehabilitation', count: 1 });
+    // One used exercise, filled up from the curated list without duplicates.
+    expect(body.popular.map((card: { id: string }) => card.id)).toEqual([EX, EX2]);
+    expect(repo.bySystemKeys).toHaveBeenCalledWith(me.id, POPULAR_FALLBACK);
+    expect(body.popular[0]).toMatchObject({
+      muscle_group: 'chest',
+      equipment_groups: ['barbell'],
+      goals: ['muscle_building', 'strength'],
+      image_url: 'https://media.example/exercises/barbell_bench_press/image.jpg?sig=1',
+      has_video: true,
+      is_favorite: false,
+    });
+    expect(body.favorite_count).toBe(3);
+    await server.close();
+  });
+
+  it('still answers when the usage query fails', async () => {
+    const server = await app(repository({ popular: vi.fn(async () => { throw new Error('no table'); }) }));
+    const response = await server.inject({ method: 'GET', url: '/v1/training/library/home', headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().popular).toHaveLength(2);
+    await server.close();
+  });
+
+  it('lists with filters and pages', async () => {
+    const repo = repository({ list: vi.fn(async () => ({ rows: [row()], hasMore: true })) });
+    const server = await app(repo);
+    const response = await server.inject({
+      method: 'GET',
+      url: '/v1/training/library/exercises?q=bank&muscle_group=chest&equipment_group=barbell&goal=strength&offset=30',
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().next_offset).toBe(30 + LIBRARY_PAGE_SIZE);
+    expect(repo.list).toHaveBeenCalledWith(me.id, expect.objectContaining({
+      q: 'bank', muscle_group: 'chest', equipment_group: 'barbell', goal: 'strength', offset: 30,
+    }));
+    await server.close();
+  });
+
+  it('never pages an id list', async () => {
+    const server = await app(repository({ list: vi.fn(async () => ({ rows: [row()], hasMore: true })) }));
+    const response = await server.inject({ method: 'GET', url: `/v1/training/library/exercises?ids=${EX}`, headers });
+    expect(response.json().next_offset).toBeNull();
+    await server.close();
+  });
+
+  it('rejects invalid list queries with 400', async () => {
+    const server = await app();
+    const response = await server.inject({ method: 'GET', url: '/v1/training/library/exercises?goal=cardio', headers });
+    expect(response.statusCode).toBe(400);
+    await server.close();
+  });
+
+  it('returns the detail with steps, mistakes, media urls and similar exercises', async () => {
+    const repo = repository();
+    const server = await app(repo);
+    const response = await server.inject({ method: 'GET', url: `/v1/training/library/exercises/${EX}`, headers });
+    expect(response.statusCode).toBe(200);
+    const { exercise } = response.json();
+    expect(exercise.steps).toEqual(['Lege dich auf die Bank.', 'Senke die Stange zur Brust.', 'Drücke sie hoch.']);
+    expect(exercise.common_mistakes).toHaveLength(2);
+    expect(exercise.safety_notes).toBe('Mit Spotter trainieren.');
+    expect(exercise.video_url).toBe('https://media.example/exercises/barbell_bench_press/video.mp4?sig=1');
+    expect(exercise.supporting_muscles).toEqual(['triceps', 'front_delts']);
+    expect(exercise.similar).toEqual([expect.objectContaining({ id: EX2, image_url: null, has_video: false })]);
+    expect(repo.similar).toHaveBeenCalledWith(me.id, expect.objectContaining({ id: EX }), ['chest']);
+    await server.close();
+  });
+
+  it('works without media storage (placeholders in the app)', async () => {
+    const server = await app(repository(), null);
+    const response = await server.inject({ method: 'GET', url: `/v1/training/library/exercises/${EX}`, headers });
+    expect(response.json().exercise).toMatchObject({ image_url: null, video_url: null, has_video: true });
+    await server.close();
+  });
+
+  it('answers 404 for unknown or invisible exercises and 400 for bad ids', async () => {
+    const server = await app();
+    expect((await server.inject({ method: 'GET', url: `/v1/training/library/exercises/${EX2}`, headers })).statusCode).toBe(404);
+    expect((await server.inject({ method: 'GET', url: '/v1/training/library/exercises/abc', headers })).statusCode).toBe(400);
+    await server.close();
+  });
+
+  it('adds and removes favorites for the logged-in user only', async () => {
+    const repo = repository();
+    const server = await app(repo);
+    const added = await server.inject({ method: 'PUT', url: `/v1/training/library/favorites/${EX}`, headers });
+    expect(added.statusCode).toBe(200);
+    expect(added.json()).toEqual({ exercise_id: EX, is_favorite: true });
+    expect(repo.addFavorite).toHaveBeenCalledWith(me.id, EX);
+    const missing = await server.inject({ method: 'PUT', url: `/v1/training/library/favorites/${EX2}`, headers });
+    expect(missing.statusCode).toBe(404);
+    const removed = await server.inject({ method: 'DELETE', url: `/v1/training/library/favorites/${EX}`, headers });
+    expect(removed.json()).toEqual({ exercise_id: EX, is_favorite: false });
+    expect(repo.removeFavorite).toHaveBeenCalledWith(me.id, EX);
+    await server.close();
+  });
+});
+
+describe('exercise library repository SQL', () => {
+  function capture() {
+    const calls: Array<{ sql: string; values: unknown[] }> = [];
+    const db = { query: vi.fn(async (sql: string, values: unknown[] = []) => { calls.push({ sql, values }); return { rows: [], rowCount: 0 }; }) };
+    return { calls, repo: createExerciseLibraryRepository(db as never) };
+  }
+
+  it('only shows active system exercises and binds all filters', async () => {
+    const { calls, repo } = capture();
+    await repo.list(me.id, { q: '50%', muscle_group: 'arms', equipment_group: 'bodyweight', goal: 'rehab', favorites: true, offset: 0 });
+    const { sql, values } = calls[0]!;
+    expect(sql).toContain(`e.scope = 'system' and e.status = 'active'`);
+    expect(sql).not.toContain('50%');
+    expect(values).toContain('%50\\%%');
+    expect(values).toContainEqual(['biceps', 'triceps', 'forearms']);
+    expect(sql).toContain('not (e.equipment &&');
+    expect(sql).toContain('f.user_id = $1');
+    expect(values[0]).toBe(me.id);
+  });
+
+  it('keeps the order of an id list', async () => {
+    const { calls, repo } = capture();
+    await repo.list(me.id, { ids: [EX2, EX], offset: 0 });
+    expect(calls[0]!.sql).toContain('array_position(');
+  });
+
+  it('adds favorites only for visible system exercises', async () => {
+    const { calls, repo } = capture();
+    expect(await repo.addFavorite(me.id, EX)).toBe(false);
+    expect(calls[0]!.sql).toContain(`e.scope = 'system' and e.status = 'active'`);
+    expect(calls[0]!.sql).toContain('on conflict (user_id, exercise_id) do nothing');
+  });
+});
+
+describe('exercise library migration', () => {
+  it('keeps the favorites table backend-only and media keys in the exercises/ prefix', async () => {
+    const sql = await readFile(new URL('../../../supabase/migrations/20270112120000_training_v2_exercise_library.sql', import.meta.url), 'utf8');
+    expect(sql).toContain('alter table public.training_exercise_favorites_v2 enable row level security');
+    expect(sql).toMatch(/revoke all on (table )?public\.training_exercise_favorites_v2 from public, anon, authenticated/);
+    expect(sql).toContain('^exercises/');
+    for (const key of POPULAR_FALLBACK) expect(sql, key).toContain(`'${key}'`);
+  });
+});
+
+describe('exercise media upload rules', () => {
+  it('accepts known types within the size limits and builds keys the migration allows', async () => {
+    const { checkMediaFile, isSystemKey, mediaKey } = await import('../src/modules/exerciseLibrary/exerciseMedia.js');
+    expect(checkMediaFile('image', 'a.JPEG', 1000)).toEqual({ contentType: 'image/jpeg', ext: '.jpg' });
+    expect(checkMediaFile('video', 'clip.mp4', 10 * 1024 * 1024)).toEqual({ contentType: 'video/mp4', ext: '.mp4' });
+    expect(checkMediaFile('image', 'a.gif', 1000)).toHaveProperty('error');
+    expect(checkMediaFile('image', 'a.png', 6 * 1024 * 1024)).toHaveProperty('error');
+    expect(checkMediaFile('video', 'a.mp4', 0)).toHaveProperty('error');
+    expect(isSystemKey('barbell_bench_press')).toBe(true);
+    expect(isSystemKey('../etc')).toBe(false);
+    const key = mediaKey('barbell_bench_press', 'video', '.mp4', '1234567890abcdef');
+    expect(key).toBe('exercises/barbell_bench_press/video-12345678.mp4');
+    expect(key).toMatch(/^exercises\/[A-Za-z0-9_./-]+$/);
+  });
+});

@@ -74,6 +74,8 @@ import type { LeitfragenService } from '../../modules/leitfragen/leitfragenServi
 import type { LeitfragenLetterService } from '../../modules/leitfragen/leitfragenLetterService.js';
 import { runRoutes } from './runs.js';
 import { socialMusicRoutes } from './socialMusic.js';
+import { trainingLibraryRoutes } from './trainingLibrary.js';
+import type { ExerciseLibraryService } from '../../modules/exerciseLibrary/exerciseLibraryService.js';
 import type { MusicService } from '../../modules/music/musicService.js';
 import { adminAnalyticsRoutes } from './adminAnalytics.js';
 import type { AdminAnalyticsService } from '../../modules/adminAnalytics/adminAnalyticsService.js';
@@ -122,6 +124,7 @@ export type V1RoutesOptions = {
   runService?: RunService;
   musicService?: MusicService;
   adminAnalyticsService?: AdminAnalyticsService;
+  exerciseLibraryService?: ExerciseLibraryService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -240,6 +243,9 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(adminAnalyticsRoutes, {
     adminAnalyticsService: options.adminAnalyticsService,
+  });
+  await app.register(trainingLibraryRoutes, {
+    exerciseLibraryService: options.exerciseLibraryService,
   });
   await app.register(socialMusicRoutes, {
     musicService: options.musicService,

@@ -61,6 +61,7 @@ import type { LeitfragenLetterService } from './modules/leitfragen/leitfragenLet
 import type { RunService } from './modules/runs/runService.js';
 import type { MusicService } from './modules/music/musicService.js';
 import type { AdminAnalyticsService } from './modules/adminAnalytics/adminAnalyticsService.js';
+import type { ExerciseLibraryService } from './modules/exerciseLibrary/exerciseLibraryService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -102,6 +103,7 @@ export type BuildAppOptions = {
   musicEnabled?: boolean;
   musicService?: MusicService;
   adminAnalyticsService?: AdminAnalyticsService;
+  exerciseLibraryService?: ExerciseLibraryService;
   /** Push notifications for community events. Defaults to silent in tests. */
   communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
@@ -186,6 +188,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     storyService: options.storyService,
     musicService: options.musicService,
     adminAnalyticsService: options.adminAnalyticsService,
+    exerciseLibraryService: options.exerciseLibraryService,
     activityService: options.activityService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,

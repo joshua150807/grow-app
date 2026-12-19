@@ -20,6 +20,8 @@ const FLAT_SUBPAGES = [
   'training-v2-plan-detail.jsx',
   'training-v2-plan-editor.jsx',
   'training-v2-library.jsx',
+  'training-v2-library-list.jsx',
+  'training-v2-library-exercise.jsx',
   'training-v2-my-training.jsx',
   'training-v2-session-active.jsx',
   'training-v2-history.jsx',
