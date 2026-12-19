@@ -11,6 +11,7 @@ import { decodeOptionalCursor, encodeCursor } from '../community/cursor.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
 import { getConfiguredModerationService, type ModerationService } from '../moderation/moderationService.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
+import { createMusicService, type MusicService } from '../music/musicService.js';
 import { createFollowRepository, type FollowRepository } from './followRepository.js';
 import { canViewContent } from './followService.js';
 import { deleteUploadFiles } from './mediaUploadService.js';
@@ -161,6 +162,10 @@ export type PostServiceDeps = {
   warn?: (context: Record<string, unknown>, message: string) => void;
   /** B10; defaults to Postgres only when the post repository is the real one too. */
   savedPostRepository?: SavedPostRepository | null;
+  /** S17c: music library; defaults to Postgres only when the post repository is the real one too. */
+  music?: MusicService | null;
+  /** S17c: MUSIC_ENABLED kill switch. */
+  musicEnabled?: () => boolean;
 };
 
 const POST_NOT_FOUND = () => new AppError(404, 'POST_NOT_FOUND', 'Post not found.');
@@ -203,6 +208,8 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
   const signAvatars = deps.signAvatars ?? createAvatarUrlSigner();
   const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
   const warn = deps.warn ?? (() => undefined);
+  const music = deps.music === undefined ? (deps.repository ? null : createMusicService({ storage: storageOrNull, warn })) : deps.music;
+  const musicEnabled = deps.musicEnabled ?? (() => config.MUSIC_ENABLED);
   const saved = deps.savedPostRepository !== undefined
     ? deps.savedPostRepository
     : (deps.repository ? null : createSavedPostRepository());
@@ -270,6 +277,23 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
       is_own: row.author_id === viewerId,
       created_at: row.created_at,
       edited_at: row.edited_at,
+      music: await postMusic(row),
+    };
+  }
+
+  /** S17c: the clip with a signed link; null without music, with music switched off or without storage. */
+  async function postMusic(row: PostRow): Promise<Post['music']> {
+    if (!row.music || !musicEnabled()) return null;
+    const url = await sign(row.music.audio_key);
+    if (!url) return null;
+    return {
+      track_id: row.music.track_id,
+      title: row.music.title,
+      artist: row.music.artist,
+      attribution: row.music.attribution,
+      url,
+      start_ms: row.music.start_ms,
+      duration_ms: row.music.duration_ms,
     };
   }
 
@@ -358,6 +382,9 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
         throw new AppError(429, 'RATE_LIMITED', 'Daily post limit reached. Please try again tomorrow.');
       }
       const location = input.location ? { name: input.location.name, locality: input.location.locality ?? '' } : null;
+      // S17c: with music switched off the post is published without it; otherwise the clip is checked.
+      const chosenMusic = input.music && music && musicEnabled() ? input.music : null;
+      if (chosenMusic) await music!.checkClip(chosenMusic);
       const captionOutcome = await moderateCaption(postModerationText(input.caption, location));
       const result = await repository.createPost({
         authorId: user.id,
@@ -365,6 +392,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
         caption: input.caption,
         commentsEnabled: input.comments_enabled,
         location,
+        music: chosenMusic,
         captionOutcome,
       });
       if (!result.ok) {
@@ -372,6 +400,7 @@ export function createPostService(deps: PostServiceDeps = {}): PostService {
           ? 'An image was blocked by the content check.'
           : 'One or more images are not ready or do not belong to you.');
       }
+      if (chosenMusic) void music!.recordUse(chosenMusic.track_id);
       const newTags = await tags.replaceTags(result.postId, await allowedTags(user.id, input.tags));
       const newMentions = await tags.replaceCaptionMentions(result.postId, user.id, await mentionedIds(user.id, input.caption));
       if (result.status === 'published') {

@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { loadModule } = require('../community/testUtils/loadModule.cjs');
+const musicUtils = loadModule(path.resolve(__dirname, './utils/music.js'));
 
 const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
-const posts = loadModule(path.resolve(__dirname, './services/postNormalizers.js'), { './socialNormalizers': socialNormalizers });
+const posts = loadModule(path.resolve(__dirname, './services/postNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/music': musicUtils });
 const draft = loadModule(path.resolve(__dirname, './utils/postDraft.js'));
 const comments = loadModule(path.resolve(__dirname, './utils/commentList.js'));
 

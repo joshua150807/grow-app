@@ -10,6 +10,7 @@ import type { CommentRow, PostRepository, PostRow } from '../src/modules/social/
 import { createPostService, type TagNotification } from '../src/modules/social/postService.js';
 import type { TagCandidateRow, TagRepository } from '../src/modules/social/tagRepository.js';
 import type { SavedPostRepository } from '../src/modules/social/savedPostRepository.js';
+import type { MusicService } from '../src/modules/music/musicService.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const authorId = '22222222-2222-4222-8222-222222222222';
@@ -147,9 +148,10 @@ function notifier(): CommunityNotifier {
 type Setup = {
   repo?: PostRepository; follows?: FollowRepository; store?: MediaStorage; mod?: ModerationService; push?: CommunityNotifier; socialEnabled?: boolean;
   tags?: TagRepository; notifyTags?: (event: TagNotification) => void;
+  music?: MusicService | null; musicEnabled?: boolean;
 };
 
-function app({ repo = repository(), follows = followRepo(), store = storage(), mod = moderation(), push = notifier(), socialEnabled = true, tags = tagRepository(), notifyTags }: Setup = {}) {
+function app({ repo = repository(), follows = followRepo(), store = storage(), mod = moderation(), push = notifier(), socialEnabled = true, tags = tagRepository(), notifyTags, music = null, musicEnabled = true }: Setup = {}) {
   return buildApp({
     authTokenVerifier: verify,
     socialEnabled,
@@ -164,6 +166,8 @@ function app({ repo = repository(), follows = followRepo(), store = storage(), m
       lookupRole: async (userId) => (userId === admin.id ? 'admin' : 'user'),
       tagRepository: tags,
       notifyTags,
+      music,
+      musicEnabled: () => musicEnabled,
     }),
   });
 }
@@ -209,11 +213,41 @@ describe('social posts API', () => {
     });
     expect(response.statusCode).toBe(201);
     expect(mod.moderateText).toHaveBeenCalledWith('Leg day');
-    expect(repo.createPost).toHaveBeenCalledWith({ authorId: me.id, uploadIds: [uploadId], caption: 'Leg day', commentsEnabled: true, location: null, captionOutcome: approved });
+    expect(repo.createPost).toHaveBeenCalledWith({ authorId: me.id, uploadIds: [uploadId], caption: 'Leg day', commentsEnabled: true, location: null, music: null, captionOutcome: approved });
     expect(response.json().post).toMatchObject({
       id: postId, is_own: true, status: 'published',
       media: [{ id: uploadId, url: 'https://r2/get/social/a_d.jpg', thumb_url: 'https://r2/get/social/a_t.jpg', width: 1440 }],
     });
+  });
+
+  it('saves and plays the music of a post (S17c)', async () => {
+    const trackId = '77777777-7777-4777-8777-777777777777';
+    const clip = { track_id: trackId, start_ms: 3000, duration_ms: 12_000 };
+    const music = {
+      list: vi.fn(), genres: vi.fn(), adminList: vi.fn(), adminUpdate: vi.fn(), resolveClips: vi.fn(),
+      checkClip: vi.fn(async () => undefined),
+      recordUse: vi.fn(async () => undefined),
+    } satisfies MusicService;
+    const withMusic = postRow({
+      author_id: me.id,
+      music: { track_id: trackId, title: 'Morning Run', artist: 'Grow Studio', attribution: null, audio_key: 'music/run.m4a', start_ms: 3000, duration_ms: 12_000 },
+    });
+    const repo = repository({ getPost: vi.fn(async () => withMusic) });
+    const response = await app({ repo, music }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], music: clip } });
+    expect(response.statusCode).toBe(201);
+    expect(music.checkClip).toHaveBeenCalledWith(clip);
+    expect(repo.createPost).toHaveBeenCalledWith(expect.objectContaining({ music: clip }));
+    expect(music.recordUse).toHaveBeenCalledWith(trackId);
+    expect(response.json().post.music).toEqual({
+      track_id: trackId, title: 'Morning Run', artist: 'Grow Studio', attribution: null, url: 'https://r2/get/music/run.m4a', start_ms: 3000, duration_ms: 12_000,
+    });
+
+    // Kill switch: published without music, nothing plays.
+    const offRepo = repository({ getPost: vi.fn(async () => withMusic) });
+    const off = await app({ repo: offRepo, music, musicEnabled: false }).inject({ method: 'POST', url: '/v1/social/posts', headers, payload: { upload_ids: [uploadId], music: clip } });
+    expect(offRepo.createPost).toHaveBeenCalledWith(expect.objectContaining({ music: null }));
+    expect(off.json().post.music).toBeNull();
+    expect(music.checkClip).toHaveBeenCalledTimes(1);
   });
 
   it('skips the text check for an empty caption and alerts admins for held posts', async () => {

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { loadModule } = require('../community/testUtils/loadModule.cjs');
+const musicUtils = loadModule(path.resolve(__dirname, './utils/music.js'));
 
 const media = loadModule(path.resolve(__dirname, './utils/storyMedia.js'));
 const drawing = loadModule(path.resolve(__dirname, './utils/drawing.js'));
@@ -89,7 +90,7 @@ test('S22f: sticker search finds sticker names and German emoji words', () => {
 
 test('S22g: new fonts and animations reach the API only when used', () => {
   const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
-  const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/drawing': drawing });
+  const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/music': musicUtils, '../utils/drawing': drawing });
   const moving = state.createTextOverlay('Leg day', { font: 'script', animation: 'typewriter' });
   const still = state.createTextOverlay('Ruhig', { font: 'neon' });
   assert.equal(state.createTextOverlay('x', { animation: 'explode' }).animation, 'none');
@@ -151,7 +152,7 @@ test('S22g: photo stickers stay in the editor, limited, and change the render ke
 
 test('S22g: photo stickers of video stories go to the API with their upload id, under every layer', () => {
   const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
-  const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/drawing': drawing });
+  const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/music': musicUtils, '../utils/drawing': drawing });
   const text = state.createTextOverlay('Hi');
   const photo = { ...state.createPhotoOverlay({ uri: 'file:///a.jpg', width: 1000, height: 800, base64: 'abc', mimeType: 'image/jpeg' }), shape: 'heart', x: 0.3 };
   assert.deepEqual(photo.source, { uri: 'file:///a.jpg', width: 1000, height: 800, type: 'image', mimeType: 'image/jpeg', fileName: null, base64: 'abc' });

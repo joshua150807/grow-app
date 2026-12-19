@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { clientMessageIdSchema, uuidSchema } from '../community/communitySchemas.js';
+import { MAX_MUSIC_CLIP_MS, MAX_MUSIC_TRACK_MS, MIN_MUSIC_CLIP_MS } from '../music/musicSchemas.js';
 import { checkStoryLink, MAX_LINK_URL } from './storyLinks.js';
 
 export const STORY_LIFETIME_HOURS = 24;
@@ -197,8 +198,27 @@ export const shapeOverlaySchema = z.object({
   ...common,
 }).strict();
 
+/**
+ * S17c: music. One clip of a library track per story; `style` "hidden" plays the music without a
+ * sticker. The server checks that the track is active and the clip fits into it.
+ */
+export const STORY_MUSIC_STYLES = ['card', 'pill', 'icon', 'hidden'] as const;
+export const musicOverlaySchema = z.object({
+  type: z.literal('music'),
+  track_id: uuidSchema,
+  start_ms: z.number().int().min(0).max(MAX_MUSIC_TRACK_MS),
+  duration_ms: z.number().int().min(MIN_MUSIC_CLIP_MS).max(MAX_MUSIC_CLIP_MS),
+  style: z.enum(STORY_MUSIC_STYLES).default('card'),
+  ...common,
+}).strict();
+export type MusicOverlay = z.infer<typeof musicOverlaySchema>;
+/** What a viewer gets for the music layer: title, artist and a signed link to the audio file. */
+export type MusicOverlayView = MusicOverlay & { title: string; artist: string; attribution: string | null; url: string };
+
 /** What a viewer gets for a photo sticker: a signed link instead of the upload id. */
 export type PhotoOverlayView = Omit<z.infer<typeof photoOverlaySchema>, 'upload_id'> & { url: string };
+/** Layers after the photo stickers were signed, before the music was resolved. */
+export type SignedPhotoLayers = Array<Exclude<StoryOverlay, PhotoOverlay> | PhotoOverlayView>;
 
 /**
  * S17b-2: freehand drawing over the whole story. Points are flat [x, y, x, y, …] pairs relative
@@ -235,6 +255,7 @@ export const overlaySchema = z.union([
   sliderOverlaySchema,
   photoOverlaySchema,
   shapeOverlaySchema,
+  musicOverlaySchema,
 ]);
 export type StoryOverlay = z.infer<typeof overlaySchema>;
 export type PollOverlay = z.infer<typeof pollOverlaySchema>;
@@ -251,7 +272,7 @@ export function checkStickerLimits(overlays: StoryOverlay[], ctx: z.RefinementCt
   if (count('question') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one question per story.', path: ['overlays'] });
   if (count('drawing') > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At most one drawing per story.', path: ['overlays'] });
   // S22b
-  for (const type of ['caption', 'countdown', 'link', 'location', 'quiz', 'slider'] as const) {
+  for (const type of ['caption', 'countdown', 'link', 'location', 'quiz', 'slider', 'music'] as const) {
     if (count(type) > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `At most one ${type} per story.`, path: ['overlays'] });
   }
   if (count('hashtag') > MAX_STORY_HASHTAGS) {
@@ -289,6 +310,11 @@ export const createStorySchema = z.object({
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'The story media cannot be a photo sticker.', path: ['overlays'] });
   }
 });
+
+/** S17c: the music layer of a story, if any. */
+export function storyMusic(overlays: StoryOverlay[] | null | undefined): MusicOverlay | null {
+  return (overlays ?? []).find((overlay): overlay is MusicOverlay => overlay.type === 'music') ?? null;
+}
 
 /** S22g: the upload ids of the photo stickers of a story, in layer order. */
 export function photoUploadIds(overlays: StoryOverlay[] | null | undefined): string[] {
@@ -343,7 +369,7 @@ export type Story = {
   author: StoryAuthor;
   media: StoryMedia;
   /** S22g: photo layers carry `url` instead of `upload_id`. */
-  overlays: Array<Exclude<StoryOverlay, PhotoOverlay> | PhotoOverlayView>;
+  overlays: Array<Exclude<StoryOverlay, PhotoOverlay | MusicOverlay> | PhotoOverlayView | MusicOverlayView>;
   /** Only the author ever sees anything but "published". */
   status: StoryStatus;
   created_at: string;

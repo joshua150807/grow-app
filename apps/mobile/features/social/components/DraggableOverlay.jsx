@@ -54,7 +54,7 @@ export default function DraggableOverlay({ overlay, width, height, onChange, onT
     <View style={[styles.anchor, layerAnchor(overlay, width, height)]} pointerEvents="box-none">
       <GestureDetector gesture={gesture}>
         <View style={[styles.hit, overBin && styles.overBin, { transform: [{ scale: overlay.scale * (overBin ? 0.55 : 1) }, { rotate: `${overlay.rotation}deg` }] }]}>
-          <OverlayContent overlay={overlay} boxWidth={width} still={still} />
+          <OverlayContent overlay={overlay} boxWidth={width} still={still} editing />
         </View>
       </GestureDetector>
     </View>

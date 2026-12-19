@@ -1,4 +1,5 @@
 import { normalizeDrawingStrokes } from '../utils/drawing';
+import { normalizePlayback } from '../utils/music';
 import { SocialResponseError } from './socialNormalizers';
 
 const STATUSES = new Set(['published', 'pending_review']);
@@ -112,6 +113,12 @@ export function normalizeOverlay(raw) {
     return { ...base, type: 'slider', question: typeof raw.question === 'string' ? raw.question : '', emoji: raw.emoji };
   }
   // S17b-2: drawings cover the whole story; position fields are not used.
+  // S17c: music (title, artist and a signed link from the API); without a playable link it is left out.
+  if (raw.type === 'music') {
+    const playback = normalizePlayback(raw);
+    if (!playback) return null;
+    return { ...base, type: 'music', ...playback, style: ['card', 'pill', 'icon', 'hidden'].includes(raw.style) ? raw.style : 'card' };
+  }
   if (raw.type === 'drawing') {
     const strokes = normalizeDrawingStrokes(raw.strokes);
     return strokes.length ? { type: 'drawing', strokes, x: 0, y: 0, scale: 1, rotation: 0 } : null;

@@ -2,10 +2,11 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { loadModule } = require('../community/testUtils/loadModule.cjs');
+const musicUtils = loadModule(path.resolve(__dirname, './utils/music.js'));
 
 const drawing = loadModule(path.resolve(__dirname, './utils/drawing.js'));
 const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
-const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/drawing': drawing });
+const stories = loadModule(path.resolve(__dirname, './services/storyNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/music': musicUtils, '../utils/drawing': drawing });
 const state = loadModule(path.resolve(__dirname, './utils/storyState.js'), { './drawing': drawing });
 
 const brush = { tool: 'neon', color: '#FF0000', width: 0.016 };
