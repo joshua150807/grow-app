@@ -111,6 +111,7 @@ const TEARDOWN_SQL = `
   drop table if exists public.social_video_reposts, public.social_profile_showcase_items cascade;
   drop table if exists public.follows, public.social_profile_settings cascade;
   drop table if exists public.post_comments, public.post_likes, public.post_media, public.posts cascade;
+  drop table if exists public.music_tracks cascade;
   drop table if exists public.moderation_checks, public.social_media_uploads cascade;
   drop table if exists public.community_challenge_participants, public.community_challenges cascade;
   drop table if exists public.community_suggestion_dismissals, public.social_saved_posts cascade;

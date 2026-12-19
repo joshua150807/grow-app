@@ -27,7 +27,7 @@ CREATE TABLE public.music_tracks (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   -- Attribution licences need the credit line.
-  CONSTRAINT music_tracks_attribution_check CHECK (license <> 'cc_by' OR attribution IS NOT NULL)
+  CONSTRAINT music_tracks_cc_by_attribution_check CHECK (license <> 'cc_by' OR attribution IS NOT NULL)
 );
 
 CREATE INDEX music_tracks_active_popular_idx ON public.music_tracks (is_active, use_count DESC, created_at DESC);
