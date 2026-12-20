@@ -90,7 +90,7 @@ export function createExerciseLibraryService(deps: ExerciseLibraryServiceDeps = 
       main_muscle: row.main_muscle,
       muscle_group: muscleGroupOf(row.main_muscle),
       equipment,
-      equipment_groups: equipmentGroupsOf(equipment),
+      equipment_groups: equipmentGroupsOf(equipment, row.load_type),
       goals: knownGoals(row.goals),
       difficulty: row.difficulty,
       image_url: await sign(thumbKeyFor(row.image_key) ?? row.image_key),
@@ -108,7 +108,7 @@ export function createExerciseLibraryService(deps: ExerciseLibraryServiceDeps = 
     for (const row of rows) {
       const group = muscleGroupOf(row.main_muscle);
       if (group) muscle.set(group, (muscle.get(group) ?? 0) + 1);
-      for (const key of equipmentGroupsOf(row.equipment ?? [])) equipment.set(key, (equipment.get(key) ?? 0) + 1);
+      for (const key of equipmentGroupsOf(row.equipment ?? [], row.load_type ?? null)) equipment.set(key, (equipment.get(key) ?? 0) + 1);
       for (const goal of knownGoals(row.goals)) goals.set(goal, (goals.get(goal) ?? 0) + 1);
     }
     const value = {

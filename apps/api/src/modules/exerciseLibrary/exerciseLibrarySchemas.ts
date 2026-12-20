@@ -33,8 +33,16 @@ const WEIGHTS_AND_MACHINES = [
 ];
 
 /**
+ * Load types that mean "you move an external weight". Exercises of the Grow plan templates such as
+ * "Schulterdrücken" have no fixed equipment (machine, dumbbells or barbell), so an empty equipment
+ * list alone does not make an exercise a bodyweight exercise.
+ */
+export const WEIGHTED_LOAD_TYPES = ['total_weight', 'per_hand', 'per_side'];
+
+/**
  * The six equipment groups of the design. An exercise can be in several groups (e.g. landmine press:
- * Langhantel and Sonstiges). `none` = the group is "no weights or machines needed".
+ * Langhantel and Sonstiges). `none` = the group is "no weights or machines needed" (and no weight
+ * is tracked, see WEIGHTED_LOAD_TYPES).
  */
 export const EQUIPMENT_GROUPS = {
   bodyweight: { label: 'Körpergewicht', any: null, none: WEIGHTS_AND_MACHINES },
@@ -120,10 +128,13 @@ export function muscleGroupOf(mainMuscle: string | null): MuscleGroup | null {
   return MUSCLE_GROUP_KEYS.find((key) => (MUSCLE_GROUPS[key].muscles as readonly string[]).includes(mainMuscle)) ?? null;
 }
 
-export function equipmentGroupsOf(equipment: string[]): EquipmentGroup[] {
+export function equipmentGroupsOf(equipment: string[], loadType: string | null = null): EquipmentGroup[] {
   return EQUIPMENT_GROUP_KEYS.filter((key) => {
     const group = EQUIPMENT_GROUPS[key];
-    if (group.none) return !equipment.some((item) => (group.none as readonly string[]).includes(item));
+    if (group.none) {
+      return !equipment.some((item) => (group.none as readonly string[]).includes(item))
+        && !(loadType !== null && WEIGHTED_LOAD_TYPES.includes(loadType));
+    }
     return equipment.some((item) => (group.any as readonly string[]).includes(item));
   });
 }

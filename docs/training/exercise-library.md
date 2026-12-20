@@ -32,9 +32,9 @@ Stand: Dezember 2026. Diese Doku gehört zu Migration `supabase/migrations/20270
 
 ## Katalog
 
-- Die 90 bestehenden System-Übungen bleiben, inklusive ihrer IDs, also bleiben Pläne und Verlauf gültig.
+- Die 110 bestehenden System-Übungen bleiben, inklusive ihrer IDs, also bleiben Pläne und Verlauf gültig: 90 aus dem Übungskatalog und 20 aus den Grow-Plänen (Migration `20260730120000_training_v2_grow_template_library.sql`).
 - 65 neue Übungen kommen dazu. Darunter sind Regeneration, Reha und Mobility, z. B. Bird Dog, Dead Bug, McGill Curl-up, Clamshell, Außenrotation, Exzentrisches Fersenabsenken, Bauchatmung und Beine an der Wand.
-- Alle 155 Übungen haben:
+- Alle 175 Übungen haben:
   - Ziele
   - Level (Einsteiger / Fortgeschritten / Erfahren)
   - Schritte und häufige Fehler
@@ -67,6 +67,8 @@ Cardio-Übungen ohne Hauptmuskel erscheinen in keiner Muskelgruppe, sind aber ü
 
 Eine Übung kann in mehreren Equipment-Gruppen sein, z. B. Klimmzug in Körpergewicht und Sonstiges.
 
+„Körpergewicht“ heißt außerdem: Beim Tracking wird kein Gewicht erfasst (Lasttyp nicht `total_weight`, `per_hand` oder `per_side`). Grund: Mehrere Grow-Plan-Übungen haben kein festes Gerät, z. B. „Schulterdrücken“ (Maschine, Kurz- oder Langhantel). Sie stehen deshalb in keiner Equipment-Gruppe, sind aber über Muskelgruppe, Ziel und Suche zu finden.
+
 ### Ziele: Regel für die automatische Zuordnung
 
 - **Muskelaufbau**: Kraftübungen mit Last oder Körpergewicht im Hypertrophie-Bereich.
@@ -98,8 +100,8 @@ Bitte die Liste unten gegenlesen. Änderungen gehen mit einer kleinen Folge-Migr
 
 | Was | Anzahl | Wohin |
 |---|---|---|
-| Bild pro Übung | 155 | R2 über das Script (siehe unten) |
-| Video pro Übung (optional) | bis 155 | R2 über das Script |
+| Bild pro Übung | 175 | R2 über das Script (siehe unten) |
+| Video pro Übung (optional) | bis 175 | R2 über das Script |
 | Kachelbilder Muskelgruppen | 7 | fest in die App (Code-Änderung, per EAS Update) |
 | Kachelbilder Equipment | 6 | fest in die App (Code-Änderung, per EAS Update) |
 
@@ -112,7 +114,7 @@ Den aktuellen Stand erzeugt jederzeit `npm --workspace @grow/api run exercise:me
 
 Prioritäten:
 - **1 (25 Übungen):** „Beliebte Übungen“ und die Grundübungen. Diese sieht jeder zuerst.
-- **2 (88):** restliche Kraftübungen.
+- **2 (108):** restliche Kraftübungen, darunter die 20 Übungen der Grow-Pläne.
 - **3 (42):** Cardio, Mobility, Dehnung.
 
 Fehlende Bilder zeigen automatisch den Platzhalter, die Bibliothek kann also schrittweise gefüllt werden.
@@ -209,6 +211,8 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 
 ## Ziel-Zuordnung zum Gegenlesen
 
+„neu“ = in dieser Runde ergänzt, „Grow-Plan“ = aus den Grow-Plänen (Inhalte in dieser Runde ergänzt).
+
 | Übung | Neu | Ziele | Level |
 |---|---|---|---|
 | 90/90-Hüftwechsel |  | Dehnung & Mobilität | Einsteiger |
@@ -222,6 +226,7 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Bankdrücken mit Kurzhanteln |  | Muskelaufbau | Einsteiger |
 | Bankdrücken mit Langhantel |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Bauchatmung | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
+| Bauchmaschine | Grow-Plan | Muskelaufbau | Einsteiger |
 | Beinbeuger liegend |  | Muskelaufbau | Einsteiger |
 | Beinbeuger sitzend |  | Muskelaufbau | Einsteiger |
 | Beine an der Wand | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
@@ -239,6 +244,7 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Brustpresse |  | Muskelaufbau | Einsteiger |
 | Bulgarian Split Squat mit Kurzhanteln |  | Muskelaufbau | Fortgeschritten |
 | Burpee | neu | Kraft | Fortgeschritten |
+| Butterfly | Grow-Plan | Muskelaufbau | Einsteiger |
 | Butterfly an der Maschine |  | Muskelaufbau | Einsteiger |
 | Cable Crossover | neu | Muskelaufbau | Einsteiger |
 | Cable Crunch |  | Muskelaufbau | Einsteiger |
@@ -250,6 +256,7 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Dead Bug | neu | Muskelaufbau, Rehabilitation | Einsteiger |
 | Dehnung der hinteren Oberschenkel |  | Dehnung & Mobilität | Einsteiger |
 | Dehnung der vorderen Oberschenkel |  | Dehnung & Mobilität | Einsteiger |
+| Dips | Grow-Plan | Muskelaufbau, Kraft | Fortgeschritten |
 | Dips am Barren |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Dips an der Bank | neu | Muskelaufbau | Einsteiger |
 | Einarmiges Landmine Press |  | Muskelaufbau | Fortgeschritten |
@@ -272,10 +279,12 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Goblet Squat |  | Muskelaufbau | Einsteiger |
 | Good Mornings mit Langhantel |  | Muskelaufbau, Kraft | Erfahren |
 | Hackenschmidt-Kniebeuge |  | Muskelaufbau | Einsteiger |
+| Hammer Curls | Grow-Plan | Muskelaufbau | Einsteiger |
 | Hammercurls am Kabelzug | neu | Muskelaufbau | Einsteiger |
 | Hammercurls mit Kurzhanteln |  | Muskelaufbau | Einsteiger |
 | Hampelmann | neu | – (Cardio) | Einsteiger |
 | Handgelenk-Mobilisation | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
+| Hip Thrust | Grow-Plan | Muskelaufbau, Kraft | Fortgeschritten |
 | Hip Thrust an der Multipresse |  | Muskelaufbau | Einsteiger |
 | Hip Thrust mit Langhantel |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Hollow Hold | neu | Muskelaufbau | Fortgeschritten |
@@ -284,6 +293,8 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Hüftbeuger-Dehnung |  | Dehnung & Mobilität, Rehabilitation | Einsteiger |
 | Hüftkreisen | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
 | Inverted Row |  | Muskelaufbau | Einsteiger |
+| Kabel Curls | Grow-Plan | Muskelaufbau | Einsteiger |
+| Kabel Flys | Grow-Plan | Muskelaufbau | Einsteiger |
 | Katze-Kuh-Mobilisation |  | Dehnung & Mobilität, Rehabilitation | Einsteiger |
 | Kettlebell Swing |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Kickbacks am Kabelzug | neu | Muskelaufbau | Einsteiger |
@@ -300,6 +311,7 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Landmine Row |  | Muskelaufbau | Fortgeschritten |
 | Latissimus-Dehnung |  | Dehnung & Mobilität | Einsteiger |
 | Latzug |  | Muskelaufbau | Einsteiger |
+| Latzug eng | Grow-Plan | Muskelaufbau | Einsteiger |
 | Latzug mit engem Griff | neu | Muskelaufbau | Einsteiger |
 | Laufen auf dem Laufband |  | – (Cardio) | Einsteiger |
 | Liegende Drehdehnung | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
@@ -307,33 +319,42 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Liegestütz erhöht | neu | Muskelaufbau, Rehabilitation | Einsteiger |
 | Liegestütz mit erhöhten Füßen | neu | Muskelaufbau | Fortgeschritten |
 | McGill Curl-up | neu | Rehabilitation | Einsteiger |
+| Mittelbreites Rudern | Grow-Plan | Muskelaufbau | Fortgeschritten |
 | Mountain Climber | neu | Muskelaufbau | Einsteiger |
 | Nackendehnung | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
 | Nackenmobilisation | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
+| Overhead Trizeps Extension | Grow-Plan | Muskelaufbau | Einsteiger |
 | Pallof Press | neu | Muskelaufbau, Rehabilitation | Einsteiger |
 | Pike Push-up | neu | Muskelaufbau | Fortgeschritten |
+| Preacher Curl Maschine | Grow-Plan | Muskelaufbau | Einsteiger |
 | Pull-through am Kabelzug | neu | Muskelaufbau | Einsteiger |
 | Reverse Butterfly |  | Muskelaufbau, Rehabilitation | Einsteiger |
 | Reverse Crunch | neu | Muskelaufbau | Einsteiger |
 | Rotation der Brustwirbelsäule |  | Dehnung & Mobilität, Rehabilitation | Einsteiger |
 | Ruderergometer |  | – (Cardio) | Einsteiger |
+| Rudermaschine mittlerer Griff | Grow-Plan | Muskelaufbau | Einsteiger |
 | Rudern am Kabelzug sitzend |  | Muskelaufbau | Einsteiger |
 | Rumänisches Kreuzheben mit Kurzhanteln |  | Muskelaufbau | Einsteiger |
 | Rumänisches Kreuzheben mit Langhantel |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Russian Twist | neu | Muskelaufbau | Fortgeschritten |
 | Rückenstrecken |  | Muskelaufbau | Einsteiger |
+| Rückenstrecker Maschine | Grow-Plan | Muskelaufbau, Rehabilitation | Einsteiger |
+| Schrägbankdrücken | Grow-Plan | Muskelaufbau, Kraft | Fortgeschritten |
 | Schrägbankdrücken mit Kurzhanteln |  | Muskelaufbau | Einsteiger |
 | Schrägbankdrücken mit Langhantel |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Schulterblatt-Liegestütz | neu | Rehabilitation | Einsteiger |
 | Schulterdehnung vor dem Körper | neu | Dehnung & Mobilität | Einsteiger |
+| Schulterdrücken | Grow-Plan | Muskelaufbau, Kraft | Fortgeschritten |
 | Schulterdrücken mit Kurzhanteln |  | Muskelaufbau | Einsteiger |
 | Schulterdrücken mit Langhantel |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Schulterheben mit Kurzhanteln | neu | Muskelaufbau | Einsteiger |
 | Schulterheben mit Langhantel | neu | Muskelaufbau, Kraft | Einsteiger |
 | Schulterpresse |  | Muskelaufbau | Einsteiger |
 | Scottcurls mit SZ-Stange | neu | Muskelaufbau | Einsteiger |
+| Seitheben | Grow-Plan | Muskelaufbau | Einsteiger |
 | Seitheben mit Kurzhanteln |  | Muskelaufbau | Einsteiger |
 | Seitstütz |  | Muskelaufbau, Rehabilitation | Einsteiger |
+| Shrugs | Grow-Plan | Muskelaufbau | Einsteiger |
 | Skull Crusher mit SZ-Stange |  | Muskelaufbau | Fortgeschritten |
 | Spazierengehen | neu | Rehabilitation | Einsteiger |
 | Sprunggelenk-Mobilisation |  | Dehnung & Mobilität, Rehabilitation | Einsteiger |
@@ -343,10 +364,12 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Sumo-Kniebeuge mit Kurzhantel | neu | Muskelaufbau | Einsteiger |
 | Sumo-Kreuzheben |  | Muskelaufbau, Kraft | Erfahren |
 | Superman | neu | Muskelaufbau, Rehabilitation | Einsteiger |
+| T-Bar Rows | Grow-Plan | Muskelaufbau, Kraft | Fortgeschritten |
 | Taube | neu | Dehnung & Mobilität | Fortgeschritten |
 | Thread the Needle | neu | Dehnung & Mobilität, Rehabilitation | Einsteiger |
 | Tiefe Kniebeugen-Mobilisation |  | Dehnung & Mobilität | Einsteiger |
 | Treppensteiger |  | – (Cardio) | Fortgeschritten |
+| Trizeps Pushdowns | Grow-Plan | Muskelaufbau | Einsteiger |
 | Trizepsdehnung | neu | Dehnung & Mobilität | Einsteiger |
 | Trizepsdrücken am Kabelzug |  | Muskelaufbau | Einsteiger |
 | Trizepsstrecken über Kopf am Kabelzug |  | Muskelaufbau | Einsteiger |
@@ -357,6 +380,7 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
 | Vorgebeugtes Rudern mit Langhantel |  | Muskelaufbau, Kraft | Fortgeschritten |
 | Vorgebeugtes Seitheben mit Kurzhanteln |  | Muskelaufbau | Einsteiger |
 | Wadendehnung |  | Dehnung & Mobilität | Einsteiger |
+| Wadenheben | Grow-Plan | Muskelaufbau | Einsteiger |
 | Wadenheben sitzend an der Maschine |  | Muskelaufbau | Einsteiger |
 | Wadenheben stehend an der Maschine |  | Muskelaufbau | Einsteiger |
 | Wall Slides für die Schulter |  | Dehnung & Mobilität, Rehabilitation | Einsteiger |

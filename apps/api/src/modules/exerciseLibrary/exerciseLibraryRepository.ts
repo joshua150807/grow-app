@@ -4,6 +4,7 @@ import {
   EQUIPMENT_GROUPS,
   LIBRARY_PAGE_SIZE,
   MUSCLE_GROUPS,
+  WEIGHTED_LOAD_TYPES,
   POPULAR_DAYS,
   type EquipmentGroup,
   type LibraryListQuery,
@@ -48,7 +49,9 @@ export function escapeLike(value: string): string {
 
 export function equipmentGroupSql(group: EquipmentGroup, bind: (value: unknown) => string): string {
   const definition = EQUIPMENT_GROUPS[group];
-  if (definition.none) return `not (e.equipment && ${bind([...definition.none])}::text[])`;
+  if (definition.none) {
+    return `not (e.equipment && ${bind([...definition.none])}::text[]) and e.load_type <> all(${bind(WEIGHTED_LOAD_TYPES)}::text[])`;
+  }
   return `e.equipment && ${bind([...definition.any!])}::text[]`;
 }
 
@@ -129,9 +132,9 @@ export function createExerciseLibraryRepository(db: Queryable = getPgPool()) {
     },
 
     /** Counts per main muscle, equipment set and goal for the group tiles. */
-    async catalogFacts(): Promise<Array<{ main_muscle: string | null; equipment: string[]; goals: string[] }>> {
-      const result = await db.query(`select e.main_muscle, e.equipment, e.goals from public.training_exercises_v2 e where ${VISIBLE}`);
-      return result.rows as Array<{ main_muscle: string | null; equipment: string[]; goals: string[] }>;
+    async catalogFacts(): Promise<Array<{ main_muscle: string | null; equipment: string[]; goals: string[]; load_type: string }>> {
+      const result = await db.query(`select e.main_muscle, e.equipment, e.goals, e.load_type from public.training_exercises_v2 e where ${VISIBLE}`);
+      return result.rows as Array<{ main_muscle: string | null; equipment: string[]; goals: string[]; load_type: string }>;
     },
 
     async favoriteCount(userId: string): Promise<number> {

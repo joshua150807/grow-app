@@ -3,8 +3,9 @@
 -- 1. training_exercises_v2 gets `goals` (Muskelaufbau, Kraft, Dehnung & Mobilität, Rehabilitation)
 --    and slots for a picture and a technique video in R2 (`image_key`, `video_key`, keys under
 --    `exercises/`, signed by the API; the files come later).
--- 2. The 90 system exercises get goals, difficulty and technique texts (steps, common mistakes,
---    safety note). `version` stays unchanged: names, muscles and load types do not change, so
+-- 2. The 110 existing system exercises (90 from the A2 catalog, 20 from the Grow plan templates)
+--    get goals, difficulty and technique texts (steps, common mistakes, safety note); the update
+--    skips exercises that do not exist. `version` stays unchanged: names, muscles and load types do not change, so
 --    plans, sessions and their snapshots are unaffected.
 -- 3. 65 new system exercises (regeneration, mobility, rehab and missing variants). Same UUIDv5
 --    namespace as A2 (c4283e2a-b750-48c6-a890-71cede7c2d0b, name = system_key). Only muscles and
@@ -555,6 +556,108 @@ Zu starkes Ziehen.','Bei Knieschmerzen den Fuß weiter vom Knie entfernt ablegen
 Knie sanft nach unten sinken lassen.
 30 Sekunden halten.','Mit den Händen auf die Knie drücken.
 Runder Rücken.','Die Dehnung soll sanft bleiben.'),
+  ('close_grip_lat_pulldown','{muscle_building}','beginner','Engen Griff (V-Griff oder enger Untergriff) greifen, Oberschenkel unter die Polster klemmen.
+Brust leicht anheben, Schultern nach unten ziehen.
+Griff zur oberen Brust ziehen, Ellbogen eng am Körper nach unten führen.
+Kontrolliert nach oben lassen, bis die Arme fast gestreckt sind.','Mit dem Oberkörper weit nach hinten lehnen und Schwung holen.
+Schultern ziehen zu den Ohren hoch.','Gewicht so wählen, dass du ohne Schwung bis zur Brust ziehen kannst.'),
+  ('shoulder_press','{muscle_building,strength}','intermediate','Aufrecht sitzen oder stehen, Gewicht (Kurzhanteln, Stange oder Maschine) auf Schulterhöhe.
+Bauch und Gesäß anspannen, Rippen unten halten.
+Gewicht senkrecht über den Kopf drücken, bis die Arme fast gestreckt sind.
+Kontrolliert zurück auf Schulterhöhe senken.','Starkes Hohlkreuz beim Drücken.
+Ellbogen zeigen weit nach hinten statt leicht nach vorne.
+Gewicht wird mit Schwung aus den Beinen gedrückt.','Bei Schulterbeschwerden mit leichtem Gewicht und neutralem Griff (Handflächen zueinander) beginnen.'),
+  ('preacher_curl_machine','{muscle_building}','beginner','Sitz so einstellen, dass die Oberarme flach auf dem Polster liegen.
+Griffe im Untergriff fassen.
+Gewicht nach oben curlen, Oberarme bleiben auf dem Polster.
+Langsam absenken, ohne die Ellbogen ganz zu überstrecken.','Unten ganz durchstrecken und das Gewicht fallen lassen.
+Schultern heben sich vom Polster.','Den unteren Teil der Bewegung langsam machen; dort ist die Sehne am stärksten belastet.'),
+  ('triceps_pushdown','{muscle_building}','beginner','Vor den Kabelzug stellen, Stange oder Seil oben greifen.
+Ellbogen seitlich am Körper fixieren.
+Griff nach unten drücken, bis die Arme gestreckt sind.
+Langsam zurück, bis die Unterarme etwa waagerecht sind.','Ellbogen wandern nach vorne.
+Oberkörper drückt mit.','Ellbogen nicht ruckartig durchstrecken.'),
+  ('calf_raise','{muscle_building}','beginner','Fußballen auf die Kante oder Plattform stellen, Fersen frei.
+Fersen langsam unter die Kante absenken, bis die Waden gedehnt sind.
+So hoch wie möglich auf die Zehenspitzen drücken.
+Oben kurz halten, dann kontrolliert absenken.','Kurze, wippende Wiederholungen.
+Knie beugen und mit den Beinen mitdrücken.','Bei Achillessehnen-Beschwerden langsam und ohne Zusatzgewicht beginnen.'),
+  ('ab_crunch_machine','{muscle_building}','beginner','Sitz einstellen, Griffe oder Polster an der Brust bzw. über den Schultern.
+Bauch anspannen und den Oberkörper nach vorne unten einrollen.
+Kurz halten und die Bauchmuskeln fest anspannen.
+Langsam zurückrollen, ohne das Gewicht abzulegen.','Mit den Armen ziehen statt mit dem Bauch.
+Gewicht fällt zurück.','Lieber leichter und langsam; bei Rückenschmerzen abbrechen.'),
+  ('incline_bench_press','{muscle_building,strength}','intermediate','Bank auf etwa 30 Grad stellen, Schulterblätter zusammen und nach unten.
+Gewicht (Stange, Kurzhanteln oder Multipresse) über der oberen Brust halten.
+Kontrolliert zur oberen Brust absenken, Ellbogen etwa 45 Grad vom Körper.
+Nach oben drücken, ohne die Schultern nach vorne zu schieben.','Bank zu steil, dadurch arbeitet vor allem die Schulter.
+Po hebt von der Bank ab.','Mit Langhantel Sicherheitsablagen nutzen oder einen Spotter mitnehmen.'),
+  ('t_bar_row','{muscle_building,strength}','intermediate','Über die Stange stellen, Hüfte nach hinten, Rücken gerade, Oberkörper etwa 45 Grad nach vorne.
+Griff fassen, Bauch anspannen.
+Gewicht zur unteren Brust ziehen, Schulterblätter zusammenführen.
+Kontrolliert absenken, Rücken bleibt gerade.','Rücken rundet sich.
+Oberkörper richtet sich mit jeder Wiederholung weiter auf.','Bei Problemen im unteren Rücken eine Variante mit Brustauflage wählen.'),
+  ('lateral_raise','{muscle_building}','beginner','Aufrecht stehen, Gewicht (Kurzhanteln, Kabel oder Maschine) seitlich am Körper.
+Ellbogen leicht gebeugt, Arme seitlich bis auf Schulterhöhe heben.
+Kurz halten, Daumen leicht nach vorne unten.
+Langsam absenken.','Schwung aus dem Oberkörper.
+Schultern ziehen zu den Ohren.
+Arme über Schulterhöhe heben.','Leichtes Gewicht reicht; die seitliche Schulter ist ein kleiner Muskel.'),
+  ('hammer_curl','{muscle_building}','beginner','Aufrecht stehen, Kurzhanteln mit den Handflächen zueinander halten.
+Ellbogen am Körper lassen und die Hanteln nach oben curlen.
+Oben kurz halten.
+Langsam absenken.','Oberkörper schwingt mit.
+Ellbogen wandern nach vorne.','Schont das Handgelenk eher als klassische Curls.'),
+  ('overhead_triceps_extension','{muscle_building}','beginner','Gewicht (Kurzhantel, Kabel oder Stange) über den Kopf halten, Oberarme neben den Ohren.
+Bauch anspannen, kein Hohlkreuz.
+Gewicht hinter den Kopf absenken, Oberarme bleiben ruhig.
+Arme wieder strecken.','Ellbogen gehen weit auseinander.
+Hohlkreuz beim Strecken.','Bei Schulter- oder Ellbogenbeschwerden die Bewegung verkürzen oder Pushdowns wählen.'),
+  ('back_extension_machine','{muscle_building,rehab}','beginner','Sitz und Polster einstellen, Rückenpolster auf Höhe der Schulterblätter.
+Bauch leicht anspannen, Kopf in Verlängerung der Wirbelsäule.
+Oberkörper kontrolliert nach hinten strecken bis in die aufrechte Position.
+Langsam nach vorne zurück.','Weit ins Hohlkreuz überstrecken.
+Schwung holen.','Langsam und ohne Schmerz; leichtes Gewicht stärkt den unteren Rücken.'),
+  ('shrug','{muscle_building}','beginner','Aufrecht stehen, Gewicht (Kurzhanteln, Stange oder Maschine) mit gestreckten Armen halten.
+Schultern gerade nach oben Richtung Ohren ziehen.
+Oben kurz halten.
+Langsam absenken.','Schultern kreisen.
+Arme beugen und mitziehen.','Kopf ruhig halten; kein Ruck im Nacken.'),
+  ('butterfly_fly','{muscle_building}','beginner','Sitz so einstellen, dass die Griffe auf Brusthöhe sind.
+Arme leicht gebeugt, Brust raus, Schultern hinten.
+Griffe vor der Brust zusammenführen.
+Langsam öffnen, bis die Brust gedehnt ist.','Zu weit öffnen, Schultern rollen nach vorne.
+Gewicht schlägt zurück.','Nur so weit öffnen, wie die Schulter es angenehm zulässt.'),
+  ('mid_grip_row_machine','{muscle_building}','beginner','Brust an das Polster, Griffe mittelbreit fassen.
+Schultern nach unten, Brust bleibt am Polster.
+Griffe zum Körper ziehen, Schulterblätter zusammen.
+Kontrolliert nach vorne lassen.','Brust löst sich vom Polster.
+Schultern ziehen nach oben.','Gute Ruder-Variante, wenn der untere Rücken geschont werden soll.'),
+  ('medium_grip_row','{muscle_building}','intermediate','Mittelbreiten Griff fassen (Kabel, Stange oder Maschine), Rücken gerade.
+Bauch anspannen, Schultern nach unten.
+Zum Bauch ziehen, Ellbogen nah am Körper, Schulterblätter zusammen.
+Langsam zurück, bis die Arme fast gestreckt sind.','Oberkörper schwingt vor und zurück.
+Rücken rundet sich.','Gewicht so wählen, dass der Oberkörper ruhig bleibt.'),
+  ('cable_fly','{muscle_building}','beginner','Zwischen die Kabelzüge stellen, Griffe auf Schulterhöhe, kleiner Schritt nach vorne.
+Arme leicht gebeugt öffnen, Brust raus.
+Griffe im Bogen vor der Brust zusammenführen.
+Langsam öffnen.','Arme werden gebeugt wie beim Drücken.
+Oberkörper beugt sich weit vor.','Nur so weit öffnen, wie die Schulter es angenehm zulässt.'),
+  ('cable_curl','{muscle_building}','beginner','Vor den Kabelzug stellen, Stange oder Griffe unten im Untergriff.
+Ellbogen am Körper fixieren.
+Nach oben curlen, bis die Bizepse voll angespannt sind.
+Langsam absenken.','Ellbogen wandern nach vorne.
+Oberkörper lehnt nach hinten.','Gleichmäßige Spannung über die ganze Bewegung; gut für Einsteiger.'),
+  ('dip','{muscle_building,strength}','intermediate','An den Barren stützen, Arme gestreckt, Schultern nach unten.
+Oberkörper leicht nach vorne, Ellbogen nach hinten beugen.
+Absenken, bis die Oberarme etwa waagerecht sind.
+Wieder hochdrücken.','Zu tief absenken, Schultern rollen nach vorne.
+Schultern ziehen zu den Ohren.','Bei Schulterbeschwerden nur bis zur schmerzfreien Tiefe; mit Unterstützung (Band, Maschine) beginnen.'),
+  ('hip_thrust','{muscle_building,strength}','intermediate','Oberen Rücken an die Bankkante lehnen, Gewicht (Stange, Kurzhantel oder Maschine) auf der Hüfte.
+Füße hüftbreit, Knie etwa 90 Grad, wenn die Hüfte oben ist.
+Hüfte nach oben drücken, bis Oberkörper und Oberschenkel eine Linie bilden; Gesäß fest anspannen.
+Kontrolliert absenken.','Hohlkreuz oben statt Hüftstreckung.
+Füße zu weit vorne, dadurch arbeiten die Beinbeuger.','Mit Langhantel ein Polster um die Stange nutzen.'),
   ('incline_push_up','{muscle_building,rehab}','beginner','Hände auf eine Bank oder Erhöhung, etwas breiter als schulterbreit.
 Körper gerade, Bauch fest.
 Brust zur Kante absenken.

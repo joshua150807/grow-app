@@ -37,6 +37,8 @@ const prerequisites = [
   '20260726210000_training_v2_activation_start_date.sql',
   '20260728210635_training_v2_template_provenance.sql',
   '20260729060000_training_v2_private_exercise_name_uniqueness.sql',
+  // Adds the 20 exercises of the Grow plans (110 system exercises before the library).
+  '20260730120000_training_v2_grow_template_library.sql',
   '20260731090000_training_v2_session_core.sql',
 ];
 const LIBRARY = '../../../supabase/migrations/20270112120000_training_v2_exercise_library.sql';
@@ -113,14 +115,14 @@ describe('training V2 exercise library PostgreSQL integration', () => {
     }
   });
 
-  it('adds 65 exercises and gives every system exercise content, a level and valid goals', async () => {
+  it('adds 65 exercises and gives all 175 system exercises (incl. the Grow plan ones) content, a level and valid goals', async () => {
     const { rows } = await pool.query(`
       select count(*)::int as total,
              count(*) filter (where cardinality(goals) > 0)::int as with_goals,
              count(*) filter (where coalesce(execution_instructions, '') <> '' and coalesce(common_mistakes, '') <> '')::int as with_text,
              count(*) filter (where difficulty in ('beginner', 'intermediate', 'advanced'))::int as with_level
         from public.training_exercises_v2 where scope = 'system' and status = 'active'`);
-    expect(rows[0]).toEqual({ total: 155, with_goals: 151, with_text: 155, with_level: 155 });
+    expect(rows[0]).toEqual({ total: 175, with_goals: 171, with_text: 175, with_level: 175 });
     const goals = await pool.query(`select distinct unnest(goals) as goal from public.training_exercises_v2 order by 1`);
     expect(goals.rows.map((row) => row.goal)).toEqual(['mobility', 'muscle_building', 'rehab', 'strength']);
   });
@@ -157,6 +159,18 @@ describe('training V2 exercise library PostgreSQL integration', () => {
     expect(detail.json().exercise.steps.length).toBeGreaterThan(1);
   });
 
+  it('does not list Grow plan exercises without fixed equipment as bodyweight exercises', async () => {
+    const ids = await pool.query(`select id::text from public.training_exercises_v2 where system_key in ('shoulder_press', 'hip_thrust', 'push_up', 'dip')`);
+    const response = await server.inject({ method: 'GET', url: `/v1/training/library/exercises?ids=${ids.rows.map((row) => row.id).join(',')}`, headers: headersA });
+    const groups = Object.fromEntries(response.json().exercises.map((card: { name: string; equipment_groups: string[] }) => [card.name, card.equipment_groups]));
+    expect(groups['Schulterdrücken']).toEqual([]);
+    expect(groups['Hip Thrust']).toEqual([]);
+    expect(groups['Liegestütz']).toContain('bodyweight');
+    expect(groups['Dips']).toEqual(['bodyweight', 'other']);
+    const bodyweight = await server.inject({ method: 'GET', url: '/v1/training/library/exercises?equipment_group=bodyweight&q=Schulterdrücken', headers: headersA });
+    expect(bodyweight.json().exercises.map((card: { name: string }) => card.name)).not.toContain('Schulterdrücken');
+  });
+
   it('stores favorites per user and refuses private exercises', async () => {
     const { rows } = await pool.query(`select id::text from public.training_exercises_v2 where system_key = 'bird_dog'`);
     const birdDog = rows[0].id;
@@ -171,7 +185,7 @@ describe('training V2 exercise library PostgreSQL integration', () => {
     expect((await pool.query('select count(*)::int as n from public.training_exercise_favorites_v2')).rows[0].n).toBe(0);
   });
 
-  it('keeps the existing exercise API contract valid for all 155 exercises', async () => {
+  it('keeps the existing exercise API contract valid for all 175 exercises', async () => {
     let total = 0;
     for (let page = 0; page < 5; page += 1) {
       const response = await server.inject({ method: 'GET', url: `/v1/training/exercises?scope=system&limit=100&page=${page}`, headers: headersA });
@@ -179,17 +193,17 @@ describe('training V2 exercise library PostgreSQL integration', () => {
       total += response.json().exercises.length;
       if (!response.json().pagination.hasMore) break;
     }
-    expect(total).toBe(155);
+    expect(total).toBe(175);
   });
 
-  it('rolls back to the 90 original exercises and re-activates the new ones when applied again', async () => {
+  it('rolls back to the 110 earlier exercises and re-activates the new ones when applied again', async () => {
     await pool.query(await sqlFile(ROLLBACK));
     const afterRollback = await pool.query(`select count(*)::int as n from public.training_exercises_v2 where scope = 'system' and status = 'active'`);
-    expect(afterRollback.rows[0].n).toBe(90);
+    expect(afterRollback.rows[0].n).toBe(110);
     const column = await pool.query(`select 1 from information_schema.columns where table_name = 'training_exercises_v2' and column_name = 'goals'`);
     expect(column.rowCount).toBe(0);
     await pool.query(await sqlFile(LIBRARY));
     const again = await pool.query(`select count(*)::int as n from public.training_exercises_v2 where scope = 'system' and status = 'active'`);
-    expect(again.rows[0].n).toBe(155);
+    expect(again.rows[0].n).toBe(175);
   });
 });

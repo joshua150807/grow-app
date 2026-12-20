@@ -74,10 +74,11 @@ function repository(overrides: Partial<ExerciseLibraryRepository> = {}): Exercis
     popular: vi.fn(async () => [row()]),
     bySystemKeys: vi.fn(async () => [row(), row({ id: EX2, system_key: 'pull_up', name: 'Klimmzug', main_muscle: 'lats' })]),
     catalogFacts: vi.fn(async () => [
-      { main_muscle: 'chest', equipment: ['barbell', 'bench'], goals: ['muscle_building', 'strength'] },
-      { main_muscle: 'lats', equipment: ['pull_up_bar'], goals: ['muscle_building'] },
-      { main_muscle: 'glutes', equipment: ['mat'], goals: ['rehab', 'mobility'] },
-      { main_muscle: null, equipment: ['treadmill'], goals: [] },
+      { main_muscle: 'chest', equipment: ['barbell', 'bench'], goals: ['muscle_building', 'strength'], load_type: 'total_weight' },
+      { main_muscle: 'lats', equipment: ['pull_up_bar'], goals: ['muscle_building'], load_type: 'added_weight_only' },
+      { main_muscle: 'glutes', equipment: ['mat'], goals: ['rehab', 'mobility'], load_type: 'bodyweight_only' },
+      { main_muscle: null, equipment: ['treadmill'], goals: [], load_type: 'no_weight_tracking' },
+      { main_muscle: 'front_delts', equipment: [], goals: ['muscle_building'], load_type: 'total_weight' },
     ]),
     favoriteCount: vi.fn(async () => 3),
     addFavorite: vi.fn(async (_user: string, id: string) => id === EX),
@@ -120,6 +121,10 @@ describe('exercise library groups', () => {
     expect(equipmentGroupsOf(['barbell', 'landmine'])).toEqual(['barbell', 'other']);
     expect(equipmentGroupsOf(['treadmill'])).toEqual(['machines']);
     expect(equipmentGroupsOf(['cable'])).toEqual(['cable']);
+    // Grow plan exercises without fixed equipment ("Schulterdrücken") are not bodyweight exercises.
+    expect(equipmentGroupsOf([], 'total_weight')).toEqual([]);
+    expect(equipmentGroupsOf([], 'bodyweight_only')).toEqual(['bodyweight']);
+    expect(equipmentGroupsOf(['dip_bars'], 'added_weight_only')).toEqual(['bodyweight', 'other']);
     expect(EQUIPMENT_GROUP_KEYS).toHaveLength(6);
   });
 
@@ -303,6 +308,8 @@ describe('exercise library repository SQL', () => {
     expect(values).toContain('%50\\%%');
     expect(values).toContainEqual(['biceps', 'triceps', 'forearms']);
     expect(sql).toContain('not (e.equipment &&');
+    expect(sql).toContain('e.load_type <> all(');
+    expect(values).toContainEqual(['total_weight', 'per_hand', 'per_side']);
     expect(sql).toContain('f.user_id = $1');
     expect(values[0]).toBe(me.id);
   });

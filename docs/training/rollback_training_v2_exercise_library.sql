@@ -2,7 +2,7 @@
 --
 -- New system exercises may already be used in plans or sessions (foreign keys), so they are not
 -- deleted but set to 'unpublished' (hidden everywhere, history stays readable). The technique
--- texts and difficulty of the 90 original exercises stay; they are harmless for older apps.
+-- texts and difficulty of the 110 earlier exercises stay; they are harmless for older apps.
 begin;
 
 drop table if exists public.training_exercise_favorites_v2;
