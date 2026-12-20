@@ -46,6 +46,13 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().min(1).optional().or(z.literal('')),
   GROW_POINTS_AI_MODEL: z.string().min(1).default('claude-haiku-5-5'),
   GROW_POINTS_AI_DAILY_LIMIT: z.coerce.number().int().min(0).max(1_000_000).default(500),
+  // Ernährungs-Tool: KI-Fotoerkennung. Aus, bis Flag und ANTHROPIC_API_KEY gesetzt sind.
+  NUTRITION_PHOTO_AI_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  NUTRITION_PHOTO_AI_MODEL: z.string().min(1).default('claude-opus-5-5'),
+  // Fotos pro Nutzer und Tag.
+  NUTRITION_PHOTO_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(15),
+  // Open Food Facts bittet um einen eindeutigen User-Agent (App-Name + Kontakt).
+  NUTRITION_OFF_USER_AGENT: z.string().trim().min(3).max(200).default('GrowApp/1.0 (nutrition tool)'),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

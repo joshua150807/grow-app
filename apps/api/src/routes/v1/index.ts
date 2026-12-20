@@ -73,6 +73,8 @@ import type { GrowPointsService } from '../../modules/growPoints/growPointsServi
 import type { LeitfragenService } from '../../modules/leitfragen/leitfragenService.js';
 import type { LeitfragenLetterService } from '../../modules/leitfragen/leitfragenLetterService.js';
 import { runRoutes } from './runs.js';
+import { nutritionRoutes } from './nutrition.js';
+import type { NutritionService } from '../../modules/nutrition/nutritionService.js';
 
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
@@ -116,6 +118,7 @@ export type V1RoutesOptions = {
   leitfragenService?: LeitfragenService;
   leitfragenLetterService?: LeitfragenLetterService;
   runService?: RunService;
+  nutritionService?: NutritionService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -228,6 +231,9 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   await app.register(leitfragenRoutes, {
     leitfragenService: options.leitfragenService,
     leitfragenLetterService: options.leitfragenLetterService,
+  });
+  await app.register(nutritionRoutes, {
+    nutritionService: options.nutritionService,
   });
   await app.register(runRoutes, {
     runService: options.runService,

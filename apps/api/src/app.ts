@@ -59,6 +59,7 @@ import type { GrowPointsService } from './modules/growPoints/growPointsService.j
 import type { LeitfragenService } from './modules/leitfragen/leitfragenService.js';
 import type { LeitfragenLetterService } from './modules/leitfragen/leitfragenLetterService.js';
 import type { RunService } from './modules/runs/runService.js';
+import type { NutritionService } from './modules/nutrition/nutritionService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -115,6 +116,7 @@ export type BuildAppOptions = {
   leitfragenService?: LeitfragenService;
   leitfragenLetterService?: LeitfragenLetterService;
   runService?: RunService;
+  nutritionService?: NutritionService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -189,6 +191,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     leitfragenService: options.leitfragenService,
     leitfragenLetterService: options.leitfragenLetterService,
     runService: options.runService,
+    nutritionService: options.nutritionService,
   });
 
   return app;
