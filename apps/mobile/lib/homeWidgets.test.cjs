@@ -361,9 +361,12 @@ const widgetGlobals = {
     .map((name) => [name, modifier(name)])),
 };
 
-function render(variable, props, family) {
+// The widget environment as iOS 17+ passes it: with content margins.
+const IOS17_MARGINS = { top: 16, bottom: 16, leading: 16, trailing: 16 };
+
+function render(variable, props, family, environment = {}) {
   const layout = vm.runInNewContext(`(${compileLayouts()[variable]})`, { ...widgetGlobals, Date });
-  return layout(JSON.parse(JSON.stringify(props)), { widgetFamily: family, colorScheme: 'dark' });
+  return layout(JSON.parse(JSON.stringify(props)), { widgetFamily: family, colorScheme: 'dark', ...environment });
 }
 
 function collect(node, found = { texts: [], modifiers: [], types: [] }) {
@@ -388,6 +391,21 @@ test('layout: every widget renders signed out, links to its screen and fills its
       assert.deepEqual(urls.map((entry) => entry.args[0]), [url], `${variable} has exactly one widget URL`);
       assert.ok(modifiers.some((entry) => entry.modifier === 'containerBackground' && entry.args[1] === 'widget'));
       assert.ok(modifiers.some((entry) => entry.modifier === 'background'), 'iOS 16 has no container background');
+    }
+  }
+});
+
+test('layout: on iOS 17+ only the container background, so tinted and clear Home Screens stay readable', () => {
+  // In the tinted/clear Home Screen modes iOS removes the container background and draws every
+  // remaining opaque area in one tint: an own background fill became a white block over the text.
+  for (const variable of Object.keys(WIDGETS)) {
+    for (const family of ['systemSmall', 'systemMedium']) {
+      for (const props of [{ signedIn: false }, { signedIn: true }]) {
+        const tree = render(variable, props, family, { widgetContentMargins: IOS17_MARGINS, widgetRenderingMode: 'accented' });
+        const { modifiers } = collect(tree);
+        assert.equal(modifiers.filter((entry) => entry.modifier === 'background').length, 0, `${variable} ${family} paints no own background`);
+        assert.ok(modifiers.some((entry) => entry.modifier === 'containerBackground' && entry.args[1] === 'widget'));
+      }
     }
   }
 });
