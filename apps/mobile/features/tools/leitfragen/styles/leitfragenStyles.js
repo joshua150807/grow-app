@@ -229,12 +229,12 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   imageFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },
   placeholderCenter: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -261,7 +261,7 @@ export const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   areaCardShade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     top: '45%',
     backgroundColor: 'rgba(16,8,24,0.55)',
   },
@@ -360,6 +360,27 @@ export const styles = StyleSheet.create({
     backgroundColor: LEITFRAGEN_COLORS.goldLineSoft,
     marginVertical: sv(14),
     marginHorizontal: s(30),
+  },
+  readAloudButton: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+    marginTop: sv(12),
+    paddingVertical: sv(7),
+    paddingHorizontal: s(14),
+    borderRadius: sv(18),
+    borderWidth: 1,
+    borderColor: LEITFRAGEN_COLORS.goldLineSoft,
+    backgroundColor: LEITFRAGEN_COLORS.buttonFill,
+  },
+  readAloudButtonActive: {
+    borderColor: LEITFRAGEN_COLORS.goldLine,
+  },
+  readAloudText: {
+    color: COLORS.paleGold,
+    fontSize: sf(14),
+    fontWeight: '600',
   },
   scenarioParagraphs: {
     gap: sv(10),
@@ -634,5 +655,246 @@ export const styles = StyleSheet.create({
     color: COLORS.softGold,
     fontSize: sf(14),
     fontWeight: '700',
+  },
+
+  // --- Sperre (Face ID) ---
+  lockLayer: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 10,
+  },
+  lockContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: s(32),
+    gap: sv(14),
+  },
+  lockIconCircle: {
+    width: s(88),
+    height: s(88),
+    borderRadius: s(44),
+    borderWidth: 1.5,
+    borderColor: LEITFRAGEN_COLORS.goldLine,
+    backgroundColor: LEITFRAGEN_COLORS.iconCircle,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...goldGlow,
+  },
+  lockTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(22),
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  lockText: {
+    color: COLORS.textMuted,
+    fontSize: sf(15),
+    lineHeight: sf(22),
+    textAlign: 'center',
+  },
+  lockError: {
+    color: COLORS.errorLight,
+    fontSize: sf(13),
+    textAlign: 'center',
+  },
+
+  // --- Brief an dich ---
+  letterLoading: {
+    marginTop: sv(40),
+  },
+  letterPromptCard: {
+    paddingVertical: sv(14),
+    paddingHorizontal: s(16),
+    marginBottom: sv(14),
+    gap: sv(8),
+  },
+  letterPromptTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(16),
+    fontWeight: '700',
+    marginBottom: sv(2),
+  },
+  letterPromptRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: s(8),
+  },
+  letterPromptText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: sf(14),
+    lineHeight: sf(20),
+  },
+  letterInput: {
+    minHeight: sv(240),
+  },
+  letterDeliveryCard: {
+    paddingVertical: sv(14),
+    paddingHorizontal: s(16),
+    marginBottom: sv(14),
+    gap: sv(10),
+  },
+  letterOptionGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: s(8),
+  },
+  letterOption: {
+    paddingVertical: sv(9),
+    paddingHorizontal: s(14),
+    borderRadius: sv(18),
+    borderWidth: 1,
+    borderColor: LEITFRAGEN_COLORS.goldLineSoft,
+    backgroundColor: LEITFRAGEN_COLORS.buttonFill,
+  },
+  letterOptionSelected: {
+    borderColor: COLORS.gold,
+    backgroundColor: COLORS.gold,
+  },
+  letterOptionText: {
+    color: COLORS.paleGold,
+    fontSize: sf(14),
+    fontWeight: '600',
+  },
+  letterOptionTextSelected: {
+    color: COLORS.background,
+  },
+  letterDeliveryHint: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    lineHeight: sf(19),
+  },
+  letterCard: {
+    paddingVertical: sv(16),
+    paddingHorizontal: s(16),
+    marginBottom: sv(12),
+    gap: sv(14),
+  },
+  letterCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(12),
+  },
+  letterCardTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(17),
+    fontWeight: '700',
+  },
+  letterCardMeta: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    marginTop: sv(3),
+  },
+  letterCardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  letterCardButton: {
+    paddingVertical: sv(9),
+    paddingHorizontal: s(16),
+    borderRadius: sv(18),
+    borderWidth: 1,
+    borderColor: LEITFRAGEN_COLORS.goldLine,
+    backgroundColor: LEITFRAGEN_COLORS.buttonFill,
+  },
+  letterCardButtonText: {
+    color: COLORS.paleGold,
+    fontSize: sf(14.5),
+    fontWeight: '700',
+  },
+  letterDeleteText: {
+    color: COLORS.textDim,
+    fontSize: sf(13.5),
+    fontWeight: '600',
+  },
+  letterInfoText: {
+    color: COLORS.textMuted,
+    fontSize: sf(15),
+    lineHeight: sf(22),
+    textAlign: 'center',
+    marginTop: sv(20),
+    paddingHorizontal: s(12),
+  },
+  letterReadCard: {
+    paddingVertical: sv(20),
+    paddingHorizontal: s(18),
+  },
+  letterReadMeta: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    textAlign: 'center',
+  },
+  letterReadBody: {
+    color: COLORS.paleGold,
+    fontSize: sf(17),
+    lineHeight: sf(26),
+  },
+  letterEntryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(12),
+    paddingVertical: sv(14),
+    paddingHorizontal: s(16),
+    marginTop: sv(16),
+  },
+  letterEntryTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(16),
+    fontWeight: '700',
+  },
+  letterEntryText: {
+    color: COLORS.textMuted,
+    fontSize: sf(13.5),
+    marginTop: sv(2),
+  },
+
+  // --- Info-Fenster „Brief an dich“ ---
+  letterTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: s(8),
+    paddingHorizontal: s(40),
+  },
+  headerTitleInRow: {
+    paddingHorizontal: 0,
+  },
+  infoBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: s(22),
+    backgroundColor: 'rgba(0,0,0,0.72)',
+  },
+  infoCard: {
+    paddingVertical: sv(22),
+    paddingHorizontal: s(20),
+    backgroundColor: LEITFRAGEN_COLORS.purpleCardDeep,
+  },
+  infoTitle: {
+    color: COLORS.paleGold,
+    fontSize: sf(21),
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: s(12),
+    marginBottom: sv(12),
+  },
+  infoText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: sf(15),
+    lineHeight: sf(21),
+  },
+  infoButton: {
+    marginTop: sv(8),
   },
 });

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 import { logger } from '../../../../lib/logger';
+import { requestGrowPointsCheck } from '../../../gamification/services/growPointsEvents';
 import {
   deleteRecommendationRating,
   isRecommendationRatingsEnabled,
@@ -99,6 +100,9 @@ async function rate(recommendationId, nextRating) {
 
     if (latestMutationById[recommendationId] === mutationId) {
       setSummary(summary);
+    }
+    if (Number.isInteger(nextRating)) {
+      requestGrowPointsCheck({ refType: 'recommendation', refId: recommendationId, label: 'Bewertung' });
     }
     return true;
   } catch (error) {

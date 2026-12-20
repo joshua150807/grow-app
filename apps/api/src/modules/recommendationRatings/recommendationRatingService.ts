@@ -1,4 +1,6 @@
 import type { AuthUser } from '../../auth/types.js';
+import { config } from '../../config/index.js';
+import { createGrowPointsService, type GrowPointsService } from '../growPoints/growPointsService.js';
 import {
   myRecommendationRatingResponseSchema,
   recommendationRatingParamsSchema,
@@ -44,6 +46,7 @@ function emptySummary(recommendationId: string): RecommendationRatingSummary {
 
 export function createRecommendationRatingService(
   repository: RecommendationRatingRepository = createRecommendationRatingRepository(),
+  growPoints: Pick<GrowPointsService, 'awardRecommendationRating'> | null = config.NODE_ENV === 'test' ? null : createGrowPointsService(),
 ): RecommendationRatingService {
   async function getSummaryFor(userId: string, recommendationId: string) {
     const row = await repository.getRatingSummaryFor(userId, recommendationId);
@@ -65,6 +68,8 @@ export function createRecommendationRatingService(
       const { rating } = recommendationRatingRequestSchema.parse(input);
 
       await repository.upsertRating(user.id, id, rating);
+      // First rating per item earns points once; re-rating or delete + rate again never does.
+      if (growPoints) await growPoints.awardRecommendationRating(user.id, id);
 
       return myRecommendationRatingResponseSchema.parse({
         rating: await getSummaryFor(user.id, id),

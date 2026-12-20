@@ -100,6 +100,10 @@ describe('mentor habit and todo actions (PostgreSQL)', () => {
         answer text,
         created_at timestamptz not null default now(),
         updated_at timestamptz,
+        quality_status text check (quality_status is null or quality_status in ('approved', 'rejected')),
+        quality_reason text,
+        quality_checked_at timestamptz,
+        awarded_at timestamptz,
         unique (user_id, question_key)
       );
       create table public.goals (
@@ -446,23 +450,30 @@ describe('mentor habit and todo actions (PostgreSQL)', () => {
     expect(data.affirmations).toEqual([expect.objectContaining({ text: 'Ich bin diszipliniert', category: 'Fokus', total_repetitions: 0 })]);
   });
 
-  it('reads all guiding questions and saves answers per user', async () => {
+  it('reads Leitfragen by area and saves answers per user without Grow Points', async () => {
     const { data } = await action('leitfragen.list').run({}) as { data: any };
-    expect(data.questions).toHaveLength(9);
-    expect(data.questions.every((question: any) => question.answer === null)).toBe(true);
+    expect(data.areas.length).toBeGreaterThan(3);
+    const body = data.areas.find((area: any) => area.key === 'body');
+    expect(body.questions[0]).toMatchObject({ key: 'body_q1', answer: null });
 
     const answer = action('leitfrage.answer');
-    expect(() => answer.parse({ question_key: 'favorite_food', answer: 'Pizza' })).toThrow();
-    expect(await answer.summarize({ question_key: 'where_one_year', answer: 'Eigene Firma' }))
-      .toBe('Leitfrage „Wo sehe ich mich in 1 Jahr?“ beantworten');
-    await answer.run({ question_key: 'where_one_year', answer: 'Eigene Firma' });
-    await answer.run({ question_key: 'where_one_year', answer: 'Andere Antwort' }, userB);
-    expect(await answer.summarize({ question_key: 'where_one_year', answer: 'Eigene Firma mit 3 Leuten' }))
-      .toBe('Leitfrage „Wo sehe ich mich in 1 Jahr?“ neu beantworten (ersetzt deine bisherige Antwort)');
-    await answer.run({ question_key: 'where_one_year', answer: 'Eigene Firma mit 3 Leuten' });
+    await expect(answer.summarize({ question_key: 'where_one_year', answer: 'Alte Frage' }))
+      .rejects.toMatchObject({ code: 'MENTOR_ACTION_TARGET_NOT_FOUND' });
+    const title = body.questions[0].question;
+    expect(await answer.summarize({ question_key: 'body_q1', answer: 'Athletisch' }))
+      .toBe(`Leitfrage „${title}“ beantworten`);
+    await answer.run({ question_key: 'body_q1', answer: 'Athletisch' });
+    await answer.run({ question_key: 'body_q1', answer: 'Andere Antwort' }, userB);
+    expect(await answer.summarize({ question_key: 'body_q1', answer: 'Athletisch und ausdauernd' }))
+      .toBe(`Leitfrage „${title}“ neu beantworten (ersetzt deine bisherige Antwort)`);
+    await answer.run({ question_key: 'body_q1', answer: 'Athletisch und ausdauernd' });
 
     const after = await action('leitfragen.list').run({}) as { data: any };
-    expect(after.data.questions.find((question: any) => question.key === 'where_one_year').answer).toBe('Eigene Firma mit 3 Leuten');
-    expect((await pool.query('select count(*)::int as count from public.leitfragen_answers')).rows[0].count).toBe(2);
+    expect(after.data.areas.find((area: any) => area.key === 'body').questions[0].answer).toBe('Athletisch und ausdauernd');
+    const rows = await pool.query('select user_id, quality_status, awarded_at from public.leitfragen_answers order by user_id');
+    expect(rows.rows).toEqual([
+      { user_id: userA, quality_status: null, awarded_at: null },
+      { user_id: userB, quality_status: null, awarded_at: null },
+    ]);
   });
 });

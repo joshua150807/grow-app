@@ -36,9 +36,12 @@ function pushRepository(overrides: Partial<PushRepository> = {}): PushRepository
     })),
     getMessageRecipients: vi.fn(async () => [{ user_id: otherId, token: TOKEN }, { user_id: otherId, token: TOKEN }]),
     getUserTokensUnlessBlocked: vi.fn(async () => [{ user_id: otherId, token: TOKEN }]),
+    getUserTokens: vi.fn(async () => [{ user_id: otherId, token: TOKEN }]),
     getUsername: vi.fn(async () => 'alpha'),
     getReportContext: vi.fn(async () => ({ id: messageId, target_type: 'message' as const, reason: 'harassment' })),
     getAdminTokens: vi.fn(async () => [{ user_id: otherId, token: TOKEN }]),
+    getReactionContext: vi.fn(async () => null),
+    getReactionRecipients: vi.fn(async () => []),
     ...overrides,
   };
 }
@@ -74,6 +77,149 @@ describe('community notifier', () => {
     const client = pushClient();
     await createCommunityNotifier(repo, client).notifyNewMessage(messageId);
     expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: 'Gym Crew', body: '@alpha: hat ein Video geteilt' });
+  });
+
+  it('describes photo messages with caption or photo count (B4)', async () => {
+    for (const [body, count, expected] of [['Urlaub', 3, '📷 Urlaub'], [null, 1, '📷 Foto'], [null, 4, '📷 4 Fotos']] as const) {
+      const repo = pushRepository({
+        getMessageContext: vi.fn(async () => ({
+          id: messageId, kind: 'image' as const, body, image_count: count, conversation_id: conversationId,
+          sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+        })),
+      });
+      const client = pushClient();
+      await createCommunityNotifier(repo, client).notifyNewMessage(messageId);
+      expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: expected });
+    }
+  });
+
+  it('describes voice messages with their length (B5)', async () => {
+    const repo = pushRepository({
+      getMessageContext: vi.fn(async () => ({
+        id: messageId, kind: 'voice' as const, body: null, voice_duration_ms: 75_000, conversation_id: conversationId,
+        sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+      })),
+    });
+    const client = pushClient();
+    await createCommunityNotifier(repo, client).notifyNewMessage(messageId);
+    expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: '🎤 Sprachnachricht (1:15)' });
+  });
+
+  it('marks replies to a note and pushes the first like (B7)', async () => {
+    const repo = pushRepository({
+      getMessageContext: vi.fn(async () => ({
+        id: messageId, kind: 'text' as const, body: 'Bin dabei!', note_reply: true, conversation_id: conversationId,
+        sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+      })),
+    });
+    const client = pushClient();
+    const notifier = createCommunityNotifier(repo, client);
+    await notifier.notifyNewMessage(messageId);
+    expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: 'Antwort auf deine Notiz: Bin dabei!' });
+
+    await notifier.notifyNoteLike(me.id, otherId);
+    expect(repo.getUserTokensUnlessBlocked).toHaveBeenCalledWith(otherId, me.id);
+    expect(client.send.mock.calls[1]![0][0]).toMatchObject({
+      title: 'Deine Notiz', body: '@alpha gefällt deine Notiz.', data: { type: 'note_like', user_id: me.id }, channelId: 'social',
+    });
+    await notifier.notifyNoteLike(me.id, me.id);
+    expect(client.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('pushes challenge invitations, reached goals and reminders (C3)', async () => {
+    const repo = pushRepository({
+      getMessageRecipients: vi.fn(async () => [
+        { user_id: otherId, token: TOKEN, notify_level: 'all' as const },
+        { user_id: me.id, token: 'ExponentPushToken[mentions]', notify_level: 'mentions' as const },
+      ]),
+    });
+    const client = pushClient();
+    const notifier = createCommunityNotifier(repo, client);
+    await notifier.notifyChallengeInvite('c1', me.id, '10k Woche', [otherId, me.id]);
+    expect(client.send).toHaveBeenCalledTimes(1);
+    expect(client.send.mock.calls[0]![0][0]).toMatchObject({
+      title: 'Neue Challenge', body: '@alpha fordert dich heraus: „10k Woche“', data: { type: 'challenge_invite', challenge_id: 'c1' },
+    });
+
+    await notifier.notifyChallengeGoal({ challengeId: 'c1', conversationId, title: '10k Woche', achieverId: me.id, achieverUsername: 'alpha' });
+    expect(repo.getMessageRecipients).toHaveBeenCalledWith(conversationId, me.id);
+    expect(client.send.mock.calls[1]![0]).toHaveLength(1);
+    expect(client.send.mock.calls[1]![0][0]).toMatchObject({ title: '🏆 10k Woche', body: '@alpha hat das Ziel erreicht! 🎉', data: { type: 'challenge_goal' } });
+
+    await notifier.notifyChallengeReminder({ challengeId: 'c1', userId: otherId, title: '10k Woche', body: 'Dir fehlen heute noch 2.000 Schritte für „10k Woche“.' });
+    expect(repo.getUserTokens).toHaveBeenCalledWith(otherId);
+    expect(client.send.mock.calls[2]![0][0]).toMatchObject({ data: { type: 'challenge_reminder', challenge_id: 'c1' } });
+  });
+
+  it('describes GIFs and stickers (B6)', async () => {
+    for (const [body, expected] of [['GIF', 'hat ein GIF gesendet'], ['Sticker', 'hat einen Sticker gesendet']] as const) {
+      const repo = pushRepository({
+        getMessageContext: vi.fn(async () => ({
+          id: messageId, kind: 'gif' as const, body, conversation_id: conversationId,
+          sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+        })),
+      });
+      const client = pushClient();
+      await createCommunityNotifier(repo, client).notifyNewMessage(messageId);
+      expect(client.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: expected });
+    }
+  });
+
+  it('pushes tags and mentions without content (S20)', async () => {
+    const client = pushClient();
+    const notifier = createCommunityNotifier(pushRepository(), client);
+    await notifier.notifySocialActivity({ type: 'tag', actorId: 'actor', recipientId: me.id, postId: 'post-1' });
+    await notifier.notifySocialActivity({ type: 'mention', actorId: 'actor', recipientId: me.id, postId: 'post-1' });
+    await notifier.notifySocialActivity({ type: 'mention', actorId: 'actor', recipientId: me.id, postId: 'post-1', commentId: 'c-1' });
+    const sent = client.send.mock.calls.map((call) => call[0][0]);
+    expect(sent[0]).toMatchObject({ title: 'Neue Markierung', body: '@alpha hat dich in einem Beitrag markiert.', data: { type: 'social_tag', post_id: 'post-1' } });
+    expect(sent[1]).toMatchObject({ title: 'Neue Erwähnung', body: '@alpha hat dich in einem Beitrag erwähnt.', data: { type: 'social_mention', post_id: 'post-1' } });
+    expect(sent[2]).toMatchObject({ body: '@alpha hat dich in einem Kommentar erwähnt.' });
+  });
+
+  it('pushes story mentions and new answers without content (S17b)', async () => {
+    const client = pushClient();
+    const notifier = createCommunityNotifier(pushRepository(), client);
+    await notifier.notifySocialActivity({ type: 'story_mention', actorId: 'actor', recipientId: me.id, storyId: 'story-1' });
+    await notifier.notifySocialActivity({ type: 'story_answer', actorId: 'actor', recipientId: me.id, storyId: 'story-1' });
+    const sent = client.send.mock.calls.map((call) => call[0][0]);
+    expect(sent[0]).toMatchObject({ title: 'Neue Erwähnung', body: '@alpha hat dich in einer Story erwähnt.', data: { type: 'social_story_mention', user_id: 'actor', story_id: 'story-1' } });
+    expect(sent[1]).toMatchObject({ title: 'Neue Antwort', body: '@alpha hat auf deine Frage in der Story geantwortet.', data: { type: 'social_story_answer', story_id: 'story-1' } });
+    expect(sent[1].data).not.toHaveProperty('post_id');
+  });
+
+  it('pushes story replies and a neutral text for open message requests (S18a/S18b)', async () => {
+    const context = {
+      id: messageId, kind: 'story_reply' as const, body: '🔥', conversation_id: conversationId,
+      sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+    };
+    const friends = pushClient();
+    await createCommunityNotifier(pushRepository({ getMessageContext: vi.fn(async () => context) }), friends).notifyNewMessage(messageId);
+    expect(friends.send.mock.calls[0]![0][0]).toMatchObject({ title: '@alpha', body: 'hat auf deine Story reagiert: 🔥', data: { type: 'chat_message' } });
+
+    const request = pushClient();
+    await createCommunityNotifier(pushRepository({
+      getMessageContext: vi.fn(async () => ({ ...context, body: 'geheimer Text', request_status: 'pending' as const })),
+    }), request).notifyNewMessage(messageId);
+    const sent = request.send.mock.calls[0]![0][0];
+    expect(sent).toMatchObject({ title: 'Neue Nachrichtenanfrage', data: { type: 'message_request', conversation_id: conversationId } });
+    expect(JSON.stringify(sent)).not.toContain('geheimer');
+  });
+
+  it('pushes only the first message of a request and nothing into a deleted one (B8)', async () => {
+    const context = {
+      id: messageId, kind: 'text' as const, body: 'Hi', conversation_id: conversationId,
+      sender_id: me.id, sender_username: 'alpha', conversation_type: 'direct' as const, conversation_title: null,
+    };
+    for (const [extra, expected] of [
+      [{ request_status: 'pending' as const, request_message_index: 1 }, 1],
+      [{ request_status: 'pending' as const, request_message_index: 2 }, 0],
+      [{ request_status: 'declined' as const, request_message_index: 1 }, 0],
+    ] as const) {
+      const client = pushClient();
+      await createCommunityNotifier(pushRepository({ getMessageContext: vi.fn(async () => ({ ...context, ...extra })) }), client).notifyNewMessage(messageId);
+      expect(client.send).toHaveBeenCalledTimes(expected);
+    }
   });
 
   it('skips deleted messages, empty recipient lists and deletes invalid tokens', async () => {
@@ -167,9 +313,18 @@ describe('expo push client', () => {
 function spyNotifier(): CommunityNotifier & Record<string, ReturnType<typeof vi.fn>> {
   return {
     notifyNewMessage: vi.fn(async () => undefined),
+    notifyReaction: vi.fn(async () => undefined),
     notifyFriendRequestReceived: vi.fn(async () => undefined),
     notifyFriendRequestAccepted: vi.fn(async () => undefined),
     notifyNewReport: vi.fn(async () => undefined),
+    notifyModerationQueued: vi.fn(async () => undefined),
+    notifySocialActivity: vi.fn(async () => undefined),
+    notifyNoteLike: vi.fn(async () => undefined),
+    notifyChallengeInvite: vi.fn(async () => undefined),
+    notifyChallengeGoal: vi.fn(async () => undefined),
+    notifyChallengeReminder: vi.fn(async () => undefined),
+    notifyChallengeResult: vi.fn(async () => undefined),
+    notifyChallengeCancelled: vi.fn(async () => undefined),
   };
 }
 

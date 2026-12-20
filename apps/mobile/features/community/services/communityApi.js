@@ -5,6 +5,8 @@ import {
   normalizeCommunityState,
   normalizeFriendRequests,
   normalizeFriends,
+  normalizeMutualFriends,
+  normalizePeopleSuggestions,
   normalizeSearchUsers,
   normalizeSentFriendRequest,
   normalizeUserProfile,
@@ -28,6 +30,19 @@ export function searchUsers(query, { signal } = {}) {
 
 export function getCommunityUser(userId) {
   return requestApiV1(`/v1/users/${encodeURIComponent(userId)}`, {}, normalizeUserProfile);
+}
+
+// B9: people suggestions ("Vorschläge für dich") and mutual friends.
+export function getPeopleSuggestions() {
+  return requestApiV1('/v1/community/people/suggestions', {}, normalizePeopleSuggestions);
+}
+
+export function dismissPeopleSuggestion(userId) {
+  return requestApiV1(`/v1/community/people/suggestions/${encodeURIComponent(userId)}/dismiss`, { method: 'POST' }, ignore);
+}
+
+export function getMutualFriends(userId) {
+  return requestApiV1(`/v1/users/${encodeURIComponent(userId)}/mutual-friends`, {}, normalizeMutualFriends);
 }
 
 export function getFriends() {

@@ -7,8 +7,10 @@ import {
   useMemo,
   useRef,
 } from 'react';
-import { AppState, Image, View } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { AppState, Dimensions, Image, Platform, View } from 'react-native';
+import { Stack, ThemeProvider, router } from 'expo-router';
+
+import HealthPrivacyIntentHandler from '../features/legal/components/HealthPrivacyIntentHandler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
@@ -34,6 +36,7 @@ import {
   setPreloadedToolData,
 } from '../lib/preloadedTools';
 import OfflineBanner from '../components/system/OfflineBanner';
+import GrowPointsToast from '../features/gamification/components/GrowPointsToast';
 import { COLORS } from '../constants/colors';
 import { loadProfileData } from '../features/profile/services/profiles';
 import {
@@ -42,14 +45,23 @@ import {
 } from '../features/profile/context/ProfileContext';
 import { OnboardingProvider } from '../features/onboarding/context/OnboardingContext';
 import OnboardingLayer from '../features/onboarding/components/OnboardingLayer';
+import AvatarPreviewHost from '../features/social/components/AvatarPreviewHost';
 import RootErrorBoundary from '../components/system/RootErrorBoundary';
 import { preloadRatingIconAssets } from '../constants/ratingAssets';
 import { logger } from '../lib/logger';
+import { initSentry, setSentryUser } from '../lib/sentry';
 import { claimLegacyDeepWorkData } from '../features/tools/deep-work/services/deepWorkStore';
 import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deepWorkSyncConfig';
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
+import { useHomeWidgetsSync } from '../hooks/useHomeWidgetsSync';
+import { GROW_NAVIGATION_THEME } from '../lib/navigationTheme';
+
+const SWIPE_BACK_GESTURE_DISTANCE = Math.round(Dimensions.get('window').width / 3);
+
+// Crash reporting starts before anything else renders (no-op in dev and in builds without Sentry).
+initSentry();
 
 // Offline gespeicherte Trainings (altes Training + Training V2) hochladen.
 function syncOfflineTrainings(context) {
@@ -219,6 +231,7 @@ export default function RootLayout() {
       const sequence = ++applySequence;
       const nextUserId = nextSession?.user?.id ?? null;
       activeSessionUserIdRef.current = nextUserId;
+      setSentryUser(nextUserId);
       await activatePreloadedToolOwner(nextUserId);
       if (mounted && sequence === applySequence) {
         setSession(nextSession ?? null);
@@ -356,6 +369,9 @@ export default function RootLayout() {
         logger.debug('[DeepWorkSync] Bootstrap failed:', error?.code ?? 'UNKNOWN');
       });
   }, [session?.user?.id, session?.access_token]);
+
+  // Home-Screen-Widgets (iOS): Daten des eingeloggten Nutzers, beim Abmelden geleert.
+  useHomeWidgetsSync(session === undefined ? undefined : session?.user?.id ?? null);
 
   // Offline geloggte Trainingseinheiten nach dem Start hochladen.
   useEffect(() => {
@@ -528,15 +544,30 @@ export default function RootLayout() {
         <StartupProfileContext.Provider value={startupProfileValue}>
           <OnboardingProvider isAuthenticated={Boolean(session?.user?.id)}>
             <RootErrorBoundary>
+              <ThemeProvider value={GROW_NAVIGATION_THEME}>
               <Stack
                 screenOptions={{
                   headerShown: false,
                   contentStyle: { backgroundColor: COLORS.background },
-                  animation: 'none',
+                  // Pushed screens (Profile anderer Nutzer, Chats, Social, Admin, Einstellungen)
+                  // slide in like the tab stacks so the iOS swipe-back works everywhere.
+                  animation: Platform.OS === 'ios' ? 'ios_from_right' : 'slide_from_right',
+                  gestureEnabled: true,
+                  fullScreenGestureEnabled: false,
+                  gestureResponseDistance: SWIPE_BACK_GESTURE_DISTANCE,
                 }}
-              />
+              >
+                {/* Start, Login und Tabs wechseln weiterhin ohne Animation. */}
+                <Stack.Screen name="index" options={{ animation: 'none', gestureEnabled: false }} />
+                <Stack.Screen name="(auth)" options={{ animation: 'none', gestureEnabled: false }} />
+                <Stack.Screen name="(tabs)" options={{ animation: 'none', gestureEnabled: false }} />
+              </Stack>
+              </ThemeProvider>
               <OnboardingLayer />
               <OfflineBanner />
+              <AvatarPreviewHost />
+              <GrowPointsToast />
+              <HealthPrivacyIntentHandler />
             </RootErrorBoundary>
           </OnboardingProvider>
         </StartupProfileContext.Provider>

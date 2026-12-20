@@ -6,14 +6,20 @@ import { Ionicons } from '@expo/vector-icons';
 import PressableScale from '../../../../components/ui/PressableScale';
 import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import { s } from '../../../../constants/layout';
-import { RECOMMENDATIONS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
+import { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
 import {
   FILTER_ALL,
   FILTER_SAVED,
+  FILTER_VIEWED,
+  FILTER_COMPLETED,
   SORT_MODES,
+  TOPIC_ALL,
+  countByTopic,
   countByType,
   filterRecommendations,
+  filterRecommendationsByTopic,
   isValidFilter,
+  isValidTopic,
   sortRecommendations,
 } from '../utils/recommendationUtils';
 import { useRecommendationLibrary } from '../hooks/useRecommendationLibrary';
@@ -42,7 +48,33 @@ const FILTER_CHIPS = [
   })),
   { key: FILTER_ALL, label: 'Alle', icon: 'grid', inactiveIcon: 'grid-outline' },
   { key: FILTER_SAVED, label: 'Gemerkt', icon: 'bookmark', inactiveIcon: 'bookmark-outline' },
+  { key: FILTER_VIEWED, label: 'Angesehen', icon: 'eye', inactiveIcon: 'eye-outline' },
+  { key: FILTER_COMPLETED, label: 'Erledigt', icon: 'checkmark-circle', inactiveIcon: 'checkmark-circle-outline' },
 ];
+
+const SECTION_TITLES = {
+  [FILTER_SAVED]: 'Deine gemerkten Empfehlungen',
+  [FILTER_VIEWED]: 'Von dir angesehen',
+  [FILTER_COMPLETED]: 'Von dir erledigt',
+};
+
+const LIBRARY_EMPTY_STATES = {
+  [FILTER_SAVED]: {
+    icon: 'bookmark-outline',
+    title: 'Noch nichts gemerkt',
+    subtitle: 'Merke dir Bücher, Podcasts, Videos oder Produkte, die du später ansehen möchtest.',
+  },
+  [FILTER_VIEWED]: {
+    icon: 'eye-outline',
+    title: 'Noch nichts angesehen',
+    subtitle: 'Sobald du eine Empfehlung öffnest, findest du sie hier wieder.',
+  },
+  [FILTER_COMPLETED]: {
+    icon: 'checkmark-circle-outline',
+    title: 'Noch nichts erledigt',
+    subtitle: 'Markiere Empfehlungen als erledigt, wenn du sie gelesen, gehört oder gesehen hast.',
+  },
+};
 
 function goBack() {
   if (router.canGoBack()) {
@@ -52,23 +84,49 @@ function goBack() {
   }
 }
 
-export default function RecommendationCategoryScreen({ initialFilter }) {
+export default function RecommendationCategoryScreen({ initialFilter, initialTopic }) {
   const [filter, setFilter] = useState(() =>
     isValidFilter(RECOMMENDATION_TYPES, initialFilter) ? initialFilter : FILTER_ALL
   );
+  const [topic, setTopic] = useState(() =>
+    isValidTopic(RECOMMENDATION_TOPICS, initialTopic) ? initialTopic : TOPIC_ALL
+  );
   const [sortMode, setSortMode] = useState(SORT_MODES.score.key);
   const [selectedId, setSelectedId] = useState(null);
-  const { savedIds, completedIds, toggleSaved, toggleCompleted, markViewed } = useRecommendationLibrary();
+  const { savedIds, completedIds, viewedIds, toggleSaved, toggleCompleted, markViewed } = useRecommendationLibrary();
   const { enabled: ratingsEnabled, ratingsById, setRating } = useRecommendationRatings();
 
   const counts = useMemo(
-    () => ({ ...TYPE_COUNTS, [FILTER_ALL]: RECOMMENDATIONS.length, [FILTER_SAVED]: savedIds.length }),
-    [savedIds.length]
+    () => ({
+      ...TYPE_COUNTS,
+      [FILTER_ALL]: RECOMMENDATIONS.length,
+      [FILTER_SAVED]: filterRecommendations(RECOMMENDATIONS, FILTER_SAVED, savedIds).length,
+      [FILTER_VIEWED]: filterRecommendations(RECOMMENDATIONS, FILTER_VIEWED, [], { viewedIds }).length,
+      [FILTER_COMPLETED]: filterRecommendations(RECOMMENDATIONS, FILTER_COMPLETED, [], { completedIds }).length,
+    }),
+    [completedIds, savedIds, viewedIds]
+  );
+
+  const typeFilteredItems = useMemo(
+    () => filterRecommendations(RECOMMENDATIONS, filter, savedIds, { viewedIds, completedIds }),
+    [completedIds, filter, savedIds, viewedIds]
+  );
+
+  // Themen-Chips zeigen nur Themen, die es in der gewählten Art (Bücher, Videos …) gibt.
+  const topicCounts = useMemo(() => countByTopic(typeFilteredItems, RECOMMENDATION_TOPICS), [typeFilteredItems]);
+  const topicChips = useMemo(
+    () => [
+      { key: TOPIC_ALL, label: 'Alle Themen', icon: 'apps-outline', count: typeFilteredItems.length },
+      ...RECOMMENDATION_TOPICS
+        .filter((entry) => topicCounts[entry.key] || entry.key === topic)
+        .map((entry) => ({ key: entry.key, label: entry.label, icon: entry.icon, count: topicCounts[entry.key] ?? 0 })),
+    ],
+    [topic, topicCounts, typeFilteredItems.length]
   );
 
   const visibleItems = useMemo(
-    () => sortRecommendations(filterRecommendations(RECOMMENDATIONS, filter, savedIds), sortMode),
-    [filter, savedIds, sortMode]
+    () => sortRecommendations(filterRecommendationsByTopic(typeFilteredItems, RECOMMENDATION_TOPICS, topic), sortMode),
+    [sortMode, topic, typeFilteredItems]
   );
 
   const selectedItem = useMemo(
@@ -147,9 +205,36 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
         })}
       </ScrollView>
 
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.topicScroll}
+        contentContainerStyle={styles.topicRow}
+      >
+        {topicChips.map((chip) => {
+          const active = chip.key === topic;
+
+          return (
+            <PressableScale
+              key={chip.key}
+              onPress={() => setTopic(chip.key)}
+              style={[styles.topicChip, active && styles.topicChipActive]}
+              activeScale={0.95}
+              haptic="light"
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Ionicons name={chip.icon} size={s(14)} color={active ? REC_THEME.gold : REC_THEME.textMuted} />
+              <Text style={[styles.topicChipLabel, active && styles.topicChipLabelActive]}>{chip.label}</Text>
+              <Text style={styles.topicChipCount}>{chip.count}</Text>
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
-          {filter === FILTER_SAVED ? 'Deine gemerkten Empfehlungen' : 'Empfehlungen für dich'}
+          {SECTION_TITLES[filter] ?? 'Empfehlungen für dich'}
         </Text>
         <Pressable onPress={toggleSort} hitSlop={8} style={styles.sortButton}>
           <Text style={styles.sortLabel}>
@@ -162,11 +247,11 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
   );
 
   const emptyState =
-    filter === FILTER_SAVED ? (
+    LIBRARY_EMPTY_STATES[filter] && topic === TOPIC_ALL ? (
       <ToolStateCard
-        icon="bookmark-outline"
-        title="Noch nichts gemerkt"
-        subtitle="Merke dir Bücher, Podcasts, Videos oder Produkte, die du später ansehen möchtest."
+        icon={LIBRARY_EMPTY_STATES[filter].icon}
+        title={LIBRARY_EMPTY_STATES[filter].title}
+        subtitle={LIBRARY_EMPTY_STATES[filter].subtitle}
         actionLabel="Alle Empfehlungen ansehen"
         onAction={() => setFilter(FILTER_ALL)}
       />
@@ -174,7 +259,11 @@ export default function RecommendationCategoryScreen({ initialFilter }) {
       <ToolStateCard
         icon="compass-outline"
         title="Keine Empfehlungen gefunden"
-        subtitle="Für diese Kategorie gibt es aktuell noch keine Empfehlungen."
+        subtitle={topic !== TOPIC_ALL
+          ? 'Zu diesem Thema gibt es hier aktuell noch keine Empfehlungen.'
+          : 'Für diese Kategorie gibt es aktuell noch keine Empfehlungen.'}
+        actionLabel={topic !== TOPIC_ALL ? 'Alle Themen anzeigen' : undefined}
+        onAction={topic !== TOPIC_ALL ? () => setTopic(TOPIC_ALL) : undefined}
       />
     );
 

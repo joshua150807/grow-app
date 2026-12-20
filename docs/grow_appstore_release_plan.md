@@ -1,6 +1,6 @@
 # Grow App Store Release Plan
 
-Stand: 30.06.2026
+Stand: 30.06.2026 · aktualisiert 06.12.2026 (Community, Social-Profil und Shop vor Release)
 Ziel: Erster öffentlicher App Store Release von Grow, sodass jeder Mensch die App herunterladen kann.
 
 ---
@@ -17,7 +17,9 @@ Deshalb gilt:
 - KI Mentor wird fertig gebaut, aber erst mit Cashflow aktiviert (Stand 27.11.2026, kann sich ändern)
 - Creator Upload kommt kontrolliert, nicht offen für alle
 - Werbung/Affiliate wird vorbereitet, aber erst nach öffentlichem Release aktiviert
-- Community/Chats sind Wunschfeatures und werden geschnitten, falls der Aufwand zu groß wird
+- Community, Chats und Social-Profil (Folgen, Beiträge, Stories, Highlights) kommen vor Release (Entscheidung 06.12.2026)
+- Store/Shop-Funktionen kommen vor Release (eigener Plan)
+- Grow soll beim Release mit allen geplanten Kernfunktionen komplett stehen; jeder große Bereich bekommt ein eigenes Feature-Flag mit Kill-Switch
 
 ---
 
@@ -34,7 +36,11 @@ Deshalb gilt:
 - KI-Empfehlung + manuelle Video-Freigabe
 - Admin/CEO Dashboard für Moderation
 - Feed stabilisieren
+- Community V1 (Freunde, Chats, Gruppen, Videos teilen, Melden/Blockieren) – siehe `docs/community/v1-scope.md`
+- Social-Profil V1 (Folgen, Beiträge, Likes, Kommentare, Stories, Highlights, Gefolgt-Feed) – siehe `docs/profile-social/v1-scope.md`
+- Store/Shop V1 – eigener Plan
 - App Store Pflichtkram
+- Lauf-Tool V1 (Apple Health + Health Connect Import, siehe Abschnitt 13a)
 - Finales Testing
 
 ### Sollte vor Release
@@ -42,16 +48,16 @@ Deshalb gilt:
 - Bestehende Tools vertiefen
 - Kalorientracker V1, wenn realistisch
 - Werbung/Affiliate technisch vorbereiten
-- Challenges/Rangliste als Community V1, wenn realistisch
+- Challenges/Rangliste
 
 ### Kann falls Zeit ist vor Release
 
-- Private Chats
-- Videos in Chats senden
-- automatische Video-Freigabe
-- große Community-Funktionen
-- Werbung/Affiliate aktivieren
 - mehr Tools
+
+### Bewusst erst nach Release
+
+- automatische Freigabe von Creator-Videos (Fotos, Stories und Kommentare im Social-Profil werden automatisch per KI geprüft, siehe `docs/profile-social/v1-scope.md`)
+- Werbung/Affiliate aktivieren
 
 ---
 
@@ -341,6 +347,47 @@ Ziel: lieber wenige Tools richtig gut als viele halbgar.
 
 ---
 
+## 13a. Lauf-Tool V1
+
+Status: Muss vor Release (iOS und Android).
+
+### Grundentscheidung
+
+- Grow baut **kein eigenes GPS-Tracking**. Gelaufen wird mit der App, die der Nutzer ohnehin nutzt (Strava, Apple Watch, Garmin, Nike Run Club, ...).
+- Grow liest die fertigen Läufe aus **Apple Health (iOS)** und **Health Connect (Android)**. Dorthin schreiben die gängigen Tracker ihre Läufe, ohne dass wir pro Anbieter eine Partner-API brauchen.
+- **Keine direkte Strava-API in V1** (Partner-Review, Athleten-Limit, strenge Nutzungsbedingungen für Daten und KI). Kann nach Release ergänzt werden.
+- Nur **lesen**, nichts in Health schreiben.
+
+### Ablauf für Nutzer
+
+1. Laufen bleibt eine Einheit im Trainingsplan-Tool.
+2. Startet der Nutzer eine Lauf-Einheit im Trainingsplan, landet er im **Lauf-Tool** (mit Bezug auf Plan und Tag).
+3. Im Lauf-Tool startet er den Lauf erneut. Der Button öffnet die gewählte Tracker-App (z. B. Strava).
+4. Nach dem Lauf importiert Grow den Lauf aus Apple Health / Health Connect, zeigt ihn im Lauf-Tool und hakt die geplante Einheit ab.
+5. Fallback: Lauf manuell eintragen (wie heute schon im Training-Tool möglich).
+
+### Tickets
+
+1. ✅ **Backend + DB:** Tabelle `run_activities` (Owner-gebunden, RLS nur Lesen, Schreiben nur über Backend), `POST /v1/runs/import` (Batch, idempotent über Quelle + externe ID), `GET /v1/runs`. Zod-Validation und Tests.
+2. ✅ (Code) **Native Health-Anbindung:** Expo Config Plugins für HealthKit und Health Connect, Berechtigungstexte, neuer Dev-Build. Kein EAS-Update möglich, neuer Store-Build nötig.
+3. ✅ (Code) **Lauf-Tool Screen:** Läufe holen, ans Backend senden, Liste und Detail, Leer- und Fehlerzustände, Berechtigung abgelehnt.
+4. ✅ (Code) **Trainingsplan-Verknüpfung:** Lauf-Einheit starten → Lauf-Tool. Importierten Lauf der geplanten Einheit zuordnen (Ownership-Prüfung im Backend). Button für Tracker-App per Deep Link.
+4b. ✅ (Code) **Trainingsplan-Verknüpfung für Training V2:** In „Mein Training“ ist eine Lauf-Einheit auswählbar, „Lauf starten“ öffnet das Lauf-Tool mit Plan und Einheit. „Eintragen“ (`POST /v1/runs/:id/assign` mit `plan_id` + `unit_id`) speichert über den normalen V2-Speicherweg eine abgeschlossene Laufeinheit in `training_sessions_v2` (Start/Ende aus dem Lauf, Zyklus springt weiter, Idempotenz über die Lauf-ID). Ohne Lauf-Daten: „Ohne Lauf-Daten abhaken“. Neue Spalte `run_activities.training_session_v2_id` (Migration `20261218120000`, Rückbau in `docs/running/rollback_run_activities.sql`). Offen: Der Server schlägt als „Nächstes Training“ weiterhin nur Krafteinheiten vor (Lauf-Einheit von Hand antippen); Grow Points gibt es für Läufe noch nicht (Plausibilitätsprüfung verlangt Sätze); Distanz/Pace stehen nur im Lauf-Tool, nicht im V2-Verlauf.
+5. 🟡 **Store-Pflicht:** Texte und Datenschutz-Abschnitt in der App fertig (`docs/store-health-declarations.md`), Einreichen offen. Datenschutzerklärung (Gesundheitsdaten), App Privacy Labels (Health & Fitness), Health-Connect-Deklaration in der Play Console, Review-Notizen.
+
+Status-Hinweis: „(Code)“ heißt umgesetzt und getestet ohne Gerät. Abnahme auf echtem iPhone/Android steht aus (`docs/running-health-integration.md`).
+
+Test-Stand (09.12.2026): Das Lauf-Tool liegt auf `claude/social-profile-dev` und wird mit dem nativen Test-Build (`community-testflight`, API `community-test`) von Admin/CEO getestet. Merge nach `main` erst nach dieser Abnahme.
+
+### Wichtig
+
+- Gesundheitsdaten nie für Werbung oder Tracking nutzen, nicht an Dritte weitergeben.
+- Nur die minimal nötigen Felder speichern (Start, Ende, Dauer, Distanz, Quelle). Keine GPS-Route in V1.
+- Laufdaten für den KI Mentor erst nach Mentor V1 und nur als Zusammenfassung.
+- Play-Console-Freigabe für Health Connect früh beantragen, die Prüfung dauert.
+
+---
+
 ## 14. Neues Tool: Kalorientracker V1
 
 Status: Wunschfeature, nur wenn zeitlich realistisch.
@@ -382,25 +429,34 @@ Ziel: technisch vorbereitet, aber nicht vor Release aggressiv aktivieren.
 
 ---
 
-## 16. Community V1
+## 16. Community V1 & Social-Profil V1
 
-Status: Wunschfeature, falls realistisch.
+Status: Muss vor Release (Entscheidung 06.12.2026).
 
-### Vor Release möglich
+### Community V1 (gebaut, Abschluss T7–T9 offen)
+
+- Freunde, Suche, Blockieren
+- private Chats und Gruppen-Chats
+- Videos in Chats senden
+- Melden und Admin-Moderation
+- Push-Benachrichtigungen
+- Details: `docs/community/v1-scope.md`
+
+### Social-Profil V1
+
+- Folgen, Follower-Listen, öffentliche/private Profile
+- Profil-Tab im Instagram-Aufbau, Statistiken als Button
+- Beiträge (Fotos/Videos), Likes, Kommentare, Beiträge in Chats senden
+- Stories, Story-Editor, Highlights
+- Gefolgt-Feed im Community-Tab
+- automatische KI-Prüfung von Bildern und Kommentaren, Admin-Queue
+- Details: `docs/profile-social/v1-scope.md`
+
+### Ebenfalls vor Release
 
 - Challenges
 - Rangliste
-- einfache Teilnahme
 - Punkte/Status sichtbar
-
-### Eher nach Release
-
-- private Chats
-- Gruppen-Chats
-- Videos in Chats senden
-- Meldesystem für Nachrichten
-- Blockieren von Usern
-- große Moderation
 
 ---
 
@@ -540,10 +596,7 @@ Ziel: ab hier keine riskanten Feature-Änderungen mehr.
 
 - Werbung aktivieren
 - Affiliate aktivieren
-- private Chats
-- Videos in Chats senden
-- automatische Video-Freigabe
-- größere Community
+- automatische Freigabe von Creator-Videos
 - mehr Tools
 - KI Mentor tiefer personalisieren
 - Creator-System ausbauen
@@ -567,7 +620,8 @@ Wenn diese Datei in einen neuen Chat geschickt wird, gilt:
 
 ## Merksatz
 
-Grow 1.0 soll nicht alles können, sondern öffentlich stabil, sicher und stark genug sein.
-KI Mentor wird fertig gebaut und mit Cashflow aktiviert.
+Grow 1.0 soll komplett stehen – und dabei öffentlich stabil und sicher sein.
+KI Mentor ist Pflicht – als Teil von Grow Premium.
 Creator Upload kommt kontrolliert.
-Community und Monetarisierung werden vorbereitet, aber notfalls nach Release größer gemacht.
+Community, Social-Profil und Shop kommen vor Release, jeder Bereich mit eigenem Kill-Switch.
+Werbung/Affiliate werden vorbereitet und erst nach Release aktiviert.

@@ -12,7 +12,7 @@ export default function UserRow({ user, subtitle, onPress, right = null }) {
       accessibilityRole={onPress ? 'button' : undefined}
     >
       <View style={styles.row}>
-        <UserAvatar uri={user.avatarUrl} username={user.username} />
+        <UserAvatar uri={user.avatarUrl} username={user.username} preview onPress={onPress} />
         <View style={styles.rowText}>
           <Text style={styles.rowTitle} numberOfLines={1}>@{user.username}</Text>
           {subtitle ? <Text style={styles.rowSubtitle} numberOfLines={1}>{subtitle}</Text> : null}

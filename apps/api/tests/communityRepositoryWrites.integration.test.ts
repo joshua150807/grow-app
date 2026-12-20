@@ -10,7 +10,7 @@ import {
   createPool,
   createUser,
   resetCommunityData,
-  setupCommunityDatabase,
+  setupSocialDatabase,
   teardownCommunityDatabase,
 } from './helpers/communityTestDb.js';
 
@@ -24,7 +24,7 @@ describe('community repository writes over direct Postgres', () => {
 
   beforeAll(async () => {
     pool = createPool();
-    await setupCommunityDatabase(pool);
+    await setupSocialDatabase(pool);
   });
 
   beforeEach(async () => {

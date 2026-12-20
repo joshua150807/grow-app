@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
+import { SUPPORT_EMAIL } from '../../../constants/support';
  
 export default function PrivacyScreen() {
   return (
@@ -16,7 +17,7 @@ export default function PrivacyScreen() {
       <Text style={styles.text}>
         Dominik Vilz / GROW{'\n'}
         Neustraße 50, 53949 Dahlem{'\n'}
-        E-Mail: d.vilz2004@gmail.com
+        E-Mail: {SUPPORT_EMAIL}
       </Text>
  
       <Text style={styles.heading}>2. Allgemeines zur Datenverarbeitung</Text>
@@ -37,18 +38,96 @@ export default function PrivacyScreen() {
         <Text style={styles.subheading}>Bei Nutzung der App:{'\n'}</Text>
         • Angesehene Videos{'\n'}
         • Interaktionen (z. B. Likes){'\n'}
-        • Nutzungsdauer (zur Verbesserung der App){'\n\n'}
+        • Nutzungsdauer (zur Verbesserung der App){'\n'}
+        • Laufdaten aus Apple Health / Health Connect, nur nach deiner Freigabe (siehe 3a){'\n\n'}
+        <Text style={styles.subheading}>Bei Nutzung der Community:{'\n'}</Text>
+        • Benutzername, Profilbild und Bio (für andere eingeloggte Nutzer über die Suche auffindbar){'\n'}
+        • Freundschaften und Freundschaftsanfragen{'\n'}
+        • von dir blockierte Personen (nur für dich sichtbar){'\n'}
+        • Chats und Gruppen mit den darin gesendeten Nachrichten und geteilten Videos sowie dein Lesestatus{'\n'}
+        • Lesebestätigungen: In 1:1-Chats sieht dein Gegenüber, wann du seine Nachrichten gelesen hast, in Gruppen
+        nur, ob alle gelesen haben. In den Einstellungen abschaltbar (dann siehst du es bei anderen auch nicht){'\n'}
+        • Online-Status: der Zeitpunkt deiner letzten Aktivität in der App (nur der jeweils letzte, ohne Verlauf).
+        Sichtbar nur für Personen, mit denen du einen angenommenen Chat hast, und nur, wenn ihr beide ihn eingeschaltet
+        habt. In den Einstellungen abschaltbar{'\n'}
+        • „Schreibt …“-Hinweis: wird live an die Mitglieder des Chats übertragen und nicht gespeichert{'\n'}
+        • Meldungen, die du abgibst, zusammen mit einer Kopie des gemeldeten Inhalts{'\n'}
+        • Zeitpunkt und Version deiner Zustimmung zu den Community-Regeln{'\n\n'}
+        <Text style={styles.subheading}>Bei Nutzung des Social-Profils:{'\n'}</Text>
+        • Beiträge mit Fotos, Videos und Bildunterschrift, Likes und Kommentare{'\n'}
+        • Stories (24 Stunden sichtbar, danach nur noch in deinem Archiv), Highlights und Story-Antworten{'\n'}
+        • wer deine Stories gesehen hat (nur für dich sichtbar){'\n'}
+        • Follower, Gefolgt und Follow-Anfragen sowie deine Privatsphäre-Einstellung (Profile sind standardmäßig privat){'\n'}
+        • Ergebnisse der automatischen Inhaltsprüfung und Entscheidungen unseres Moderationsteams{'\n'}
+        Fotos werden auf unserem Server neu gespeichert; Standortdaten und andere Metadaten werden aus Fotos und Videos entfernt.{'\n\n'}
+        <Text style={styles.subheading}>Bei Nutzung der Leitfragen:{'\n'}</Text>
+        • deine Antworten auf die Leitfragen mit Zeitpunkt der Erstellung und letzten Änderung{'\n'}
+        • ob eine Antwort für Grow Points zählt (automatische Regelprüfung auf unserem Server){'\n'}
+        • bei „Brief an dich“: Text deines Briefs, gewählter Ankunftstag, Erstell- und Öffnungszeitpunkt{'\n'}
+        Deine Antworten speichern wir auf unserem Server und zusätzlich auf deinem Gerät, damit du
+        auch ohne Internet weiterschreiben kannst. Sie sind nur für dich sichtbar.{'\n'}
+        Der Brief bleibt bis zum Ankunftstag versiegelt, auch die App zeigt ihn vorher nicht an. Er wird
+        nicht von einer KI ausgewertet. Die Erinnerung zum Ankunftstag plant dein Gerät selbst, sie
+        enthält keinen Briefinhalt.{'\n'}
+        Die Sperre der Leitfragen nutzt Face ID, Touch ID oder deinen Gerätecode. Diese Prüfung
+        erfolgt ausschließlich auf deinem Gerät; wir erhalten keine biometrischen Daten.{'\n\n'}
+        <Text style={styles.subheading}>Bei Diktat und Vorlesen (Leitfragen):{'\n'}</Text>
+        • Diktat: Nur wenn du auf „Einsprechen“ tippst und Mikrofon und Spracherkennung erlaubst,
+        nimmt dein Gerät deine Sprache auf und wandelt sie in Text um. Dafür nutzt Grow die
+        Spracherkennung deines Betriebssystems: unter iOS von Apple, unter Android von Google bzw.
+        dem Anbieter deines Geräts. Die Audiodaten können dazu an diesen Anbieter übertragen und dort
+        nach dessen Datenschutzbestimmungen verarbeitet werden. Grow erhält und speichert keine
+        Audioaufnahmen, sondern nur den erkannten Text, wenn du deine Antwort speicherst.{'\n'}
+        • Vorlesen: Das Szenario wird mit der Sprachausgabe deines Geräts vorgelesen. Dabei werden
+        keine Daten an uns oder Dritte übertragen.{'\n\n'}
+        <Text style={styles.subheading}>Bei Push-Benachrichtigungen:{'\n'}</Text>
+        • gerätebezogener Push-Token, Plattform und App-Version (nur wenn du Benachrichtigungen erlaubst){'\n\n'}
         <Text style={styles.subheading}>Technische Daten:{'\n'}</Text>
         • Gerätetyp{'\n'}
         • Betriebssystem{'\n'}
         • IP-Adresse (gekürzt/anonymisiert, soweit möglich)
       </Text>
  
+      <Text style={styles.heading}>3a. Gesundheits- und Fitnessdaten (Lauf-Tool)</Text>
+      <Text style={styles.text}>
+        <Text style={styles.subheading}>Welche Daten:{'\n'}</Text>
+        Nur wenn du im Lauf-Tool „Verbinden" wählst und im Systemdialog von Apple Health (iOS)
+        bzw. Health Connect (Android) zustimmst, liest Grow deine Läufe der letzten 30 Tage und
+        alle neuen Läufe. Dabei werden ausschließlich gespeichert:{'\n'}
+        • Start- und Endzeit{'\n'}
+        • Dauer und Distanz{'\n'}
+        • Name bzw. Kennung der App, die den Lauf aufgezeichnet hat (z. B. Strava){'\n\n'}
+        Grow liest keine GPS-Strecken, keine Herzfrequenz und keine anderen Gesundheitsdaten.
+        Grow schreibt keine Daten in Apple Health oder Health Connect.{'\n\n'}
+        <Text style={styles.subheading}>Zweck:{'\n'}</Text>
+        Anzeige deiner Läufe im Lauf-Tool, Wochenübersicht, Eintragen eines Laufs in deinen
+        Trainingsplan und deine Statistiken in der App.{'\n\n'}
+        <Text style={styles.subheading}>Rechtsgrundlage:{'\n'}</Text>
+        Deine ausdrückliche Einwilligung (Art. 9 Abs. 2 lit. a i. V. m. Art. 6 Abs. 1 lit. a
+        DSGVO).{'\n\n'}
+        <Text style={styles.subheading}>Keine Weitergabe, keine Werbung:{'\n'}</Text>
+        Deine Laufdaten werden nicht verkauft, nicht an Dritte weitergegeben, nicht für Werbung
+        oder Tracking genutzt und nicht zum Trainieren von KI-Modellen verwendet. Die Daten
+        werden nur bei unserem Hosting-Dienstleister gespeichert, der sie in unserem Auftrag
+        verarbeitet. Die Nutzung von Daten aus Health Connect entspricht den
+        Health-Connect-Berechtigungsrichtlinien einschließlich der Anforderungen an die
+        eingeschränkte Nutzung (Limited Use).{'\n\n'}
+        <Text style={styles.subheading}>Widerruf und Löschung:{'\n'}</Text>
+        Du kannst die Freigabe jederzeit widerrufen: unter iOS in der Health-App (Profil → Apps
+        → Grow), unter Android in den Health-Connect-Einstellungen oder im Lauf-Tool über
+        „Verbindung verwalten". Danach liest Grow keine neuen Läufe mehr. Bereits übernommene
+        Läufe bleiben gespeichert, bis du deinen Account löschst oder uns um Löschung bittest.
+      </Text>
+
       <Text style={styles.heading}>4. Zweck der Datenverarbeitung</Text>
       <Text style={styles.text}>
         • Bereitstellung und Betrieb der App{'\n'}
         • Verbesserung der Inhalte und Nutzererfahrung{'\n'}
         • Personalisierung von Inhalten{'\n'}
+        • Bereitstellung der Community (Freunde, Chats, Gruppen) und von Push-Benachrichtigungen{'\n'}
+        • Bereitstellung der Leitfragen und des „Briefs an dich“ sowie Vergabe von Grow Points für ehrliche Antworten{'\n'}
+        • Moderation von Meldungen und Schutz vor Missbrauch{'\n'}
+        • automatische Prüfung von Fotos, Vorschaubildern und Texten in Beiträgen, Stories und Kommentaren auf verbotene Inhalte; Videos prüft zusätzlich ein Mensch vor der Veröffentlichung{'\n'}
         • Gewährleistung der Sicherheit der Plattform
       </Text>
  
@@ -63,7 +142,20 @@ export default function PrivacyScreen() {
       <Text style={styles.text}>
         Ihre personenbezogenen Daten werden nur so lange gespeichert, wie dies für die jeweiligen
         Zwecke erforderlich ist. Sie können jederzeit die Löschung Ihres Accounts und Ihrer Daten
-        verlangen.
+        verlangen.{'\n\n'}
+        • Community-Daten (Freundschaften, Chats, Nachrichten) speichern wir, bis du deinen
+        Account löschst; sie werden dann automatisch mitgelöscht.{'\n'}
+        • Gelöschte Nachrichten werden sofort unkenntlich gemacht.{'\n'}
+        • Meldungen bewahren wir zur Moderation bis zu 12 Monate nach ihrer Bearbeitung auf.{'\n'}
+        • Push-Tokens löschen wir beim Logout und wenn ein Gerät nicht mehr erreichbar ist.{'\n'}
+        • Beiträge, Stories, Highlights, Likes, Kommentare und Follows speichern wir, bis du sie
+        löschst oder deinen Account löschst. Stories sind nach 24 Stunden nur noch in deinem Archiv
+        sichtbar. Beim Löschen deines Accounts entfernen wir auch alle deine Fotos und Videos aus
+        unserem Speicher.{'\n'}
+        • Antworten auf die Leitfragen speichern wir, bis du sie änderst oder deinen Account löschst.
+        Briefe an dich speichern wir, bis du sie löschst oder deinen Account löschst.{'\n'}
+        • Protokolle der Inhaltsprüfung bewahren wir zur Nachvollziehbarkeit bis zur Löschung des
+        Inhalts bzw. deines Accounts auf.
       </Text>
  
       <Text style={styles.heading}>7. Weitergabe von Daten</Text>
@@ -72,7 +164,24 @@ export default function PrivacyScreen() {
         es sei denn:{'\n'}
         • Sie haben ausdrücklich eingewilligt{'\n'}
         • Es besteht eine gesetzliche Verpflichtung{'\n'}
-        • Es ist zur technischen Bereitstellung der App notwendig (z. B. Hosting-Dienstleister)
+        • Es ist zur technischen Bereitstellung der App notwendig (z. B. Hosting-Dienstleister){'\n\n'}
+        Für die technische Bereitstellung setzen wir folgende Dienstleister ein:{'\n'}
+        • Supabase (Datenbank und Anmeldung){'\n'}
+        • Railway (Betrieb unseres Servers){'\n'}
+        • Cloudflare R2 (Speicherung von Videos, Fotos und Vorschaubildern, Rechenzentrum in der EU){'\n'}
+        • OpenAI (OpenAI, L.L.C., USA) für die automatische Inhaltsprüfung (Moderation-Schnittstelle).
+        Übermittelt werden die zu prüfenden Fotos bzw. Vorschaubilder (über einen kurzlebigen Link)
+        und Texte von Beiträgen, Stories und Kommentaren, nicht aber dein Name oder deine
+        E-Mail-Adresse. OpenAI nutzt diese Daten nach eigenen Angaben nicht zum Training und
+        speichert sie höchstens 30 Tage zur Missbrauchserkennung. Die Übermittlung in die USA
+        erfolgt auf Grundlage der EU-Standardvertragsklauseln bzw. des EU-US Data Privacy
+        Framework. Rechtsgrundlage ist unser berechtigtes Interesse an einer sicheren Community
+        (Art. 6 Abs. 1 lit. f DSGVO).{'\n'}
+        • Expo Push Service (650 Industries, Inc., USA) für Push-Benachrichtigungen. Expo gibt die
+        Benachrichtigung an Apple (APNs) bzw. Google (Firebase Cloud Messaging) weiter. Übermittelt
+        werden der Push-Token sowie Titel und Text der Benachrichtigung (z. B. Absendername und eine
+        Nachrichtenvorschau). Du kannst Benachrichtigungen jederzeit in den Einstellungen deines
+        Geräts deaktivieren.
       </Text>
  
       <Text style={styles.heading}>8. Rechte der Nutzer</Text>
@@ -102,13 +211,15 @@ export default function PrivacyScreen() {
       <Text style={styles.heading}>11. Änderungen dieser Datenschutzerklärung</Text>
       <Text style={styles.text}>
         Wir behalten uns vor, diese Datenschutzerklärung bei Bedarf anzupassen, um sie an aktuelle
-        rechtliche Anforderungen oder Änderungen unserer Leistungen anzupassen.
+        rechtliche Anforderungen oder Änderungen unserer Leistungen anzupassen.{'\n\n'}
+        Stand: Dezember 2026
       </Text>
  
       <Text style={styles.heading}>12. Kontakt</Text>
       <Text style={styles.text}>
-        Bei Fragen zum Datenschutz können Sie uns jederzeit kontaktieren:{'\n'}
-        E-Mail: d.vilz2004@gmail.com
+        Bei Fragen zum Datenschutz, für Support und für Meldungen aus der Community erreichen Sie
+        uns jederzeit:{'\n'}
+        E-Mail: {SUPPORT_EMAIL}
       </Text>
  
       {/* Nutzerrechte */}
@@ -175,7 +286,7 @@ export default function PrivacyScreen() {
       <Text style={styles.heading}>Kontakt für Datenschutzanfragen</Text>
       <Text style={styles.text}>
         Für alle Anfragen zu deinen Daten kannst du uns jederzeit kontaktieren:{'\n'}
-        E-Mail: d.vilz2004@gmail.com{'\n\n'}
+        E-Mail: {SUPPORT_EMAIL}{'\n\n'}
         Für bestimmte Anfragen (z. B. Datenauskunft oder Datenübertragbarkeit) kann es
         erforderlich sein, dass du uns direkt kontaktierst. Wir bearbeiten solche Anfragen
         zeitnah im Rahmen der gesetzlichen Vorgaben.

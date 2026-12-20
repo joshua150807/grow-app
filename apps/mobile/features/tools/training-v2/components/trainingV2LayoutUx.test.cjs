@@ -14,7 +14,8 @@ test('Screenshot create card: caption grows naturally and the full existing artw
     '../components/TrainingV2PlanSections':{},'../components/TrainingV2StateView':{},'../styles/trainingV2Styles':{styles},
     '../hooks/useTrainingV2ContentStyle':{useTrainingV2ContentStyle:()=>[{},{paddingLeft:20,paddingRight:20}]},
     '../hooks/useTrainingV2Plans':{useTrainingV2Plans:()=>({plans:[]})},'../hooks/useTrainingV2Templates':{useTrainingV2Templates:()=>({templates:[]})},
-    '../models/trainingV2ViewModel':{selectTrainingV2SavedPlans:v=>v},
+    '../models/trainingV2ViewModel':{selectTrainingV2SavedPlans:v=>v,trainingV2PlanCategory:()=>'gym'},
+    '../components/TrainingV2CategoryTabs':{TrainingV2CategoryTabs:()=>null},'react':{useState:v=>[v,()=>{}]},
   }).default();
   const artwork=nodes(screen).find(n=>n.props?.source==='existing-art');assert.equal(artwork.props.resizeMode,'contain');
   assert.equal(artwork.props.children,undefined,'caption must not overflow a fixed-ratio background');
@@ -24,7 +25,7 @@ test('Screenshot create card: caption grows naturally and the full existing artw
   assert.equal(styles.heroTextWrap.position,'absolute');assert.equal(styles.heroTextWrap.left,'23%');assert.equal(styles.heroTextWrap.right,'35%');
   const title=nodes(screen).find(n=>n.props?.children==='Eigenen Plan erstellen');assert.equal(title.props.style.at(-1).fontSize,14.7);assert.equal(title.props.maxFontSizeMultiplier,1.1);
   assert.equal(styles.heroCard.height,undefined);
-  const card=nodes(screen).find(n=>n.props?.accessibilityLabel==='Eigenen Plan erstellen');assert.ok(card);card.props.onPress();assert.equal(pushes[0].pathname,'/tools/training-v2-plan-editor');
+  const card=nodes(screen).find(n=>n.props?.accessibilityLabel==='Eigenen Plan erstellen');assert.ok(card);card.props.onPress();assert.equal(pushes[0].pathname,'/tools/training-v2-plan-editor');assert.equal(pushes[0].params.category,'gym');
 });
 test('Screenshot active badge: independent bounded row above an unconstrained wrapping title',()=>{
   assert.ok(styles.detailStatusRow);assert.equal(styles.detailStatusBadge.maxWidth,'100%');assert.equal(styles.detailName.minWidth,0);

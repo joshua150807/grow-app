@@ -6,9 +6,9 @@ Hintergrund: Sobald Nutzer miteinander chatten können, prüft Apple nach **App 
 
 | # | Punkt | Wer | Status |
 |---|---|---|---|
-| 1 | Datenschutzerklärung um Community ergänzen | Claude (Entwurf) + Gründer (rechtliche Freigabe) | offen |
-| 2 | Community-Regeln dauerhaft abrufbar machen | Claude | offen |
-| 3 | Support-Kontakt in der App | Gründer (Adresse) + Claude (Einbau) | offen |
+| 1 | Datenschutzerklärung um Community ergänzen | Claude (Entwurf) + Gründer (rechtliche Freigabe) | Entwurf eingebaut (06.12.2026) – rechtliche Freigabe offen |
+| 2 | Community-Regeln dauerhaft abrufbar machen | Claude | erledigt (06.12.2026): Einstellungen → Rechtliches und Link auf der Community-Startseite |
+| 3 | Support-Kontakt in der App | Gründer (Adresse) + Claude (Einbau) | eingebaut (06.12.2026): `joingrowapp@gmail.com` – in App Store Connect noch eintragen (Gründer) |
 | 4 | Android-Push (Firebase/FCM) | Gründer | offen |
 | 5 | Ergebnisse aus dem Gründer-Test (3–4 Tage) einarbeiten | alle | läuft |
 

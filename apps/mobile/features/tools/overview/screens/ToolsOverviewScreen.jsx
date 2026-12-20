@@ -1,11 +1,10 @@
 import { logger } from '../../../../lib/logger';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   Image,
   ImageBackground,
-  InteractionManager,
   Pressable,
   Animated,
   Easing,
@@ -15,7 +14,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 
 import { COLORS } from '../../../../constants/colors';
 import { s, sv } from '../../../../constants/layout';
@@ -28,7 +27,9 @@ import {
 } from '../../../../constants/toolAssets';
 
 import { useProfile } from '../../../profile/hooks/useProfile';
+import { refreshGrowPointsOnFocus } from '../../../gamification/services/growPointsRefresh';
 import { logoutCurrentUser } from '../../../../services/authSession';
+import { runAfterInteractions } from '../../../../lib/runAfterInteractions';
 
 import TrackerBox from '../components/Trackerbox';
 import AnimatedToolsGridSwitcher from '../components/AnimatedToolsGridSwitcher';
@@ -71,6 +72,10 @@ export default function ToolsScreen() {
   const navigationLockedRef = useRef(false);
 
   const { username, growPoints, isCeo } = useProfile();
+  // The balance is shown here too: refresh it on focus (throttled, no polling).
+  useFocusEffect(useCallback(() => {
+    refreshGrowPointsOnFocus();
+  }, []));
   const { startTutorial } = useOnboarding();
   const { trackerItems } = useToolsTrackerData();
 
@@ -106,7 +111,7 @@ export default function ToolsScreen() {
         }
       });
 
-    const preloadTask = InteractionManager.runAfterInteractions(() => {
+    const preloadTask = runAfterInteractions(() => {
       preloadToolPageBackgroundAssets().catch((err) => {
         logger.debug('Tool-Seiten-Hintergründe konnten nicht vorgeladen werden:', err);
       });

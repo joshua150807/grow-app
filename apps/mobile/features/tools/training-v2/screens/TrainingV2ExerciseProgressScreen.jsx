@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { TrainingV2FixedHeader } from '../components/TrainingV2FixedHeader';
 import { styles } from '../styles/trainingV2Styles';
 import { COLORS } from '../../../../constants/colors';
 import { s } from '../../../../constants/layout';
@@ -54,12 +55,15 @@ export default function TrainingV2ExerciseProgressScreen({ exerciseId }) {
     return { ...point, value: activeMetric === 'weight' ? heaviest?.weightKg ?? null : mostReps?.reps ?? null };
   });
   const weightUnit = `kg${WEIGHT_UNIT_SUFFIX[exercise?.loadType] ?? ''}`;
-  return <ScrollView style={styles.screen} contentContainerStyle={contentStyle} refreshControl={<RefreshControl refreshing={result.refreshing} onRefresh={result.refresh} tintColor={COLORS.softGold} />}>
+  return <View style={styles.screen}>
+  <TrainingV2FixedHeader>
+    <Pressable accessibilityRole="button" accessibilityLabel="Zurück" onPress={() => router.back()} style={styles.plansBackRow}>
+      <Ionicons name="chevron-back" size={s(20)} color={COLORS.softGold} />
+      <Text style={styles.backText}>Zurück</Text>
+    </Pressable>
+  </TrainingV2FixedHeader>
+  <ScrollView style={styles.screen} contentContainerStyle={[contentStyle, styles.contentBelowHeader]} refreshControl={<RefreshControl refreshing={result.refreshing} onRefresh={result.refresh} tintColor={COLORS.softGold} />}>
     <View style={styles.plansHeaderRow}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Zurück" onPress={() => router.back()} style={styles.plansBackRow}>
-        <Ionicons name="chevron-back" size={s(20)} color={COLORS.softGold} />
-        <Text style={styles.backText}>Zurück</Text>
-      </Pressable>
       <Text accessibilityRole="header" style={styles.plansHeaderTitle}>{exercise?.name ?? 'Übung'}</Text>
     </View>
     {exercise ? <Text style={[styles.subtitle, styles.plansCenteredText]}>{loadLabels[exercise.loadType]} · {exercise.sessionCount} {exercise.sessionCount === 1 ? 'Training' : 'Trainings'}</Text> : null}
@@ -86,5 +90,6 @@ export default function TrainingV2ExerciseProgressScreen({ exerciseId }) {
       {result.moreError ? <TrainingV2StateView error={result.moreError} onRetry={result.loadMore} /> : null}
       <Text style={[styles.formHint, styles.plansCenteredText]}>Gezählt werden Arbeitssätze aus abgeschlossenen Trainings, ohne Aufwärmsätze.</Text>
     </> : data ? <AnalyticsEmpty>Für diese Übung gibt es noch keine Werte aus abgeschlossenen Trainings.</AnalyticsEmpty> : null}
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }

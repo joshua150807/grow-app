@@ -39,3 +39,9 @@ test('settings clears password fields only after successful change and keeps err
 test('settings never logs or persists passwords', () => {
   assert.doesNotMatch(settingsSource, /AsyncStorage|console\.|logger\./);
 });
+
+test('settings links the community guidelines and the support mail', () => {
+  assert.match(settingsSource, /router\.push\('\/community-guidelines'\)/);
+  assert.match(settingsSource, /Linking\.openURL\(buildSupportMailto\(\)\)/);
+  assert.match(settingsSource, /Alert\.alert\('Support', `Schreib uns an \$\{SUPPORT_EMAIL\}`\)/);
+});

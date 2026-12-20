@@ -17,6 +17,8 @@ import type { TrainingTemplateService } from '../../modules/trainingTemplates/tr
 import type { TrainingSessionService } from '../../modules/trainingSessions/trainingSessionService.js';
 import type { RecommendationRatingService } from '../../modules/recommendationRatings/recommendationRatingService.js';
 import type { AdminVideoRatingService } from '../../modules/adminVideoRatings/adminVideoRatingService.js';
+import type { AdminFeedbackService } from '../../modules/adminFeedback/adminFeedbackService.js';
+import type { RunService } from '../../modules/runs/runService.js';
 import type { MentorService } from '../../modules/mentor/mentorService.js';
 import { authRoutes } from './auth.js';
 import { creatorRoutes } from './creator.js';
@@ -28,16 +30,50 @@ import { toolOrderRoutes } from './toolOrder.js';
 import { communitySocialRoutes } from './communitySocial.js';
 import type { CommunitySocialService } from '../../modules/community/socialService.js';
 import { communityConversationRoutes } from './communityConversations.js';
+import type { GroupProfileService } from '../../modules/community/groupProfileService.js';
+import type { ScheduledMessageService } from '../../modules/community/scheduledMessageService.js';
 import type { ConversationService } from '../../modules/community/conversationService.js';
 import { communityVideoRoutes } from './communityVideos.js';
+import { communityPresenceRoutes } from './communityPresence.js';
+import { communityNoteRoutes } from './communityNotes.js';
+import { communityPeopleRoutes } from './communityPeople.js';
+import { communityChallengeRoutes } from './communityChallenges.js';
+import { adminCommunityChallengeRoutes } from './adminCommunityChallenges.js';
+import type { ChallengeService } from '../../modules/community/challengeService.js';
+import type { PeopleService } from '../../modules/community/peopleService.js';
+import type { PresenceService } from '../../modules/community/presenceService.js';
+import type { NoteService } from '../../modules/community/noteService.js';
+import type { MessageActionService } from '../../modules/community/messageActionService.js';
 import type { VideoShareService } from '../../modules/community/videoShareService.js';
 import { communityReportRoutes } from './communityReports.js';
 import type { ReportService } from '../../modules/community/reportService.js';
 import { communityPushRoutes } from './communityPush.js';
+import { socialFollowRoutes } from './socialFollows.js';
+import { socialProfileExtrasRoutes } from './socialProfileExtras.js';
+import type { ShowcaseService } from '../../modules/social/showcaseService.js';
+import type { VideoRepostService } from '../../modules/social/videoRepostService.js';
+import type { FollowService } from '../../modules/social/followService.js';
+import { socialMediaRoutes } from './socialMedia.js';
+import type { MediaUploadService } from '../../modules/social/mediaUploadService.js';
+import { socialPostRoutes } from './socialPosts.js';
+import type { PostService } from '../../modules/social/postService.js';
+import type { PostShareService } from '../../modules/social/postShareService.js';
+import { adminSocialModerationRoutes } from './adminSocialModeration.js';
+import { socialStoryRoutes } from './socialStories.js';
+import { socialActivityRoutes } from './socialActivity.js';
+import type { ActivityService } from '../../modules/social/activityService.js';
+import type { StoryService } from '../../modules/social/storyService.js';
 import type { PushTokenService } from '../../modules/community/pushTokenService.js';
 import { trainingRoutes } from './training.js';
 import { recommendationRatingRoutes } from './recommendationRatings.js';
 import { adminVideoRatingRoutes } from './adminVideoRatings.js';
+import { adminFeedbackRoutes } from './adminFeedback.js';
+import { growPointsRoutes } from './growPoints.js';
+import { leitfragenRoutes } from './leitfragen.js';
+import type { GrowPointsService } from '../../modules/growPoints/growPointsService.js';
+import type { LeitfragenService } from '../../modules/leitfragen/leitfragenService.js';
+import type { LeitfragenLetterService } from '../../modules/leitfragen/leitfragenLetterService.js';
+import { runRoutes } from './runs.js';
 import { mentorRoutes } from './mentor.js';
 
 export type V1RoutesOptions = {
@@ -52,9 +88,24 @@ export type V1RoutesOptions = {
   toolOrderService?: ToolOrderService;
   communitySocialService?: CommunitySocialService;
   conversationService?: ConversationService;
+  scheduledMessageService?: ScheduledMessageService;
+  groupProfileService?: GroupProfileService;
+  presenceService?: PresenceService;
+  noteService?: NoteService;
+  peopleService?: PeopleService;
+  challengeService?: ChallengeService;
+  messageActionService?: MessageActionService;
   videoShareService?: VideoShareService;
   reportService?: ReportService;
   pushTokenService?: PushTokenService;
+  followService?: FollowService;
+  showcaseService?: ShowcaseService;
+  videoRepostService?: VideoRepostService;
+  mediaUploadService?: MediaUploadService;
+  postService?: PostService;
+  postShareService?: PostShareService;
+  storyService?: StoryService;
+  activityService?: ActivityService;
   trainingPlanService?: TrainingPlanService;
   trainingExerciseService?: TrainingExerciseService;
   trainingTemplateService?: TrainingTemplateService;
@@ -62,6 +113,11 @@ export type V1RoutesOptions = {
   trainingAnalyticsService?: TrainingAnalyticsService;
   recommendationRatingService?: RecommendationRatingService;
   adminVideoRatingService?: AdminVideoRatingService;
+  adminFeedbackService?: AdminFeedbackService;
+  growPointsService?: GrowPointsService;
+  leitfragenService?: LeitfragenService;
+  leitfragenLetterService?: LeitfragenLetterService;
+  runService?: RunService;
   mentorEnabled?: boolean;
   mentorService?: MentorService;
 };
@@ -93,15 +149,66 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(communityConversationRoutes, {
     conversationService: options.conversationService,
+    scheduledMessageService: options.scheduledMessageService,
+    groupProfileService: options.groupProfileService,
+    presenceService: options.presenceService,
+    messageActionService: options.messageActionService,
+    postService: options.postService,
+    storyService: options.storyService,
+  });
+  await app.register(communityPresenceRoutes, {
+    presenceService: options.presenceService,
+    peopleService: options.peopleService,
+  });
+  await app.register(communityChallengeRoutes, {
+    challengeService: options.challengeService,
+  });
+  await app.register(communityPeopleRoutes, {
+    peopleService: options.peopleService,
+  });
+  await app.register(communityNoteRoutes, {
+    noteService: options.noteService,
   });
   await app.register(communityVideoRoutes, {
     videoShareService: options.videoShareService,
   });
   await app.register(communityReportRoutes, {
     reportService: options.reportService,
+    postService: options.postService,
+    storyService: options.storyService,
+    noteService: options.noteService,
+    challengeService: options.challengeService,
   });
   await app.register(communityPushRoutes, {
     pushTokenService: options.pushTokenService,
+  });
+  await app.register(socialFollowRoutes, {
+    followService: options.followService,
+  });
+  await app.register(socialProfileExtrasRoutes, {
+    showcaseService: options.showcaseService,
+    videoRepostService: options.videoRepostService,
+  });
+  await app.register(socialMediaRoutes, {
+    mediaUploadService: options.mediaUploadService,
+  });
+  await app.register(socialPostRoutes, {
+    postService: options.postService,
+    postShareService: options.postShareService,
+  });
+  await app.register(socialStoryRoutes, {
+    storyService: options.storyService,
+  });
+  await app.register(socialActivityRoutes, {
+    activityService: options.activityService,
+  });
+  await app.register(adminCommunityChallengeRoutes, {
+    challengeService: options.challengeService,
+  });
+  await app.register(adminSocialModerationRoutes, {
+    mediaUploadService: options.mediaUploadService,
+    postService: options.postService,
+    storyService: options.storyService,
   });
   await app.register(trainingRoutes, {
     trainingPlanService: options.trainingPlanService,
@@ -115,6 +222,19 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(adminVideoRatingRoutes, {
     adminVideoRatingService: options.adminVideoRatingService,
+  });
+  await app.register(adminFeedbackRoutes, {
+    adminFeedbackService: options.adminFeedbackService,
+  });
+  await app.register(growPointsRoutes, {
+    growPointsService: options.growPointsService,
+  });
+  await app.register(leitfragenRoutes, {
+    leitfragenService: options.leitfragenService,
+    leitfragenLetterService: options.leitfragenLetterService,
+  });
+  await app.register(runRoutes, {
+    runService: options.runService,
   });
   // Feature flag: mentor routes do not exist unless explicitly enabled.
   if (options.mentorEnabled) {

@@ -35,11 +35,12 @@ type TemplateSummaryRow = {
   user_plan_id: string | null;
   user_plan_saved_at: Date | string | null;
   user_plan_status: string | null;
+  category?: 'gym' | 'run' | 'recovery' | null;
 };
 
 const templateSummarySelect = `
   select t.id,t.name,t.description,t.status,t.version,t.current_revision_id,
-    t.image_reference,t.created_at,t.updated_at,
+    t.image_reference,t.created_at,t.updated_at,t.category,
     plan.id as user_plan_id,plan.saved_at as user_plan_saved_at,plan.status as user_plan_status
   from public.training_templates_v2 t
   left join public.training_plans_v2 plan
@@ -58,6 +59,7 @@ export function mapTemplateSummary(row: TemplateSummaryRow): TrainingTemplateSum
     imageReference: row.image_reference,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
+    category: row.category ?? 'gym',
   });
   if (!parsed.success) throwContractError();
   return parsed.data;

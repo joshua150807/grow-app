@@ -90,7 +90,7 @@ test('Grow reorder primitive: hold opens edit mode and drags, a tap in edit mode
   assert.match(source, /\.\.\.\(isEditing \? \{ onPress: onStopEditing \} : null\)/);
   assert.match(source, /renderItem\(\{ item, index, dragProps, isEditing \}\)/);
   assert.match(source, /extraData=\{isEditing\}/);
-  assert.match(source, /useFocusEffect\(useCallback\(\(\) => \(\) => setIsEditing\(false\), \[\]\)\)/);
+  assert.match(source, /return \(\) => \{\s*setIsEditing\(false\);/);
   assert.match(source, /if \(from === to\) return;\s+onReorderRef\.current\?\.\(reorderItems\(dataRef\.current, from, to\)\)/);
   assert.doesNotMatch(source, /activateAfterLongPress|LayoutAnimation|setTimeout|onPressOut/);
   // Sideways movement before a lift lets the iOS swipe-back win.
@@ -114,4 +114,13 @@ test('every sortable item applies dragProps after its own onPress so the edit-mo
     const source = fs.readFileSync(path.resolve(__dirname, relativePath), 'utf8');
     assert.equal((source.match(pattern) ?? []).length, count, relativePath);
   }
+});
+
+// An interrupted hold (tab switch, navigation) could leave the library's native scroll lock on.
+test('reorderable scroll view unlocks native scrolling on focus, blur, drop and edit end', () => {
+  const src = require('node:fs').readFileSync(require('node:path').resolve(__dirname, './ReorderableToolScrollView.jsx'), 'utf8');
+  require('node:assert/strict').match(src, /setNativeProps\?\.\(\{ scrollEnabled: true \}\)/);
+  require('node:assert/strict').match(src, /ref=\{scrollRef\}/);
+  require('node:assert/strict').match(src, /useFocusEffect\(useCallback\(\(\) => \{\s*unlockScroll\(\);/);
+  require('node:assert/strict').doesNotMatch(src, /onDragEnd=\{unlockScroll\}/);
 });

@@ -33,7 +33,16 @@ test('normalizes the admin report list', () => {
   assert.equal(result.reports.length, 1);
   assert.deepEqual(result.reports[0].targetUser, { id: 'u2', username: 'offender' });
   assert.equal(result.reports[0].snapshot.body, 'nasty');
+  assert.equal(result.reports[0].audioUrl, null);
   assert.throws(() => normalizeAdminReportList({}));
+});
+
+test('keeps the signed audio link of a reported voice message (B5)', () => {
+  const { normalizeAdminReportList } = load(async () => null);
+  const base = { id: 'r1', target_type: 'message', target_id: 'm1', reason: 'harassment', snapshot: { kind: 'voice' }, status: 'open' };
+  const result = normalizeAdminReportList({ reports: [{ ...base, audio_url: 'https://r2/a.m4a' }, { ...base, id: 'r2', audio_url: 'http://x' }] });
+  assert.equal(result.reports[0].audioUrl, 'https://r2/a.m4a');
+  assert.equal(result.reports[1].audioUrl, null);
 });
 
 test('sends review actions with snake_case fields', async () => {
@@ -49,4 +58,11 @@ test('sends review actions with snake_case fields', async () => {
   });
   await loadAdminReports({ status: 'all' });
   assert.deepEqual(calls[1].options.query, { status: 'all', page: 0, limit: 50 });
+});
+
+test('keeps only https preview URLs of social reports (S7)', () => {
+  const { normalizeAdminReport } = load(async () => null);
+  const report = normalizeAdminReport({ id: 'r1', target_type: 'post', preview_urls: ['https://t', 'http://x', null] });
+  assert.deepEqual(report.previewUrls, ['https://t']);
+  assert.deepEqual(normalizeAdminReport({ id: 'r2', target_type: 'user' }).previewUrls, []);
 });

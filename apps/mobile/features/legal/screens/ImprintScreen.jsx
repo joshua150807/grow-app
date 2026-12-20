@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { COLORS } from '../../../constants/colors';
-import { s, sv, sf } from '../../../constants/layout'
+import { s, sv, sf } from '../../../constants/layout';
+import { SUPPORT_EMAIL } from '../../../constants/support';
  
 export default function ImprintScreen() {
   return (
@@ -20,7 +21,7 @@ export default function ImprintScreen() {
       </Text>
  
       <Text style={styles.heading}>Kontakt</Text>
-      <Text style={styles.text}>E-Mail: d.vilz2004@gmail.com</Text>
+      <Text style={styles.text}>E-Mail: {SUPPORT_EMAIL}</Text>
  
       <Text style={styles.heading}>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</Text>
       <Text style={styles.text}>

@@ -11,6 +11,14 @@ function loadService() {
   const mocks = {
     '../../../lib/logger': { logger: { debug() {}, error() {} } },
     '../../../services/supabaseClient': { supabase: {} },
+    // Grow Points laufen über das Backend; im Test wird der Rückfallweg (Supabase-RPC) simuliert.
+    '../../gamification/services/growPoints': {
+      awardFeedbackPoints: async ({ client }) => {
+        const { data, error } = await client.rpc('award_feedback_points');
+        if (error) throw error;
+        return Boolean(data);
+      },
+    },
   };
   new Function('require', 'module', 'exports', code)(request => mocks[request] || require(request), module, module.exports);
   return module.exports;

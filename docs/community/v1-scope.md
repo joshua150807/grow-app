@@ -101,7 +101,7 @@ Zusätzlich prüfen: Läuft die API auf Railway mit genau einer Instanz? (Wichti
 | T4 | Videos teilen (Teilen-Button im Feed, Empfänger-Auswahl, Einzelvideo-Ansicht, Video-Vorschau im Chat) | fertig |
 | T5 | Gruppen (Migration, API, Gruppe erstellen, Einstellungen, System-Hinweise, Owner-Übergabe bei Account-Löschung) | fertig |
 | T6 | Melden & Moderation (Migration, API, Melde-Fenster, Admin-Queue mit Löschen/Sperren/Sperre aufheben) | fertig |
-| T7 | Push (Migration, Token-API, Versand für Nachrichten/Anfragen/Meldungen, `expo-notifications`, Version 1.0.9) | Code fertig – Zugangsdaten & Build offen |
+| T7 | Push (Migration, Token-API, Versand für Nachrichten/Anfragen/Meldungen, `expo-notifications`, Version 1.0.9) | iOS funktioniert im Test-Build (06.12.2026) – Android (Firebase/FCM) offen |
 | T8 | Community-Tab & Feinschliff | offen |
 | T9 | Gesamt-QA & Merge | offen |
 

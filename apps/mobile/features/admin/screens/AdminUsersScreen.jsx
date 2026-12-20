@@ -8,8 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
@@ -21,6 +20,7 @@ import AdminLoadingState from '../components/AdminLoadingState';
 import AdminEmptyState from '../components/AdminEmptyState';
 import AdminSummaryBox from '../components/AdminSummaryBox';
 import AdminFilterChip from '../components/AdminFilterChip';
+import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
 export default function AdminUsersScreen() {
   const [users, setUsers] = useState([]);
@@ -154,9 +154,7 @@ export default function AdminUsersScreen() {
         }
       >
         <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={s(24)} color={COLORS.softGold} />
-          </Pressable>
+          <View style={styles.backSpacer} />
 
           <View style={styles.headerTextBox}>
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
@@ -231,11 +229,14 @@ export default function AdminUsersScreen() {
             <AdminUserCard key={user.id} user={user} />
           ))}
       </ScrollView>
+      <AdminFloatingBackButton />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Keeps the header layout; the real back button floats above (AdminFloatingBackButton).
+  backSpacer: { width: s(42), height: s(42) },
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,

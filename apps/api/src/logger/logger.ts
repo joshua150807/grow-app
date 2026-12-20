@@ -20,6 +20,7 @@ export function createLoggerOptions(config: AppConfig): FastifyServerOptions['lo
         'SUPABASE_JWT_SECRET',
         'ANTHROPIC_API_KEY',
         'EXPO_ACCESS_TOKEN',
+        'ANTHROPIC_API_KEY',
       ],
       remove: true,
     },

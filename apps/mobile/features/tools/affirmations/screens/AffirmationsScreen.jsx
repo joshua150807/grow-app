@@ -1,4 +1,4 @@
-import { useMemo, useState, useCallback, useEffect } from 'react';
+import { useMemo, useState, useCallback, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -33,6 +33,13 @@ import PressableScale from '../../../../components/ui/PressableScale';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { DragHandle, expandedCardStyle } from '../../components/DragHandle';
 
+// Zeilenumbruch nur zwischen Wörtern, keine Trennung mitten im Wort.
+const WORD_BREAK_PROPS = {
+  lineBreakStrategyIOS: 'standard',
+  textBreakStrategy: 'simple',
+  android_hyphenationFrequency: 'none',
+};
+
 const emptyForm = {
   text: '',
   category: 'Disziplin',
@@ -47,6 +54,10 @@ export default function AffirmationsScreen() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [suggestionsVisible, setSuggestionsVisible] = useState(false);
+  // Affirmations added in the open "Neue Affirmation" sheet (it stays open for the next one).
+  const [addedInSheet, setAddedInSheet] = useState(0);
+  const textInputRef = useRef(null);
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener('keyboardDidShow', () => {
@@ -98,6 +109,8 @@ export default function AffirmationsScreen() {
   const openCreateModal = useCallback(() => {
     setEditingAffirmation(null);
     setForm(emptyForm);
+    setSuggestionsVisible(false);
+    setAddedInSheet(0);
     setModalVisible(true);
   }, []);
 
@@ -153,6 +166,12 @@ export default function AffirmationsScreen() {
           text: cleanText,
           category: form.category,
         });
+        // Stay in the sheet so several affirmations can be added in a row; the category
+        // is kept, only the text is cleared.
+        setForm((current) => ({ ...current, text: '' }));
+        setAddedInSheet((count) => count + 1);
+        textInputRef.current?.focus();
+        return;
       }
 
       closeModal();
@@ -330,7 +349,7 @@ export default function AffirmationsScreen() {
                   </View>
 
                   <View style={styles.affirmationTextWrap}>
-                    <Text style={styles.affirmationText}>{item.text}</Text>
+                    <Text {...WORD_BREAK_PROPS} style={styles.affirmationText}>{item.text}</Text>
                     <View style={styles.metaRow}>
                       <Text style={styles.categoryText}>{item.category || 'Disziplin'}</Text>
                       <Text style={styles.dot}>•</Text>
@@ -391,7 +410,18 @@ export default function AffirmationsScreen() {
               </View>
 
               <Text style={styles.inputLabel}>Dein Glaubenssatz</Text>
+              {!editingAffirmation && addedInSheet > 0 ? (
+                <View style={styles.addedNotice}>
+                  <Ionicons name="checkmark-circle" size={s(16)} color={COLORS.toolsGold ?? COLORS.gold} />
+                  <Text style={styles.addedNoticeText}>
+                    {addedInSheet === 1 ? '1 Affirmation hinzugefügt' : `${addedInSheet} Affirmationen hinzugefügt`}
+                    {' · '}schreib direkt die nächste
+                  </Text>
+                </View>
+              ) : null}
+
               <TextInput
+                ref={textInputRef}
                 value={form.text}
                 onChangeText={(text) => setForm((current) => ({ ...current, text }))}
                 placeholder="z. B. Ich handle auch ohne Motivation."
@@ -405,7 +435,24 @@ export default function AffirmationsScreen() {
 
               {!editingAffirmation ? (
                 <>
-                  <Text style={styles.inputLabel}>Vorschläge</Text>
+                  <Pressable
+                    onPress={() => setSuggestionsVisible((current) => !current)}
+                    style={styles.suggestionsToggle}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: suggestionsVisible }}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="bulb-outline" size={s(16)} color={COLORS.toolsGold ?? COLORS.gold} />
+                    <Text style={styles.suggestionsToggleText}>
+                      {suggestionsVisible ? 'Vorschläge ausblenden' : 'Vorschläge anzeigen'}
+                    </Text>
+                    <Ionicons
+                      name={suggestionsVisible ? 'chevron-up' : 'chevron-down'}
+                      size={s(16)}
+                      color={COLORS.toolsGold ?? COLORS.gold}
+                    />
+                  </Pressable>
+                  {suggestionsVisible ? (
                   <ScrollView
                     horizontal
                     style={[styles.suggestionsScroll, keyboardVisible && styles.suggestionsScrollKeyboard]}
@@ -424,6 +471,7 @@ export default function AffirmationsScreen() {
                       >
                         <Text style={styles.suggestionCategory}>{suggestion.category}</Text>
                         <Text
+                          {...WORD_BREAK_PROPS}
                           style={styles.suggestionText}
                           numberOfLines={keyboardVisible ? 3 : 4}
                           ellipsizeMode="tail"
@@ -433,6 +481,7 @@ export default function AffirmationsScreen() {
                       </Pressable>
                     ))}
                   </ScrollView>
+                  ) : null}
                 </>
               ) : null}
 
@@ -460,8 +509,16 @@ export default function AffirmationsScreen() {
                 disabled={!canSave}
                 style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
               >
-                <Text style={styles.saveButtonText}>{saving ? 'Speichert ...' : 'Speichern'}</Text>
+                <Text style={styles.saveButtonText}>
+                  {saving ? 'Speichert ...' : editingAffirmation ? 'Speichern' : 'Hinzufügen'}
+                </Text>
               </PressableScale>
+
+              {!editingAffirmation && addedInSheet > 0 ? (
+                <Pressable onPress={closeModal} style={styles.doneButton} hitSlop={8} accessibilityRole="button">
+                  <Text style={styles.doneButtonText}>Fertig</Text>
+                </Pressable>
+              ) : null}
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
@@ -530,7 +587,7 @@ export default function AffirmationsScreen() {
             </Text>
 
             <View style={styles.repeatQuoteCard}>
-              <Text style={styles.repeatQuoteText}>{currentRepeatItem?.text}</Text>
+              <Text {...WORD_BREAK_PROPS} style={styles.repeatQuoteText}>{currentRepeatItem?.text}</Text>
             </View>
 
             <Text style={styles.repeatHint}>

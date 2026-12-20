@@ -5,7 +5,7 @@ import {
   createUser,
   inRole,
   resetCommunityData,
-  setupCommunityDatabase,
+  setupSocialDatabase,
   teardownCommunityDatabase,
 } from './helpers/communityTestDb.js';
 
@@ -27,7 +27,7 @@ describe('community groups PostgreSQL integration', () => {
 
   beforeAll(async () => {
     pool = createPool();
-    await setupCommunityDatabase(pool);
+    await setupSocialDatabase(pool);
   });
 
   beforeEach(async () => {

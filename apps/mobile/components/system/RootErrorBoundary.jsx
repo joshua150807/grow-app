@@ -1,4 +1,5 @@
 import { logger } from '../../lib/logger';
+import { captureError } from '../../lib/sentry';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +20,7 @@ export default class RootErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     logger.debug('[RootErrorBoundary] Ein UI-Fehler wurde abgefangen:', error, info?.componentStack);
+    captureError(error, { componentStack: info?.componentStack });
   }
 
   handleRetry = () => {

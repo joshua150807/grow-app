@@ -22,6 +22,8 @@ export default function VideoOverlay({
   onRatingDragEnd = () => {},
   isActive = false,
   onShare = null,
+  reposted = false,
+  onToggleRepost = null,
 }) {
   const { height } = useWindowDimensions();
   const pointFlyY = useRef(new Animated.Value(0)).current;
@@ -109,6 +111,21 @@ export default function VideoOverlay({
               <Feather name="bookmark" size={s(31)} color={COLORS.gold} />
             )}
           </TouchableOpacity>
+
+          {onToggleRepost ? (
+            <TouchableOpacity
+              style={styles.shareButton}
+              onPress={onToggleRepost}
+              activeOpacity={0.8}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: reposted }}
+              accessibilityLabel={reposted ? 'Repost entfernen' : 'Auf deinem Profil reposten'}
+            >
+              <Ionicons name={reposted ? 'repeat' : 'repeat-outline'} size={s(30)} color={reposted ? COLORS.warmGold : COLORS.gold} />
+              {reposted ? <View style={styles.repostDot} /> : null}
+            </TouchableOpacity>
+          ) : null}
 
           {onShare ? (
             <TouchableOpacity
@@ -205,6 +222,15 @@ const styles = StyleSheet.create({
     height: s(42),
     justifyContent: 'center',
     alignItems: 'center',
+  },
+
+  repostDot: {
+    position: 'absolute',
+    bottom: s(2),
+    width: s(5),
+    height: s(5),
+    borderRadius: s(3),
+    backgroundColor: COLORS.warmGold,
   },
 
   pauseOverlay: {

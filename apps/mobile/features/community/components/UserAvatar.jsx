@@ -1,9 +1,26 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sf } from '../../../constants/layout';
+import { avatarPreviewProps } from '../../social/utils/avatarPreview';
 
-export default function UserAvatar({ uri, username, size = s(44) }) {
+/**
+ * `preview` (S19): long press shows the picture large. The avatar then becomes its own touch target,
+ * so pass the surrounding row's `onPress` along, or a tap on the picture would do nothing.
+ */
+export default function UserAvatar({ uri, username, size = s(44), preview = false, onPress }) {
+  if (preview && uri) {
+    return (
+      <Pressable
+        onPress={onPress}
+        {...avatarPreviewProps(uri, username)}
+        accessibilityRole={onPress ? 'button' : 'image'}
+        accessibilityHint="Lange drücken, um das Profilbild groß zu sehen"
+      >
+        <UserAvatar uri={uri} username={username} size={size} />
+      </Pressable>
+    );
+  }
   const initial = typeof username === 'string' && username.length ? username[0].toUpperCase() : '?';
   const dimensions = { width: size, height: size, borderRadius: size / 2 };
 

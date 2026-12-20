@@ -5,10 +5,14 @@ import { Ionicons } from '@expo/vector-icons';
 
 import PressableScale from '../../../../components/ui/PressableScale';
 import { s } from '../../../../constants/layout';
-import { RECOMMENDATIONS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
+import { RECOMMENDATIONS, RECOMMENDATION_TOPICS, RECOMMENDATION_TYPES } from '../data/recommendationsData';
 import {
   FILTER_ALL,
   FILTER_SAVED,
+  FILTER_VIEWED,
+  FILTER_COMPLETED,
+  filterRecommendations,
+  countByTopic,
   countByType,
   getFeaturedRecommendations,
   getRecommendationsByType,
@@ -37,8 +41,15 @@ const RAILS = RECOMMENDATION_TYPES.map((type) => ({
   ),
 }));
 
+const TOPIC_COUNTS = countByTopic(RECOMMENDATIONS, RECOMMENDATION_TOPICS);
+const TOPICS_WITH_ITEMS = RECOMMENDATION_TOPICS.filter((topic) => TOPIC_COUNTS[topic.key]);
+
 function openCategory(filter) {
   router.push(`/tools/recommendations/${filter}`);
+}
+
+function openTopic(topic) {
+  router.push(`/tools/recommendations/${FILTER_ALL}?topic=${topic}`);
 }
 
 export default function RecommendationsScreen() {
@@ -60,38 +71,55 @@ export default function RecommendationsScreen() {
     [markViewed]
   );
 
+  // Counted from the current catalogue so removed items (e.g. deleted videos) are not counted.
+  const libraryCounts = useMemo(() => ({
+    saved: filterRecommendations(RECOMMENDATIONS, FILTER_SAVED, savedIds).length,
+    viewed: filterRecommendations(RECOMMENDATIONS, FILTER_VIEWED, [], { viewedIds }).length,
+    completed: filterRecommendations(RECOMMENDATIONS, FILTER_COMPLETED, [], { completedIds }).length,
+  }), [completedIds, savedIds, viewedIds]);
+
   const closeDetail = useCallback(() => setSelectedId(null), []);
   const openSaved = useCallback(() => openCategory(FILTER_SAVED), []);
+  const openViewed = useCallback(() => openCategory(FILTER_VIEWED), []);
+  const openCompleted = useCallback(() => openCategory(FILTER_COMPLETED), []);
 
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.topBar}>
-          <PressableScale onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
-            <Ionicons name="chevron-back" size={s(24)} color={REC_THEME.softGold} />
-            <Text style={styles.backText}>Tools</Text>
-          </PressableScale>
-
-          <PressableScale
-            onPress={openSaved}
-            style={styles.topIconButton}
-            hitSlop={8}
-            activeScale={0.94}
-            accessibilityRole="button"
-            accessibilityLabel="Gemerkte Empfehlungen"
-          >
-            <Ionicons name="bookmark" size={s(19)} color={REC_THEME.gold} />
-          </PressableScale>
-        </View>
-
         <RecommendationsHero
-          savedCount={savedIds.length}
-          viewedCount={viewedIds.length}
-          completedCount={completedIds.length}
+          savedCount={libraryCounts.saved}
+          viewedCount={libraryCounts.viewed}
+          completedCount={libraryCounts.completed}
           onPressSaved={openSaved}
+          onPressViewed={openViewed}
+          onPressCompleted={openCompleted}
         />
 
         <CategoryTiles types={RECOMMENDATION_TYPES} counts={COUNTS} onPressType={openCategory} />
+
+        <Text style={styles.sectionKicker}>NACH THEMA</Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.topicScroll}
+          contentContainerStyle={styles.topicRow}
+        >
+          {TOPICS_WITH_ITEMS.map((topic) => (
+            <PressableScale
+              key={topic.key}
+              onPress={() => openTopic(topic.key)}
+              style={styles.topicChip}
+              activeScale={0.95}
+              haptic="light"
+              accessibilityRole="button"
+              accessibilityLabel={`${topic.label}, ${TOPIC_COUNTS[topic.key]} Empfehlungen`}
+            >
+              <Ionicons name={topic.icon} size={s(15)} color={REC_THEME.gold} />
+              <Text style={styles.topicChipLabel}>{topic.label}</Text>
+              <Text style={styles.topicChipCount}>{TOPIC_COUNTS[topic.key]}</Text>
+            </PressableScale>
+          ))}
+        </ScrollView>
 
         <FeaturedCarousel
           items={FEATURED}
@@ -120,6 +148,15 @@ export default function RecommendationsScreen() {
           <Ionicons name="chevron-forward" size={16} color={REC_THEME.textMuted} />
         </PressableScale>
       </ScrollView>
+
+      {/* Rendered after the scroll view so it floats above it and stays put while scrolling. */}
+      <View style={styles.topBar} pointerEvents="box-none">
+        <PressableScale onPress={() => router.back()} style={styles.backButton} hitSlop={8}>
+          <Ionicons name="chevron-back" size={s(24)} color={REC_THEME.softGold} />
+          <Text style={styles.backText}>Tools</Text>
+        </PressableScale>
+
+      </View>
 
       <RecommendationDetailSheet
         item={selectedItem}

@@ -6,8 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { logger } from '../../../lib/logger';
 
@@ -19,7 +18,10 @@ import AdminErrorState from '../components/AdminErrorState';
 import AdminStatCard from '../components/AdminStatCard';
 import AdminInfoRow from '../components/AdminInfoRow';
 import { loadAdminReports } from '../services/adminReports';
+import { loadSocialModerationQueue } from '../services/adminSocialModeration';
+import { loadAdminChallenges } from '../services/adminChallenges';
 import { isCommunityEnabled } from '../../community/communityFlags';
+import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
 const COMMUNITY_ENABLED = isCommunityEnabled();
 
@@ -104,6 +106,48 @@ export default function AdminDashboardScreen() {
     }, [])
   );
 
+  // Social-Profil KI-Prüfung: the card only appears when the API offers the queue
+  // (older API versions or a missing migration simply hide it).
+  const [socialQueue, setSocialQueue] = useState(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadSocialModerationQueue({ status: 'all', limit: 1 })
+        .then((result) => {
+          if (active) setSocialQueue(result.openCount);
+        })
+        .catch((error) => {
+          logger.debug('KI-Prüfung konnte nicht geladen werden:', error?.code ?? 'UNKNOWN');
+          if (active) setSocialQueue(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
+  // C4: Grow challenges that are planned or running (hidden count on older APIs).
+  const [openChallenges, setOpenChallenges] = useState(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!COMMUNITY_ENABLED) return undefined;
+      let active = true;
+      loadAdminChallenges()
+        .then((result) => {
+          if (active) setOpenChallenges(result.challenges.filter((item) => item.status === 'upcoming' || item.status === 'running').length);
+        })
+        .catch((error) => {
+          logger.debug('Grow-Challenges konnten nicht geladen werden:', error?.code ?? 'UNKNOWN');
+          if (active) setOpenChallenges(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
   if (isLoading) {
     return <AdminLoadingState text="CEO Dashboard wird geladen..." />
   }
@@ -115,9 +159,7 @@ export default function AdminDashboardScreen() {
         contentContainerStyle={styles.content}
       >
         <View style={styles.header}>
-          <Pressable style={styles.headerBackButton} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={s(24)} color={COLORS.softGold} />
-          </Pressable>
+          <View style={styles.backSpacer} />
 
           <View style={styles.headerTextBox}>
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
@@ -159,6 +201,26 @@ export default function AdminDashboardScreen() {
               value={openReports === null ? '–' : formatNumber(openReports)}
               subLabel="offen · Community"
               onPress={() => router.push('/admin-reports')}
+            />
+          ) : null}
+
+          {COMMUNITY_ENABLED ? (
+            <AdminStatCard
+              icon="trophy-outline"
+              label="Grow-Challenges"
+              value={openChallenges === null ? '–' : formatNumber(openChallenges)}
+              subLabel="geplant · laufend"
+              onPress={() => router.push('/admin-challenges')}
+            />
+          ) : null}
+
+          {socialQueue !== null ? (
+            <AdminStatCard
+              icon="shield-checkmark-outline"
+              label="KI-Prüfung"
+              value={formatNumber(socialQueue)}
+              subLabel="blockiert · zur Prüfung"
+              onPress={() => router.push('/admin-social-moderation')}
             />
           ) : null}
 
@@ -207,6 +269,7 @@ export default function AdminDashboardScreen() {
           />
         </View>
       </ScrollView>
+      <AdminFloatingBackButton />
     </View>
   );
 }
@@ -243,6 +306,8 @@ function formatDuration(totalSeconds) {
 }
 
 const styles = StyleSheet.create({
+  // Keeps the header layout; the real back button floats above (AdminFloatingBackButton).
+  backSpacer: { width: s(42), height: s(42) },
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,

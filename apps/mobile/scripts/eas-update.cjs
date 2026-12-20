@@ -23,6 +23,8 @@ function readEasConfig(mobileRoot = path.resolve(__dirname, '..')) {
 }
 
 const REQUIRED_LOCAL_ENV = ['EXPO_PUBLIC_SUPABASE_URL', 'EXPO_PUBLIC_SUPABASE_ANON_KEY'];
+// EXPO_PUBLIC_USE_RN_FETCH=1 keeps React Native's fetch instead of expo/fetch (default since SDK 56).
+const BUNDLER_FLAGS = new Set(['EXPO_PUBLIC_USE_RN_FETCH']);
 const ENV_FILES = ['.env', '.env.local', '.env.production', '.env.production.local'];
 
 /** Keys that are neither in the process environment nor in a local .env file. */
@@ -48,6 +50,9 @@ function buildUpdateCommand(easConfig, profileName, message, extraArgs = []) {
   const publicEnv = Object.fromEntries(
     Object.entries(profile.env ?? {}).filter(([key]) => key.startsWith('EXPO_PUBLIC_')),
   );
+  // Bundler switches (same value in every profile) are forwarded but do not count as the profile's
+  // own app configuration, so they never stop a profile from bundling with its EAS environment.
+  const ownConfigKeys = Object.keys(publicEnv).filter((key) => !BUNDLER_FLAGS.has(key));
 
   return {
     channel: profile.channel,
@@ -57,7 +62,7 @@ function buildUpdateCommand(easConfig, profileName, message, extraArgs = []) {
       // Profiles without own EXPO_PUBLIC values read them from their EAS environment (e.g. beta →
       // production); the update must be bundled with that environment too, not the local .env.
       // Profiles with own values (community-testflight) keep passing them via the process env.
-      ...(profile.environment && Object.keys(publicEnv).length === 0 ? ['--environment', profile.environment] : []),
+      ...(profile.environment && ownConfigKeys.length === 0 ? ['--environment', profile.environment] : []),
       '--message', message.trim(), ...extraArgs,
     ],
   };
@@ -101,7 +106,52 @@ function main(argv = process.argv.slice(2)) {
     console.error(`Could not start eas: ${result.error.message}`);
     return 1;
   }
-  return result.status ?? 1;
+  if (result.status !== 0) return result.status ?? 1;
+  uploadSentrySourcemaps(path.resolve(__dirname, '..'));
+  return 0;
+}
+
+/**
+ * Sends the update's source maps to Sentry so crash reports show real file/line numbers. Needs
+ * SENTRY_AUTH_TOKEN in the environment or apps/mobile/.env.local (never commit it). A missing
+ * token or a failed upload only prints a hint: the update itself is already published.
+ */
+function uploadSentrySourcemaps(mobileRoot, {
+  env = process.env,
+  spawn = spawnSync,
+  platform = process.platform,
+  resolveCli = resolveSentryCliBinary,
+} = {}) {
+  if (findMissingLocalEnv(mobileRoot, env, ['SENTRY_AUTH_TOKEN']).length) {
+    console.log('Sentry: SENTRY_AUTH_TOKEN fehlt (apps/mobile/.env.local) – Source Maps nicht hochgeladen.');
+    return false;
+  }
+  // sentry-expo-upload-sourcemaps starts @sentry/cli/bin/sentry-cli, a Node script with a
+  // shebang. Windows cannot start that directly (spawnSync ENOENT), so hand it the real binary
+  // (sentry-cli.exe) through the SENTRY_CLI_EXECUTABLE override it supports.
+  const cliBinary = env.SENTRY_CLI_EXECUTABLE || resolveCli(mobileRoot);
+  const upload = spawn('npx', shellArgs(['sentry-expo-upload-sourcemaps', 'dist'], platform), {
+    stdio: 'inherit',
+    shell: platform === 'win32',
+    cwd: mobileRoot,
+    env: cliBinary ? { ...env, SENTRY_CLI_EXECUTABLE: cliBinary } : env,
+  });
+  if (upload.error || upload.status !== 0) {
+    console.log('Sentry: Source Maps konnten nicht hochgeladen werden. Das Update ist trotzdem live.');
+    return false;
+  }
+  return true;
+}
+
+/** Path of the platform's sentry-cli binary (e.g. sentry-cli.exe on Windows), or null. */
+function resolveSentryCliBinary(mobileRoot) {
+  try {
+    const helper = require.resolve('@sentry/cli/js/helper', { paths: [mobileRoot, __dirname] });
+    const binary = require(helper).getPath();
+    return binary && fs.existsSync(binary) ? binary : null;
+  } catch {
+    return null;
+  }
 }
 
 if (require.main === module) {
@@ -113,4 +163,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig, shellArgs };
+module.exports = { buildUpdateCommand, findMissingLocalEnv, readEasConfig, resolveSentryCliBinary, shellArgs, uploadSentrySourcemaps };

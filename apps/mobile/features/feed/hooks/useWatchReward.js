@@ -54,7 +54,7 @@ export function useWatchReward({
     }
   }, [isActive, videoId]);
 
-  const awardVideoPointIfNeeded = useCallback(async () => {
+  const awardVideoPointIfNeeded = useCallback(async (durationSeconds, watchedSeconds) => {
     if (!userId) return;
     if (!videoId) return;
     if (hasAwardedPointsRef.current) return;
@@ -63,9 +63,10 @@ export function useWatchReward({
     isAwardingPointsRef.current = true;
 
     try {
-      const result = await awardVideoPoints(userId, videoId);
+      const result = await awardVideoPoints(userId, videoId, { durationSeconds, watchedSeconds });
 
-      if (result?.reason === "already_awarded") {
+      // Jede Antwort ohne Punkte ist für diesen Aufruf des Videos endgültig (kein erneutes Anfragen pro Frame).
+      if (!result?.awarded) {
         hasAwardedPointsRef.current = true;
         return;
       }
@@ -132,7 +133,7 @@ export function useWatchReward({
     const requiredWatchSeconds = duration * WATCH_THRESHOLD;
 
     if (watchedSecondsRef.current >= requiredWatchSeconds) {
-      awardVideoPointIfNeeded();
+      awardVideoPointIfNeeded(duration, watchedSecondsRef.current);
     }
   }, [progress, duration, isActive, isScrubbing, awardVideoPointIfNeeded]);
 

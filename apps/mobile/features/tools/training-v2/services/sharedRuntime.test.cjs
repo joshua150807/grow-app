@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { resolve } = require('metro-resolver');
+// Since SDK 56 Expo ships Metro as @expo/metro; this is the resolver the app bundle uses.
+const { resolve } = require('@expo/metro/metro-resolver');
 
 const repositoryRoot = path.resolve(__dirname, '../../../../../..');
 const mobileRoot = path.join(repositoryRoot, 'apps/mobile');

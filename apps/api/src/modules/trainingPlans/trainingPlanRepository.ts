@@ -1,3 +1,4 @@
+import type { TrainingPlanCategory } from '@grow/shared';
 import type {
   CreateTrainingPlanInput, PlanExerciseDraftInput, PlanTreeInput,
   TrainingPlan, TrainingPlanSummary, UpdateTrainingPlanInput,
@@ -18,10 +19,12 @@ export type Client = pg.PoolClient;
 export type MutationResult =
   | { outcome: 'ok'; planId: string }
   | { outcome: 'not_found' | 'version_conflict' | 'status_conflict' | 'schedule_conflict' };
+// category is optional here: callers (and older fixtures) may omit it; it defaults to 'gym'.
+export type CreatePlanInput = Omit<CreateTrainingPlanInput, 'category'> & { category?: TrainingPlanCategory };
 export type TrainingPlanRepository = {
   list(userId: string): Promise<TrainingPlanSummary[]>;
   find(userId: string, planId: string): Promise<TrainingPlan | null>;
-  create(userId: string, input: CreateTrainingPlanInput): Promise<string>;
+  create(userId: string, input: CreatePlanInput): Promise<string>;
   update(userId: string, planId: string, input: UpdateTrainingPlanInput): Promise<MutationResult>;
   activate(userId: string, planId: string, expectedVersion: number, reactivation: boolean): Promise<MutationResult>;
   schedule(
@@ -51,13 +54,14 @@ export type PlanRow = {
   next_unit_id: string | null;
   next_unit_logical_key: string | null;
   next_unit_order_index: number | null;
+  category?: TrainingPlanCategory | null;
 };
 type ExerciseRow = { id: string; scope: 'system' | 'user'; owner_user_id: string | null };
 
 const iso = (value: Date | string) => new Date(value).toISOString();
 const nullableIso = (value: Date | string | null) => value === null ? null : iso(value);
 const planSummarySelect = `
-  select plan.id,plan.name,plan.status,plan.version,plan.current_revision_id,
+  select plan.id,plan.name,plan.status,plan.version,plan.current_revision_id,plan.category,
     plan.created_at,plan.updated_at,plan.activated_at,plan.archived_at,
     plan.source_template_id,plan.saved_at,template.image_reference as template_image_reference,
     schedule.start_date as schedule_start_date,
@@ -125,6 +129,7 @@ export function mapTrainingPlanSummary(row: PlanRow): TrainingPlanSummary {
       logicalUnitKey: String(row.next_unit_logical_key),
       orderIndex: Number(row.next_unit_order_index),
     },
+    category: row.category ?? 'gym',
   });
   if (!parsed.success) {
     const error = new Error('Internal training plan contract violation.');
@@ -378,9 +383,12 @@ export async function insertTree(
 export async function applyPlanActivation(
   client: Client, userId: string, planId: string, currentRevisionId: string, reactivation: boolean,
 ): Promise<void> {
+  // One active plan per category: only the active plan of the same category is replaced.
   await client.query(`update public.training_plans_v2
     set status='archived',archived_at=now(),version=version+1
-    where user_id=$1 and status='active' and id<>$2`, [userId, planId]);
+    where user_id=$1 and status='active' and id<>$2
+      and category=(select target.category from public.training_plans_v2 target
+                    where target.id=$2 and target.user_id=$1)`, [userId, planId]);
   await client.query(`update public.training_plan_activations_v2
     set status='cancelled',cancelled_at=now()
     where user_id=$1 and plan_id=$2 and status='pending'`, [userId, planId]);
@@ -530,15 +538,16 @@ export function createTrainingPlanRepository(db: Database = getPgPool()): Traini
           }
           reservedPlanId = String(claimed.rows[0].plan_id);
         }
+        const category = input.category ?? 'gym';
         if (input.activateImmediately) {
           await client.query(`update public.training_plans_v2
             set status='archived',archived_at=now(),version=version+1
-            where user_id=$1 and status='active'`, [userId]);
+            where user_id=$1 and status='active' and category=$2`, [userId, category]);
         }
         const plans = await client.query<{ id: string }>(`
-          insert into public.training_plans_v2(user_id,name,status,activated_at,id)
-          values ($1,$2,$3,case when $3='active' then now() else null end,coalesce($4::uuid,gen_random_uuid())) returning id
-        `, [userId, input.name, input.activateImmediately ? 'active' : 'draft', reservedPlanId]);
+          insert into public.training_plans_v2(user_id,name,status,activated_at,id,category)
+          values ($1,$2,$3,case when $3='active' then now() else null end,coalesce($4::uuid,gen_random_uuid()),$5) returning id
+        `, [userId, input.name, input.activateImmediately ? 'active' : 'draft', reservedPlanId, category]);
         const planId = String(plans.rows[0].id);
         const tree = await insertTree(client, userId, planId, 1, input);
         await client.query(`update public.training_plans_v2 set current_revision_id=$1
@@ -644,7 +653,10 @@ export function createTrainingPlanRepository(db: Database = getPgPool()): Traini
         if (Number(plan.version) !== expectedVersion) return { outcome: 'version_conflict' };
         if (!plan.current_revision_id || plan.status === 'active') return { outcome: 'status_conflict' };
         const scheduled = await client.query(`select id from public.training_plans_v2
-          where user_id=$1 and status='scheduled' and id<>$2 limit 1`, [userId, planId]);
+          where user_id=$1 and status='scheduled' and id<>$2
+            and category=(select target.category from public.training_plans_v2 target
+                          where target.id=$2 and target.user_id=$1)
+          limit 1`, [userId, planId]);
         if (scheduled.rows[0]) return { outcome: 'schedule_conflict' };
         await client.query(`update public.training_plan_activations_v2
           set status='cancelled',cancelled_at=now()

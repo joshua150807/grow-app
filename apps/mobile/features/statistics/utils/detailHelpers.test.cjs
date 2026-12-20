@@ -37,7 +37,8 @@ test('labels points origins', () => {
   assert.equal(format.formatPointSource('video_watched'), 'Videos angesehen');
   assert.equal(format.formatPointSource('feedback_sent'), 'Feedback gesendet');
   assert.equal(format.formatPointSource('other'), 'Sonstiges');
-  assert.equal(format.formatPointSource('daily_bonus'), 'Daily bonus');
+  assert.equal(format.formatPointSource('leitfragen_area_completed'), 'Lebensbereich abgeschlossen');
+  assert.equal(format.formatPointSource('daily_bonus'), 'Sonstiges');
   assert.equal(format.formatPointSource(null), 'Sonstiges');
 });
 

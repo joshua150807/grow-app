@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier } from '../src/auth/types.js';
-import { createReportService, type AdminReportRow, type ReportRepository } from '../src/modules/community/reportService.js';
+import { createReportService, type AdminReportRow, type ReportRepository, type SocialReportTargets } from '../src/modules/community/reportService.js';
 
 const user = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const jwtAdmin = { id: '22222222-2222-4222-8222-222222222222', email: null, role: 'admin' };
@@ -38,6 +38,8 @@ function repository(overrides: Partial<ReportRepository> = {}): ReportRepository
     countOpenReports: vi.fn(async () => 1),
     getReport: vi.fn(async () => ({ ...reportRow, status: 'actioned' as const })),
     reviewReport: vi.fn(async () => undefined),
+    createSocialReport: vi.fn(async () => ({ report_id: reportId, created: true })),
+    setResolutionAction: vi.fn(async () => undefined),
     ...overrides,
   };
 }
@@ -70,7 +72,7 @@ describe('community reports API', () => {
   });
 
   it.each([
-    [{ target_type: 'post', target_id: targetId, reason: 'spam' }],
+    [{ target_type: 'video', target_id: targetId, reason: 'spam' }],
     [{ target_type: 'user', target_id: 'nope', reason: 'spam' }],
     [{ target_type: 'user', target_id: targetId, reason: 'boring' }],
     [{ target_type: 'user', target_id: targetId, reason: 'spam', note: 'x'.repeat(1001) }],
@@ -167,6 +169,172 @@ describe('community reports API', () => {
     const response = await server.inject({ method: 'PATCH', url: `/v1/admin/reports/${reportId}`, headers: auth('ceo'), payload: { status: 'dismissed' } });
     expect(response.statusCode).toBe(status);
     expect(response.json().error.code).toBe(appCode);
+    await server.close();
+  });
+});
+
+describe('social content reports (S7)', () => {
+  const postId = '66666666-6666-4666-8666-666666666666';
+  const authorId = '77777777-7777-4777-8777-777777777777';
+
+  function socialTargets(overrides: Partial<SocialReportTargets> = {}): SocialReportTargets {
+    return {
+      resolve: vi.fn(async () => ({ target_user_id: authorId, snapshot: { caption: 'hi', post_id: postId } })),
+      remove: vi.fn(async () => true),
+      previewUrls: vi.fn(async () => ['https://media/thumb.jpg']),
+      ...overrides,
+    };
+  }
+
+  function socialApp(repo: ReportRepository, targets: SocialReportTargets | null) {
+    return buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repo, async (id) => roles[id] ?? null, targets),
+    });
+  }
+
+  it('stores post reports with the resolved author and snapshot', async () => {
+    const repo = repository();
+    const targets = socialTargets();
+    const server = socialApp(repo, targets);
+    const response = await server.inject({
+      method: 'POST', url: '/v1/reports', headers: auth('user'),
+      payload: { target_type: 'post', target_id: postId, reason: 'sexual' },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(targets.resolve).toHaveBeenCalledWith(user.id, 'post', postId);
+    expect(repo.createSocialReport).toHaveBeenCalledWith(
+      user.id,
+      { target_type: 'post', target_id: postId, reason: 'sexual' },
+      { target_user_id: authorId, snapshot: { caption: 'hi', post_id: postId } },
+    );
+    expect(repo.createReport).not.toHaveBeenCalled();
+    await server.close();
+  });
+
+  it('reports notes through the social targets (B7)', async () => {
+    const repo = repository();
+    const targets = socialTargets({ resolve: vi.fn(async () => ({ target_user_id: authorId, snapshot: { note_body: 'Abendrunde?' } })) });
+    const server = socialApp(repo, targets);
+    const response = await server.inject({
+      method: 'POST', url: '/v1/reports', headers: auth('user'),
+      payload: { target_type: 'note', target_id: postId, reason: 'harassment' },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(targets.resolve).toHaveBeenCalledWith(user.id, 'note', postId);
+    expect(repo.createSocialReport).toHaveBeenCalledWith(
+      user.id,
+      { target_type: 'note', target_id: postId, reason: 'harassment' },
+      { target_user_id: authorId, snapshot: { note_body: 'Abendrunde?' } },
+    );
+    await server.close();
+  });
+
+  it('answers 404 for content the reporter may not see, and without social targets', async () => {
+    for (const targets of [socialTargets({ resolve: vi.fn(async () => null) }), null]) {
+      const repo = repository();
+      const server = socialApp(repo, targets);
+      const response = await server.inject({
+        method: 'POST', url: '/v1/reports', headers: auth('user'),
+        payload: { target_type: 'comment', target_id: postId, reason: 'hate' },
+      });
+      expect(response.statusCode).toBe(404);
+      expect(repo.createSocialReport).not.toHaveBeenCalled();
+      await server.close();
+    }
+  });
+
+  it('removes reported content, closes the report and lists previews', async () => {
+    const socialRow = { ...reportRow, target_type: 'post' as const, target_id: postId, snapshot: { caption: 'hi' } };
+    const repo = repository({ getReport: vi.fn(async () => socialRow), listReports: vi.fn(async () => [socialRow]) });
+    const targets = socialTargets();
+    const server = socialApp(repo, targets);
+    const response = await server.inject({
+      method: 'PATCH', url: `/v1/admin/reports/${reportId}`, headers: auth('ceo'),
+      payload: { status: 'actioned', action: 'remove_content', resolution_note: 'Nacktheit' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(targets.remove).toHaveBeenCalledWith(ceo.id, 'post', postId, 'Nacktheit');
+    expect(repo.reviewReport).toHaveBeenCalled();
+    expect(repo.setResolutionAction).toHaveBeenCalledWith(reportId, 'remove_content');
+    expect(response.json().report.preview_urls).toEqual(['https://media/thumb.jpg']);
+
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(list.json().reports[0].preview_urls).toEqual(['https://media/thumb.jpg']);
+    await server.close();
+  });
+
+  it('refuses remove_content on chat reports', async () => {
+    const repo = repository({ getReport: vi.fn(async () => reportRow) });
+    const targets = socialTargets();
+    const server = socialApp(repo, targets);
+    const response = await server.inject({
+      method: 'PATCH', url: `/v1/admin/reports/${reportId}`, headers: auth('ceo'),
+      payload: { status: 'actioned', action: 'remove_content' },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(targets.remove).not.toHaveBeenCalled();
+    expect(repo.reviewReport).not.toHaveBeenCalled();
+    await server.close();
+  });
+});
+
+describe('B4: reported photo messages', () => {
+  const photoRow = { ...reportRow, snapshot: { body: null, image_upload_ids: ['u1', 'u2'] } };
+
+  it('shows previews of the reported photos and releases them after the decision', async () => {
+    const previews = vi.fn(async (ids: string[]) => ids.map((id) => `https://r2/${id}`));
+    const release = vi.fn(async () => undefined);
+    const repo = repository({
+      listReports: vi.fn(async () => [photoRow]),
+      getReport: vi.fn(async () => ({ ...photoRow, status: 'actioned' as const })),
+    });
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repo, async (id) => roles[id] ?? null, null, previews, release),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(previews).toHaveBeenCalledWith(['u1', 'u2']);
+    expect(list.json().reports[0].preview_urls).toEqual(['https://r2/u1', 'https://r2/u2']);
+
+    const review = await server.inject({ method: 'PATCH', url: `/v1/admin/reports/${reportId}`, headers: auth('ceo'), payload: { status: 'dismissed' } });
+    expect(review.statusCode).toBe(200);
+    expect(release).toHaveBeenCalledWith(reportRow.target_id);
+    await server.close();
+  });
+
+  it('lists text message reports without previews', async () => {
+    const previews = vi.fn(async () => ['x']);
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repository(), async (id) => roles[id] ?? null, null, previews),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(list.json().reports[0].preview_urls).toEqual([]);
+    expect(previews).not.toHaveBeenCalled();
+    await server.close();
+  });
+});
+
+describe('B6: reported GIF messages', () => {
+  it('shows the GIPHY link as preview and ignores foreign links', async () => {
+    const gifRow = { ...reportRow, snapshot: { body: 'GIF', gif_url: 'https://media2.giphy.com/media/abc/200w.gif' } };
+    const evilRow = { ...reportRow, id: '99999999-9999-4999-8999-999999999999', snapshot: { body: 'GIF', gif_url: 'https://evil.test/x.gif' } };
+    const server = buildApp({
+      authTokenVerifier: verify,
+      communityEnabled: true,
+      rateLimit: { disabled: true },
+      reportService: createReportService(repository({ listReports: vi.fn(async () => [gifRow, evilRow]) }), async (id) => roles[id] ?? null, null, vi.fn(async () => [])),
+    });
+    const list = await server.inject({ method: 'GET', url: '/v1/admin/reports', headers: auth('ceo') });
+    expect(list.json().reports[0].preview_urls).toEqual(['https://media2.giphy.com/media/abc/200w.gif']);
+    expect(list.json().reports[1].preview_urls).toEqual([]);
     await server.close();
   });
 });

@@ -41,6 +41,12 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(3),
+    // Floats over scrolling content, so it gets a subtle backdrop to stay readable.
+    paddingVertical: sv(5),
+    paddingLeft: s(4),
+    paddingRight: s(10),
+    borderRadius: s(16),
+    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   backText: {
     color: REC_THEME.softGold,
@@ -72,7 +78,7 @@ export const styles = StyleSheet.create({
     top: COMPASS_TARGET_Y - HERO_IMAGE_HEIGHT * 0.272,
   },
   heroShade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.28)',
   },
   heroFade: {
@@ -122,6 +128,9 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
     gap: s(7),
   },
+  statItemPressed: {
+    opacity: 0.6,
+  },
   statValue: {
     color: REC_THEME.text,
     fontSize: sf(17),
@@ -141,6 +150,34 @@ export const styles = StyleSheet.create({
   // Kategorie-Kacheln
   tilesScroll: {
     marginBottom: sv(24),
+  },
+  topicScroll: {
+    marginBottom: sv(24),
+  },
+  topicRow: {
+    gap: s(8),
+    paddingHorizontal: SIDE_PADDING,
+  },
+  topicChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+    paddingVertical: sv(9),
+    paddingHorizontal: s(13),
+    borderRadius: s(999),
+    backgroundColor: REC_THEME.panel,
+    borderWidth: 1,
+    borderColor: REC_THEME.borderGold,
+  },
+  topicChipLabel: {
+    color: REC_THEME.text,
+    fontSize: sf(13),
+    fontWeight: '800',
+  },
+  topicChipCount: {
+    color: REC_THEME.textDim,
+    fontSize: sf(11.5),
+    fontWeight: '800',
   },
   tilesRow: {
     gap: s(8),

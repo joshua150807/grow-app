@@ -22,6 +22,9 @@ const pendingSessionsStub = {
 const DEFAULT_MOCKS = [
   [/(^|\/)trainingV2Offline(\.js)?$/, offlineStub],
   [/(^|\/)useTrainingV2PendingSessions(\.js)?$/, pendingSessionsStub],
+  // Layout-only wrapper (fixed back header): renders its children, like a plain View.
+  [/(^|\/)TrainingV2FixedHeader(\.jsx)?$/, { TrainingV2FixedHeader: 'TrainingV2FixedHeader' }],
+  [/(^|\/)TrainingV2CategoryTabs(\.jsx)?$/, { TrainingV2CategoryTabs: 'TrainingV2CategoryTabs' }],
 ];
 
 

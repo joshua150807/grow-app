@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.28)',
   },
   content: {

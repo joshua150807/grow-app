@@ -6,7 +6,7 @@ import {
   createUser,
   inRole,
   resetCommunityData,
-  setupCommunityDatabase,
+  setupSocialDatabase,
   teardownCommunityDatabase,
 } from './helpers/communityTestDb.js';
 
@@ -27,7 +27,7 @@ describe('community push PostgreSQL integration', () => {
 
   beforeAll(async () => {
     pool = createPool();
-    await setupCommunityDatabase(pool);
+    await setupSocialDatabase(pool);
     repository = createPushRepository(pool);
   });
 
@@ -63,7 +63,7 @@ describe('community push PostgreSQL integration', () => {
 
     await pool.query(`select public.community_set_mute($1, $2, now() - interval '1 minute')`, [friendA, groupId]);
     const recipients = await repository.getMessageRecipients(groupId, sender);
-    expect(recipients).toEqual([{ user_id: friendA, token: token('anna') }]);
+    expect(recipients).toEqual([{ user_id: friendA, token: token('anna'), username: 'anna', notify_level: 'all' }]);
   });
 
   it('builds message context and skips deleted and system messages', async () => {

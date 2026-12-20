@@ -10,12 +10,46 @@ export function getNotificationRoute(data) {
   switch (data.type) {
     case 'chat_message':
       return isId(data.conversation_id) ? `/chat/${data.conversation_id}` : '/community';
+    // S18b: open the request itself (Accept / Delete / Block).
+    case 'message_request':
+      return isId(data.conversation_id) ? `/chat/${data.conversation_id}` : '/community/message-requests';
     case 'friend_request':
       return '/community/requests';
     case 'friend_accepted':
       return isId(data.user_id) ? `/user/${data.user_id}` : '/community';
+    // B7: a heart on the own note opens the chats tab with the note row.
+    case 'note_like':
+      return '/community';
     case 'admin_report':
       return '/admin-reports';
+    case 'admin_moderation':
+      return '/admin-social-moderation';
+    // Social-Profil (S14): comments open the thread, follows the profile, requests the list.
+    case 'social_comment':
+      return isId(data.post_id) ? `/social/post/comments/${data.post_id}` : '/social/activity';
+    case 'social_follow':
+    case 'social_follow_accepted':
+      return isId(data.user_id) ? `/user/${data.user_id}` : '/social/activity';
+    case 'social_follow_request':
+      return '/social/requests';
+    case 'social_like':
+    // S20: tags and mentions open the post.
+    case 'social_tag':
+    case 'social_mention':
+      return isId(data.post_id) ? `/social/post/${data.post_id}` : '/social/activity';
+    // S17b: an @ sticker opens the author's stories, a new answer the own answer list.
+    case 'social_story_mention':
+      return isId(data.user_id) ? `/social/stories/${data.user_id}` : '/social/activity';
+    case 'social_story_answer':
+      return isId(data.story_id) ? `/social/stories/viewers/${data.story_id}?question=1&tab=answers` : '/social/activity';
+    // C3: invitations, reached goals and reminders open the challenge.
+    case 'challenge_invite':
+    case 'challenge_goal':
+    case 'challenge_reminder':
+    // C4: the result the morning after and a cancelled challenge.
+    case 'challenge_result':
+    case 'challenge_cancelled':
+      return isId(data.challenge_id) ? `/community/challenge/${data.challenge_id}` : '/community';
     default:
       return null;
   }
