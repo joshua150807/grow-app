@@ -839,8 +839,10 @@ alter table public.training_exercise_favorites_v2 enable row level security;
 revoke all on table public.training_exercise_favorites_v2 from public, anon, authenticated;
 grant all on table public.training_exercise_favorites_v2 to service_role;
 
-drop table training_v2_library_new_exercises;
-drop table training_v2_library_content;
+-- "if exists": the helper tables are session-local; the SQL editor may already have dropped them
+-- (e.g. when only part of the script was run again).
+drop table if exists pg_temp.training_v2_library_new_exercises;
+drop table if exists pg_temp.training_v2_library_content;
 
 -- "Beliebte Übungen" counts how often an exercise was trained recently.
 create index if not exists training_session_exercises_v2_exercise_created_idx
