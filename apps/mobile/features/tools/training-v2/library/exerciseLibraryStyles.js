@@ -225,6 +225,7 @@ export const libraryStyles = StyleSheet.create({
   // Detail
   media: { marginHorizontal: -s(20), aspectRatio: 4 / 5, backgroundColor: 'rgba(231,201,138,0.05)' },
   mediaFill: { width: '100%', height: '100%' },
+  videoHidden: { opacity: 0 },
   mediaHint: { color: COLORS.textDim, fontSize: sf(12), textAlign: 'center', marginTop: sv(6), paddingHorizontal: s(30) },
   detailTitleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: s(10), marginTop: sv(18) },
   detailTitle: { flex: 1, color: COLORS.textPrimary, fontSize: sf(24), fontWeight: '900', lineHeight: sf(29) },

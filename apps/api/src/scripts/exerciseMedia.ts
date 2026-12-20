@@ -1,63 +1,120 @@
 /**
- * Übungsbibliothek: uploads an image and/or video for a system exercise to R2 and links it.
+ * Übungsbibliothek: images and videos of system exercises (R2 + training_exercises_v2).
  *
- *   npm --workspace @grow/api run exercise:media -- <system_key> [--image <file>] [--video <file>]
- *   npm --workspace @grow/api run exercise:media -- <system_key> --remove-image | --remove-video
- *   add --dry-run to only check the files
+ *   One exercise:
+ *     npm --workspace @grow/api run exercise:media -- <system_key> [--image <file>] [--video <file>]
+ *     npm --workspace @grow/api run exercise:media -- <system_key> --remove-image | --remove-video
+ *   Whole folder (files named after the exercise: bird_dog.jpg, bird_dog.mp4, ...):
+ *     npm --workspace @grow/api run exercise:media -- --dir <folder> [--only-missing]
+ *   Checklist with status (CSV for Excel/Numbers):
+ *     npm --workspace @grow/api run exercise:media -- --list > uebungen-medien.csv
+ *   --dry-run checks everything without uploading.
  *
- * Images: jpg/png/webp up to 5 MB (square, ~1080 px). Videos: mp4 (H.264, AAC or no sound) or mov up to
- * 60 MB, ideally 9:16 or 4:5 and 10-40 s. Files are uploaded as they are. The old file is deleted after
- * the new one is linked. Needs the API environment (DATABASE_URL, R2_*), e.g. from apps/api/.env.
+ * Images (jpg/png/webp up to 30 MB) become a square 1080 px WebP plus a 480 px thumbnail; videos
+ * (mp4/mov up to 500 MB) become H.264 720p, max 40 s, no sound. Needs ffmpeg on the PATH for videos
+ * and the API environment (DATABASE_URL, R2_*), e.g. from apps/api/.env.
  */
 import 'dotenv/config';
-import { readFile, stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import sharp from 'sharp';
 import { config } from '../config/index.js';
 import { getPgPool } from '../db/client.js';
 import { createExerciseLibraryRepository } from '../modules/exerciseLibrary/exerciseLibraryRepository.js';
-import { checkMediaFile, isSystemKey, mediaKey, type ExerciseMediaKind } from '../modules/exerciseLibrary/exerciseMedia.js';
+import { checkMediaFile, isSystemKey, thumbKeyFor, type ExerciseMediaKind } from '../modules/exerciseLibrary/exerciseMedia.js';
+import { mediaListCsv } from '../modules/exerciseLibrary/exerciseMediaList.js';
+import { planFolder, uploadExerciseMedia, type CurrentMedia, type MediaJob } from '../modules/exerciseLibrary/exerciseMediaUpload.js';
 import { getConfiguredMediaStorage } from '../modules/media/r2Storage.js';
+
+const USAGE = `Usage:
+  exercise:media -- <system_key> [--image <file>] [--video <file>] [--remove-image] [--remove-video] [--dry-run]
+  exercise:media -- --dir <folder> [--only-missing] [--dry-run]
+  exercise:media -- --list`;
 
 function option(args: string[], name: string): string | undefined {
   const index = args.indexOf(name);
   return index >= 0 ? args[index + 1] : undefined;
 }
 
+/** Problems with a job's files (type, size, decodable image), without uploading anything. */
+async function checkJob(job: MediaJob): Promise<string[]> {
+  const problems: string[] = [];
+  for (const [kind, path] of [['image', job.imagePath], ['video', job.videoPath]] as Array<[ExerciseMediaKind, string | undefined]>) {
+    if (!path) continue;
+    try {
+      const problem = checkMediaFile(kind, path, (await stat(path)).size);
+      if (problem) problems.push(problem);
+      else if (kind === 'image') {
+        const meta = await sharp(path).metadata();
+        if ((meta.width ?? 0) < 600 || (meta.height ?? 0) < 600) problems.push(`image: only ${meta.width}x${meta.height} px, at least 600x600 (better 1080x1080)`);
+      }
+    } catch (error) {
+      problems.push(`${kind}: ${path} cannot be read (${(error as Error).message})`);
+    }
+  }
+  return problems;
+}
+
 async function main() {
   const args = process.argv.slice(2);
-  const systemKey = args[0];
   const dryRun = args.includes('--dry-run');
-  const files: Partial<Record<ExerciseMediaKind, string>> = { image: option(args, '--image'), video: option(args, '--video') };
-  const remove: Record<ExerciseMediaKind, boolean> = { image: args.includes('--remove-image'), video: args.includes('--remove-video') };
-  if (!systemKey || !isSystemKey(systemKey) || (!files.image && !files.video && !remove.image && !remove.video)) {
-    console.error('Usage: exercise:media -- <system_key> [--image <file>] [--video <file>] [--remove-image] [--remove-video] [--dry-run]');
-    process.exitCode = 1;
-    return;
-  }
-
   const repository = createExerciseLibraryRepository(getPgPool());
-  const current = await repository.findMedia(systemKey);
-  if (!current) {
-    console.error(`No system exercise with system_key "${systemKey}".`);
-    process.exitCode = 1;
+
+  if (args.includes('--list')) {
+    // BOM: Excel otherwise reads the umlauts as Latin-1.
+    process.stdout.write(`\uFEFF${mediaListCsv(await repository.listMedia())}`);
     return;
   }
 
-  const uploads: Array<{ kind: ExerciseMediaKind; path: string; contentType: string; key: string }> = [];
-  for (const kind of ['image', 'video'] as const) {
-    const path = files[kind];
-    if (!path) continue;
-    const checked = checkMediaFile(kind, path, (await stat(path)).size);
-    if ('error' in checked) {
-      console.error(checked.error);
+  const media = new Map<string, CurrentMedia>(
+    (await repository.listMedia()).map((row) => [row.system_key, { image_key: row.image_key, video_key: row.video_key }]),
+  );
+  const dir = option(args, '--dir');
+  let jobs: MediaJob[];
+  const removals: Array<{ systemKey: string; kind: ExerciseMediaKind }> = [];
+
+  if (dir) {
+    const plan = planFolder(await readdir(dir), media, { onlyMissing: args.includes('--only-missing') });
+    for (const item of plan.skipped) console.log(`skip ${item.file}: ${item.reason}`);
+    jobs = plan.jobs.map((job) => ({
+      systemKey: job.systemKey,
+      imagePath: job.imagePath ? join(dir, job.imagePath) : undefined,
+      videoPath: job.videoPath ? join(dir, job.videoPath) : undefined,
+    }));
+  } else {
+    const systemKey = args[0];
+    const job: MediaJob = { systemKey: systemKey ?? '', imagePath: option(args, '--image'), videoPath: option(args, '--video') };
+    for (const kind of ['image', 'video'] as const) if (args.includes(`--remove-${kind}`)) removals.push({ systemKey: job.systemKey, kind });
+    if (!systemKey || !isSystemKey(systemKey) || (!job.imagePath && !job.videoPath && removals.length === 0)) {
+      console.error(USAGE);
       process.exitCode = 1;
       return;
     }
-    uploads.push({ kind, path, contentType: checked.contentType, key: mediaKey(systemKey, kind, checked.ext) });
+    if (!media.has(systemKey)) {
+      console.error(`No active system exercise with system_key "${systemKey}". See --list.`);
+      process.exitCode = 1;
+      return;
+    }
+    jobs = job.imagePath || job.videoPath ? [job] : [];
+  }
+
+  let failed = 0;
+  const valid: MediaJob[] = [];
+  for (const job of jobs) {
+    const problems = await checkJob(job);
+    if (problems.length) {
+      failed += 1;
+      console.log(`FAIL ${job.systemKey}: ${problems.join('; ')}`);
+    } else {
+      valid.push(job);
+    }
   }
 
   if (dryRun) {
-    for (const upload of uploads) console.log(`ok   ${upload.kind}: ${upload.path} -> ${upload.key}`);
-    for (const kind of ['image', 'video'] as const) if (remove[kind]) console.log(`ok   remove ${kind}: ${current[`${kind}_key`] ?? '(none)'}`);
+    for (const job of valid) console.log(`ok   ${job.systemKey}${job.imagePath ? ' +image' : ''}${job.videoPath ? ' +video' : ''}`);
+    for (const removal of removals) console.log(`ok   ${removal.systemKey}: remove ${removal.kind}`);
+    console.log(`\n${valid.length} ok, ${failed} failed (dry run, nothing uploaded).`);
+    if (failed) process.exitCode = 1;
     return;
   }
 
@@ -67,24 +124,30 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  const deps = { storage, setMedia: repository.setMedia, log: (message: string) => console.log(message) };
 
-  const changes: { image_key?: string | null; video_key?: string | null } = {};
-  for (const upload of uploads) {
-    await storage.putObject(upload.key, new Uint8Array(await readFile(upload.path)), upload.contentType);
-    changes[`${upload.kind}_key`] = upload.key;
-    console.log(`uploaded ${upload.kind}: ${upload.key}`);
-  }
-  for (const kind of ['image', 'video'] as const) if (remove[kind] && !files[kind]) changes[`${kind}_key`] = null;
-
-  await repository.setMedia(systemKey, changes);
-  console.log(`linked to ${systemKey}`);
-
-  for (const kind of ['image', 'video'] as const) {
-    const old = current[`${kind}_key`];
-    if (old && `${kind}_key` in changes && changes[`${kind}_key`] !== old) {
-      await storage.deleteObject(old).catch((error: unknown) => console.warn(`could not delete old ${kind} ${old}:`, error));
+  let done = 0;
+  for (const job of valid) {
+    console.log(`${job.systemKey}`);
+    try {
+      await uploadExerciseMedia(deps, job, media.get(job.systemKey)!);
+      done += 1;
+    } catch (error) {
+      failed += 1;
+      console.log(`  FAIL: ${(error as Error).message}`);
     }
   }
+  for (const removal of removals) {
+    const current = media.get(removal.systemKey)!;
+    const key = current[`${removal.kind}_key`];
+    await repository.setMedia(removal.systemKey, { [`${removal.kind}_key`]: null });
+    if (key) await storage.deleteObject(key).catch(() => undefined);
+    const thumb = removal.kind === 'image' ? thumbKeyFor(key) : null;
+    if (thumb) await storage.deleteObject(thumb).catch(() => undefined);
+    console.log(`${removal.systemKey}: ${removal.kind} removed`);
+  }
+  console.log(`\n${done} uploaded, ${failed} failed.`);
+  if (failed) process.exitCode = 1;
 }
 
 main()

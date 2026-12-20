@@ -143,6 +143,11 @@ export default function TrainingV2LibraryListScreen() {
         renderItem={({ item }) => (
           <ExerciseRow card={item} onPress={openLibraryExercise} onToggleFavorite={toggleFavorite} />
         )}
+        // Small render window: only rows near the screen are mounted (and their thumbnails loaded).
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        windowSize={7}
+        removeClippedSubviews
         onEndReached={loadMore}
         onEndReachedThreshold={0.4}
         ListEmptyComponent={(

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,11 +16,22 @@ import {
 } from './exerciseLibraryLabels';
 import { libraryStyles as styles } from './exerciseLibraryStyles';
 
-/** Image of an exercise, or a placeholder until the designer's pictures are uploaded. */
+/**
+ * Image of an exercise (cards get a ~30 KB thumbnail), or a placeholder until the designer's
+ * pictures are uploaded. resizeMethod "resize" keeps the decoded bitmap small on Android.
+ */
 export function ExerciseImage({ card, style, iconSize = s(30), showLabel = true }) {
   const [failed, setFailed] = useState(false);
   if (card?.imageUrl && !failed) {
-    return <Image source={{ uri: card.imageUrl }} style={style} resizeMode="cover" onError={() => setFailed(true)} />;
+    return (
+      <Image
+        source={{ uri: card.imageUrl }}
+        style={style}
+        resizeMode="cover"
+        resizeMethod="resize"
+        onError={() => setFailed(true)}
+      />
+    );
   }
   const icon = card?.category === 'cardio' ? 'heart-outline' : card?.category === 'stretching' || card?.category === 'mobility' ? 'leaf-outline' : 'barbell-outline';
   return (
@@ -211,5 +222,36 @@ export function LibraryFilterSheet({ visible, value, onApply, onClose }) {
         </Pressable>
       </Pressable>
     </Modal>
+  );
+}
+
+/**
+ * Big image on the detail page: the thumbnail (already in the image cache from the card) shows at
+ * once, the full image fades in over it when loaded. Without any image: the placeholder.
+ */
+export function ExerciseDetailImage({ exercise, style }) {
+  const [fullFailed, setFullFailed] = useState(false);
+  const [fullLoaded, setFullLoaded] = useState(false);
+  const opacity = useRef(new Animated.Value(0)).current;
+  const thumb = exercise?.thumbUrl ?? null;
+  const full = fullFailed ? null : exercise?.imageUrl ?? null;
+  if (!thumb && !full) return <ExerciseImage card={exercise} style={style} iconSize={s(54)} />;
+  return (
+    <View style={style}>
+      {thumb && !fullLoaded ? (
+        <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={1} />
+      ) : null}
+      {full ? (
+        <Animated.Image
+          source={{ uri: full }}
+          style={[StyleSheet.absoluteFill, { opacity }]}
+          resizeMode="cover"
+          onError={() => setFullFailed(true)}
+          onLoad={() => {
+            Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }).start(() => setFullLoaded(true));
+          }}
+        />
+      ) : null}
+    </View>
   );
 }

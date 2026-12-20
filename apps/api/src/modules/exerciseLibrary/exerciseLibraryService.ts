@@ -2,6 +2,7 @@ import { config } from '../../config/index.js';
 import type { AuthUser } from '../../auth/types.js';
 import { AppError } from '../../errors/appError.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
+import { thumbKeyFor } from './exerciseMedia.js';
 import { createExerciseLibraryRepository, type ExerciseLibraryRepository, type LibraryRow } from './exerciseLibraryRepository.js';
 import {
   EQUIPMENT_GROUPS,
@@ -92,7 +93,7 @@ export function createExerciseLibraryService(deps: ExerciseLibraryServiceDeps = 
       equipment_groups: equipmentGroupsOf(equipment),
       goals: knownGoals(row.goals),
       difficulty: row.difficulty,
-      image_url: await sign(row.image_key),
+      image_url: await sign(thumbKeyFor(row.image_key) ?? row.image_key),
       has_video: Boolean(row.video_key),
       is_favorite: Boolean(row.is_favorite),
     };
@@ -173,8 +174,9 @@ export function createExerciseLibraryService(deps: ExerciseLibraryServiceDeps = 
       if (!row) throw new AppError(404, 'TRAINING_EXERCISE_NOT_FOUND', 'Exercise not found.');
       const group = muscleGroupOf(row.main_muscle);
       const similarMuscles = group ? [...MUSCLE_GROUPS[group].muscles] : [];
-      const [card, videoUrl, similarRows] = await Promise.all([
+      const [card, imageUrl, videoUrl, similarRows] = await Promise.all([
         toCard(row),
+        sign(row.image_key),
         sign(row.video_key),
         repository.similar(user.id, row, similarMuscles),
       ]);
@@ -188,6 +190,8 @@ export function createExerciseLibraryService(deps: ExerciseLibraryServiceDeps = 
           steps: linesOf(row.execution_instructions),
           common_mistakes: linesOf(row.common_mistakes),
           safety_notes: row.safety_notes?.trim() || null,
+          image_url: imageUrl,
+          thumb_url: card.image_url,
           video_url: videoUrl,
           similar: await Promise.all(similarRows.map(toCard)),
         },

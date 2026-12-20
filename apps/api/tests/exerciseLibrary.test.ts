@@ -20,6 +20,18 @@ import {
   muscleGroupOf,
 } from '../src/modules/exerciseLibrary/exerciseLibrarySchemas.js';
 import type { MediaStorage } from '../src/modules/media/r2Storage.js';
+import sharp from 'sharp';
+import {
+  MEDIA_CACHE_CONTROL,
+  checkMediaFile,
+  isSystemKey,
+  mediaKeys,
+  parseMediaFileName,
+  thumbKeyFor,
+} from '../src/modules/exerciseLibrary/exerciseMedia.js';
+import { mediaListCsv, mediaPriority } from '../src/modules/exerciseLibrary/exerciseMediaList.js';
+import { IMAGE_EDGE, THUMB_EDGE, processExerciseImage, videoArgs } from '../src/modules/exerciseLibrary/exerciseMediaProcessing.js';
+import { planFolder, uploadExerciseMedia } from '../src/modules/exerciseLibrary/exerciseMediaUpload.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const verify: AuthTokenVerifier = async (token) => (token === 'me' ? me : null);
@@ -70,6 +82,7 @@ function repository(overrides: Partial<ExerciseLibraryRepository> = {}): Exercis
     favoriteCount: vi.fn(async () => 3),
     addFavorite: vi.fn(async (_user: string, id: string) => id === EX),
     removeFavorite: vi.fn(async () => undefined),
+    listMedia: vi.fn(async () => []),
     findMedia: vi.fn(async () => null),
     setMedia: vi.fn(async () => true),
     ...overrides,
@@ -157,7 +170,7 @@ describe('exercise library routes', () => {
       muscle_group: 'chest',
       equipment_groups: ['barbell'],
       goals: ['muscle_building', 'strength'],
-      image_url: 'https://media.example/exercises/barbell_bench_press/image.jpg?sig=1',
+      image_url: 'https://media.example/exercises/barbell_bench_press/image.jpg?sig=1', // not a script key: no thumbnail
       has_video: true,
       is_favorite: false,
     });
@@ -216,6 +229,31 @@ describe('exercise library routes', () => {
     expect(exercise.supporting_muscles).toEqual(['triceps', 'front_delts']);
     expect(exercise.similar).toEqual([expect.objectContaining({ id: EX2, image_url: null, has_video: false })]);
     expect(repo.similar).toHaveBeenCalledWith(me.id, expect.objectContaining({ id: EX }), ['chest']);
+    await server.close();
+  });
+
+  it('sends the small thumbnail on cards and the full image only on the detail', async () => {
+    const scripted = row({ image_key: 'exercises/barbell_bench_press/image-1234abcd.webp' });
+    const repo = repository({
+      list: vi.fn(async () => ({ rows: [scripted], hasMore: false })),
+      find: vi.fn(async () => scripted),
+      similar: vi.fn(async () => [{ ...scripted, id: EX2 }]),
+    });
+    const server = await app(repo);
+    const list = await server.inject({ method: 'GET', url: '/v1/training/library/exercises', headers });
+    expect(list.json().exercises[0].image_url).toBe('https://media.example/exercises/barbell_bench_press/thumb-1234abcd.webp?sig=1');
+    const detail = (await server.inject({ method: 'GET', url: `/v1/training/library/exercises/${EX}`, headers })).json().exercise;
+    expect(detail.image_url).toBe('https://media.example/exercises/barbell_bench_press/image-1234abcd.webp?sig=1');
+    expect(detail.thumb_url).toBe('https://media.example/exercises/barbell_bench_press/thumb-1234abcd.webp?sig=1');
+    expect(detail.similar[0].image_url).toContain('/thumb-1234abcd.webp');
+    await server.close();
+  });
+
+  it('signs media links for a stable day so the app cache hits', async () => {
+    const store = storage();
+    const server = await app(repository(), store);
+    await server.inject({ method: 'GET', url: `/v1/training/library/exercises/${EX}`, headers });
+    expect(store.createReadUrl).toHaveBeenCalledWith(expect.any(String), 86400, { stableSeconds: 86400 });
     await server.close();
   });
 
@@ -294,17 +332,128 @@ describe('exercise library migration', () => {
 });
 
 describe('exercise media upload rules', () => {
-  it('accepts known types within the size limits and builds keys the migration allows', async () => {
-    const { checkMediaFile, isSystemKey, mediaKey } = await import('../src/modules/exerciseLibrary/exerciseMedia.js');
-    expect(checkMediaFile('image', 'a.JPEG', 1000)).toEqual({ contentType: 'image/jpeg', ext: '.jpg' });
-    expect(checkMediaFile('video', 'clip.mp4', 10 * 1024 * 1024)).toEqual({ contentType: 'video/mp4', ext: '.mp4' });
-    expect(checkMediaFile('image', 'a.gif', 1000)).toHaveProperty('error');
-    expect(checkMediaFile('image', 'a.png', 6 * 1024 * 1024)).toHaveProperty('error');
-    expect(checkMediaFile('video', 'a.mp4', 0)).toHaveProperty('error');
+  it('accepts known source files within the size limits', () => {
+    expect(checkMediaFile('image', 'a.JPEG', 1000)).toBeNull();
+    expect(checkMediaFile('video', 'clip.mov', 100 * 1024 * 1024)).toBeNull();
+    expect(checkMediaFile('image', 'a.gif', 1000)).toMatch(/unsupported/);
+    expect(checkMediaFile('image', 'a.mp4', 1000)).toMatch(/unsupported/);
+    expect(checkMediaFile('image', 'a.png', 31 * 1024 * 1024)).toMatch(/larger/);
+    expect(checkMediaFile('video', 'a.mp4', 0)).toMatch(/empty/);
     expect(isSystemKey('barbell_bench_press')).toBe(true);
     expect(isSystemKey('../etc')).toBe(false);
-    const key = mediaKey('barbell_bench_press', 'video', '.mp4', '1234567890abcdef');
-    expect(key).toBe('exercises/barbell_bench_press/video-12345678.mp4');
-    expect(key).toMatch(/^exercises\/[A-Za-z0-9_./-]+$/);
+  });
+
+  it('builds keys the migration allows, with the thumbnail next to the image', () => {
+    const keys = mediaKeys('bird_dog', '1234ABCD-0000-4000-8000-000000000000');
+    expect(keys).toEqual({
+      image: 'exercises/bird_dog/image-1234abcd.webp',
+      thumb: 'exercises/bird_dog/thumb-1234abcd.webp',
+      video: 'exercises/bird_dog/video-1234abcd.mp4',
+    });
+    for (const key of Object.values(keys)) expect(key).toMatch(/^exercises\/[A-Za-z0-9_./-]+$/);
+    expect(thumbKeyFor(keys.image)).toBe(keys.thumb);
+    expect(thumbKeyFor('exercises/bird_dog/manual.jpg')).toBeNull();
+    expect(thumbKeyFor(null)).toBeNull();
+  });
+
+  it('reads exercise names from file names', () => {
+    expect(parseMediaFileName('Bird_Dog.JPG')).toEqual({ systemKey: 'bird_dog', kind: 'image' });
+    expect(parseMediaFileName('bird_dog.mov')).toEqual({ systemKey: 'bird_dog', kind: 'video' });
+    expect(parseMediaFileName('bird dog.jpg')).toBeNull();
+    expect(parseMediaFileName('notes.txt')).toBeNull();
+  });
+
+  it('plans a folder upload and explains every skipped file', () => {
+    const media = new Map([
+      ['bird_dog', { image_key: null, video_key: null }],
+      ['push_up', { image_key: 'exercises/push_up/image-aaaaaaaa.webp', video_key: null }],
+    ]);
+    const files = ['bird_dog.jpg', 'bird_dog.mp4', 'push_up.png', 'push_up.mov', 'unknown_move.jpg', 'readme.txt', '.DS_Store', 'bird_dog.webp'];
+    const plan = planFolder(files, media, { onlyMissing: true });
+    expect(plan.jobs).toEqual([
+      { systemKey: 'bird_dog', imagePath: 'bird_dog.jpg', videoPath: 'bird_dog.mp4' },
+      { systemKey: 'push_up', videoPath: 'push_up.mov' },
+    ]);
+    expect(plan.skipped.map((item) => item.file).sort()).toEqual(['bird_dog.webp', 'push_up.png', 'readme.txt', 'unknown_move.jpg']);
+    expect(planFolder(['push_up.png'], media).jobs).toEqual([{ systemKey: 'push_up', imagePath: 'push_up.png' }]);
+  });
+
+  it('uploads cacheable files, links them and only then deletes the old ones', async () => {
+    const order: string[] = [];
+    const storage = {
+      putObject: vi.fn(async (key: string, _body: Uint8Array, type: string, options?: { cacheControl?: string }) => {
+        order.push(`put ${key.split('/').pop()!.split('-')[0]} ${type} ${options?.cacheControl}`);
+      }),
+      deleteObject: vi.fn(async (key: string) => { order.push(`delete ${key}`); }),
+    };
+    const setMedia = vi.fn(async () => { order.push('link'); return true; });
+    const deps = {
+      storage,
+      setMedia,
+      readBytes: async () => new Uint8Array([1]),
+      processImage: async () => ({ image: new Uint8Array(10), thumb: new Uint8Array(2) }),
+      processVideo: async () => ({ video: new Uint8Array(50), poster: new Uint8Array([9]) }),
+    };
+    const current = { image_key: 'exercises/bird_dog/image-11111111.webp', video_key: 'exercises/bird_dog/video-11111111.mp4' };
+    const linked = await uploadExerciseMedia(deps, { systemKey: 'bird_dog', imagePath: 'a.jpg', videoPath: 'a.mp4' }, current);
+    expect(linked.image_key).toMatch(/^exercises\/bird_dog\/image-[0-9a-f]{8}\.webp$/);
+    expect(order).toEqual([
+      `put video video/mp4 ${MEDIA_CACHE_CONTROL}`,
+      `put thumb image/webp ${MEDIA_CACHE_CONTROL}`,
+      `put image image/webp ${MEDIA_CACHE_CONTROL}`,
+      'link',
+      'delete exercises/bird_dog/image-11111111.webp',
+      'delete exercises/bird_dog/thumb-11111111.webp',
+      'delete exercises/bird_dog/video-11111111.mp4',
+    ]);
+  });
+
+  it('uses the video still as image only when the exercise has no image yet', async () => {
+    const processImage = vi.fn(async () => ({ image: new Uint8Array(1), thumb: new Uint8Array(1) }));
+    const deps = {
+      storage: { putObject: vi.fn(async () => undefined), deleteObject: vi.fn(async () => undefined) },
+      setMedia: vi.fn(async () => true),
+      processImage,
+      processVideo: async () => ({ video: new Uint8Array(1), poster: new Uint8Array([7]) }),
+    };
+    const none = await uploadExerciseMedia(deps, { systemKey: 'bird_dog', videoPath: 'a.mp4' }, { image_key: null, video_key: null });
+    expect(processImage).toHaveBeenCalledWith(new Uint8Array([7]));
+    expect(none.image_key).toBeDefined();
+    processImage.mockClear();
+    const kept = await uploadExerciseMedia(deps, { systemKey: 'bird_dog', videoPath: 'a.mp4' }, { image_key: 'exercises/bird_dog/image-11111111.webp', video_key: null });
+    expect(processImage).not.toHaveBeenCalled();
+    expect(kept.image_key).toBeUndefined();
+    expect(deps.storage.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('shrinks images to a square WebP and a small thumbnail', async () => {
+    const input = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: { r: 30, g: 20, b: 10 } } }).jpeg().toBuffer();
+    const { image, thumb } = await processExerciseImage(new Uint8Array(input));
+    const imageMeta = await sharp(image).metadata();
+    const thumbMeta = await sharp(thumb).metadata();
+    expect([imageMeta.format, imageMeta.width, imageMeta.height]).toEqual(['webp', IMAGE_EDGE, IMAGE_EDGE]);
+    expect([thumbMeta.format, thumbMeta.width, thumbMeta.height]).toEqual(['webp', THUMB_EDGE, THUMB_EDGE]);
+    expect(thumb.byteLength).toBeLessThan(60 * 1024);
+    await expect(processExerciseImage(new Uint8Array([1, 2, 3]))).rejects.toThrow();
+  });
+
+  it('encodes videos as streamable H.264 without sound', () => {
+    const args = videoArgs('in.mov', 'out.mp4');
+    expect(args).toEqual(expect.arrayContaining(['-an', '-movflags', '+faststart', 'libx264', '-t', '40']));
+    expect(args.join(' ')).toContain("scale='min(720,iw)':-2");
+  });
+
+  it('writes the designer checklist sorted by priority', () => {
+    const csv = mediaListCsv([
+      { system_key: 'childs_pose', name: 'Kindhaltung', category: 'stretching', main_muscle: 'lower_back', equipment: ['mat'], image_key: null, video_key: null },
+      { system_key: 'arnold_press', name: 'Arnold Press', category: 'strength', main_muscle: 'front_delts', equipment: ['dumbbell', 'bench'], image_key: 'x', video_key: null },
+      { system_key: 'barbell_bench_press', name: 'Bankdrücken; schwer', category: 'strength', main_muscle: 'chest', equipment: ['barbell'], image_key: null, video_key: null },
+    ]);
+    const lines = csv.trim().split('\n');
+    expect(lines[0]).toBe('prioritaet;system_key;name;kategorie;muskelgruppe;hauptmuskel;equipment;bild_datei;video_datei;bild_da;video_da');
+    expect(lines[1]).toBe('1;barbell_bench_press;"Bankdrücken; schwer";Kraft;Brust;Brust;Langhantel;barbell_bench_press.jpg;barbell_bench_press.mp4;nein;nein');
+    expect(lines[2]).toMatch(/^2;arnold_press;.*;ja;nein$/);
+    expect(lines[3]).toMatch(/^3;childs_pose;Kindhaltung;Dehnung;Rücken;/);
+    expect(mediaPriority({ system_key: 'push_up', category: 'strength' })).toBe(1);
   });
 });

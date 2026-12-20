@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { VideoView, useVideoPlayer } from 'expo-video';
@@ -19,7 +19,7 @@ import {
 } from '../library/exerciseLibraryLabels';
 import {
   ExerciseCard,
-  ExerciseImage,
+  ExerciseDetailImage,
   FavoriteHeart,
   LibraryState,
   SectionHeader,
@@ -32,10 +32,14 @@ import { libraryStyles as styles } from '../library/exerciseLibraryStyles';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Looping, muted demo video; paused while the screen is not focused. */
-function ExerciseVideo({ url }) {
+/**
+ * Looping, muted demo video; paused while the screen is not focused. The image stays visible
+ * underneath until the first frame is rendered, so there is never a black box while it loads.
+ */
+function ExerciseVideo({ exercise }) {
   const focused = useIsFocused();
-  const player = useVideoPlayer(url, (instance) => {
+  const [frameShown, setFrameShown] = useState(false);
+  const player = useVideoPlayer(exercise.videoUrl, (instance) => {
     instance.loop = true;
     instance.muted = true;
   });
@@ -43,7 +47,19 @@ function ExerciseVideo({ url }) {
     if (focused) player.play();
     else player.pause();
   }, [focused, player]);
-  return <VideoView player={player} style={styles.mediaFill} contentFit="cover" nativeControls allowsFullscreen />;
+  return (
+    <View style={styles.mediaFill}>
+      <ExerciseDetailImage exercise={exercise} style={StyleSheet.absoluteFill} />
+      <VideoView
+        player={player}
+        style={[StyleSheet.absoluteFill, !frameShown && styles.videoHidden]}
+        contentFit="cover"
+        nativeControls={frameShown}
+        allowsFullscreen
+        onFirstFrameRender={() => setFrameShown(true)}
+      />
+    </View>
+  );
 }
 
 function InfoRow({ label, value }) {
@@ -117,9 +133,9 @@ export default function TrainingV2LibraryExerciseScreen() {
           <>
             <View style={styles.media}>
               {exercise.videoUrl ? (
-                <ExerciseVideo url={exercise.videoUrl} />
+                <ExerciseVideo exercise={exercise} />
               ) : (
-                <ExerciseImage card={exercise} style={styles.mediaFill} iconSize={s(54)} />
+                <ExerciseDetailImage exercise={exercise} style={styles.mediaFill} />
               )}
             </View>
             {!exercise.videoUrl ? <Text style={styles.mediaHint}>Das Technik-Video folgt bald.</Text> : null}

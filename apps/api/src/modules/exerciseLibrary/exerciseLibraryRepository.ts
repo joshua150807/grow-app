@@ -162,6 +162,15 @@ export function createExerciseLibraryRepository(db: Queryable = getPgPool()) {
       await db.query(`delete from public.training_exercise_favorites_v2 where user_id = $1 and exercise_id = $2`, [userId, exerciseId]);
     },
 
+    /** Every visible system exercise with its media keys (checklist and folder upload). */
+    async listMedia(): Promise<Array<{ system_key: string; name: string; category: string; main_muscle: string | null; equipment: string[]; image_key: string | null; video_key: string | null }>> {
+      const result = await db.query(
+        `select e.system_key, e.name, e.category, e.main_muscle, e.equipment, e.image_key, e.video_key
+           from public.training_exercises_v2 e where ${VISIBLE} order by lower(e.name)`,
+      );
+      return result.rows;
+    },
+
     async findMedia(systemKey: string): Promise<{ image_key: string | null; video_key: string | null } | null> {
       const result = await db.query<{ image_key: string | null; video_key: string | null }>(
         `select image_key, video_key from public.training_exercises_v2 where scope = 'system' and system_key = $1`,

@@ -163,6 +163,7 @@ export default function TrainingV2LibraryScreen() {
                 <SectionHeader title="Beliebte Übungen" actionLabel="Alle anzeigen" onAction={() => openLibraryList({})} />
                 <FlatList
                   horizontal
+                  initialNumToRender={4}
                   data={home.popular}
                   keyExtractor={(item) => item.id}
                   renderItem={renderCard}
@@ -224,6 +225,7 @@ export default function TrainingV2LibraryScreen() {
               {recent.length > 0 ? (
                 <FlatList
                   horizontal
+                  initialNumToRender={4}
                   data={recent}
                   keyExtractor={(item) => item.id}
                   renderItem={renderCard}

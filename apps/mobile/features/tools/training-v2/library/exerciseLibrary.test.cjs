@@ -66,10 +66,14 @@ test('the detail keeps steps, mistakes, safety, https media and similar cards', 
     common_mistakes: ['Fehler'],
     safety_notes: 'Vorsicht',
     video_url: 'https://media.example/v.mp4',
+    image_url: 'https://media.example/image.webp',
+    thumb_url: 'https://media.example/thumb.webp',
     similar: [{ id: EX2, name: 'Schrägbank' }, { id: 'x' }],
   } });
   assert.deepEqual(detail.steps, ['Eins', 'Zwei']);
   assert.equal(detail.videoUrl, 'https://media.example/v.mp4');
+  assert.equal(detail.imageUrl, 'https://media.example/image.webp');
+  assert.equal(detail.thumbUrl, 'https://media.example/thumb.webp');
   assert.equal(detail.safetyNotes, 'Vorsicht');
   assert.deepEqual(detail.similar.map((item) => item.id), [EX2]);
   assert.equal(normalizeLibraryDetail({}), null);
@@ -187,4 +191,18 @@ test('the library screens follow the design and keep the normal tab bar', () => 
   assert.match(detail, /useVideoPlayer/);
   assert.match(detail, /rememberRecentExercise/);
   assert.match(detail, /Häufige Fehler/);
+});
+
+test('media stays light: thumbnails in lists, image under the video until its first frame, small list window', () => {
+  const read = (relative) => fs.readFileSync(path.resolve(__dirname, relative), 'utf8');
+  const parts = read('./ExerciseLibraryParts.jsx');
+  assert.match(parts, /resizeMethod="resize"/);
+  assert.match(parts, /export function ExerciseDetailImage/);
+  assert.match(parts, /thumbUrl/);
+  const detail = read('../screens/TrainingV2LibraryExerciseScreen.jsx');
+  assert.match(detail, /onFirstFrameRender/);
+  assert.match(detail, /ExerciseDetailImage/);
+  const list = read('../screens/TrainingV2LibraryListScreen.jsx');
+  assert.match(list, /windowSize=\{7\}/);
+  assert.match(list, /removeClippedSubviews/);
 });

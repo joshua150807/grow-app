@@ -60,6 +60,9 @@ export function normalizeLibraryDetail(payload) {
     steps: strings(raw.steps),
     commonMistakes: strings(raw.common_mistakes),
     safetyNotes: text(raw.safety_notes) || null,
+    // imageUrl (from the card) is the full image here; thumbUrl is the small one the cards
+    // already loaded, shown first so the page never waits for the big file.
+    thumbUrl: httpsUrl(raw.thumb_url),
     videoUrl: httpsUrl(raw.video_url),
     similar: cards(raw.similar),
   };

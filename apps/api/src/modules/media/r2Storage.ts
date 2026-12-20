@@ -32,7 +32,8 @@ export type MediaStorage = {
   readRange(key: string, start: number, length: number): Promise<Uint8Array>;
   /** Whole object; refuses objects larger than maxBytes. */
   getObject(key: string, maxBytes: number): Promise<Uint8Array>;
-  putObject(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  /** `cacheControl` is stored with the object and sent back on every download. */
+  putObject(key: string, body: Uint8Array, contentType: string, options?: { cacheControl?: string }): Promise<void>;
   /** Idempotent: deleting a missing object succeeds. */
   deleteObject(key: string): Promise<void>;
   /** Deletes every object under a prefix (account deletion). Returns the number deleted. */
@@ -166,8 +167,14 @@ export function createR2Storage(settings: R2Settings): MediaStorage {
       return data;
     },
 
-    async putObject(key, body, contentType) {
-      await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }));
+    async putObject(key, body, contentType, options) {
+      await client.send(new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+        ...(options?.cacheControl ? { CacheControl: options.cacheControl } : {}),
+      }));
     },
 
     async deletePrefix(prefix) {

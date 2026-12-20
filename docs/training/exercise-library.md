@@ -28,7 +28,7 @@ Stand: Dezember 2026. Diese Doku gehört zu Migration `supabase/migrations/20270
 - **Beliebte Übungen** sind die meisttrainierten Übungen aller Nutzer der letzten 30 Tage (aus `training_session_exercises_v2`).
   - Fehlen Daten, wird mit einer festen Liste aufgefüllt (`POPULAR_FALLBACK`).
   - Das Ergebnis wird 10 Minuten gecacht.
-- **Bilder** sind Platzhalter (Icon und Kategorie), bis Bilder hochgeladen sind.
+- **Bilder** sind Platzhalter (Icon und Kategorie), bis Bilder hochgeladen sind (siehe „Bilder und Videos“).
 
 ## Katalog
 
@@ -89,31 +89,92 @@ Bitte die Liste unten gegenlesen. Änderungen gehen mit einer kleinen Folge-Migr
 - Sichtbar sind nur aktive System-Übungen. Private Übungen anderer Nutzer sind nie sichtbar.
 - Favoriten gehen nur auf sichtbare Übungen. Sonst gibt es 404.
 - Zod-Validierung (strict). Rate-Limits: 240/min lesen, 120/min Favoriten.
-- Bild- und Video-URLs sind signierte R2-URLs (1 h, stabil für 30 min). Ohne R2-Konfiguration kommt `null`, und die App zeigt den Platzhalter.
+- Bild- und Video-URLs sind signierte R2-URLs (24 h lang identisch, dann noch 24 h gültig). Karten bekommen das Vorschaubild, die Detailseite zusätzlich das große Bild (`image_url`) und das Vorschaubild (`thumb_url`). Ohne R2-Konfiguration kommt `null`, und die App zeigt den Platzhalter.
 - Die bestehenden Endpunkte `/v1/training/exercises` und der Shared-Contract sind unverändert, also gibt es keinen Bruch für alte Builds.
 
-## Bilder und Videos hochladen
+## Bilder und Videos
 
-Das Script lädt die Dateien nach R2 (`exercises/<system_key>/...`) und verknüpft sie:
+### Was gebraucht wird
+
+| Was | Anzahl | Wohin |
+|---|---|---|
+| Bild pro Übung | 155 | R2 über das Script (siehe unten) |
+| Video pro Übung (optional) | bis 155 | R2 über das Script |
+| Kachelbilder Muskelgruppen | 7 | fest in die App (Code-Änderung, per EAS Update) |
+| Kachelbilder Equipment | 6 | fest in die App (Code-Änderung, per EAS Update) |
+
+Die Checkliste für den Designer liegt in **`docs/training/exercise-media-list.csv`**. Die Datei öffnet sich direkt in Excel oder Numbers. Sie enthält:
+- Priorität, `system_key`, Name, Kategorie, Muskelgruppe, Hauptmuskel, Equipment
+- den Dateinamen, den Bild und Video haben müssen
+- den Status „schon vorhanden?“
+
+Den aktuellen Stand erzeugt jederzeit `npm --workspace @grow/api run exercise:media -- --list > liste.csv` (braucht die Produktions-DB).
+
+Prioritäten:
+- **1 (25 Übungen):** „Beliebte Übungen“ und die Grundübungen. Diese sieht jeder zuerst.
+- **2 (88):** restliche Kraftübungen.
+- **3 (42):** Cardio, Mobility, Dehnung.
+
+Fehlende Bilder zeigen automatisch den Platzhalter, die Bibliothek kann also schrittweise gefüllt werden.
+
+### Vorgaben für den Designer
+
+- **Einheitlicher Stil** für alle Übungen: gleiches Model bzw. gleicher Illustrationsstil, gleicher dunkler Hintergrund (passend zu `#050505`), gleiches Licht, gleicher Abstand zur Kamera.
+- **Übungsbild:**
+  - quadratisch, mindestens 1080 × 1080 px, jpg/png/webp
+  - die Person mittig mit etwas Rand
+  - die wichtigste Position der Übung (z. B. unten beim Bankdrücken)
+  - kein Text im Bild
+- **Video:**
+  - 10–40 s, Hochformat 4:5 oder Quadrat, ohne Ton
+  - 2–3 saubere Wiederholungen
+  - Anfang und Ende so, dass es als Schleife funktioniert
+- **Dateinamen = `system_key`** aus der Liste, z. B. `bird_dog.jpg` und `bird_dog.mp4`.
+- **Kachelbilder (13):** PNG mit transparentem Hintergrund, 264 × 264 px, plus @2x/@3x oder einfach 792 × 792 px.
+  - Muskelgruppen als Anatomie-Silhouette mit hervorgehobenem Muskel.
+  - Equipment als Icon-Illustration im selben Stil.
+  - Dateinamen:
+    - `muscle-chest`, `muscle-back`, `muscle-legs`, `muscle-shoulders`, `muscle-arms`, `muscle-abs`, `muscle-glutes`
+    - `equipment-bodyweight`, `equipment-dumbbells`, `equipment-barbell`, `equipment-cable`, `equipment-machines`, `equipment-other`
+  - Wenn die Kacheln da sind, ersetze ich die Icons in der App.
+
+### Hochladen
 
 ```bash
-# Erst prüfen (lädt nichts hoch)
-npm --workspace @grow/api run exercise:media -- barbell_bench_press --image ./bench.jpg --video ./bench.mp4 --dry-run
-# Hochladen und verknüpfen (alte Datei wird danach gelöscht)
-npm --workspace @grow/api run exercise:media -- barbell_bench_press --image ./bench.jpg --video ./bench.mp4
+# Ganzer Ordner (Dateien heißen wie der system_key): erst prüfen, dann hochladen
+npm --workspace @grow/api run exercise:media -- --dir ./uebungen --dry-run
+npm --workspace @grow/api run exercise:media -- --dir ./uebungen
+# Nur, was noch fehlt (bereits vorhandene Bilder/Videos werden übersprungen)
+npm --workspace @grow/api run exercise:media -- --dir ./uebungen --only-missing
+# Einzelne Übung
+npm --workspace @grow/api run exercise:media -- bird_dog --image ./bird_dog.jpg --video ./bird_dog.mp4
 # Entfernen
-npm --workspace @grow/api run exercise:media -- barbell_bench_press --remove-video
+npm --workspace @grow/api run exercise:media -- bird_dog --remove-video
 ```
 
-- Dafür braucht es die API-Umgebung (`DATABASE_URL`, `R2_*`), z. B. über `apps/api/.env`.
-- Den `system_key` liefert diese SQL-Abfrage:
-  `select system_key, name from public.training_exercises_v2 where scope = 'system' order by name;`
-- **Bilder**: jpg/png/webp, höchstens 5 MB, am besten quadratisch, etwa 1080 px.
-- **Videos**: mp4 (H.264) oder mov, höchstens 60 MB, Hochformat 4:5 oder 9:16, 10–40 s, ohne Ton.
-  - Die App spielt Videos stumm in Schleife.
-  - Gute Kompression vorher, z. B. `ffmpeg -i in.mov -vf scale=1080:-2 -c:v libx264 -crf 26 -preset slow -an -movflags +faststart out.mp4`.
-- Jeder Upload bekommt einen neuen Dateinamen, damit gecachte Links nie das falsche Bild zeigen.
-- Ob Videos selbst gedreht oder mit KI erstellt werden: das Script ist für beides gleich. KI-Videos bitte auf korrekte Technik prüfen, bevor sie hochgeladen werden.
+- Dafür braucht es die API-Umgebung (`DATABASE_URL`, `R2_*`, z. B. `apps/api/.env`) und ffmpeg für Videos.
+- Unbekannte Dateinamen, doppelte Dateien und zu kleine Bilder (unter 600 px) werden mit Grund übersprungen.
+- Ein neuer Upload ersetzt den alten. Die alten Dateien werden erst gelöscht, wenn die neuen verknüpft sind.
+- Ohne Bild, aber mit Video: ein Standbild aus dem Video wird zum Bild der Übung.
+
+### Ladezeit
+
+Damit die Bibliothek mit Bildern genauso schnell bleibt:
+
+- **Das Script verkleinert alles.** Die App lädt nie die Originale.
+  - Jedes Bild wird zu einem WebP mit 1080 px (ca. 80–150 KB) plus einem Vorschaubild mit 480 px (ca. 20–40 KB).
+  - Videos werden zu H.264 720p mit 30 fps, ohne Ton, höchstens 40 s (meist 1–4 MB). Sie sind so gespeichert, dass sie abspielen, bevor sie fertig geladen sind („faststart“).
+  - Im Test wurde aus einem 30-MB-Video eine 0,7-MB-Datei.
+- **Karten und Listen laden nur das Vorschaubild.** Das große Bild gibt es nur auf der Detailseite.
+- **Detailseite:**
+  - Das Vorschaubild ist schon im Cache und erscheint sofort. Das große Bild blendet darüber ein, sobald es da ist.
+  - Das Video liegt über dem Bild und wird erst sichtbar, wenn das erste Bild gerendert ist, also kein schwarzer Kasten.
+  - Das Video lädt erst, wenn die Detailseite offen ist, und pausiert beim Verlassen.
+- **Caching:**
+  - Die Links sind 24 h lang identisch.
+  - Die Dateien sind als „für immer cachebar“ markiert (jeder Upload hat einen neuen Namen).
+  - Einmal geladene Bilder kommen dann vom Gerät statt aus dem Netz.
+- **Listen** rendern nur die Zeilen in der Nähe des Bildschirms. Bilder werden auf Android in Anzeigegröße dekodiert (weniger Speicher).
 
 ## Deploy-Reihenfolge
 
@@ -134,7 +195,7 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
   - Favoriten
   - SQL-Sichtbarkeit
   - Migration
-  - Upload-Regeln
+  - Upload-Regeln, Bild-/Video-Verarbeitung, Ordner-Upload und Checkliste
 - App: `node --test features/tools/training-v2/library/exerciseLibrary.test.cjs` in `apps/mobile`.
 - Auf dem Gerät prüfen:
   1. Bibliothek öffnen. Zähler, beliebte Übungen und Platzhalterbilder erscheinen.
@@ -142,8 +203,9 @@ Rollback: `docs/training/rollback_training_v2_exercise_library.sql`. Er entfernt
   3. Suche („bank“) und Filter-Sheet kombinieren, dann zurücksetzen.
   4. Herz in Karte, Liste und Detail setzen. Die Übung erscheint unter „Meine Favoriten“. Entfernen geht auch dort. Im Flugmodus kommt eine Meldung und das Herz springt zurück.
   5. Detail öffnen, zurückgehen. Die Übung steht unter „Zuletzt angesehen“. Nach einem Kontowechsel ist die Liste leer.
-  6. Mit einem hochgeladenen Video: es spielt stumm in Schleife und pausiert beim Verlassen der Seite.
-  7. Die Tab-Leiste ist unverändert, und Zurück wischen funktioniert.
+  6. Mit einem hochgeladenen Video: erst das Bild, dann das Video, ohne schwarzen Kasten. Es spielt stumm in Schleife und pausiert beim Verlassen der Seite.
+  7. Mit hochgeladenen Bildern: die Liste scrollt flüssig. Beim zweiten Öffnen der Bibliothek erscheinen die Bilder sofort (Cache).
+  8. Die Tab-Leiste ist unverändert, und Zurück wischen funktioniert.
 
 ## Ziel-Zuordnung zum Gegenlesen
 

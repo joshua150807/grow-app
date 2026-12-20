@@ -7,8 +7,12 @@ export const LIBRARY_MAX_OFFSET = 1000;
 export const LIBRARY_MAX_IDS = 30;
 export const POPULAR_LIMIT = 10;
 export const POPULAR_DAYS = 30;
-export const MEDIA_URL_TTL_SECONDS = 3600;
-export const MEDIA_URL_STABLE_SECONDS = 1800;
+/**
+ * Media links stay identical for a whole day (and valid a day longer), so the app's image cache
+ * hits instead of loading the same picture again with a new signature.
+ */
+export const MEDIA_URL_TTL_SECONDS = 24 * 3600;
+export const MEDIA_URL_STABLE_SECONDS = 24 * 3600;
 
 /** The seven muscle groups of the design and the fine muscles (main muscle) behind them. */
 export const MUSCLE_GROUPS = {
@@ -91,6 +95,7 @@ export type LibraryExerciseCard = {
   equipment_groups: EquipmentGroup[];
   goals: LibraryGoal[];
   difficulty: string | null;
+  /** Small thumbnail (cards, lists); the full image is only on the detail. */
   image_url: string | null;
   has_video: boolean;
   is_favorite: boolean;
@@ -104,6 +109,8 @@ export type LibraryExerciseDetail = LibraryExerciseCard & {
   steps: string[];
   common_mistakes: string[];
   safety_notes: string | null;
+  /** Full-size image on the detail; thumb_url is the card thumbnail (already cached in the app). */
+  thumb_url: string | null;
   video_url: string | null;
   similar: LibraryExerciseCard[];
 };
