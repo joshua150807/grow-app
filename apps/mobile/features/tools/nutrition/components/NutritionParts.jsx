@@ -14,10 +14,11 @@ export const MACRO_ICONS = {
   carbs: { family: 'mci', name: 'barley' },
   fat: { family: 'ion', name: 'water-outline' },
   fiber: { family: 'ion', name: 'leaf-outline' },
+  water: { family: 'mci', name: 'cup-water' },
 };
 
 export function MacroIcon({ macro, size = 20, color = N.gold }) {
-  const config = MACRO_ICONS[macro];
+  const config = MACRO_ICONS[macro] ?? MACRO_ICONS.kcal;
   const Icon = config.family === 'mci' ? MaterialCommunityIcons : Ionicons;
   return <Icon name={config.name} size={s(size)} color={color} />;
 }

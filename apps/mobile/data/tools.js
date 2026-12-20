@@ -39,6 +39,14 @@ export const tools = [
     route: '/tools/running',
   },
   {
+    id: 'nutrition',
+    title: 'Ernährung',
+    description: 'Kalorien, Makros und Rezepte.',
+    type: 'MaterialCommunityIcons',
+    name: 'food-apple-outline',
+    route: '/tools/nutrition',
+  },
+  {
     id: 'deep-work',
     title: 'Deep Work',
     description: 'Arbeite im Fokus',

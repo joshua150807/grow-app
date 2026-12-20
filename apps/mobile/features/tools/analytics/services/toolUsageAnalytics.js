@@ -40,6 +40,10 @@ export function getTrackedToolForPath(pathname) {
     }
 
 
+    if (route === '/tools/nutrition' && normalizedPath.startsWith('/tools/nutrition/')) {
+      return true;
+    }
+
     if (route === '/tools/daily-planner' && normalizedPath.startsWith('/tools/daily-planner/')) {
       return true;
     }

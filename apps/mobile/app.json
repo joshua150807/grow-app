@@ -19,8 +19,8 @@
       "bundleIdentifier": "app.joingrow.grow",
       "buildNumber": "37",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
-        "NSCameraUsageDescription": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen kannst.",
+        "NSPhotoLibraryUsageDescription": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories, Feedback-Bilder oder Mahlzeitenfotos auswählen kannst.",
+        "NSCameraUsageDescription": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen sowie Barcodes und Mahlzeiten im Ernährungstool scannen kannst.",
         "NSMotionUsageDescription": "Grow nutzt Bewegungsdaten, um deine Schritte im Active Tracker anzuzeigen.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst.",
@@ -72,8 +72,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
-          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen kannst.",
+          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories, Feedback-Bilder oder Mahlzeitenfotos auswählen kannst.",
+          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen sowie Barcodes und Mahlzeiten im Ernährungstool scannen kannst.",
           "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Sprachnachrichten aufnehmen, Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst."
         }
       ],
@@ -93,7 +93,7 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories oder Feedback-Bilder auswählen kannst.",
+          "photosPermission": "Grow benötigt Zugriff auf deine Fotos und Videos, damit du Fotos in Chats senden sowie Profilbilder, Beiträge, Stories, Feedback-Bilder oder Mahlzeitenfotos auswählen kannst.",
           "savePhotosPermission": "Grow speichert deine eigenen Stories in deinen Fotos, wenn du auf „Speichern“ tippst.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": []
@@ -102,7 +102,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen kannst.",
+          "cameraPermission": "Grow benötigt Zugriff auf deine Kamera, damit du Fotos und Videos für Chats, Profilbilder, Beiträge und Stories aufnehmen sowie Barcodes und Mahlzeiten im Ernährungstool scannen kannst.",
           "microphonePermission": "Grow benötigt Zugriff auf dein Mikrofon, damit du Sprachnachrichten aufnehmen, Antworten in den Leitfragen einsprechen und Videos mit Ton aufnehmen kannst.",
           "recordAudioAndroid": true
         }

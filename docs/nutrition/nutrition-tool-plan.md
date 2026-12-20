@@ -97,13 +97,53 @@ der Cache aktualisiert wird. Summen (Tag, 7/30 Tage) rechnet das Backend.
 - Bild wird nicht gespeichert, nur verarbeitet. Tageslimit pro Nutzer, Kosten-Limit global,
   Feature-Flag. Datenschutz um KI-Bildanalyse ergänzen.
 
-## Offene Fragen an Joshua
+## Entscheidungen (beantwortet)
 
-1. **Umfang vor Release:** nur N1+N2 (Kern) oder mehr? Empfehlung: N1+N2 vor Release, Rest danach.
-2. **Lebensmittel-Datenbank:** Open Food Facts ok?
-3. **Screen „Ziele“ (Traumkörper, 100-km-Ultra …):** Das ist eher das allgemeine Ziele-Tool. Soll
-   das bestehende Ziele-Tool so umgestaltet werden (eigenes Ticket), oder ist im Ernährungs-Tool nur
-   das Ernährungsziel (kcal/Makros) gemeint?
-4. **Navigation:** Die Designs zeigen zwei Varianten der Unterleiste (App-Tabs vs. Übersicht/Tagebuch/
-   Rezepte/Planer/Analysen). Vorschlag: App-Tabs bleiben, die Ernährungs-Bereiche laufen über die
-   Segment-Leiste oben (wie in Übersicht/Tagebuch/Planer).
+1. **Umfang:** alles (N1–N6) in einem Durchgang.
+2. **Lebensmittel-Datenbank:** Open Food Facts (über Backend-Proxy mit Cache, Daten unter ODbL – Hinweis in der App).
+3. **Ziele-Screen:** nur das Ernährungsziel (kcal, Makros, Ballaststoffe, Wasser, Zielrichtung).
+   Das allgemeine Ziele-Tool bleibt unverändert.
+4. **Navigation:** eigene Bereichs-Tabs im Tool (Übersicht / Tagebuch / Rezepte / Planer / Analyse),
+   die App-Tabs bleiben wie sie sind.
+
+## Umsetzungsstand
+
+- Backend: `apps/api/src/modules/nutrition/*`, Routen unter `/v1/nutrition` (`apps/api/src/routes/v1/nutrition.ts`),
+  Migration `supabase/migrations/20270106120000_add_nutrition_tool.sql` (Backend-only-Tabellen, 84 Grund-
+  lebensmittel, 12 Rezepte). Tests: `apps/api/tests/nutrition.test.ts`, `apps/api/tests/nutritionMigration.test.ts`.
+- App: `apps/mobile/features/tools/nutrition/*`, Routen `apps/mobile/app/(tabs)/tools/nutrition/*`,
+  Tool-Eintrag „Ernährung“ in `data/tools.js`. Tests: `features/tools/nutrition/nutritionTool.test.cjs`.
+- Kamera (Barcode) wird lazy geladen; ohne Kamera-Modul gibt es eine Barcode-Eingabe per Hand.
+- KI-Foto: Bild wird verkleinert (max. 1024 px, JPEG) ans Backend geschickt, dort an die Claude-API
+  weitergereicht und **nicht gespeichert**. Ergebnis ist ein Vorschlag, den der Nutzer prüft und bestätigt.
+  Tageslimit pro Nutzer (Standard 15), standardmäßig **aus** (`NUTRITION_PHOTO_AI_ENABLED=false`).
+
+## Release-Schritte
+
+1. Migration im Supabase-SQL-Editor ausführen. Danach die Checkliste „Backend-only-Tabellen und die
+   Supabase-API“ in `docs/architecture-security-review-notes.md` abarbeiten (Schema-Cache neu laden).
+2. Backend-Umgebungsvariablen setzen:
+   - `NUTRITION_OFF_USER_AGENT` – Open Food Facts verlangt einen eindeutigen User-Agent mit Kontakt,
+     z. B. `GrowApp/1.0 (support@<eure-domain>)`.
+   - Für KI-Foto: `NUTRITION_PHOTO_AI_ENABLED=true` und `ANTHROPIC_API_KEY` (nur im Backend!).
+     Optional `NUTRITION_PHOTO_AI_MODEL` (Standard `claude-opus-5-5`; günstiger z. B. `claude-haiku-5-5`)
+     und `NUTRITION_PHOTO_DAILY_LIMIT`.
+3. **Backend vor dem OTA-Update deployen**, sonst bekommen neue App-Versionen 404 auf `/v1/nutrition`.
+4. Die neue Kamera-Berechtigungs-Beschreibung in `app.json` greift erst mit dem nächsten nativen Build;
+   der Barcode-Scanner funktioniert aber schon mit vorhandenen Builds, die `expo-camera` enthalten.
+5. Datenschutzerklärung und App-Store-Angaben ergänzen: Ernährungs-, Gewichts- und Körperfettdaten
+   (Gesundheits-/Fitnessdaten), Abfrage bei Open Food Facts (nur Barcode/Suchbegriff, keine Nutzerdaten),
+   KI-Fotoanalyse über Anthropic (Bild wird nicht gespeichert).
+6. Rezeptbilder fehlen noch (`image_url` ist leer, die App zeigt ein Icon) – Bilder können später per
+   SQL-Update ergänzt werden.
+
+## Testanleitung (manuell)
+
+- Ziele setzen → Übersicht zeigt Ring/Makros mit diesen Werten.
+- Barcode eines Supermarktprodukts scannen → Ergebnis, Menge wählen, eintragen. Unbekannten Barcode
+  scannen → „Produkt anlegen“ → beim zweiten Scan wird es erkannt (nur für dich, nicht für andere).
+- Wasser +250 ml (Tippen) / −250 ml (lange drücken); Gewicht + optional Körperfett eintragen.
+- Tagebuch: Tag aufklappen, „Tag kopieren“, „Speichern“, gespeicherten Tag „verwenden“.
+- Rezept einplanen → Planer → „Tag ins Tagebuch übernehmen“; Einkaufsliste prüfen.
+- Auswertungen in allen vier Zeiträumen; Kalorienanpassung erst nach ≥ 3 Gewichtseinträgen über ≥ 10 Tage.
+- Zweiter Account darf keine Einträge/eigene Lebensmittel des ersten sehen (Backend prüft Ownership).

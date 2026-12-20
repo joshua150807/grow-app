@@ -68,7 +68,7 @@ export default function FoodAmountSheet({ food, meal, onSubmit, onClose, submitL
                   </View>
                 </View>
 
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
                   {quick.map((option) => (
                     <PressableScale
                       key={option.label}
@@ -156,6 +156,10 @@ const styles = StyleSheet.create({
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    gap: s(8),
+  },
+  chipsScroll: {
+    flexDirection: 'row',
     gap: s(8),
   },
   inputRow: {
