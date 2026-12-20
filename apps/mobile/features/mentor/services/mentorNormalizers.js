@@ -13,6 +13,10 @@ function toNumber(value, fallback = 0) {
 export function normalizeMentorSettings(payload) {
   const settings = payload?.settings ?? payload;
   return {
+    // Grow Premium. Older backends send no tier and have no paywall.
+    tier: settings?.tier === 'free' ? 'free' : 'premium',
+    available: settings?.available !== false,
+    dailyLimit: Math.max(toNumber(settings?.daily_limit), 0),
     hasConsent: settings?.has_consent === true,
     consentRequiredVersion: toText(settings?.consent_required_version) || 'v1',
     consentedAt: settings?.consented_at ?? null,
@@ -27,10 +31,12 @@ export function normalizeMentorUsage(payload) {
   const limit = Math.max(toNumber(usage?.limit), 0);
   const used = Math.max(toNumber(usage?.used), 0);
   return {
+    tier: usage?.tier === 'free' ? 'free' : 'premium',
     used,
     limit,
     remaining: Math.max(toNumber(usage?.remaining, limit - used), 0),
     resetsAt: usage?.resets_at ?? null,
+    upgradeAvailable: usage?.upgrade_available === true,
   };
 }
 
@@ -175,9 +181,14 @@ function formatResetTime(resetsAt) {
 }
 
 /** German, user-facing text for an API error code. */
-export function getMentorErrorMessage(code, { resetsAt = null } = {}) {
+export function getMentorErrorMessage(code, { resetsAt = null, upgradeAvailable = false } = {}) {
   switch (code) {
+    case 'MENTOR_PREMIUM_REQUIRED':
+      return 'Der KI Mentor ist Teil von Grow Premium.';
     case 'MENTOR_DAILY_LIMIT_REACHED': {
+      if (upgradeAvailable) {
+        return 'Deine kostenlosen Mentor-Nachrichten für heute sind aufgebraucht. Mit Grow Premium schreibst du mehr.';
+      }
       const time = formatResetTime(resetsAt);
       return time
         ? `Du hast dein Tageslimit für den Mentor erreicht. Ab ${time} Uhr geht es weiter.`

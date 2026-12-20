@@ -186,10 +186,10 @@ Annahme: Claude Sonnet mit Prompt-Caching kostet ca. **2,3 US-Cent pro Nachricht
 ## 7. Offene Punkte und Folgetickets
 
 - **M5 – KI-Mentor hinter Premium:**
-  - Der Mentor liegt auf `claude/ki-mentor-grow-planning-1v4cp9`, nicht auf main. Seine Migrations-Zeitstempel `20261208120000/130000` kollidieren mit main und müssen beim Merge neu vergeben werden.
-  - Danach `MENTOR_DAILY_MESSAGE_LIMIT` ersetzen durch `MENTOR_FREE_DAILY_LIMIT` (0 = nur Premium) und `MENTOR_PREMIUM_DAILY_LIMIT`, optional `MENTOR_FREE_MODEL`. Entscheidung über `monetizationService.isPremium(userId)`.
-  - Fehler `MENTOR_LIMIT_REACHED` mit `upgradeAvailable: true`; die App öffnet dann `/premium`.
-  - In `features/premium/premiumCopy.js` `MENTOR_IN_PREMIUM = true` setzen. Erst dann wirbt die Paywall mit dem Mentor (Apple 2.3.1/3.1.2).
+  - **Umgesetzt (20.12.2026) im Mentor-Branch `claude/ki-mentor-grow-planning-1v4cp9`** (Details: `docs/mentor-v1-plan.md`, Abschnitt 12, P1). Die Mentor-Migrationen tragen jetzt `20270120…` und liegen hinter allen bestehenden, eine Kollision gibt es nicht mehr.
+  - `MENTOR_DAILY_MESSAGE_LIMIT` ist ersetzt durch `MENTOR_FREE_DAILY_LIMIT` (Default 0 = nur Premium) und `MENTOR_PREMIUM_DAILY_LIMIT` (Default 20). Entscheidung über `monetizationService.isPremium(userId)`. `MENTOR_FREE_MODEL` ist nicht gebaut, weil Free keinen Mentor bekommt.
+  - Fehler: `402 MENTOR_PREMIUM_REQUIRED` bzw. `429 MENTOR_DAILY_LIMIT_REACHED`, jeweils mit `details.upgrade_available`. Die App öffnet dann `/premium`.
+  - `MENTOR_IN_PREMIUM` hängt an `EXPO_PUBLIC_MENTOR_API_ENABLED`: Die Paywall wirbt nur mit dem Mentor, wenn er im Build eingeschaltet ist (Apple 2.3.1/3.1.2).
 - **Account löschen in der App:** Es gibt keinen In-App-Flow. Apple verlangt ihn (5.1.1(v)). Wenn er gebaut wird, muss er darauf hinweisen, dass ein Store-Abo separat gekündigt werden muss. Der Datenschutztext sagt das schon.
 - **Nutzungsbedingungen/AGB:** Die Paywall verlinkt die Standard-EULA von Apple bzw. die Play-Bedingungen. Eigene AGB mit Abo-Klauseln (Laufzeit, Verlängerung, Kündigung, Widerruf) fehlen und sollten rechtlich erstellt werden.
 - **Rechtliche Prüfung** (Datenschutztext 3b, Werbekennzeichnung, Altersfrage zu E5) vor dem Einschalten.

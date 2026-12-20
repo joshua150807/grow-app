@@ -168,6 +168,13 @@ export default function MentorChatScreen() {
         setBanner({ text: userMessageFor(error), action: { label: 'Zurück', onPress: handleBack } });
         return;
       }
+      if (code === 'MENTOR_PREMIUM_REQUIRED' || error?.upgradeAvailable) {
+        setBanner({
+          text: userMessageFor(error),
+          action: { label: 'Premium', onPress: () => router.push('/premium') },
+        });
+        return;
+      }
       if (code === 'MENTOR_DAILY_LIMIT_REACHED') {
         setBanner({ text: userMessageFor(error) });
         return;

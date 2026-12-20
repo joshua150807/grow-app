@@ -183,7 +183,7 @@ Actions (M7): tools register `read` or `write` actions via `modules/mentor/tools
 
 Provider: `MENTOR_PROVIDER=mock` (default, no network, no costs) or `MENTOR_PROVIDER=anthropic` (requires server-only `ANTHROPIC_API_KEY`; startup fails without it). Model `MENTOR_ANTHROPIC_MODEL` (default `claude-sonnet-5-5`), effort `MENTOR_ANTHROPIC_EFFORT` (default `low`). Requests use prompt caching and the server-side refusal fallback (`fallbacks: "default"`). Test conversations: `npm run eval:mentor` (paid provider requires `MENTOR_EVAL_CONFIRM=yes`, about 0.30 USD per run; reports go to the git-ignored `evals/mentor/reports/`).
 
-Errors: `403 MENTOR_CONSENT_REQUIRED`, `404 MENTOR_CONVERSATION_NOT_FOUND` (also for other users' conversations), `429 MENTOR_DAILY_LIMIT_REACHED`, `429 MENTOR_RATE_LIMITED`, `502 MENTOR_PROVIDER_UNAVAILABLE`, `503 MENTOR_PROVIDER_RATE_LIMITED`, `504 MENTOR_PROVIDER_TIMEOUT`. A failed reply refunds the daily quota and stores nothing. Message content is never logged.
+Errors: `402 MENTOR_PREMIUM_REQUIRED` (no Grow Premium while `MENTOR_FREE_DAILY_LIMIT=0`, `details.upgrade_available: true`), `403 MENTOR_CONSENT_REQUIRED`, `404 MENTOR_CONVERSATION_NOT_FOUND` (also for other users' conversations), `429 MENTOR_DAILY_LIMIT_REACHED` (`details.upgrade_available` for free users), `429 MENTOR_RATE_LIMITED`, `502 MENTOR_PROVIDER_UNAVAILABLE`, `503 MENTOR_PROVIDER_RATE_LIMITED`, `504 MENTOR_PROVIDER_TIMEOUT`. A failed reply refunds the daily quota and stores nothing. Message content is never logged.
 
 ## PostgreSQL Integration Test
 

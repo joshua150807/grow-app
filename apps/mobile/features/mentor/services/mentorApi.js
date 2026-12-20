@@ -32,9 +32,15 @@ export class MentorApiError extends Error {
     return this.status === 404 && this.code === 'NOT_FOUND';
   }
 
+  /** The backend says Grow Premium would unlock (more) mentor messages. */
+  get upgradeAvailable() {
+    return this.details?.upgrade_available === true;
+  }
+
   get userMessage() {
     return getMentorErrorMessage(this.code, {
       resetsAt: this.details?.usage?.resets_at ?? null,
+      upgradeAvailable: this.upgradeAvailable,
     });
   }
 }

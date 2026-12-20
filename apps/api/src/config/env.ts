@@ -76,7 +76,9 @@ const envSchema = z.object({
   MENTOR_PROVIDER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120000).default(30000),
   MENTOR_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(256).max(16000).default(4096),
   MENTOR_HISTORY_MESSAGES: z.coerce.number().int().min(2).max(100).default(20),
-  MENTOR_DAILY_MESSAGE_LIMIT: z.coerce.number().int().min(1).max(1000).default(30),
+  // Grow Premium (docs/monetization/v1-plan.md, M5): 0 = mentor only with Premium.
+  MENTOR_FREE_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(0),
+  MENTOR_PREMIUM_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
   MENTOR_BURST_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
   MENTOR_QUOTA_TIME_ZONE: z.string().min(1).refine((value) => {
     try {

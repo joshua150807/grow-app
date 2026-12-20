@@ -3,9 +3,10 @@ import { Platform } from 'react-native';
 // Texte und Regeln der Paywall (Monetarisierung M4). Reine Funktionen, damit sie ohne React
 // testbar sind.
 
-// Der KI-Mentor ist noch nicht auf main (eigener Branch, Ticket M5). Bis er in der App ist,
-// wirbt die Paywall nicht damit: Apple lehnt Abos ab, die Funktionen versprechen, die es nicht gibt.
-export const MENTOR_IN_PREMIUM = false;
+// Der KI-Mentor gehört zu Grow Premium (Ticket M5). Die Paywall wirbt nur damit, wenn er in
+// diesem Build auch eingeschaltet ist: Apple lehnt Abos ab, die Funktionen versprechen, die es
+// nicht gibt. Gleicher Schalter wie in features/mentor/services/mentorApi.js.
+export const MENTOR_IN_PREMIUM = process.env.EXPO_PUBLIC_MENTOR_API_ENABLED === 'true';
 
 export const APPLE_STANDARD_EULA_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 export const GOOGLE_PLAY_TERMS_URL = 'https://play.google.com/about/play-terms/';

@@ -43,7 +43,8 @@ const baseConfig = {
   MENTOR_PROVIDER_TIMEOUT_MS: 1000,
   MENTOR_MAX_OUTPUT_TOKENS: 256,
   MENTOR_HISTORY_MESSAGES: 6,
-  MENTOR_DAILY_MESSAGE_LIMIT: 3,
+  MENTOR_FREE_DAILY_LIMIT: 0,
+  MENTOR_PREMIUM_DAILY_LIMIT: 3,
   MENTOR_BURST_LIMIT_PER_MINUTE: 50,
   MENTOR_QUOTA_TIME_ZONE: 'Europe/Berlin',
 };
@@ -294,6 +295,8 @@ function setup(options: {
   extractor?: MentorMemoryExtractor;
   actionDefinitions?: MentorActionDefinition[];
   actionMaxAgeMs?: number;
+  /** Users with Grow Premium; defaults to everyone. */
+  premiumUserIds?: string[];
 } = {}) {
   const store = createInMemoryRepository();
   const memoryStore = createInMemoryMemoryRepository();
@@ -330,6 +333,7 @@ function setup(options: {
     memoryService,
     actionService,
     runInBackground: (task) => { background.push(task()); },
+    isPremium: async (userId) => (options.premiumUserIds ?? [userA.id, userB.id]).includes(userId),
   });
   const flush = () => Promise.all(background.splice(0));
   const app = buildApp({
@@ -410,6 +414,9 @@ describe('mentor auth and consent', () => {
     const { app, call } = setup();
     const response = await call('GET', '/v1/mentor/settings', 'token-a');
     expect(response.json().settings).toEqual({
+      tier: 'premium',
+      available: true,
+      daily_limit: 3,
       consent_required_version: 'v1',
       has_consent: false,
       consent_version: null,
@@ -443,7 +450,9 @@ describe('mentor conversations', () => {
     expect(body.conversation.title).toBe('Wie werde ich disziplinierter?');
     expect(body.user_message).toMatchObject({ role: 'user', content: 'Wie werde ich disziplinierter?' });
     expect(body.assistant_message).toMatchObject({ role: 'assistant', content: 'Antwort 1' });
-    expect(body.usage).toEqual({ used: 1, limit: 3, remaining: 2, resets_at: '2026-11-27T23:00:00.000Z' });
+    expect(body.usage).toEqual({
+      tier: 'premium', used: 1, limit: 3, remaining: 2, resets_at: '2026-11-27T23:00:00.000Z', upgrade_available: false,
+    });
 
     const second = await call('POST', '/v1/mentor/messages', 'token-a', {
       conversation_id: body.conversation.id, content: 'Und morgens?',
@@ -539,8 +548,54 @@ describe('mentor limits', () => {
     await app.close();
   });
 
+  it('keeps the mentor behind Grow Premium when the free limit is 0', async () => {
+    const { app, call, consent, store } = setup({ premiumUserIds: [userB.id] });
+    await consent('token-a');
+
+    const settings = (await call('GET', '/v1/mentor/settings', 'token-a')).json().settings;
+    expect(settings).toMatchObject({ tier: 'free', available: false, daily_limit: 0 });
+
+    const blocked = await call('POST', '/v1/mentor/messages', 'token-a', { content: 'Hallo' });
+    expect(blocked.statusCode).toBe(402);
+    expect(blocked.json().error).toMatchObject({
+      code: 'MENTOR_PREMIUM_REQUIRED',
+      details: { upgrade_available: true },
+    });
+    expect(store.usage.size).toBe(0);
+    expect(store.messages).toHaveLength(0);
+    expect((await call('GET', '/v1/mentor/usage', 'token-a')).json().usage).toMatchObject({
+      tier: 'free', limit: 0, remaining: 0, upgrade_available: true,
+    });
+
+    // Existing chats stay readable without Premium (it is the user's own data).
+    expect((await call('GET', '/v1/mentor/conversations', 'token-a')).statusCode).toBe(200);
+    await app.close();
+  });
+
+  it('offers the upgrade when a free contingent runs out', async () => {
+    const { app, call, consent } = setup({ premiumUserIds: [], config: { MENTOR_FREE_DAILY_LIMIT: 1 } });
+    await consent('token-a');
+    expect((await call('POST', '/v1/mentor/messages', 'token-a', { content: '1' })).statusCode).toBe(201);
+    const limited = await call('POST', '/v1/mentor/messages', 'token-a', { content: '2' });
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().error).toMatchObject({
+      code: 'MENTOR_DAILY_LIMIT_REACHED',
+      details: { upgrade_available: true, usage: { tier: 'free', limit: 1, remaining: 0 } },
+    });
+    await app.close();
+  });
+
+  it('does not offer an upgrade when the Premium limit runs out', async () => {
+    const { app, call, consent } = setup({ config: { MENTOR_PREMIUM_DAILY_LIMIT: 1 } });
+    await consent('token-a');
+    expect((await call('POST', '/v1/mentor/messages', 'token-a', { content: '1' })).statusCode).toBe(201);
+    const limited = await call('POST', '/v1/mentor/messages', 'token-a', { content: '2' });
+    expect(limited.json().error.details.upgrade_available).toBe(false);
+    await app.close();
+  });
+
   it('enforces the burst limit per user', async () => {
-    const { app, call, consent } = setup({ config: { MENTOR_BURST_LIMIT_PER_MINUTE: 2, MENTOR_DAILY_MESSAGE_LIMIT: 10 } });
+    const { app, call, consent } = setup({ config: { MENTOR_BURST_LIMIT_PER_MINUTE: 2, MENTOR_PREMIUM_DAILY_LIMIT: 10 } });
     await consent('token-a');
     await consent('token-b');
     expect((await call('POST', '/v1/mentor/messages', 'token-a', { content: '1' })).statusCode).toBe(201);

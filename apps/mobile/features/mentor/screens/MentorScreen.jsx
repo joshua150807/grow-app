@@ -11,6 +11,7 @@ import { s } from '../../../constants/layout';
 import logger from '../../../lib/logger';
 import MentorConsentView from '../components/MentorConsentView';
 import MentorHeader from '../components/MentorHeader';
+import MentorPaywallView from '../components/MentorPaywallView';
 import MentorPlaceholder from '../components/MentorPlaceholder';
 import MentorRenameModal from '../components/MentorRenameModal';
 import {
@@ -43,7 +44,7 @@ function formatConversationDate(value) {
 
 function MentorHome() {
   const router = useRouter();
-  const [status, setStatus] = useState('loading'); // loading | unavailable | error | consent | ready
+  const [status, setStatus] = useState('loading'); // loading | unavailable | error | paywall | consent | ready
   const [errorText, setErrorText] = useState('');
   const [conversations, setConversations] = useState([]);
   const [usage, setUsage] = useState(null);
@@ -77,6 +78,10 @@ function MentorHome() {
     setStatus('loading');
     try {
       const settings = await getMentorSettings();
+      if (!settings.available) {
+        if (mountedRef.current) setStatus('paywall');
+        return;
+      }
       if (!settings.hasConsent) {
         if (mountedRef.current) setStatus('consent');
         return;
@@ -107,7 +112,13 @@ function MentorHome() {
       if (statusRef.current === 'ready') {
         loadConversations().catch((error) => logger.warn('[Mentor] Refresh failed', error?.code));
       }
-    }, [loadConversations]),
+      // Back from the paywall: unlock right away after a purchase.
+      if (statusRef.current === 'paywall') {
+        getMentorSettings()
+          .then((settings) => { if (settings.available && mountedRef.current) load(); })
+          .catch((error) => logger.warn('[Mentor] Premium refresh failed', error?.code));
+      }
+    }, [load, loadConversations]),
   );
 
   const handleAcceptConsent = async () => {
@@ -199,6 +210,10 @@ function MentorHome() {
           <AppButton title="Erneut versuchen" onPress={load} />
         </View>
       );
+    }
+
+    if (status === 'paywall') {
+      return <MentorPaywallView onOpenPremium={() => router.push('/premium')} />;
     }
 
     if (status === 'consent') {

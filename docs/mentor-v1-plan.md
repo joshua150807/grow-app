@@ -1,9 +1,11 @@
 # KI Mentor – Konzept & Plan
 
-Stand: 27.11.2026
+Stand: 20.12.2026
 Status: In Umsetzung. Kernentscheidungen am 27.11.2026 von Joshua bestätigt (siehe Abschnitt 9).
 
 > **Entscheidung Gründerteam (27.11.2026):** Der KI Mentor wird fertig gebaut, bis er theoretisch live gehen kann, aber **erst aktiviert, wenn Grow Cashflow hat**. Er ist damit kein Muss für den ersten öffentlichen Release mehr. Bis dahin bleiben `MENTOR_ENABLED` (Backend) und `EXPO_PUBLIC_MENTOR_API_ENABLED` (App) aus, es ist kein Anthropic-Konto hinterlegt und die Migrationen werden nicht in Production angewendet.
+>
+> **Update 20.12.2026:** Der Mentor wird Teil von **Grow Premium**. Ohne Premium gibt es keinen Mentor, nur die Paywall (`MENTOR_FREE_DAILY_LIMIT=0`). Premium-Nutzer haben ein Tageslimit (`MENTOR_PREMIUM_DAILY_LIMIT`, Empfehlung 20). Die Schalter bleiben bis zur Freigabe aus. Ausbauplan P0–P5: Abschnitt 12.
 
 Bezug: `docs/grow_appstore_release_plan.md` (Abschnitt 7), `docs/roadmap/app-store-release-plan.md` (Product Slice 7).
 
@@ -155,8 +157,8 @@ Hinweis: Die neuen Backend-Endpunkte werden additiv gebaut. Die App schreibt vor
 | Schreibbare Tools | **Alle Tools in V1**, Start mit Habits/Todos/Training |
 | Chats | **Mehrere Chats**, Memory chatübergreifend |
 | Zeitrahmen | Qualität vor Tempo, ca. 10–14 Wochen akzeptiert |
-| Aktivierung | Erst wenn Grow Cashflow hat; bis dahin fertig bauen, Schalter aus |
-| Tageslimit | Env-konfigurierbar, Startwert folgt |
+| Aktivierung | Als Teil von Grow Premium (20.12.2026); Schalter bleiben bis zur Freigabe aus |
+| Tageslimit | Ohne Premium 0 (nur Paywall), mit Premium 20 pro Tag (Env) |
 | Persona | Fix in V1 (motivierend, ehrlich, darf fordern), Wahl in Stufe 2 |
 
 ## 10. Umsetzungsstand
@@ -204,7 +206,7 @@ Rollout (erst, wenn M3 fertig ist und das Backend die Tabellen nutzt): Migration
 - Feature-Flag `MENTOR_ENABLED` (Default `false`): Ohne Flag werden die Mentor-Routen gar nicht registriert → laufende Beta unverändert, auch wenn der Stand deployt wird.
 - Routen unter `/v1/mentor/...`: Settings, Einwilligung (geben/zurückziehen), Nutzung, Chatliste, Nachrichten (paginiert), umbenennen, löschen, Nachricht senden. Details: `apps/api/README.md`.
 - Einwilligung wird **serverseitig** erzwungen (`403 MENTOR_CONSENT_REQUIRED`), versioniert (`v1`).
-- Tageslimit atomar in der DB (`MENTOR_DAILY_MESSAGE_LIMIT`, vorläufig 30, Zeitzone `MENTOR_QUOTA_TIME_ZONE`), plus Kurzzeit-Limit pro Minute (`MENTOR_BURST_LIMIT_PER_MINUTE`, 6).
+- Tageslimit atomar in der DB (seit P1: `MENTOR_FREE_DAILY_LIMIT` / `MENTOR_PREMIUM_DAILY_LIMIT`, Zeitzone `MENTOR_QUOTA_TIME_ZONE`), plus Kurzzeit-Limit pro Minute (`MENTOR_BURST_LIMIT_PER_MINUTE`, 6).
 - Fehlgeschlagene Antworten kosten kein Kontingent und speichern nichts; neuer Chat entsteht erst nach erfolgreicher Antwort.
 - Chat-Titel vorerst aus der ersten Nachricht abgeleitet (KI-Titel später mit echtem Provider).
 - Fremde Chats liefern immer `404` (keine Information, ob es sie gibt).
@@ -313,3 +315,29 @@ Offen vor einer Aktivierung:
   - **Bewusst nicht:** Einheiten loggen/ändern (Sessions sind unveränderlich und werden Satz für Satz in der App erfasst), Planinhalte bearbeiten, Löschen.
 - Services werden erst bei Bedarf erzeugt.
 - Tests: `tests/mentorTrainingActions.test.ts` (Mapping, Dauer ohne Schätzung, Notizen gekürzt, fremde/fehlende IDs, Zeitzone, Kartentexte, Wochenziel-Grenzen). Die Training-V2-Services selbst sind in `main` getestet; deren Postgres-Tests brauchen ein lokales Supabase und liefen hier nicht.
+
+## 12. Ausbau ab 20.12.2026 (P0–P5)
+
+Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monetarisierung nach `claude/social-profile-dev` gemergt (Beta-User bleiben auf `main`).
+
+| Schritt | Inhalt | Stand |
+|---|---|---|
+| P0 | `social-profile-dev` und Monetarisierung (`claude/great-fermat-a1iaqg`) in den Mentor-Branch holen, Mentor-Migrationen auf `20270120…` | erledigt |
+| P1 | Premium-Sperre | erledigt |
+| P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | offen |
+| P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | offen |
+| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | offen |
+| P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
+
+### P1 – Premium-Sperre (erledigt)
+
+- Entscheidung pro Nachricht über `monetizationService.isPremium(userId)` (Store-Abo, Testphase oder Admin-Freigabe).
+- Env: `MENTOR_FREE_DAILY_LIMIT` (Default `0` = Mentor nur mit Premium) und `MENTOR_PREMIUM_DAILY_LIMIT` (Default `20`). `MENTOR_DAILY_MESSAGE_LIMIT` entfällt.
+- Ohne Premium und mit Freilimit 0: `402 MENTOR_PREMIUM_REQUIRED` mit `details.upgrade_available: true`. Es wird nichts gespeichert und kein Kontingent verbraucht.
+- Limit erreicht: weiter `429 MENTOR_DAILY_LIMIT_REACHED`, jetzt mit `details.upgrade_available` (nur bei Free `true`).
+- `GET /v1/mentor/settings` liefert zusätzlich `tier`, `available` und `daily_limit`. `GET /v1/mentor/usage` liefert `tier` und `upgrade_available`.
+- Alte Chats, Gedächtnis und offene Vorschläge bleiben ohne Premium erreichbar (eigene Daten, DSGVO). Gesperrt ist nur das Schreiben neuer Nachrichten.
+- App: Ohne Premium zeigt der Mentor eine Paywall-Seite (`MentorPaywallView`) mit Link auf `/premium`. Nach der Rückkehr wird sofort neu geprüft. Im Chat führt das Banner bei `MENTOR_PREMIUM_REQUIRED` bzw. Upgrade-Hinweis zur Paywall.
+- `MENTOR_IN_PREMIUM` (Paywall-Text) hängt jetzt an `EXPO_PUBLIC_MENTOR_API_ENABLED`: Die Paywall wirbt nur mit dem Mentor, wenn er im Build eingeschaltet ist (Apple 2.3.1/3.1.2).
+- Tests: `apps/api/tests/mentor.test.ts` (Paywall, Free-Kontingent mit Upgrade, Premium-Limit ohne Upgrade), `features/mentor/services/mentorNormalizers.test.cjs`.
+

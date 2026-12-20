@@ -20,6 +20,9 @@ const n = loadNormalizers();
 
 test('settings default to no consent and safe toggles', () => {
   assert.deepEqual(n.normalizeMentorSettings({ settings: {} }), {
+    tier: 'premium',
+    available: true,
+    dailyLimit: 0,
     hasConsent: false,
     consentRequiredVersion: 'v1',
     consentedAt: null,
@@ -29,6 +32,15 @@ test('settings default to no consent and safe toggles', () => {
   });
   assert.equal(n.normalizeMentorSettings({ settings: { has_consent: true } }).hasConsent, true);
   assert.equal(n.normalizeMentorSettings({ settings: { has_consent: 'true' } }).hasConsent, false);
+});
+
+test('settings carry the Grow Premium paywall state', () => {
+  const free = n.normalizeMentorSettings({ settings: { tier: 'free', available: false, daily_limit: 0 } });
+  assert.equal(free.tier, 'free');
+  assert.equal(free.available, false);
+  const premium = n.normalizeMentorSettings({ settings: { tier: 'premium', available: true, daily_limit: 20 } });
+  assert.deepEqual([premium.tier, premium.available, premium.dailyLimit], ['premium', true, 20]);
+  assert.equal(n.normalizeMentorSettings({ settings: { tier: 'gold' } }).tier, 'premium');
 });
 
 test('conversation list drops invalid rows and falls back to a title', () => {
@@ -71,11 +83,14 @@ test('send result requires conversation and both messages', () => {
 
 test('usage clamps negative values', () => {
   assert.deepEqual(n.normalizeMentorUsage({ usage: { used: -1, limit: 30, remaining: -5 } }), {
+    tier: 'premium',
     used: 0,
     limit: 30,
     remaining: 0,
     resetsAt: null,
+    upgradeAvailable: false,
   });
+  assert.equal(n.normalizeMentorUsage({ usage: { tier: 'free', upgrade_available: true } }).upgradeAvailable, true);
 });
 
 test('error messages are German and cover limit reset time', () => {
@@ -85,6 +100,8 @@ test('error messages are German and cover limit reset time', () => {
     /Ab 00:00 Uhr/,
   );
   assert.match(n.getMentorErrorMessage('MENTOR_PROVIDER_TIMEOUT'), /zu lange/);
+  assert.match(n.getMentorErrorMessage('MENTOR_PREMIUM_REQUIRED'), /Grow Premium/);
+  assert.match(n.getMentorErrorMessage('MENTOR_DAILY_LIMIT_REACHED', { upgradeAvailable: true }), /Grow Premium/);
   assert.match(n.getMentorErrorMessage('SOMETHING_NEW'), /schiefgelaufen/);
 });
 

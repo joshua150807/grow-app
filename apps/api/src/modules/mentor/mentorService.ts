@@ -1,5 +1,9 @@
 import type { AuthUser } from '../../auth/types.js';
 import { config as defaultConfig, type AppConfig } from '../../config/index.js';
+import {
+  createMonetizationService,
+  type MonetizationService,
+} from '../monetization/monetizationService.js';
 import { AppError } from '../../errors/appError.js';
 import { addLocalDays, dateKey, localDateTimeToUtc, localParts } from '../profileStats/timezone.js';
 import {
@@ -51,7 +55,8 @@ export type MentorServiceConfig = Pick<
   | 'MENTOR_PROVIDER_TIMEOUT_MS'
   | 'MENTOR_MAX_OUTPUT_TOKENS'
   | 'MENTOR_HISTORY_MESSAGES'
-  | 'MENTOR_DAILY_MESSAGE_LIMIT'
+  | 'MENTOR_FREE_DAILY_LIMIT'
+  | 'MENTOR_PREMIUM_DAILY_LIMIT'
   | 'MENTOR_BURST_LIMIT_PER_MINUTE'
   | 'MENTOR_QUOTA_TIME_ZONE'
 >;
@@ -66,6 +71,15 @@ export type MentorServiceDependencies = {
   actionService?: MentorActionService;
   /** Runs work after the response; tests inject a collector to await it. */
   runInBackground?: (task: () => Promise<void>) => void;
+  /** Grow Premium check (store subscription, trial or admin grant). */
+  isPremium?: (userId: string) => Promise<boolean>;
+};
+
+export type MentorTier = 'free' | 'premium';
+
+export type MentorAccess = {
+  tier: MentorTier;
+  dailyLimit: number;
 };
 
 export type MentorService = ReturnType<typeof createMentorService>;
@@ -99,9 +113,12 @@ function mapMessage(record: MentorMessageRecord, actions: MentorActionRecord[] =
   };
 }
 
-function mapSettings(record: MentorSettingsRecord | null) {
+function mapSettings(record: MentorSettingsRecord | null, access: MentorAccess) {
   const consentVersion = record?.consent_version ?? null;
   return {
+    tier: access.tier,
+    available: access.dailyLimit > 0,
+    daily_limit: access.dailyLimit,
     consent_required_version: MENTOR_CONSENT_VERSION,
     has_consent: consentVersion === MENTOR_CONSENT_VERSION,
     consent_version: consentVersion,
@@ -156,6 +173,9 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
   const now = dependencies.now ?? (() => new Date());
   const burstLimiter = createBurstLimiter(config.MENTOR_BURST_LIMIT_PER_MINUTE);
   const runInBackground = dependencies.runInBackground ?? ((task) => { void task(); });
+  let monetization: MonetizationService | null = null;
+  const isPremium = dependencies.isPremium
+    ?? ((userId: string) => (monetization ??= createMonetizationService()).isPremium(userId));
   const actionService = dependencies.actionService ?? createMentorActionService({
     repository: createMentorActionRepository(),
     registry: createDefaultMentorActionRegistry({ timeZone: config.MENTOR_QUOTA_TIME_ZONE, now }),
@@ -192,9 +212,27 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
     };
   }
 
-  function usagePayload(used: number, resetsAt: string) {
-    const limit = config.MENTOR_DAILY_MESSAGE_LIMIT;
-    return { used, limit, remaining: Math.max(limit - used, 0), resets_at: resetsAt };
+  function usagePayload(access: MentorAccess, used: number, resetsAt: string) {
+    const limit = access.dailyLimit;
+    return {
+      tier: access.tier,
+      used,
+      limit,
+      remaining: Math.max(limit - used, 0),
+      resets_at: resetsAt,
+      upgrade_available: access.tier === 'free',
+    };
+  }
+
+  async function resolveAccess(userId: string): Promise<MentorAccess> {
+    const premium = await isPremium(userId);
+    return premium
+      ? { tier: 'premium', dailyLimit: config.MENTOR_PREMIUM_DAILY_LIMIT }
+      : { tier: 'free', dailyLimit: config.MENTOR_FREE_DAILY_LIMIT };
+  }
+
+  async function settingsPayload(userId: string, record: MentorSettingsRecord | null) {
+    return mapSettings(record, await resolveAccess(userId));
   }
 
   async function requireConsent(userId: string) {
@@ -217,21 +255,21 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
 
   return {
     async getSettings(user: AuthUser) {
-      return mapSettings(await repository.getSettings(user.id));
+      return settingsPayload(user.id, await repository.getSettings(user.id));
     },
 
     async grantConsent(user: AuthUser, body: unknown) {
       const input = grantMentorConsentRequestSchema.parse(body);
-      return mapSettings(await repository.grantConsent(user.id, input.version));
+      return settingsPayload(user.id, await repository.grantConsent(user.id, input.version));
     },
 
     async withdrawConsent(user: AuthUser) {
-      return mapSettings(await repository.withdrawConsent(user.id));
+      return settingsPayload(user.id, await repository.withdrawConsent(user.id));
     },
 
     async updateSettings(user: AuthUser, body: unknown) {
       const input = updateMentorSettingsRequestSchema.parse(body);
-      return mapSettings(await repository.updateSettings(user.id, input));
+      return settingsPayload(user.id, await repository.updateSettings(user.id, input));
     },
 
     memories: memoryService,
@@ -246,7 +284,11 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
 
     async getUsage(user: AuthUser) {
       const window = usageWindow(now());
-      return usagePayload(await repository.getDailyUsage(user.id, window.usageDate), window.resetsAt);
+      const [access, used] = await Promise.all([
+        resolveAccess(user.id),
+        repository.getDailyUsage(user.id, window.usageDate),
+      ]);
+      return usagePayload(access, used, window.resetsAt);
     },
 
     async listConversations(user: AuthUser, query: unknown) {
@@ -303,6 +345,13 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
         ? await requireConversation(user.id, input.conversation_id)
         : null;
 
+      const access = await resolveAccess(user.id);
+      if (access.dailyLimit === 0) {
+        throw new AppError(402, 'MENTOR_PREMIUM_REQUIRED', 'The KI Mentor is part of Grow Premium.', {
+          upgrade_available: true,
+        });
+      }
+
       const receivedAt = now();
       if (!burstLimiter.tryAcquire(user.id, receivedAt.getTime())) {
         throw new AppError(429, 'MENTOR_RATE_LIMITED', 'You are sending messages too quickly. Please wait a moment.');
@@ -312,12 +361,13 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
       const used = await repository.consumeDailyQuota(
         user.id,
         window.usageDate,
-        config.MENTOR_DAILY_MESSAGE_LIMIT,
+        access.dailyLimit,
       );
       if (used === null) {
         burstLimiter.release(user.id);
         throw new AppError(429, 'MENTOR_DAILY_LIMIT_REACHED', 'You have reached today\'s mentor message limit.', {
-          usage: usagePayload(config.MENTOR_DAILY_MESSAGE_LIMIT, window.resetsAt),
+          usage: usagePayload(access, access.dailyLimit, window.resetsAt),
+          upgrade_available: access.tier === 'free',
         });
       }
 
@@ -388,7 +438,7 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
           user_message: mapMessage(saved.userMessage),
           assistant_message: mapMessage(saved.assistantMessage, saved.actions),
           safety: { crisis_resources_shown: reply.crisisSignal },
-          usage: usagePayload(used, window.resetsAt),
+          usage: usagePayload(access, used, window.resetsAt),
         };
       } catch (error) {
         // A failed reply must not cost the user a message.
