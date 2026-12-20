@@ -243,6 +243,14 @@ export default function AdminDashboardScreen() {
           />
 
           <AdminStatCard
+            icon="megaphone-outline"
+            label="Sponsoren"
+            value="Ads"
+            subLabel="Kampagnen · Statistik"
+            onPress={() => router.push('/admin-ad-campaigns')}
+          />
+
+          <AdminStatCard
             icon="key-outline"
             label="Beta Codes"
             value={`${formatNumber(stats.usedBetaCodes)}/${formatNumber(

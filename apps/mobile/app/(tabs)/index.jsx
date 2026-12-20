@@ -15,6 +15,7 @@ export default function FeedScreen() {
       errorMessage="Videos konnten nicht geladen werden."
       syncSavedStateOnFocus
       isDisabled={shouldPauseFeed}
+      showAds
     />
   );
 }

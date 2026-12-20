@@ -16,7 +16,7 @@ Deshalb gilt:
 - Backend-Logik nicht mehr blind im Client verteilen
 - KI Mentor wird fertig gebaut, aber erst mit Cashflow aktiviert (Stand 27.11.2026, kann sich ändern)
 - Creator Upload kommt kontrolliert, nicht offen für alle
-- Werbung/Affiliate wird vorbereitet, aber erst nach öffentlichem Release aktiviert
+- Monetarisierung kommt zum Release (Entscheidung 17.12.2026): Werbe-Seeds im Feed (eigene Sponsoren vor AdMob), Amazon-Affiliate in den Empfehlungen und Grow Premium (werbefrei + KI-Mentor), jeweils mit eigenem Kill-Switch – siehe `docs/monetization/v1-plan.md`
 - Community, Chats und Social-Profil (Folgen, Beiträge, Stories, Highlights) kommen vor Release (Entscheidung 06.12.2026)
 - Store/Shop-Funktionen kommen vor Release (eigener Plan)
 - Grow soll beim Release mit allen geplanten Kernfunktionen komplett stehen; jeder große Bereich bekommt ein eigenes Feature-Flag mit Kill-Switch
@@ -39,6 +39,7 @@ Deshalb gilt:
 - Community V1 (Freunde, Chats, Gruppen, Videos teilen, Melden/Blockieren) – siehe `docs/community/v1-scope.md`
 - Social-Profil V1 (Folgen, Beiträge, Likes, Kommentare, Stories, Highlights, Gefolgt-Feed) – siehe `docs/profile-social/v1-scope.md`
 - Store/Shop V1 – eigener Plan
+- Monetarisierung V1 (Werbe-Seeds, Amazon-Affiliate, Grow Premium) – siehe `docs/monetization/v1-plan.md`
 - App Store Pflichtkram
 - Lauf-Tool V1 (Apple Health + Health Connect Import, siehe Abschnitt 13a)
 - Finales Testing
@@ -47,7 +48,6 @@ Deshalb gilt:
 
 - Bestehende Tools vertiefen
 - Kalorientracker V1, wenn realistisch
-- Werbung/Affiliate technisch vorbereiten
 - Challenges/Rangliste
 
 ### Kann falls Zeit ist vor Release
@@ -57,7 +57,6 @@ Deshalb gilt:
 ### Bewusst erst nach Release
 
 - automatische Freigabe von Creator-Videos (Fotos, Stories und Kommentare im Social-Profil werden automatisch per KI geprüft, siehe `docs/profile-social/v1-scope.md`)
-- Werbung/Affiliate aktivieren
 
 ---
 
@@ -408,24 +407,22 @@ Status: Wunschfeature, nur wenn zeitlich realistisch.
 
 ---
 
-## 15. Werbung & Affiliate vorbereiten
+## 15. Monetarisierung V1 (Werbung, Affiliate, Premium)
 
-Ziel: technisch vorbereitet, aber nicht vor Release aggressiv aktivieren.
+Ziel: zum Release live, aber jederzeit per Server-Schalter abschaltbar. Details, Kosten und offene Punkte: `docs/monetization/v1-plan.md`.
 
-### Aufgaben
+### Umfang
 
-- Feature Flags einbauen
-- Ad-Slots im Feed vorbereiten
-- Affiliate-Link-Struktur vorbereiten
-- Admin-Schalter vorbereiten
-- Datenschutz berücksichtigen
-- Tracking-Konzept vorbereiten
+- Werbe-Seeds im Feed (Standard: nach 5 Seeds, dann alle 7): eigene Sponsor-Kampagnen haben Vorrang, Google AdMob füllt auf
+- AdMob nur jugendfrei (PG) + gesperrte Kategorien in der AdMob-Konsole; ohne Einwilligung nur nicht-personalisierte Werbung
+- Amazon-Affiliate-Links in den Empfehlungen, klar als „Anzeige · Affiliate-Link“ gekennzeichnet
+- Grow Premium per RevenueCat (App Store + Google Play): keine Werbung, KI-Mentor (sobald auf main)
+- Sponsor-Kampagnen im Admin-Dashboard; jede Kampagne startet als Entwurf und geht erst nach menschlicher Prüfung live
 
-### Aktivierung
+### Kill-Switches (Backend-Env)
 
-- erst nach öffentlichem Release
-- nur kontrolliert
-- UX nicht zerstören
+- `ADS_ENABLED`, `ADMOB_ENABLED`, `SPONSOR_ADS_ENABLED`, `AFFILIATE_ENABLED`, `PREMIUM_ENABLED`
+- Gesundheits- und Trainingsdaten werden nie für Werbung genutzt
 
 ---
 
@@ -518,6 +515,7 @@ Ziel: nicht nur manuell testen, sondern wichtige Bereiche absichern.
 - Moderationsprozess erklären
 - Altersfreigabe prüfen
 - KI-Hinweise prüfen
+- Abo-Bedingungen (automatische Verlängerung, Kündigung, Testphase) und Werbekennzeichnung, siehe `docs/monetization/v1-plan.md`
 
 ---
 
@@ -594,8 +592,7 @@ Ziel: ab hier keine riskanten Feature-Änderungen mehr.
 
 ### Geplante Erweiterungen
 
-- Werbung aktivieren
-- Affiliate aktivieren
+- Ab ca. 2.500 $ Abo-Umsatz/Monat: Wechsel von RevenueCat auf native Abrechnung prüfen
 - automatische Freigabe von Creator-Videos
 - mehr Tools
 - KI Mentor tiefer personalisieren
@@ -624,4 +621,4 @@ Grow 1.0 soll komplett stehen – und dabei öffentlich stabil und sicher sein.
 KI Mentor ist Pflicht – als Teil von Grow Premium.
 Creator Upload kommt kontrolliert.
 Community, Social-Profil und Shop kommen vor Release, jeder Bereich mit eigenem Kill-Switch.
-Werbung/Affiliate werden vorbereitet und erst nach Release aktiviert.
+Werbung, Affiliate und Premium kommen zum Release – jeweils mit Kill-Switch.

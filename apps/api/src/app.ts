@@ -59,6 +59,9 @@ import type { GrowPointsService } from './modules/growPoints/growPointsService.j
 import type { LeitfragenService } from './modules/leitfragen/leitfragenService.js';
 import type { LeitfragenLetterService } from './modules/leitfragen/leitfragenLetterService.js';
 import type { RunService } from './modules/runs/runService.js';
+import type { MonetizationService } from './modules/monetization/monetizationService.js';
+import type { AffiliateService } from './modules/affiliate/affiliateService.js';
+import type { SponsorAdService } from './modules/sponsorAds/sponsorAdService.js';
 import type { MentorService } from './modules/mentor/mentorService.js';
 
 export type BuildAppOptions = {
@@ -116,6 +119,9 @@ export type BuildAppOptions = {
   leitfragenService?: LeitfragenService;
   leitfragenLetterService?: LeitfragenLetterService;
   runService?: RunService;
+  monetizationService?: MonetizationService;
+  affiliateService?: AffiliateService;
+  sponsorAdService?: SponsorAdService;
   mentorEnabled?: boolean;
   mentorService?: MentorService;
 };
@@ -192,6 +198,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     leitfragenService: options.leitfragenService,
     leitfragenLetterService: options.leitfragenLetterService,
     runService: options.runService,
+    monetizationService: options.monetizationService,
+    affiliateService: options.affiliateService,
+    sponsorAdService: options.sponsorAdService,
     mentorEnabled: options.mentorEnabled ?? config.MENTOR_ENABLED,
     mentorService: options.mentorService,
   });

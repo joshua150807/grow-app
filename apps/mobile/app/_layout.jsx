@@ -49,6 +49,8 @@ import AvatarPreviewHost from '../features/social/components/AvatarPreviewHost';
 import RootErrorBoundary from '../components/system/RootErrorBoundary';
 import { preloadRatingIconAssets } from '../constants/ratingAssets';
 import { logger } from '../lib/logger';
+import { resetMonetizationState } from '../features/monetization/monetizationState';
+import { logOutPurchases } from '../features/premium/services/purchases';
 import { initSentry, setSentryUser } from '../lib/sentry';
 import { claimLegacyDeepWorkData } from '../features/tools/deep-work/services/deepWorkStore';
 import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deepWorkSyncConfig';
@@ -294,6 +296,9 @@ export default function RootLayout() {
 
       if (event === 'SIGNED_OUT') {
         const previousOwnerId = getActivePreloadedToolOwner();
+        // Premium/ads state belongs to the old account; the store user, too.
+        resetMonetizationState();
+        logOutPurchases().catch(() => {});
         applySession(null)
           .then(() => purgePersistedToolCache(previousOwnerId))
           .catch(() => {});
@@ -561,6 +566,7 @@ export default function RootLayout() {
                 <Stack.Screen name="index" options={{ animation: 'none', gestureEnabled: false }} />
                 <Stack.Screen name="(auth)" options={{ animation: 'none', gestureEnabled: false }} />
                 <Stack.Screen name="(tabs)" options={{ animation: 'none', gestureEnabled: false }} />
+                <Stack.Screen name="premium" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
               </Stack>
               </ThemeProvider>
               <OnboardingLayer />

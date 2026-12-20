@@ -46,6 +46,27 @@ const envSchema = z.object({
   ANTHROPIC_API_KEY: z.string().min(1).optional().or(z.literal('')),
   GROW_POINTS_AI_MODEL: z.string().min(1).default('claude-haiku-5-5'),
   GROW_POINTS_AI_DAILY_LIMIT: z.coerce.number().int().min(0).max(1_000_000).default(500),
+  // Monetarisierung (docs/monetization/v1-plan.md). Jeder Bereich hat einen eigenen Kill-Switch,
+  // alle sind aus, solange sie nicht gesetzt sind. Die App liest sie über GET /v1/monetization/config.
+  ADS_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Notschalter unterhalb von ADS_ENABLED: an, solange nicht "false".
+  ADMOB_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  SPONSOR_ADS_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  // Ein Werbe-Seed nach ADS_FIRST_SLOT_AFTER Videos, danach alle ADS_FEED_INTERVAL Videos.
+  ADS_FEED_INTERVAL: z.coerce.number().int().min(3).max(50).default(7),
+  ADS_FIRST_SLOT_AFTER: z.coerce.number().int().min(1).max(50).default(5),
+  // Nur nicht-personalisierte Werbung und Kennzeichnung "unter Einwilligungsalter" (DSGVO Art. 8)
+  // für alle Nutzer, solange Grow kein Alter abfragt. "true" = vorsichtige Variante.
+  ADS_NON_PERSONALIZED_ONLY: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  AFFILIATE_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Amazon-PartnerNet-Tracking-ID, z. B. "grow-21". Ohne Tag bleiben Shop-Links aus.
+  AMAZON_PARTNER_TAG: z.string().trim().regex(/^[A-Za-z0-9-]{1,64}$/).optional().or(z.literal('')),
+  PREMIUM_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // RevenueCat: Webhook-Authorization-Header (frei gewählt im RevenueCat-Dashboard) und
+  // Secret API Key (v1) für den Server-Abgleich. Ohne Secret antwortet der Webhook 503.
+  REVENUECAT_WEBHOOK_SECRET: z.string().trim().min(16).optional().or(z.literal('')),
+  REVENUECAT_SECRET_API_KEY: z.string().trim().min(1).optional().or(z.literal('')),
+  REVENUECAT_ENTITLEMENT_ID: z.string().trim().regex(/^[A-Za-z0-9_.-]{1,64}$/).default('premium'),
   MENTOR_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   MENTOR_PROVIDER: z.enum(['mock', 'anthropic']).default('mock'),
   MENTOR_ANTHROPIC_MODEL: z.string().min(1).default('claude-sonnet-5-5'),

@@ -77,6 +77,18 @@ export const styles = StyleSheet.create({
     fontSize: sf(14),
     fontWeight: '900',
   },
+  shopBlock: {
+    marginBottom: sv(16),
+  },
+  shopButton: {
+    marginBottom: sv(6),
+  },
+  shopDisclosure: {
+    color: REC_THEME.textMuted,
+    fontSize: sf(11),
+    lineHeight: sf(15),
+    textAlign: 'center',
+  },
   typePill: {
     flexDirection: 'row',
     alignItems: 'center',
