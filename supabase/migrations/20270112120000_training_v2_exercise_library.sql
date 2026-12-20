@@ -44,23 +44,95 @@ create index if not exists training_exercises_v2_goals_idx
   on public.training_exercises_v2 using gin (goals)
   where scope = 'system' and status = 'active';
 
-create temporary table if not exists training_v2_library_new_exercises (
-  id uuid primary key,
-  system_key text not null unique,
-  name text not null,
-  category text not null,
-  load_type text not null,
-  main_muscle text,
-  supporting_muscles text[] not null,
-  equipment text[] not null,
-  is_home boolean not null,
-  is_gym boolean not null,
-  is_bodyweight boolean not null
-);
+-- No temporary tables: the Supabase SQL editor does not reliably keep them between the
+-- statements of one script, so the data sits directly in the statements (like the Grow plan
+-- migration 20260730120000).
+do $$
+begin
+  if exists (
+    select 1
+    from (values
+      ('cde5aa7f-dc04-507d-a1f3-82da6d70e47f', 'incline_push_up'),
+      ('64a0134b-4fbe-5e94-afc9-676b09954772', 'decline_push_up'),
+      ('ec68a46c-0985-5134-8e49-f71178d943d9', 'cable_crossover'),
+      ('454daf43-9ed0-5920-9cc6-4f7856fde9b1', 'dumbbell_floor_press'),
+      ('c99c88bf-e03b-576a-b475-6b165c2cf0c0', 'dumbbell_shrug'),
+      ('1f7878b3-e926-5250-913f-b3cf73f46e08', 'barbell_shrug'),
+      ('4430844d-bd20-5d18-89fa-4c3b2538a9b5', 'superman_hold'),
+      ('c301d3da-f49e-5361-8539-6d3d902794e0', 'bird_dog'),
+      ('3a5efe4c-7cb9-50e8-a6dc-637c78ebd1bf', 'dumbbell_pullover'),
+      ('1123d33e-90ad-5255-a0e6-a744541dfce9', 'neutral_grip_lat_pulldown'),
+      ('8daa4d5f-d620-5f98-9a4e-8463a1c9b9b0', 'arnold_press'),
+      ('2263dc4c-ecd7-5bb1-a3f8-0d3582573c16', 'dumbbell_front_raise'),
+      ('3b83d6c7-8384-5f31-b14a-a93296c9b6fd', 'pike_push_up'),
+      ('e8549540-63be-50dd-b546-a77b76d4a3b8', 'cable_external_rotation'),
+      ('efd42b9a-1e8e-52db-8500-cbc2031ec000', 'side_lying_external_rotation'),
+      ('ccf6709b-bfee-5b75-855a-978970810fc0', 'prone_ytw_raise'),
+      ('804dec22-8799-5198-9ad8-d768f7a5a729', 'dumbbell_concentration_curl'),
+      ('c614ba97-c3d0-5558-aa3b-c4f6e94047c6', 'ez_bar_preacher_curl'),
+      ('5a463405-d37c-5d7f-9202-6d847988bace', 'bench_dip'),
+      ('3be45a10-c8e3-5ea4-8be8-3472d00ec590', 'diamond_push_up'),
+      ('ebf25710-2610-5b9e-9494-680aa398b2e5', 'cable_rope_hammer_curl'),
+      ('d7673256-dd08-5e1f-86ef-0e268eaa6f5e', 'dumbbell_wrist_curl'),
+      ('b5d6f327-8a84-5cf2-874a-0080b6869841', 'crunch'),
+      ('5a4566d2-4478-5295-88ce-c858cd55a7cb', 'dead_bug'),
+      ('ff83b4f5-337d-5ba3-afa1-46b9f9ad97e3', 'reverse_crunch'),
+      ('84d335a1-ecd5-5393-bfc5-17a1ad01ae64', 'russian_twist'),
+      ('d0b105be-6d21-59be-a3ba-0fc65d6a90f8', 'hollow_body_hold'),
+      ('0a5509a8-7c5b-5bd9-8b6b-f799cecdfca9', 'cable_pallof_press'),
+      ('a54d9bdc-edb2-5786-a8bb-98e4d07be08d', 'mountain_climber'),
+      ('b44b2d6e-afee-544e-b4f0-a8ca9c8a0f99', 'mcgill_curl_up'),
+      ('fa395b26-999b-595e-8012-8cb43897a735', 'copenhagen_plank'),
+      ('9f36ba10-f6a9-5130-a4ad-60a14ba83e86', 'bodyweight_squat'),
+      ('5dd18a70-088d-5dcd-bfa9-79698ad02f9e', 'reverse_lunge'),
+      ('f0a616e7-4e88-501e-ab2c-aefa77168400', 'wall_sit'),
+      ('3b3901b6-a799-571d-8267-4df15fffbd6f', 'single_leg_calf_raise'),
+      ('9c599974-eca7-53d8-8111-5a024a24fc86', 'dumbbell_sumo_squat'),
+      ('9ed3e506-d6d3-5d79-9cf8-d7a7a601bdc8', 'step_down'),
+      ('012c06e3-9eeb-58b8-99ee-679e16c63d44', 'cable_pull_through'),
+      ('6f187f14-1f7b-5227-8ecf-252123cb55f5', 'cable_glute_kickback'),
+      ('a9ebd6d6-5c2a-5278-8826-9243e45334f4', 'single_leg_glute_bridge'),
+      ('a6dc0b94-9f3b-55c6-8f79-0009e934f622', 'clamshell'),
+      ('86a8a879-24fd-5dce-9d92-409d3c6c96a1', 'side_lying_hip_abduction'),
+      ('2ebdb43b-497d-57d4-b919-01196b424309', 'eccentric_heel_drop'),
+      ('4b07d99e-399c-56f3-8b3e-ff7d2bfbf1c9', 'walking'),
+      ('e2761bd4-c9f7-5b4d-85f2-5be96171af9b', 'jumping_jack'),
+      ('6071bc1a-d973-5b6d-ab83-66b82aa264f5', 'burpee'),
+      ('6bbfc4db-b150-5343-8803-50dd147440b8', 'worlds_greatest_stretch'),
+      ('09b7ff7b-d0f1-528f-9fda-ecdc43fd6707', 'hip_circles'),
+      ('bd33dc7f-aca5-5901-ab1c-9a75f211fa68', 'arm_circles'),
+      ('919c36ea-964a-522e-968f-231f678f362e', 'thread_the_needle'),
+      ('51ee0434-ed18-5385-9849-8f58b5b10056', 'scapular_push_up'),
+      ('8a298261-c40f-5782-8412-61be05d0dcce', 'neck_mobility'),
+      ('4634952f-081c-5205-bfc1-44fafac0d45f', 'wrist_mobility'),
+      ('e9bfea7b-201d-5044-af95-0ede03a8209a', 'single_leg_balance'),
+      ('53f3d34f-14d9-569d-8e29-02e30f228765', 'diaphragmatic_breathing'),
+      ('8ca0d3d2-505e-5d68-94cb-25cacf85edb1', 'legs_up_the_wall'),
+      ('ec6e500c-44ff-5126-9d1f-7017d5794575', 'childs_pose'),
+      ('57f03958-71f0-5b2e-80d8-1420a0969313', 'cobra_stretch'),
+      ('213fc4d4-7778-5f16-a272-17cb6605f427', 'pigeon_stretch'),
+      ('f086980e-17cd-5a5a-84ad-951e771bdddd', 'couch_stretch'),
+      ('c0936f30-9ed8-5c1c-9545-02b27947c7f9', 'triceps_stretch'),
+      ('43bf55f2-60c1-5ee6-8c2e-d6222acedcfd', 'cross_body_shoulder_stretch'),
+      ('3b87858d-5ae0-5ec3-978d-81f669bd6476', 'upper_trap_stretch'),
+      ('0edbd2fd-8f1b-577b-8686-ac31a794e054', 'forearm_stretch'),
+      ('61b1dee7-2fd7-59cf-a358-f51a04b4c0f1', 'supine_spinal_twist')
+    ) as expected(id, system_key)
+    join public.training_exercises_v2 exercise on exercise.system_key = expected.system_key
+    where exercise.id <> expected.id::uuid
+  ) then
+    raise exception 'exercise library: system_key is already assigned to a different id' using errcode = '55000';
+  end if;
+end;
+$$;
 
-insert into training_v2_library_new_exercises
-  (id,system_key,name,category,load_type,main_muscle,supporting_muscles,equipment,is_home,is_gym,is_bodyweight)
-values
+insert into public.training_exercises_v2 (
+  id, scope, owner_user_id, system_key, status, category, load_type, name,
+  main_muscle, supporting_muscles, is_home, is_gym, is_bodyweight, equipment
+)
+select v.id::uuid, 'system', null, v.system_key, 'active', v.category, v.load_type, v.name,
+  v.main_muscle, v.supporting_muscles::text[], v.is_home, v.is_gym, v.is_bodyweight, v.equipment::text[]
+from (values
   ('cde5aa7f-dc04-507d-a1f3-82da6d70e47f','incline_push_up','Liegestütz erhöht','strength','bodyweight_only','chest','{triceps,front_delts}','{bench}',true,true,true),
   ('64a0134b-4fbe-5e94-afc9-676b09954772','decline_push_up','Liegestütz mit erhöhten Füßen','strength','bodyweight_only','chest','{front_delts,triceps}','{bench}',true,true,true),
   ('ec68a46c-0985-5134-8e49-f71178d943d9','cable_crossover','Cable Crossover','strength','total_weight','chest','{front_delts}','{cable}',false,true,false),
@@ -125,43 +197,20 @@ values
   ('43bf55f2-60c1-5ee6-8c2e-d6222acedcfd','cross_body_shoulder_stretch','Schulterdehnung vor dem Körper','stretching','no_weight_tracking','rear_delts','{}','{}',true,true,false),
   ('3b87858d-5ae0-5ec3-978d-81f669bd6476','upper_trap_stretch','Nackendehnung','stretching','no_weight_tracking','traps','{}','{}',true,true,false),
   ('0edbd2fd-8f1b-577b-8686-ac31a794e054','forearm_stretch','Unterarmdehnung','stretching','no_weight_tracking','forearms','{}','{}',true,true,false),
-  ('61b1dee7-2fd7-59cf-a358-f51a04b4c0f1','supine_spinal_twist','Liegende Drehdehnung','stretching','no_weight_tracking','obliques','{lower_back,glutes}','{mat}',true,true,false);
-
-do $$
-begin
-  if exists (
-    select 1 from training_v2_library_new_exercises expected
-    join public.training_exercises_v2 exercise on exercise.system_key = expected.system_key
-    where exercise.id <> expected.id
-  ) then
-    raise exception 'exercise library: system_key is already assigned to a different id' using errcode = '55000';
-  end if;
-end;
-$$;
-
-insert into public.training_exercises_v2 (
-  id, scope, owner_user_id, system_key, status, category, load_type, name,
-  main_muscle, supporting_muscles, is_home, is_gym, is_bodyweight, equipment
-)
-select id, 'system', null, system_key, 'active', category, load_type, name,
-  main_muscle, supporting_muscles, is_home, is_gym, is_bodyweight, equipment
-from training_v2_library_new_exercises
+  ('61b1dee7-2fd7-59cf-a358-f51a04b4c0f1','supine_spinal_twist','Liegende Drehdehnung','stretching','no_weight_tracking','obliques','{lower_back,glutes}','{mat}',true,true,false)
+) as v(id, system_key, name, category, load_type, main_muscle, supporting_muscles, equipment, is_home, is_gym, is_bodyweight)
 on conflict (id) do update
   set status = 'active', updated_at = now()
   where training_exercises_v2.status = 'unpublished';  -- re-applied after the rollback
 
-create temporary table if not exists training_v2_library_content (
-  system_key text primary key,
-  goals text[] not null,
-  difficulty text not null,
-  execution_instructions text not null,
-  common_mistakes text not null,
-  safety_notes text not null
-);
-
-insert into training_v2_library_content
-  (system_key,goals,difficulty,execution_instructions,common_mistakes,safety_notes)
-values
+update public.training_exercises_v2 exercise
+set goals = content.goals::text[],
+    difficulty = content.difficulty,
+    execution_instructions = content.execution_instructions,
+    common_mistakes = content.common_mistakes,
+    safety_notes = content.safety_notes,
+    updated_at = now()
+from (values
   ('barbell_back_squat','{muscle_building,strength}','intermediate','Stange auf dem oberen Rücken ablegen, Füße schulterbreit, Zehen leicht nach außen.
 Tief einatmen, Bauch fest anspannen und die Hüfte nach hinten unten bewegen.
 Knie zeigen in Richtung der Zehen; so tief gehen, wie du den Rücken gerade halten kannst.
@@ -911,21 +960,13 @@ Finger mit der anderen Hand sanft nach unten ziehen.
 Dann Handrücken nach oben und wiederholen.','Ellbogen gebeugt.','Gut nach viel Greifen oder Arbeit am Computer.'),
   ('supine_spinal_twist','{mobility,rehab}','beginner','Auf dem Rücken, Arme seitlich.
 Beide Knie gebeugt zu einer Seite ablegen.
-Schultern bleiben am Boden, halten, dann wechseln.','Schulter hebt sich stark.','Entspannt den unteren Rücken.');
-
-update public.training_exercises_v2 exercise
-set goals = content.goals,
-    difficulty = content.difficulty,
-    execution_instructions = content.execution_instructions,
-    common_mistakes = content.common_mistakes,
-    safety_notes = content.safety_notes,
-    updated_at = now()
-from training_v2_library_content content
+Schultern bleiben am Boden, halten, dann wechseln.','Schulter hebt sich stark.','Entspannt den unteren Rücken.')
+) as content(system_key, goals, difficulty, execution_instructions, common_mistakes, safety_notes)
 where exercise.scope = 'system'
   and exercise.system_key = content.system_key
   and (exercise.goals, exercise.difficulty, exercise.execution_instructions, exercise.common_mistakes, exercise.safety_notes)
       is distinct from
-      (content.goals, content.difficulty, content.execution_instructions, content.common_mistakes, content.safety_notes);
+      (content.goals::text[], content.difficulty, content.execution_instructions, content.common_mistakes, content.safety_notes);
 
 create table if not exists public.training_exercise_favorites_v2 (
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -942,10 +983,6 @@ alter table public.training_exercise_favorites_v2 enable row level security;
 revoke all on table public.training_exercise_favorites_v2 from public, anon, authenticated;
 grant all on table public.training_exercise_favorites_v2 to service_role;
 
--- "if exists": the helper tables are session-local; the SQL editor may already have dropped them
--- (e.g. when only part of the script was run again).
-drop table if exists pg_temp.training_v2_library_new_exercises;
-drop table if exists pg_temp.training_v2_library_content;
 
 -- "Beliebte Übungen" counts how often an exercise was trained recently.
 create index if not exists training_session_exercises_v2_exercise_created_idx
