@@ -10,6 +10,13 @@ function toNumber(value, fallback = 0) {
   return Number.isFinite(numberValue) ? numberValue : fallback;
 }
 
+/** P4e: selectable mentor styles (values match the backend). Tone only, rules stay the same. */
+export const MENTOR_PERSONAS = [
+  { value: 'balanced', label: 'Ausgewogen', hint: 'Motivierend und ehrlich. Der Standard.' },
+  { value: 'direct', label: 'Klartext', hint: 'Kurz, direkt und fordernd. Weniger Lob, mehr Verbindlichkeit.' },
+  { value: 'supportive', label: 'Einfühlsam', hint: 'Verständnisvoll, kleine Schritte, viel Ermutigung.' },
+];
+
 export function normalizeMentorSettings(payload) {
   const settings = payload?.settings ?? payload;
   return {
@@ -24,6 +31,7 @@ export function normalizeMentorSettings(payload) {
     journalAccessEnabled: settings?.journal_access_enabled === true,
     notesAccessEnabled: settings?.notes_access_enabled === true,
     weeklyReviewEnabled: settings?.weekly_review_enabled !== false,
+    persona: MENTOR_PERSONAS.some((option) => option.value === settings?.persona) ? settings.persona : 'balanced',
   };
 }
 

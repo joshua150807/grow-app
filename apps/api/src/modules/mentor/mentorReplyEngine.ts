@@ -1,6 +1,11 @@
 import type { AppConfig } from '../../config/index.js';
 import { AppError } from '../../errors/appError.js';
-import { buildMentorSystemPrompt, MENTOR_PROMPT_VERSION, type MentorPromptMemory } from './mentorPrompt.js';
+import {
+  buildMentorSystemPrompt,
+  MENTOR_PROMPT_VERSION,
+  type MentorPersona,
+  type MentorPromptMemory,
+} from './mentorPrompt.js';
 import { detectCrisisSignal, ensureCrisisResources } from './mentorSafety.js';
 import {
   MentorProviderError,
@@ -32,6 +37,8 @@ export type GenerateMentorReplyInput = {
   onToolCall?: (call: MentorToolCall) => Promise<MentorToolResult>;
   /** P3: generate the weekly review (userMessage is only an internal trigger). */
   weeklyReview?: boolean;
+  /** P4e: chosen mentor style. */
+  persona?: MentorPersona;
   /** P4 streaming: preview text as it is generated (the final reply stays authoritative). */
   onTextDelta?: (text: string) => void;
 };
@@ -117,6 +124,7 @@ export function createMentorReplyEngine(
         memories: input.memories,
         actionsAvailable: Boolean(input.tools?.length),
         weeklyReview: input.weeklyReview,
+        persona: input.persona,
       });
       const messages: MentorChatMessage[] = [
         ...selectHistoryWindow(input.history, config.MENTOR_HISTORY_MESSAGES - 1),

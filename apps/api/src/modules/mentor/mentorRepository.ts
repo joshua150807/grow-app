@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import type { MentorPersona } from './mentorPrompt.js';
 import { getPgPool } from '../../db/client.js';
 import { actionColumns, type MentorActionRecord } from './actions/mentorActionRepository.js';
 
@@ -9,11 +10,13 @@ export type MentorSettingsRecord = {
   journal_access_enabled: boolean;
   notes_access_enabled: boolean;
   weekly_review_enabled: boolean;
+  /** P4e: mentor style, see MENTOR_PERSONAS. */
+  persona: MentorPersona;
 };
 
 export type MentorSettingsChanges = Partial<Pick<
   MentorSettingsRecord,
-  'memory_enabled' | 'journal_access_enabled' | 'notes_access_enabled' | 'weekly_review_enabled'
+  'memory_enabled' | 'journal_access_enabled' | 'notes_access_enabled' | 'weekly_review_enabled' | 'persona'
 >>;
 
 export type MentorConversationRecord = {
@@ -104,7 +107,7 @@ type Queryable = Pick<pg.Pool, 'query'>;
 
 const settingsColumns = `
   consent_version, consented_at, memory_enabled, journal_access_enabled, notes_access_enabled,
-  weekly_review_enabled
+  weekly_review_enabled, persona
 `;
 const conversationColumns = 'id, title, last_message_at, created_at, updated_at';
 const messageColumns = 'id, conversation_id, role, content, created_at, feedback_rating, feedback_reason';
@@ -155,14 +158,16 @@ export function createMentorRepository(
       // null keeps the current (or default) value.
       const result = await db().query<MentorSettingsRecord>(
         `insert into public.mentor_settings (
-           user_id, memory_enabled, journal_access_enabled, notes_access_enabled, weekly_review_enabled
+           user_id, memory_enabled, journal_access_enabled, notes_access_enabled, weekly_review_enabled, persona
          )
-         values ($1, coalesce($2, true), coalesce($3, false), coalesce($4, false), coalesce($5, true))
+         values ($1, coalesce($2, true), coalesce($3, false), coalesce($4, false), coalesce($5, true),
+                 coalesce($6, 'balanced'))
          on conflict (user_id) do update set
            memory_enabled = coalesce($2, public.mentor_settings.memory_enabled),
            journal_access_enabled = coalesce($3, public.mentor_settings.journal_access_enabled),
            notes_access_enabled = coalesce($4, public.mentor_settings.notes_access_enabled),
-           weekly_review_enabled = coalesce($5, public.mentor_settings.weekly_review_enabled)
+           weekly_review_enabled = coalesce($5, public.mentor_settings.weekly_review_enabled),
+           persona = coalesce($6, public.mentor_settings.persona)
          returning ${settingsColumns}`,
         [
           userId,
@@ -170,6 +175,7 @@ export function createMentorRepository(
           changes.journal_access_enabled ?? null,
           changes.notes_access_enabled ?? null,
           changes.weekly_review_enabled ?? null,
+          changes.persona ?? null,
         ],
       );
       return result.rows[0];

@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import type { MentorPersona } from '../mentorPrompt.js';
 import { getPgPool } from '../../../db/client.js';
 
 /**
@@ -10,6 +11,8 @@ export type MentorWeeklyReviewCandidate = {
   memory_enabled: boolean;
   journal_access_enabled: boolean;
   notes_access_enabled: boolean;
+  /** P4e; older rows without the column read as balanced. */
+  persona?: MentorPersona;
 };
 
 export type SaveMentorWeeklyReviewInput = {
@@ -50,7 +53,7 @@ export function createMentorWeeklyReviewRepository(
     async listCandidates({ weekStart, activeSince, consentVersion, limit }) {
       const result = await getPool().query<MentorWeeklyReviewCandidate>(
         `select settings.user_id, settings.memory_enabled, settings.journal_access_enabled,
-                settings.notes_access_enabled
+                settings.notes_access_enabled, settings.persona
          from public.mentor_settings settings
          where settings.consent_version = $1
            and settings.weekly_review_enabled

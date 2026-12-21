@@ -30,6 +30,7 @@ test('settings default to no consent and safe toggles', () => {
     journalAccessEnabled: false,
     notesAccessEnabled: false,
     weeklyReviewEnabled: true,
+    persona: 'balanced',
   });
   assert.equal(n.normalizeMentorSettings({ settings: { weekly_review_enabled: false } }).weeklyReviewEnabled, false);
   assert.equal(n.normalizeMentorSettings({ settings: { has_consent: true } }).hasConsent, true);
@@ -197,4 +198,11 @@ test('replaceMentorFeedback updates only the matching message', () => {
   assert.deepEqual(next[1].feedback, { rating: 'up', reason: null });
   assert.equal(next[0], messages[0]);
   assert.equal(messages[1].feedback, null);
+});
+
+test('settings carry the mentor persona with balanced as fallback (P4e)', () => {
+  assert.equal(n.normalizeMentorSettings({ settings: { persona: 'direct' } }).persona, 'direct');
+  assert.equal(n.normalizeMentorSettings({ settings: { persona: 'rude' } }).persona, 'balanced');
+  assert.equal(n.normalizeMentorSettings({ settings: {} }).persona, 'balanced');
+  assert.deepEqual(n.MENTOR_PERSONAS.map((p) => p.value), ['balanced', 'direct', 'supportive']);
 });

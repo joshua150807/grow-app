@@ -156,6 +156,7 @@ function mapSettings(record: MentorSettingsRecord | null, access: MentorAccess) 
     journal_access_enabled: record?.journal_access_enabled ?? false,
     notes_access_enabled: record?.notes_access_enabled ?? false,
     weekly_review_enabled: record?.weekly_review_enabled ?? true,
+    persona: record?.persona ?? 'balanced',
   };
 }
 
@@ -507,6 +508,7 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
           now: receivedAt,
           timeZone: config.MENTOR_QUOTA_TIME_ZONE,
           memories,
+          persona: settings.persona ?? 'balanced',
           ...(toolSession ? { tools: toolSession.tools, onToolCall: toolSession.onToolCall } : {}),
           ...(options.onTextDelta ? { onTextDelta: options.onTextDelta } : {}),
         });

@@ -20,7 +20,7 @@ import {
   updateMentorMemory,
   updateMentorSettings,
 } from '../services/mentorApi';
-import { groupMentorMemories } from '../services/mentorNormalizers';
+import { groupMentorMemories, MENTOR_PERSONAS } from '../services/mentorNormalizers';
 import { mentorStyles as styles } from '../styles/mentorStyles';
 
 const MEMORY_MAX_LENGTH = 300;
@@ -46,6 +46,7 @@ function pickSettings(source) {
     journalAccessEnabled: source.journalAccessEnabled,
     notesAccessEnabled: source.notesAccessEnabled,
     weeklyReviewEnabled: source.weeklyReviewEnabled,
+    persona: source.persona ?? 'balanced',
   };
 }
 
@@ -68,6 +69,36 @@ function MentorToggleRow({ title, hint, value, disabled, onChange }) {
   );
 }
 
+function MentorPersonaPicker({ value, disabled, onChange }) {
+  return (
+    <View accessibilityRole="radiogroup" style={styles.personaGroup}>
+      {MENTOR_PERSONAS.map((option) => {
+        const active = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            onPress={() => !active && onChange(option.value)}
+            disabled={disabled}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active, disabled }}
+            style={[styles.memoryToggleRow, styles.personaOption, active && styles.personaOptionActive]}
+          >
+            <View style={styles.memoryToggleTextWrap}>
+              <Text style={styles.memoryToggleTitle}>{option.label}</Text>
+              <Text style={styles.memoryToggleHint}>{option.hint}</Text>
+            </View>
+            <Ionicons
+              name={active ? 'radio-button-on' : 'radio-button-off'}
+              size={s(20)}
+              color={active ? COLORS.gold : COLORS.toolsTextDim}
+            />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function userMessageFor(error) {
   return error instanceof MentorApiError
     ? error.userMessage
@@ -84,6 +115,7 @@ export default function MentorMemoryScreen() {
     journalAccessEnabled: false,
     notesAccessEnabled: false,
     weeklyReviewEnabled: true,
+    persona: 'balanced',
   });
   const [togglePending, setTogglePending] = useState(false);
   const memoryEnabled = settings.memoryEnabled;
@@ -279,6 +311,12 @@ export default function MentorMemoryScreen() {
               value={settings.weeklyReviewEnabled}
               disabled={togglePending}
               onChange={(value) => handleToggle('weeklyReviewEnabled', value)}
+            />
+            <Text style={styles.memorySectionHeader}>Stil deines Mentors</Text>
+            <MentorPersonaPicker
+              value={settings.persona}
+              disabled={togglePending}
+              onChange={(value) => handleToggle('persona', value)}
             />
             {memories.length > 0 ? <Text style={styles.memorySectionHeader}>Gemerkte Einträge</Text> : null}
           </View>

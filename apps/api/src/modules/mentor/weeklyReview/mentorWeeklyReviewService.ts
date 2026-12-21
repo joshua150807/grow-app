@@ -116,6 +116,7 @@ export function createMentorWeeklyReviewService(dependencies: MentorWeeklyReview
         timeZone: config.MENTOR_QUOTA_TIME_ZONE,
         memories,
         weeklyReview: true,
+        persona: candidate.persona ?? 'balanced',
         ...(toolSession ? { tools: toolSession.tools, onToolCall: toolSession.onToolCall } : {}),
       });
 

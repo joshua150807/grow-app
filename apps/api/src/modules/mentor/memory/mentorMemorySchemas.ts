@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MENTOR_PERSONAS } from '../mentorPrompt.js';
 
 export const MENTOR_MEMORY_CATEGORIES = [
   'goals',
@@ -43,6 +44,7 @@ export const updateMentorSettingsRequestSchema = z
     journal_access_enabled: z.boolean().optional(),
     notes_access_enabled: z.boolean().optional(),
     weekly_review_enabled: z.boolean().optional(),
+    persona: z.enum(MENTOR_PERSONAS).optional(),
   })
   .strict()
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), 'Nothing to update.');

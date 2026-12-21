@@ -77,6 +77,7 @@ function createInMemoryRepository() {
         journal_access_enabled: false,
         notes_access_enabled: false,
         weekly_review_enabled: true,
+        persona: 'balanced' as const,
       };
       settings.set(userId, value);
       return value;
@@ -96,6 +97,7 @@ function createInMemoryRepository() {
         journal_access_enabled: false,
         notes_access_enabled: false,
         weekly_review_enabled: true,
+        persona: 'balanced' as const,
       };
       Object.assign(value, Object.fromEntries(Object.entries(changes).filter(([, entry]) => entry !== undefined)));
       settings.set(userId, value);
@@ -449,7 +451,31 @@ describe('mentor auth and consent', () => {
       journal_access_enabled: false,
       notes_access_enabled: false,
       weekly_review_enabled: true,
+      persona: 'balanced',
     });
+    await app.close();
+  });
+
+  it('stores the chosen persona and uses it for replies (P4e)', async () => {
+    const personas: Array<string | undefined> = [];
+    const replyEngine: MentorReplyEngine = {
+      async generateReply(input) {
+        personas.push(input.persona);
+        return {
+          content: 'Antwort', promptVersion: 'test', provider: 'fake', model: 'fake',
+          inputTokens: null, outputTokens: null, truncated: false, crisisSignal: false,
+        };
+      },
+    };
+    const { app, call, consent } = setup({ replyEngine });
+    await consent('token-a');
+    await call('POST', '/v1/mentor/messages', 'token-a', { content: 'Hi' });
+    const changed = await call('PATCH', '/v1/mentor/settings', 'token-a', { persona: 'direct' });
+    expect(changed.json().settings).toMatchObject({ persona: 'direct', memory_enabled: true });
+    await call('POST', '/v1/mentor/messages', 'token-a', { content: 'Hi' });
+    expect(personas).toEqual(['balanced', 'direct']);
+    expect((await call('PATCH', '/v1/mentor/settings', 'token-a', { persona: 'rude' })).statusCode).toBe(400);
+    expect((await call('GET', '/v1/mentor/settings', 'token-a')).json().settings.persona).toBe('direct');
     await app.close();
   });
 });

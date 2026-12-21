@@ -326,7 +326,7 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 | P1 | Premium-Sperre | erledigt |
 | P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | erledigt |
 | P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | erledigt |
-| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming, KI-Titel, 👍/👎, Admin-Übersicht erledigt) |
+| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | erledigt |
 | P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
 
 ### P1 – Premium-Sperre (erledigt)
@@ -403,3 +403,12 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 - Route `GET /v1/admin/mentor/overview?days=7|30|90`, nur admin/ceo (Token-Rolle oder `profiles.role`, wie die anderen Admin-Routen). Sie existiert nur mit `MENTOR_ENABLED=true`, damit Production ohne Mentor-Migrationen keinen 500er liefern kann.
 - Keine neue Migration.
 - Tests: `tests/mentorAdmin.test.ts` (Rechte, Zeitraum, lückenlose Tagesreihe, keine IDs, Schalter aus), `tests/mentorRepository.integration.test.ts` (Summen gegen Postgres, keine Inhalte), App: `adminMentor.test.cjs`.
+
+### P4e – Wählbare Persona (erledigt)
+
+- Im Screen „Was der Mentor über mich weiß“ gibt es den Abschnitt „Stil deines Mentors“: **Ausgewogen** (Standard, wie bisher), **Klartext** (kurz, direkt, fordernd) und **Einfühlsam** (verständnisvoll, kleine Schritte).
+- Der Stil ändert nur den Ton. Themen, Sicherheitsregeln, Krisenhilfe und das begründete Festhalten an der eigenen Position bleiben für alle gleich; der Stil-Abschnitt steht im Prompt nach den Regeln und wiederholt das ausdrücklich. „Ausgewogen“ erzeugt exakt den bisherigen Prompt.
+- Gilt auch für das Wochenreview. Prompt `mentor-v1.6`.
+- Neue Migration `20270120170000_mentor_persona.sql`: Spalte `mentor_settings.persona` (Standard `balanced`, CHECK auf die drei Werte). Rein additiv, erst nach Freigabe einspielen.
+- API: `PATCH /v1/mentor/settings` nimmt `persona`, die Settings liefern `persona`.
+- Tests: `tests/mentorReplyEngine.test.ts` (Prompt), `tests/mentor.test.ts` (Speichern, Nutzung, ungültige Werte), `tests/mentorWeeklyReview.test.ts`, `tests/mentorRepository.integration.test.ts` (Postgres inkl. CHECK), App: Normalizer.

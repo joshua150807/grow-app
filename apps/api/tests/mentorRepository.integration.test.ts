@@ -90,6 +90,10 @@ describe('mentor repository PostgreSQL integration', () => {
       new URL('../../../supabase/migrations/20270120160000_mentor_message_feedback.sql', import.meta.url),
       'utf8',
     ));
+    await pool.query(await readFile(
+      new URL('../../../supabase/migrations/20270120170000_mentor_persona.sql', import.meta.url),
+      'utf8',
+    ));
     repository = createMentorRepository(() => pool);
     memories = createMentorMemoryRepository(() => pool);
     actions = createMentorActionRepository(() => pool);
@@ -108,6 +112,17 @@ describe('mentor repository PostgreSQL integration', () => {
     } finally {
       await pool.end();
     }
+  });
+
+  it('stores the mentor persona with balanced as default (P4e)', async () => {
+    expect((await repository.grantConsent(userA, 'v1')).persona).toBe('balanced');
+    expect((await repository.updateSettings(userA, { persona: 'direct' })).persona).toBe('direct');
+    expect((await repository.updateSettings(userA, { memory_enabled: false })).persona).toBe('direct');
+    expect((await repository.updateSettings(userB, { persona: 'supportive' })).persona).toBe('supportive');
+    await expect(pool.query(
+      `update public.mentor_settings set persona = 'rude' where user_id = $1`,
+      [userA],
+    )).rejects.toThrow(/mentor_settings_persona_check/);
   });
 
   it('grants and withdraws consent idempotently', async () => {
@@ -505,7 +520,7 @@ describe('mentor repository PostgreSQL integration', () => {
       await activeUser(userB);
       await repository.updateSettings(userB, { weekly_review_enabled: false });
       expect(await weekly.listCandidates({ weekStart, activeSince, consentVersion: 'v1', limit: 10 }))
-        .toEqual([{ user_id: userA, memory_enabled: true, journal_access_enabled: false, notes_access_enabled: false }]);
+        .toEqual([{ user_id: userA, memory_enabled: true, journal_access_enabled: false, notes_access_enabled: false, persona: 'balanced' }]);
       expect(await weekly.listCandidates({ weekStart, activeSince: new Date('2026-12-11T00:00:00Z'), consentVersion: 'v1', limit: 10 }))
         .toEqual([]);
       await repository.withdrawConsent(userA);

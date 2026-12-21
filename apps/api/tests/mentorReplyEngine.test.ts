@@ -90,6 +90,22 @@ describe('mentor message schema', () => {
 describe('mentor system prompt', () => {
   const prompt = buildMentorSystemPrompt({ now: new Date('2026-11-27T10:00:00Z') });
 
+  it('adds the chosen style after the rules and keeps balanced unchanged (P4e)', () => {
+    const now = new Date('2026-11-27T10:00:00Z');
+    expect(buildMentorSystemPrompt({ now, persona: 'balanced' })).toBe(prompt);
+    const direct = buildMentorSystemPrompt({ now, persona: 'direct' });
+    const supportive = buildMentorSystemPrompt({ now, persona: 'supportive' });
+    expect(direct).toContain('Chosen style: direct');
+    expect(direct).toContain('never means insulting');
+    expect(supportive).toContain('Chosen style: supportive');
+    expect(supportive).toContain('never means agreeing with everything');
+    for (const variant of [direct, supportive]) {
+      expect(variant.indexOf('Chosen style')).toBeGreaterThan(variant.indexOf('Safety rules'));
+      expect(variant).toContain('Stand by well-founded advice');
+      expect(variant).toContain('0800 111 0 111');
+    }
+  });
+
   it('has a version and covers persona, scope and safety', () => {
     expect(MENTOR_PROMPT_VERSION).toMatch(/^mentor-v\d+\.\d+$/);
     expect(prompt).toContain('Grow Mentor');

@@ -113,7 +113,7 @@ describe('mentor weekly review (P3)', () => {
       weekStart: '2026-12-14', consentVersion: 'v1', limit: 20,
       activeSince: new Date('2026-11-22T17:05:00Z'),
     }));
-    expect(replies[0]).toMatchObject({ history: [], weeklyReview: true, timeZone: 'Europe/Berlin' });
+    expect(replies[0]).toMatchObject({ history: [], weeklyReview: true, timeZone: 'Europe/Berlin', persona: 'balanced' });
     expect(toolSessions[0]).toEqual({
       userId: USER_A,
       settings: { journal_access_enabled: false, notes_access_enabled: false },
@@ -124,6 +124,12 @@ describe('mentor weekly review (P3)', () => {
       title: 'Wochenreview 14.12.–20.12.2026', content: 'Starke Woche: 3 Einheiten.', inputTokens: 100,
     });
     expect(notify).toHaveBeenCalledWith(USER_A, `conversation-${USER_A}`);
+  });
+
+  it('writes the review in the style the user chose (P4e)', async () => {
+    const { service, replies } = setup({ candidates: [candidate(USER_A, { persona: 'supportive' })] });
+    await service.tick();
+    expect(replies[0]).toMatchObject({ weeklyReview: true, persona: 'supportive' });
   });
 
   it('skips users without Grow Premium and never calls the model for them', async () => {

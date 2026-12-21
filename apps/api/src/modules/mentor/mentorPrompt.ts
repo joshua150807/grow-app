@@ -4,7 +4,11 @@
  * Bump MENTOR_PROMPT_VERSION whenever the wording changes. The version is
  * stored with every assistant message so answers can be traced to a prompt.
  */
-export const MENTOR_PROMPT_VERSION = 'mentor-v1.5';
+export const MENTOR_PROMPT_VERSION = 'mentor-v1.6';
+
+/** P4e: selectable mentor style. Changes the tone only, never scope, safety or honesty. */
+export const MENTOR_PERSONAS = ['balanced', 'direct', 'supportive'] as const;
+export type MentorPersona = (typeof MENTOR_PERSONAS)[number];
 
 export type MentorPromptMemory = {
   category: string;
@@ -21,6 +25,19 @@ export type MentorPromptContext = {
   actionsAvailable?: boolean;
   /** P3: the automatic weekly review instead of an answer to a user message. */
   weeklyReview?: boolean;
+  /** P4e: chosen style; balanced (default) adds nothing. */
+  persona?: MentorPersona;
+};
+
+const PERSONA_STYLES: Record<Exclude<MentorPersona, 'balanced'>, string> = {
+  direct: `Chosen style: direct ("Klartext"). The user asked for straight talk.
+- Get to the point fast. Fewer pleasantries and less praise, more clarity and accountability.
+- Name excuses and contradictions plainly and hold the user to what they committed to.
+- Stay respectful: direct never means insulting, mocking or shaming. All rules above still apply.`,
+  supportive: `Chosen style: supportive ("Einfühlsam"). The user asked for a gentle coach.
+- Lead with understanding and acknowledge effort before suggesting changes.
+- Prefer small, achievable next steps and celebrate progress.
+- Stay honest: supportive never means agreeing with everything. Keep well-founded positions as described above. All rules above still apply.`,
 };
 
 const WEEKLY_REVIEW = `Weekly review:
@@ -101,6 +118,10 @@ export function buildMentorSystemPrompt(context: MentorPromptContext): string {
     SAFETY,
     `Today is ${formatDate(context.now, timeZone)} (${timeZone}).`,
   ];
+
+  if (context.persona && context.persona !== 'balanced') {
+    sections.push(PERSONA_STYLES[context.persona]);
+  }
 
   if (context.actionsAvailable) {
     sections.push(ACTIONS);

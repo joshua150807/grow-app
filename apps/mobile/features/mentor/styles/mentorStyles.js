@@ -491,6 +491,15 @@ export const mentorStyles = StyleSheet.create({
     flex: 1,
     marginRight: s(12),
   },
+  personaGroup: {
+    marginBottom: sv(10),
+  },
+  personaOption: {
+    marginBottom: sv(8),
+  },
+  personaOptionActive: {
+    borderColor: COLORS.goldBorder,
+  },
   memoryToggleTitle: {
     color: COLORS.toolsText,
     fontSize: sf(15),
