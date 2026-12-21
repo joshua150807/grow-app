@@ -1,6 +1,15 @@
 import type { AuthUser } from '../../auth/types.js';
 import { config as defaultConfig, type AppConfig } from '../../config/index.js';
 import {
+  createMentorWeeklyReviewRepository,
+  type MentorWeeklyReviewRepository,
+} from './weeklyReview/mentorWeeklyReviewRepository.js';
+import {
+  createMentorWeeklyReviewNotifier,
+  createMentorWeeklyReviewService,
+  type MentorWeeklyReviewService,
+} from './weeklyReview/mentorWeeklyReviewService.js';
+import {
   createMonetizationService,
   type MonetizationService,
 } from '../monetization/monetizationService.js';
@@ -59,6 +68,9 @@ export type MentorServiceConfig = Pick<
   | 'MENTOR_PREMIUM_DAILY_LIMIT'
   | 'MENTOR_BURST_LIMIT_PER_MINUTE'
   | 'MENTOR_QUOTA_TIME_ZONE'
+  | 'MENTOR_WEEKLY_REVIEW_WEEKDAY'
+  | 'MENTOR_WEEKLY_REVIEW_HOUR'
+  | 'MENTOR_WEEKLY_REVIEW_BATCH'
 >;
 
 export type MentorServiceDependencies = {
@@ -73,6 +85,9 @@ export type MentorServiceDependencies = {
   runInBackground?: (task: () => Promise<void>) => void;
   /** Grow Premium check (store subscription, trial or admin grant). */
   isPremium?: (userId: string) => Promise<boolean>;
+  /** P3 weekly review storage and push (defaults: Postgres and Expo push). */
+  weeklyReviewRepository?: MentorWeeklyReviewRepository;
+  notifyWeeklyReview?: (userId: string, conversationId: string) => Promise<void>;
 };
 
 export type MentorTier = 'free' | 'premium';
@@ -126,6 +141,7 @@ function mapSettings(record: MentorSettingsRecord | null, access: MentorAccess) 
     memory_enabled: record?.memory_enabled ?? true,
     journal_access_enabled: record?.journal_access_enabled ?? false,
     notes_access_enabled: record?.notes_access_enabled ?? false,
+    weekly_review_enabled: record?.weekly_review_enabled ?? true,
   };
 }
 
@@ -204,6 +220,19 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
     now,
   });
 
+  let weeklyReview: MentorWeeklyReviewService | null = null;
+  const getWeeklyReview = () => (weeklyReview ??= createMentorWeeklyReviewService({
+    repository: dependencies.weeklyReviewRepository ?? createMentorWeeklyReviewRepository(),
+    replyEngine,
+    actionService,
+    memoryService,
+    isPremium,
+    notify: dependencies.notifyWeeklyReview ?? createMentorWeeklyReviewNotifier(),
+    config,
+    now,
+    logger: dependencies.logger,
+  }));
+
   function usageWindow(instant: Date) {
     const today = localParts(instant, config.MENTOR_QUOTA_TIME_ZONE);
     return {
@@ -273,6 +302,11 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
     },
 
     memories: memoryService,
+
+    /** P3: run by the ticker in server.ts behind MENTOR_WEEKLY_REVIEW_ENABLED. */
+    weeklyReview: {
+      tick: () => getWeeklyReview().tick(),
+    },
 
     async confirmAction(user: AuthUser, actionId: unknown) {
       return actionService.confirm(user, actionId);

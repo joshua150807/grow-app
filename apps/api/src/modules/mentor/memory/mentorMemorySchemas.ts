@@ -42,6 +42,7 @@ export const updateMentorSettingsRequestSchema = z
     memory_enabled: z.boolean().optional(),
     journal_access_enabled: z.boolean().optional(),
     notes_access_enabled: z.boolean().optional(),
+    weekly_review_enabled: z.boolean().optional(),
   })
   .strict()
   .refine((value) => Object.values(value).some((entry) => entry !== undefined), 'Nothing to update.');

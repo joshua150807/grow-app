@@ -325,7 +325,7 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 | P0 | `social-profile-dev` und Monetarisierung (`claude/great-fermat-a1iaqg`) in den Mentor-Branch holen, Mentor-Migrationen auf `20270120…` | erledigt |
 | P1 | Premium-Sperre | erledigt |
 | P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | erledigt |
-| P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | offen |
+| P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | erledigt |
 | P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | offen |
 | P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
 
@@ -355,4 +355,18 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 - Einwilligungstext nennt jetzt Trainingsdaten und Planvorschläge. Keine neue Version (`v1` bleibt), weil der Mentor noch nie live war.
 - Tests: `tests/mentorTrainingActions.test.ts` (Baum, Keys, Kartentexte, Konflikte, unbekannte Übungen) und `tests/trainingPlans.integration.test.ts` (Anlegen und Ändern gegen Postgres über den echten Plan-Service, fremde Pläne und Übungen bleiben unsichtbar).
 - Nebenbei repariert: Die Integrationstests `trainingPlans`, `trainingTemplates` und `trainingV2SessionCore` spielen jetzt die Kategorien-Migration `20261217120000` ein, `trainingPlans` auch `20261123180000_training_v2_plan_create_replay` (vorher 92 Fehler).
+
+### P3 – Proaktives Wochenreview (erledigt)
+
+- Einmal pro Woche (Standard Sonntag ab 18 Uhr, Zeitzone `MENTOR_QUOTA_TIME_ZONE`) bekommt jeder Premium-Nutzer ein kurzes Review seiner Woche als **neuen Chat** („Wochenreview 14.12.–20.12.2026“) plus Push „Dein Wochenreview ist da“. Ein Tipp auf den Push öffnet den Chat. Der Nutzer kann direkt antworten.
+- Voraussetzungen: aktuelle Einwilligung, Schalter „Wochenreview“ an (Standard an, abschaltbar im Screen „Was der Mentor über mich weiß“), Mentor in den letzten 28 Tagen genutzt (keine Kosten für ruhende Accounts) und Grow Premium. Ohne Premium wird die Woche als `skipped` markiert, das Modell wird nicht aufgerufen.
+- Inhalt: Der Mentor liest die letzten 7 Tage über seine Tools (Training, Gewohnheiten, To-dos, Ziele, Planer, Deep Work), nutzt Gedächtnis nur, wenn es an ist, und schreibt höchstens 250 Wörter: was gut lief, was nicht, ein bis zwei Schwerpunkte, eine Frage. **Nur lesen**: Die Tool-Session ist schreibgeschützt, Schreib-Tools werden weder angeboten noch ausgeführt. Prompt `mentor-v1.5`.
+- Kosten: Tokens werden wie bei Chats in `mentor_usage_daily` erfasst, das Review verbraucht aber kein Tageskontingent. Kein automatischer Neuversuch bei Fehlern (Status `failed`), damit ein ausgefallener Anbieter keine Kostenschleife erzeugt.
+- Technik: Ticker alle 10 Minuten in `server.ts`, nur mit `MENTOR_ENABLED=true` **und** eigenem Kill-Switch `MENTOR_WEEKLY_REVIEW_ENABLED=true` (Standard aus). Pro Tick höchstens `MENTOR_WEEKLY_REVIEW_BATCH` (20) Nutzer nacheinander. Bei 10-Minuten-Ticks von 18 bis 24 Uhr sind das rund 700 Reviews pro Sonntag. Bei mehr Premium-Nutzern den Batch erhöhen oder früher starten.
+- Mehrere API-Instanzen: Die Zeile in `mentor_weekly_reviews` (Primärschlüssel Nutzer + Woche) ist der Claim. Nur die Instanz, deren Insert klappt, schreibt und bezahlt das Review.
+- Push über die bestehenden Expo-Push-Tokens (Community-Push), Kanal `social`. Wer Push nicht erlaubt hat, findet das Review trotzdem in der Chatliste.
+- Neue Migration `20270120150000_mentor_weekly_review.sql`: Spalte `mentor_settings.weekly_review_enabled`, Tabelle `mentor_weekly_reviews` (Backend-only, RLS ohne Client-Rechte, Cascade mit dem Account). Wie die anderen Mentor-Migrationen erst nach Freigabe einspielen.
+- Env: `MENTOR_WEEKLY_REVIEW_ENABLED`, `MENTOR_WEEKLY_REVIEW_WEEKDAY` (1–7, 7 = Sonntag), `MENTOR_WEEKLY_REVIEW_HOUR` (0–23), `MENTOR_WEEKLY_REVIEW_BATCH`.
+- Tests: `tests/mentorWeeklyReview.test.ts` (Zeitfenster, Premium, Claim, Fehler ohne Retry, Push, Gedächtnis-Schalter, kein paralleler Tick, schreibgeschützte Tools), `tests/mentorRepository.integration.test.ts` (Kandidaten, Claim unter Parallelität, Speichern ohne Kontingent, Rechte, Cascade), App: Push-Route.
+- Nebenbei: Der wackelnde Paginierungstest in `mentorRepository.integration.test.ts` nutzt jetzt feste Zeitpunkte. Ursache war, dass zwei Nachrichten im Test in derselben Millisekunde entstanden.
 

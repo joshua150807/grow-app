@@ -8,11 +8,12 @@ export type MentorSettingsRecord = {
   memory_enabled: boolean;
   journal_access_enabled: boolean;
   notes_access_enabled: boolean;
+  weekly_review_enabled: boolean;
 };
 
 export type MentorSettingsChanges = Partial<Pick<
   MentorSettingsRecord,
-  'memory_enabled' | 'journal_access_enabled' | 'notes_access_enabled'
+  'memory_enabled' | 'journal_access_enabled' | 'notes_access_enabled' | 'weekly_review_enabled'
 >>;
 
 export type MentorConversationRecord = {
@@ -90,7 +91,8 @@ export type MentorRepository = {
 type Queryable = Pick<pg.Pool, 'query'>;
 
 const settingsColumns = `
-  consent_version, consented_at, memory_enabled, journal_access_enabled, notes_access_enabled
+  consent_version, consented_at, memory_enabled, journal_access_enabled, notes_access_enabled,
+  weekly_review_enabled
 `;
 const conversationColumns = 'id, title, last_message_at, created_at, updated_at';
 const messageColumns = 'id, conversation_id, role, content, created_at';
@@ -140,18 +142,22 @@ export function createMentorRepository(
     async updateSettings(userId, changes) {
       // null keeps the current (or default) value.
       const result = await db().query<MentorSettingsRecord>(
-        `insert into public.mentor_settings (user_id, memory_enabled, journal_access_enabled, notes_access_enabled)
-         values ($1, coalesce($2, true), coalesce($3, false), coalesce($4, false))
+        `insert into public.mentor_settings (
+           user_id, memory_enabled, journal_access_enabled, notes_access_enabled, weekly_review_enabled
+         )
+         values ($1, coalesce($2, true), coalesce($3, false), coalesce($4, false), coalesce($5, true))
          on conflict (user_id) do update set
            memory_enabled = coalesce($2, public.mentor_settings.memory_enabled),
            journal_access_enabled = coalesce($3, public.mentor_settings.journal_access_enabled),
-           notes_access_enabled = coalesce($4, public.mentor_settings.notes_access_enabled)
+           notes_access_enabled = coalesce($4, public.mentor_settings.notes_access_enabled),
+           weekly_review_enabled = coalesce($5, public.mentor_settings.weekly_review_enabled)
          returning ${settingsColumns}`,
         [
           userId,
           changes.memory_enabled ?? null,
           changes.journal_access_enabled ?? null,
           changes.notes_access_enabled ?? null,
+          changes.weekly_review_enabled ?? null,
         ],
       );
       return result.rows[0];

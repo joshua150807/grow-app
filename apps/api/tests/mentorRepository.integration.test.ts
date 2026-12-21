@@ -10,6 +10,7 @@ import {
   createMentorActionRepository,
   type MentorActionRepository,
 } from '../src/modules/mentor/actions/mentorActionRepository.js';
+import { createMentorWeeklyReviewRepository } from '../src/modules/mentor/weeklyReview/mentorWeeklyReviewRepository.js';
 
 const expectedDatabaseName = 'grow_api_integration_test';
 const expectedPort = '55432';
@@ -17,6 +18,7 @@ const userA = '11111111-1111-4111-8111-111111111111';
 const userB = '22222222-2222-4222-8222-222222222222';
 
 const dropMentorObjects = `
+  drop table if exists public.mentor_weekly_reviews cascade;
   drop table if exists public.mentor_actions cascade;
   drop table if exists public.mentor_memories cascade;
   drop table if exists public.mentor_messages, public.mentor_conversations,
@@ -79,13 +81,17 @@ describe('mentor repository PostgreSQL integration', () => {
       new URL('../../../supabase/migrations/20270120140000_mentor_actions.sql', import.meta.url),
       'utf8',
     ));
+    await pool.query(await readFile(
+      new URL('../../../supabase/migrations/20270120150000_mentor_weekly_review.sql', import.meta.url),
+      'utf8',
+    ));
     repository = createMentorRepository(() => pool);
     memories = createMentorMemoryRepository(() => pool);
     actions = createMentorActionRepository(() => pool);
   });
 
   beforeEach(async () => {
-    await pool.query(`truncate public.mentor_actions, public.mentor_memories, public.mentor_messages, public.mentor_conversations,
+    await pool.query(`truncate public.mentor_weekly_reviews, public.mentor_actions, public.mentor_memories, public.mentor_messages, public.mentor_conversations,
       public.mentor_usage_daily, public.mentor_settings, auth.users cascade`);
     await pool.query('insert into auth.users (id) values ($1), ($2)', [userA, userB]);
   });
@@ -168,14 +174,17 @@ describe('mentor repository PostgreSQL integration', () => {
   });
 
   it('paginates messages with a cursor and rejects foreign cursors', async () => {
+    // Fixed, clearly increasing times: the assistant row uses the database clock, and two
+    // exchanges inside the same millisecond would otherwise interleave (never happens in the app).
+    const base = Date.now() + 60_000;
     const first = await repository.saveExchange({
       userId: userA, conversationId: null, newConversationTitle: 'A', userContent: 'q1',
-      userCreatedAt: new Date(), assistant: { ...assistant, content: 'a1' }, usageDate: '2026-11-27',
+      userCreatedAt: new Date(base), assistant: { ...assistant, content: 'a1' }, usageDate: '2026-11-27',
     });
     const conversationId = first!.conversation.id;
     await repository.saveExchange({
       userId: userA, conversationId, newConversationTitle: 'A', userContent: 'q2',
-      userCreatedAt: new Date(), assistant: { ...assistant, content: 'a2' }, usageDate: '2026-11-27',
+      userCreatedAt: new Date(base + 1_000), assistant: { ...assistant, content: 'a2' }, usageDate: '2026-11-27',
     });
 
     const newest = await repository.listMessages(userA, conversationId, 2);
@@ -376,4 +385,84 @@ describe('mentor repository PostgreSQL integration', () => {
     await pool.query('delete from auth.users where id = $1', [userA]);
     expect((await pool.query('select 1 from public.mentor_actions')).rowCount).toBe(0);
   });
+
+  describe('weekly review (P3)', () => {
+    const weekStart = '2026-12-14';
+    const activeSince = new Date('2026-11-22T00:00:00Z');
+
+    async function activeUser(userId: string) {
+      await repository.grantConsent(userId, 'v1');
+      await pool.query(`insert into public.mentor_conversations (id, user_id, title)
+        values (gen_random_uuid(), $1, 'Chat')`, [userId]);
+      await pool.query(`insert into public.mentor_messages (conversation_id, user_id, role, content, created_at)
+        select id, user_id, 'user', 'Hallo', '2026-12-10T10:00:00Z' from public.mentor_conversations where user_id = $1`, [userId]);
+    }
+
+    it('lists only consented, active users with the review switched on', async () => {
+      const weekly = createMentorWeeklyReviewRepository(() => pool);
+      await activeUser(userA);
+      await activeUser(userB);
+      await repository.updateSettings(userB, { weekly_review_enabled: false });
+      expect(await weekly.listCandidates({ weekStart, activeSince, consentVersion: 'v1', limit: 10 }))
+        .toEqual([{ user_id: userA, memory_enabled: true, journal_access_enabled: false, notes_access_enabled: false }]);
+      expect(await weekly.listCandidates({ weekStart, activeSince: new Date('2026-12-11T00:00:00Z'), consentVersion: 'v1', limit: 10 }))
+        .toEqual([]);
+      await repository.withdrawConsent(userA);
+      expect(await weekly.listCandidates({ weekStart, activeSince, consentVersion: 'v1', limit: 10 })).toEqual([]);
+    });
+
+    it('claims once per user and week, also under concurrency', async () => {
+      const weekly = createMentorWeeklyReviewRepository(() => pool);
+      await activeUser(userA);
+      const claims = await Promise.all(Array.from({ length: 6 }, () => weekly.claim(userA, weekStart)));
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      expect(await weekly.listCandidates({ weekStart, activeSince, consentVersion: 'v1', limit: 10 })).toEqual([]);
+      expect(await weekly.claim(userA, '2026-12-21')).toBe(true);
+
+      await weekly.finish(userA, weekStart, 'skipped', 'NOT_PREMIUM');
+      const row = await pool.query('select status, error_code from public.mentor_weekly_reviews where user_id = $1 and week_start = $2', [userA, weekStart]);
+      expect(row.rows[0]).toEqual({ status: 'skipped', error_code: 'NOT_PREMIUM' });
+    });
+
+    it('stores the review as a new chat with tokens but without using the daily quota', async () => {
+      const weekly = createMentorWeeklyReviewRepository(() => pool);
+      await activeUser(userA);
+      await repository.consumeDailyQuota(userA, '2026-12-20', 20);
+      await weekly.claim(userA, weekStart);
+      const conversationId = await weekly.save({
+        userId: userA, weekStart, usageDate: '2026-12-20', title: 'Wochenreview 14.12.–20.12.2026',
+        content: 'Starke Woche!', promptVersion: 'mentor-test', provider: 'mock', model: 'mock-model',
+        inputTokens: 100, outputTokens: 50,
+      });
+      const conversation = await repository.findConversation(userA, conversationId);
+      expect(conversation).toMatchObject({ title: 'Wochenreview 14.12.–20.12.2026' });
+      expect(conversation?.last_message_at).not.toBeNull();
+      expect((await repository.listMessages(userA, conversationId, 10))?.map((message) => message.role)).toEqual(['assistant']);
+      expect(await repository.findConversation(userB, conversationId)).toBeNull();
+      const usage = await pool.query('select message_count, input_tokens, output_tokens from public.mentor_usage_daily where user_id = $1', [userA]);
+      expect(usage.rows[0]).toEqual({ message_count: 1, input_tokens: '100', output_tokens: '50' });
+      const review = await pool.query('select status, conversation_id from public.mentor_weekly_reviews where user_id = $1', [userA]);
+      expect(review.rows[0]).toEqual({ status: 'done', conversation_id: conversationId });
+
+      // Deleting the chat keeps the week marked as done.
+      await repository.deleteConversation(userA, conversationId);
+      expect((await pool.query('select status, conversation_id from public.mentor_weekly_reviews')).rows[0])
+        .toEqual({ status: 'done', conversation_id: null });
+    });
+
+    it('denies client roles and cascades with the user', async () => {
+      await activeUser(userA);
+      await createMentorWeeklyReviewRepository(() => pool).claim(userA, weekStart);
+      for (const role of ['anon', 'authenticated']) {
+        const privileges = await pool.query(
+          `select has_table_privilege($1, 'public.mentor_weekly_reviews', 'select') as can_select`,
+          [role],
+        );
+        expect(privileges.rows[0].can_select).toBe(false);
+      }
+      await pool.query('delete from auth.users where id = $1', [userA]);
+      expect((await pool.query('select 1 from public.mentor_weekly_reviews')).rowCount).toBe(0);
+    });
+  });
 });
+

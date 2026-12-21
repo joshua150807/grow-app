@@ -3,6 +3,7 @@ import { config } from './config/index.js';
 import { closeDb } from './db/client.js';
 import { createChallengePointsGranter, createChallengeTicker } from './modules/community/challengeTicker.js';
 import { createScheduledMessageDispatcher } from './modules/community/scheduledMessageService.js';
+import { createMentorService } from './modules/mentor/mentorService.js';
 
 const app = buildApp();
 let isShuttingDown = false;
@@ -35,7 +36,20 @@ if (config.COMMUNITY_ENABLED) {
   challengeTimer.unref();
 }
 
+// KI Mentor P3: weekly review for Premium users. Own kill switch on top of MENTOR_ENABLED; a claim
+// row per user and week keeps several instances from writing (and paying for) a review twice.
+const MENTOR_WEEKLY_REVIEW_TICK_MS = 10 * 60_000;
+let mentorWeeklyReviewTimer: NodeJS.Timeout | null = null;
+if (config.MENTOR_ENABLED && config.MENTOR_WEEKLY_REVIEW_ENABLED) {
+  const mentor = createMentorService({ logger: app.log });
+  mentorWeeklyReviewTimer = setInterval(() => {
+    mentor.weeklyReview.tick().catch((error) => app.log.error({ error }, 'mentor_weekly_review_tick_failed'));
+  }, MENTOR_WEEKLY_REVIEW_TICK_MS);
+  mentorWeeklyReviewTimer.unref();
+}
+
 app.addHook('onClose', async () => {
+  if (mentorWeeklyReviewTimer) clearInterval(mentorWeeklyReviewTimer);
   if (scheduledMessageTimer) clearInterval(scheduledMessageTimer);
   if (challengeTimer) clearInterval(challengeTimer);
   await closeDb();

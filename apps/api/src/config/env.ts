@@ -79,6 +79,11 @@ const envSchema = z.object({
   // Grow Premium (docs/monetization/v1-plan.md, M5): 0 = mentor only with Premium.
   MENTOR_FREE_DAILY_LIMIT: z.coerce.number().int().min(0).max(1000).default(0),
   MENTOR_PREMIUM_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000).default(20),
+  // P3 weekly review (Premium only): own kill switch, ISO weekday (7 = Sunday) and local hour.
+  MENTOR_WEEKLY_REVIEW_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  MENTOR_WEEKLY_REVIEW_WEEKDAY: z.coerce.number().int().min(1).max(7).default(7),
+  MENTOR_WEEKLY_REVIEW_HOUR: z.coerce.number().int().min(0).max(23).default(18),
+  MENTOR_WEEKLY_REVIEW_BATCH: z.coerce.number().int().min(1).max(200).default(20),
   MENTOR_BURST_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(6),
   MENTOR_QUOTA_TIME_ZONE: z.string().min(1).refine((value) => {
     try {

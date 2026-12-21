@@ -130,11 +130,14 @@ export function deleteMentorConversation(conversationId) {
   );
 }
 
-export function updateMentorSettings({ memoryEnabled, journalAccessEnabled, notesAccessEnabled } = {}) {
+export function updateMentorSettings({
+  memoryEnabled, journalAccessEnabled, notesAccessEnabled, weeklyReviewEnabled,
+} = {}) {
   const body = {};
   if (typeof memoryEnabled === 'boolean') body.memory_enabled = memoryEnabled;
   if (typeof journalAccessEnabled === 'boolean') body.journal_access_enabled = journalAccessEnabled;
   if (typeof notesAccessEnabled === 'boolean') body.notes_access_enabled = notesAccessEnabled;
+  if (typeof weeklyReviewEnabled === 'boolean') body.weekly_review_enabled = weeklyReviewEnabled;
   return requestMentor('/v1/mentor/settings', jsonRequest('PATCH', body), normalizeMentorSettings);
 }
 

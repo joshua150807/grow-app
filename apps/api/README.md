@@ -161,7 +161,7 @@ curl -X PATCH http://127.0.0.1:4000/v1/admin/creator/applications/APPLICATION_ID
 
 Mentor routes are registered **only** when `MENTOR_ENABLED=true`. They require the migration `supabase/migrations/20270120120000_mentor_foundation.sql` and `DATABASE_URL`. With the default `MENTOR_ENABLED=false` the routes do not exist (`404`), so existing deployments are unaffected. All routes require `Authorization: Bearer <supabase-access-token>` and only ever use the authenticated `user.id`.
 
-- `GET /v1/mentor/settings` returns consent state and data-access toggles (defaults when no row exists).
+- `GET /v1/mentor/settings` returns consent state, data-access toggles, the weekly-review switch and the Premium state (`tier`, `available`, `daily_limit`; defaults when no row exists).
 - `PUT /v1/mentor/consent` with `{ "version": "v1" }` grants the current consent version. `DELETE /v1/mentor/consent` withdraws it.
 - `GET /v1/mentor/usage` returns `{ used, limit, remaining, resets_at }` for the current day (`MENTOR_QUOTA_TIME_ZONE`).
 - `GET /v1/mentor/conversations?limit=20&page=0` lists own conversations by latest activity.
@@ -171,7 +171,7 @@ Mentor routes are registered **only** when `MENTOR_ENABLED=true`. They require t
 
 Memory (M6): after each reply the backend extracts durable facts from the user's message in the background (`MENTOR_MEMORY_MODEL`, default `claude-haiku-5-5`; the mock extractor only stores messages starting with "Merke dir:") and passes up to 80 facts to the mentor's system prompt. At most `MENTOR_MEMORY_MAX_ACTIVE` active facts per user; crisis messages are never stored. Requires migration `20270120130000_mentor_memories.sql`.
 
-- `PATCH /v1/mentor/settings` with any of `{ "memory_enabled", "journal_access_enabled", "notes_access_enabled" }` (booleans). Memory off: no new facts, none used. Journal/notes access is off by default; without it the mentor gets no journal/notes tools and pending proposals fail with `ACCESS_DISABLED` on confirm.
+- `PATCH /v1/mentor/settings` with any of `{ "memory_enabled", "journal_access_enabled", "notes_access_enabled", "weekly_review_enabled" }` (booleans). Weekly review: see `docs/mentor-v1-plan.md` (P3), runs only with `MENTOR_WEEKLY_REVIEW_ENABLED=true`. Memory off: no new facts, none used. Journal/notes access is off by default; without it the mentor gets no journal/notes tools and pending proposals fail with `ACCESS_DISABLED` on confirm.
 - `GET /v1/mentor/memories` lists facts (`category`, `content`, `status` `active`/`resolved`).
 - `PATCH /v1/mentor/memories/:id` with `{ "content"?, "status"? }` edits, `DELETE /v1/mentor/memories/:id` deletes one, `DELETE /v1/mentor/memories` deletes all. Other users' ids return `404 MENTOR_MEMORY_NOT_FOUND`.
 

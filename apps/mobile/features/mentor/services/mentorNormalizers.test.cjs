@@ -29,7 +29,9 @@ test('settings default to no consent and safe toggles', () => {
     memoryEnabled: true,
     journalAccessEnabled: false,
     notesAccessEnabled: false,
+    weeklyReviewEnabled: true,
   });
+  assert.equal(n.normalizeMentorSettings({ settings: { weekly_review_enabled: false } }).weeklyReviewEnabled, false);
   assert.equal(n.normalizeMentorSettings({ settings: { has_consent: true } }).hasConsent, true);
   assert.equal(n.normalizeMentorSettings({ settings: { has_consent: 'true' } }).hasConsent, false);
 });

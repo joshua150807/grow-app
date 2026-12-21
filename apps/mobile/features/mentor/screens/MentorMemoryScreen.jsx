@@ -40,6 +40,15 @@ const ACCESS_TOGGLES = [
   },
 ];
 
+function pickSettings(source) {
+  return {
+    memoryEnabled: source.memoryEnabled,
+    journalAccessEnabled: source.journalAccessEnabled,
+    notesAccessEnabled: source.notesAccessEnabled,
+    weeklyReviewEnabled: source.weeklyReviewEnabled,
+  };
+}
+
 function MentorToggleRow({ title, hint, value, disabled, onChange }) {
   return (
     <View style={styles.memoryToggleRow}>
@@ -74,6 +83,7 @@ export default function MentorMemoryScreen() {
     memoryEnabled: true,
     journalAccessEnabled: false,
     notesAccessEnabled: false,
+    weeklyReviewEnabled: true,
   });
   const [togglePending, setTogglePending] = useState(false);
   const memoryEnabled = settings.memoryEnabled;
@@ -100,11 +110,7 @@ export default function MentorMemoryScreen() {
     try {
       const [loadedSettings, list] = await Promise.all([getMentorSettings(), listMentorMemories()]);
       if (!mountedRef.current) return;
-      setSettings({
-        memoryEnabled: loadedSettings.memoryEnabled,
-        journalAccessEnabled: loadedSettings.journalAccessEnabled,
-        notesAccessEnabled: loadedSettings.notesAccessEnabled,
-      });
+      setSettings(pickSettings(loadedSettings));
       setMemories(list);
       setStatus('ready');
     } catch (error) {
@@ -133,11 +139,7 @@ export default function MentorMemoryScreen() {
     try {
       const saved = await updateMentorSettings({ [key]: value });
       if (mountedRef.current) {
-        setSettings({
-          memoryEnabled: saved.memoryEnabled,
-          journalAccessEnabled: saved.journalAccessEnabled,
-          notesAccessEnabled: saved.notesAccessEnabled,
-        });
+        setSettings(pickSettings(saved));
       }
     } catch (error) {
       if (mountedRef.current) setSettings(previous);
@@ -268,6 +270,16 @@ export default function MentorMemoryScreen() {
                 onChange={(value) => handleToggle(toggle.key, value)}
               />
             ))}
+            <Text style={styles.memorySectionHeader}>Wochenreview</Text>
+            <MentorToggleRow
+              title="Wochenreview"
+              hint={settings.weeklyReviewEnabled
+                ? 'Jeden Sonntagabend schaut dein Mentor auf deine Woche und schickt dir ein kurzes Review.'
+                : 'Aus: Du bekommst kein Wochenreview.'}
+              value={settings.weeklyReviewEnabled}
+              disabled={togglePending}
+              onChange={(value) => handleToggle('weeklyReviewEnabled', value)}
+            />
             {memories.length > 0 ? <Text style={styles.memorySectionHeader}>Gemerkte Einträge</Text> : null}
           </View>
         )}

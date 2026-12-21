@@ -50,6 +50,9 @@ export function getNotificationRoute(data) {
     case 'challenge_result':
     case 'challenge_cancelled':
       return isId(data.challenge_id) ? `/community/challenge/${data.challenge_id}` : '/community';
+    // KI Mentor P3: the weekly review opens its chat.
+    case 'mentor_weekly_review':
+      return isId(data.conversation_id) ? `/tools/mentor-chat?conversationId=${data.conversation_id}` : '/tools/mentor';
     default:
       return null;
   }

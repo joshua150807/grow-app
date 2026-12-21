@@ -110,9 +110,15 @@ export function createMentorActionService(options: {
      * Creates the tool set for one reply. Write calls are only collected as
      * proposals; read calls run immediately for the authenticated user.
      */
-    createToolSession(userId: string, accessSettings: MentorAccessSettings = {}) {
+    createToolSession(
+      userId: string,
+      accessSettings: MentorAccessSettings = {},
+      { readOnly = false }: { readOnly?: boolean } = {},
+    ) {
       const proposals: ProposedMentorAction[] = [];
-      const available = registry.list().filter((definition) => isAllowed(definition, accessSettings));
+      const available = registry.list().filter((definition) => (
+        isAllowed(definition, accessSettings) && (!readOnly || definition.kind === 'read')
+      ));
       const tools: MentorToolDefinition[] = available.map((definition) => ({
         name: toolNameForType(definition.type),
         description: definition.kind === 'write'
@@ -123,7 +129,7 @@ export function createMentorActionService(options: {
 
       async function onToolCall(call: MentorToolCall): Promise<MentorToolResult> {
         const definition = registry.get(typeForToolName(call.name));
-        if (!definition) return { content: 'Unknown tool.', isError: true };
+        if (!definition || (readOnly && definition.kind !== 'read')) return { content: 'Unknown tool.', isError: true };
         if (!isAllowed(definition, accessSettings)) {
           return { content: 'The user has not allowed access to this data. Do not try again; mention the setting if relevant.', isError: true };
         }

@@ -47,6 +47,9 @@ const baseConfig = {
   MENTOR_PREMIUM_DAILY_LIMIT: 3,
   MENTOR_BURST_LIMIT_PER_MINUTE: 50,
   MENTOR_QUOTA_TIME_ZONE: 'Europe/Berlin',
+  MENTOR_WEEKLY_REVIEW_WEEKDAY: 7,
+  MENTOR_WEEKLY_REVIEW_HOUR: 18,
+  MENTOR_WEEKLY_REVIEW_BATCH: 20,
 };
 
 type Conversation = MentorConversationRecord & { user_id: string };
@@ -71,6 +74,7 @@ function createInMemoryRepository() {
         memory_enabled: true,
         journal_access_enabled: false,
         notes_access_enabled: false,
+        weekly_review_enabled: true,
       };
       settings.set(userId, value);
       return value;
@@ -89,6 +93,7 @@ function createInMemoryRepository() {
         memory_enabled: true,
         journal_access_enabled: false,
         notes_access_enabled: false,
+        weekly_review_enabled: true,
       };
       Object.assign(value, Object.fromEntries(Object.entries(changes).filter(([, entry]) => entry !== undefined)));
       settings.set(userId, value);
@@ -424,6 +429,7 @@ describe('mentor auth and consent', () => {
       memory_enabled: true,
       journal_access_enabled: false,
       notes_access_enabled: false,
+      weekly_review_enabled: true,
     });
     await app.close();
   });
@@ -1010,6 +1016,11 @@ describe('mentor data-access switches', () => {
 
     expect((await call('PATCH', '/v1/mentor/settings', 'token-a', {})).statusCode).toBe(400);
     expect((await call('PATCH', '/v1/mentor/settings', 'token-a', { notes_access_enabled: 'ja' })).statusCode).toBe(400);
+
+    // P3: the weekly review can be switched off and on.
+    const reviewOff = await call('PATCH', '/v1/mentor/settings', 'token-a', { weekly_review_enabled: false });
+    expect(reviewOff.json().settings).toMatchObject({ weekly_review_enabled: false, journal_access_enabled: true });
+    expect((await call('PATCH', '/v1/mentor/settings', 'token-a', { weekly_review_enabled: 'nein' })).statusCode).toBe(400);
     await app.close();
   });
 

@@ -4,7 +4,7 @@
  * Bump MENTOR_PROMPT_VERSION whenever the wording changes. The version is
  * stored with every assistant message so answers can be traced to a prompt.
  */
-export const MENTOR_PROMPT_VERSION = 'mentor-v1.4';
+export const MENTOR_PROMPT_VERSION = 'mentor-v1.5';
 
 export type MentorPromptMemory = {
   category: string;
@@ -19,7 +19,17 @@ export type MentorPromptContext = {
   crisisSignal?: boolean;
   memories?: MentorPromptMemory[];
   actionsAvailable?: boolean;
+  /** P3: the automatic weekly review instead of an answer to a user message. */
+  weeklyReview?: boolean;
 };
+
+const WEEKLY_REVIEW = `Weekly review:
+- This is the automatic weekly review. Grow Premium users receive it once a week and can switch it off in the mentor settings. The user did not write a message; the last user turn is only the trigger.
+- First read the past 7 days with your tools: training progress and history, habits, to-dos, goals, planner and deep work. Base everything on that data and never invent numbers.
+- Write the review in German, at most 250 words: what went well (concrete, with numbers), what fell short, and one or two focus points for the coming week. Connect it to what you remember about the user when it fits.
+- If there is hardly any data, keep it short and encouraging and suggest one small first step.
+- You can only read in this review. Do not propose changes; offer to prepare them if the user replies.
+- End with one question that invites the user to reply.`;
 
 const ACTIONS = `Acting in Grow:
 - You have tools to read the user's Grow data and to propose changes (for example creating a habit or building a training plan). You cannot log or edit training sessions; the user records them in the app.
@@ -98,6 +108,10 @@ export function buildMentorSystemPrompt(context: MentorPromptContext): string {
 
   if (context.memories && context.memories.length > 0) {
     sections.push(formatMemories(context.memories, timeZone));
+  }
+
+  if (context.weeklyReview) {
+    sections.push(WEEKLY_REVIEW);
   }
 
   if (context.crisisSignal) {

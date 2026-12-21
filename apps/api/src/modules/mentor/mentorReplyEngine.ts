@@ -30,6 +30,8 @@ export type GenerateMentorReplyInput = {
   memories?: MentorPromptMemory[];
   tools?: MentorToolDefinition[];
   onToolCall?: (call: MentorToolCall) => Promise<MentorToolResult>;
+  /** P3: generate the weekly review (userMessage is only an internal trigger). */
+  weeklyReview?: boolean;
 };
 
 /** Model round trips allowed for tool calls in one reply. */
@@ -112,6 +114,7 @@ export function createMentorReplyEngine(
         crisisSignal,
         memories: input.memories,
         actionsAvailable: Boolean(input.tools?.length),
+        weeklyReview: input.weeklyReview,
       });
       const messages: MentorChatMessage[] = [
         ...selectHistoryWindow(input.history, config.MENTOR_HISTORY_MESSAGES - 1),

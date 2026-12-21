@@ -23,6 +23,7 @@ export function normalizeMentorSettings(payload) {
     memoryEnabled: settings?.memory_enabled !== false,
     journalAccessEnabled: settings?.journal_access_enabled === true,
     notesAccessEnabled: settings?.notes_access_enabled === true,
+    weeklyReviewEnabled: settings?.weekly_review_enabled !== false,
   };
 }
 
