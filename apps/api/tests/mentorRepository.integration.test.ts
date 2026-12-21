@@ -199,6 +199,22 @@ describe('mentor repository PostgreSQL integration', () => {
     expect(await repository.listMessages(userA, conversationId, 10, other!.userMessage.id)).toBeNull();
   });
 
+  it('replaces only the derived title and only for the owner (P4b)', async () => {
+    const saved = await repository.saveExchange({
+      userId: userA, conversationId: null, newConversationTitle: 'Erste Zeile', userContent: 'Erste Zeile',
+      userCreatedAt: new Date(), assistant, usageDate: '2026-11-27',
+    });
+    const conversationId = saved!.conversation.id;
+
+    expect(await repository.replaceDerivedTitle(userB, conversationId, 'Erste Zeile', 'Hijack')).toBe(false);
+    expect(await repository.replaceDerivedTitle(userA, conversationId, 'Erste Zeile', 'KI-Titel')).toBe(true);
+    expect((await repository.findConversation(userA, conversationId))?.title).toBe('KI-Titel');
+
+    await repository.renameConversation(userA, conversationId, 'Eigener Titel');
+    expect(await repository.replaceDerivedTitle(userA, conversationId, 'KI-Titel', 'Später')).toBe(false);
+    expect((await repository.findConversation(userA, conversationId))?.title).toBe('Eigener Titel');
+  });
+
   it('never touches another user conversation', async () => {
     const saved = await repository.saveExchange({
       userId: userA, conversationId: null, newConversationTitle: 'Privat', userContent: 'geheim',

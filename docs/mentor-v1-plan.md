@@ -326,7 +326,7 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 | P1 | Premium-Sperre | erledigt |
 | P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | erledigt |
 | P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | erledigt |
-| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming erledigt) |
+| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming, KI-Titel erledigt) |
 | P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
 
 ### P1 – Premium-Sperre (erledigt)
@@ -378,3 +378,11 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 - Anthropic: `messages.stream` statt `create`, nur wenn ein Abnehmer für Text da ist. Tool-Runden laufen unverändert, Text aus späteren Runden wird mit Leerzeile angehängt. Der Mock streamt wortweise.
 - App: `streamMentorMessage` nutzt `expo/fetch` (lesbarer Body auf iOS und Android). Antwortet ein älteres Backend auf die Stream-Route mit 404, fällt die App auf `POST /v1/mentor/messages` zurück. Die alte Route bleibt für bestehende Builds unverändert.
 - Tests: `tests/anthropicMentorProvider.test.ts` (Streaming, Tool-Runden, Fallback), `tests/mentor.test.ts` (Deltas und done, JSON-Fehler vor dem Start, Fehler-Event mit Kontingent-Rückgabe, abgeschalteter Mentor), App: SSE-Parser.
+
+### P4b – KI-Chat-Titel (erledigt)
+
+- Neue Chats heißen zuerst wie die erste Zeile der Nachricht. Nach der ersten Antwort schlägt das kleine Modell (`MENTOR_MEMORY_MODEL`, dasselbe wie fürs Gedächtnis) im Hintergrund einen kurzen deutschen Titel vor (2–6 Wörter), z. B. „Kniebeuge-Technik“. Die Chatliste zeigt ihn beim nächsten Laden.
+- Hat der Nutzer den Chat inzwischen selbst umbenannt, bleibt sein Titel: Das Update greift nur, solange noch der abgeleitete Titel drinsteht (`replaceDerivedTitle`).
+- Kein Titel bei Krisensignal, bei späteren Nachrichten oder wenn das Modell ausfällt. Fehler blockieren den Chat nie, geloggt werden nur Metadaten. Modell-Text wird bereinigt (Anführungszeichen, Steuerzeichen, Punkt am Ende, höchstens 60 Zeichen).
+- Kosten: ein Aufruf pro neuem Chat, Tokens landen in `mentor_usage_daily`, kein Tageskontingent. Mit dem Mock-Provider bleibt der abgeleitete Titel (keine Kosten lokal).
+- Tests: `tests/mentorConversationTitler.test.ts`, `tests/mentor.test.ts` (Titel, Umbenennen gewinnt, Fehler), `tests/mentorRepository.integration.test.ts`.

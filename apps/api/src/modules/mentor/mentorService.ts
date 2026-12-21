@@ -38,6 +38,7 @@ import {
 } from './mentorSchemas.js';
 import { createMentorProvider } from './provider/createMentorProvider.js';
 import { createMemoryExtractor } from './memory/mentorMemoryExtractor.js';
+import { createConversationTitler, type MentorConversationTitler } from './mentorConversationTitler.js';
 import { createDefaultMentorActionRegistry } from './tools/defaultRegistry.js';
 import { createMentorActionRepository, type MentorActionRecord } from './actions/mentorActionRepository.js';
 import {
@@ -85,6 +86,8 @@ export type MentorServiceDependencies = {
   runInBackground?: (task: () => Promise<void>) => void;
   /** Grow Premium check (store subscription, trial or admin grant). */
   isPremium?: (userId: string) => Promise<boolean>;
+  /** P4b: AI title for new conversations (default: Anthropic small model, mock keeps the derived title). */
+  titler?: MentorConversationTitler;
   /** P3 weekly review storage and push (defaults: Postgres and Expo push). */
   weeklyReviewRepository?: MentorWeeklyReviewRepository;
   notifyWeeklyReview?: (userId: string, conversationId: string) => Promise<void>;
@@ -219,6 +222,47 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
     logger: dependencies.logger,
     now,
   });
+
+  let titler: MentorConversationTitler | null = dependencies.titler ?? null;
+  const getTitler = () => (titler ??= createConversationTitler(config));
+
+  /** Best effort, after the reply: never throws, never logs content. */
+  async function retitleConversation(input: {
+    userId: string;
+    conversationId: string;
+    derivedTitle: string;
+    userMessage: string;
+    assistantReply: string;
+  }) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), config.MENTOR_PROVIDER_TIMEOUT_MS);
+    try {
+      const activeTitler = getTitler();
+      const result = await activeTitler.generate({
+        userMessage: input.userMessage,
+        assistantReply: input.assistantReply,
+        signal: controller.signal,
+      });
+      if (result.inputTokens || result.outputTokens) {
+        await repository.addTokenUsage(
+          input.userId,
+          dateKey(localParts(now(), config.MENTOR_QUOTA_TIME_ZONE)),
+          result.inputTokens,
+          result.outputTokens,
+        );
+      }
+      if (result.title && result.title !== input.derivedTitle) {
+        await repository.replaceDerivedTitle(input.userId, input.conversationId, input.derivedTitle, result.title);
+      }
+    } catch (error) {
+      dependencies.logger?.warn(
+        { error: error instanceof Error ? error.name : 'unknown' },
+        'Mentor conversation title failed',
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   let weeklyReview: MentorWeeklyReviewService | null = null;
   const getWeeklyReview = () => (weeklyReview ??= createMentorWeeklyReviewService({
@@ -440,10 +484,11 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
           ...(options.onTextDelta ? { onTextDelta: options.onTextDelta } : {}),
         });
 
+        const derivedTitle = deriveConversationTitle(input.content);
         const saved = await repository.saveExchange({
           userId: user.id,
           conversationId: conversation?.id ?? null,
-          newConversationTitle: deriveConversationTitle(input.content),
+          newConversationTitle: derivedTitle,
           userContent: input.content,
           userCreatedAt: receivedAt,
           assistant: {
@@ -458,6 +503,16 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
           proposedActions: toolSession?.proposals ?? [],
         });
         if (!saved) throw conversationNotFound();
+
+        if (!conversation && !reply.crisisSignal) {
+          runInBackground(() => retitleConversation({
+            userId: user.id,
+            conversationId: saved.conversation.id,
+            derivedTitle,
+            userMessage: input.content,
+            assistantReply: reply.content,
+          }));
+        }
 
         if (settings.memory_enabled && !reply.crisisSignal) {
           runInBackground(() => memoryService.processExchange({

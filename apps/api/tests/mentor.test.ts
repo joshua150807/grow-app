@@ -12,6 +12,7 @@ import type {
   MentorSettingsRecord,
 } from '../src/modules/mentor/mentorRepository.js';
 import { createMentorService, deriveConversationTitle } from '../src/modules/mentor/mentorService.js';
+import type { MentorConversationTitler } from '../src/modules/mentor/mentorConversationTitler.js';
 import { MentorProviderError } from '../src/modules/mentor/provider/mentorProvider.js';
 import { createMentorReplyEngine } from '../src/modules/mentor/mentorReplyEngine.js';
 import { createMockMemoryExtractor, type MentorMemoryExtractor } from '../src/modules/mentor/memory/mentorMemoryExtractor.js';
@@ -60,6 +61,7 @@ function createInMemoryRepository() {
   const conversations: Conversation[] = [];
   const messages: Message[] = [];
   const usage = new Map<string, { count: number; input: number; output: number }>();
+  const tokenUsage: { userId: string; usageDate: string; inputTokens: number; outputTokens: number }[] = [];
   const actions: Array<MentorActionRecord & { user_id: string }> = [];
   let clock = Date.parse('2026-11-27T09:00:00Z');
   const tick = () => new Date((clock += 1000)).toISOString();
@@ -99,7 +101,9 @@ function createInMemoryRepository() {
       settings.set(userId, value);
       return value;
     },
-    async addTokenUsage() {},
+    async addTokenUsage(userId, usageDate, inputTokens, outputTokens) {
+      tokenUsage.push({ userId, usageDate, inputTokens, outputTokens });
+    },
     async listConversations(userId, limit, offset) {
       return conversations
         .filter((c) => c.user_id === userId)
@@ -131,6 +135,12 @@ function createInMemoryRepository() {
       if (!found) return null;
       found.title = title;
       return strip(found);
+    },
+    async replaceDerivedTitle(userId, id, derivedTitle, title) {
+      const found = conversations.find((c) => c.id === id && c.user_id === userId && c.title === derivedTitle);
+      if (!found) return false;
+      found.title = title;
+      return true;
     },
     async deleteConversation(userId, id) {
       const index = conversations.findIndex((c) => c.id === id && c.user_id === userId);
@@ -234,7 +244,7 @@ function createInMemoryRepository() {
     },
   };
 
-  return { repository, usage, messages, actions, actionRepository };
+  return { repository, usage, messages, actions, actionRepository, tokenUsage };
 }
 
 function createInMemoryMemoryRepository() {
@@ -302,6 +312,7 @@ function setup(options: {
   actionMaxAgeMs?: number;
   /** Users with Grow Premium; defaults to everyone. */
   premiumUserIds?: string[];
+  titler?: MentorConversationTitler;
 } = {}) {
   const store = createInMemoryRepository();
   const memoryStore = createInMemoryMemoryRepository();
@@ -339,6 +350,7 @@ function setup(options: {
     actionService,
     runInBackground: (task) => { background.push(task()); },
     isPremium: async (userId) => (options.premiumUserIds ?? [userA.id, userB.id]).includes(userId),
+    ...(options.titler ? { titler: options.titler } : {}),
   });
   const flush = () => Promise.all(background.splice(0));
   const app = buildApp({
@@ -635,6 +647,68 @@ describe('conversation titles', () => {
     const long = deriveConversationTitle('a'.repeat(100));
     expect(long).toHaveLength(60);
     expect(long.endsWith('…')).toBe(true);
+  });
+
+  function fakeTitler(title: string | null | Error, gate?: Promise<void>) {
+    const calls: { userMessage: string; assistantReply: string }[] = [];
+    const titler: MentorConversationTitler = {
+      name: 'fake',
+      async generate(input) {
+        calls.push({ userMessage: input.userMessage, assistantReply: input.assistantReply });
+        if (gate) await gate;
+        if (title instanceof Error) throw title;
+        return { title, inputTokens: 20, outputTokens: 5 };
+      },
+    };
+    return { titler, calls };
+  }
+
+  it('names a new conversation with the AI title after the reply and books the tokens (P4b)', async () => {
+    const { titler, calls } = fakeTitler('Kniebeuge-Technik');
+    const { app, call, consent, store, flush } = setup({ titler });
+    await consent('token-a');
+    const sent = await call('POST', '/v1/mentor/messages', 'token-a', { content: 'Wie mache ich saubere Kniebeugen?' });
+    expect(sent.statusCode).toBe(201);
+    expect(sent.json().conversation.title).toBe('Wie mache ich saubere Kniebeugen?');
+    await flush();
+    expect(calls).toEqual([{ userMessage: 'Wie mache ich saubere Kniebeugen?', assistantReply: 'Coach-Antwort' }]);
+    const list = (await call('GET', '/v1/mentor/conversations', 'token-a')).json().conversations;
+    expect(list[0].title).toBe('Kniebeuge-Technik');
+    expect(store.tokenUsage).toContainEqual({ userId: userA.id, usageDate: '2026-11-27', inputTokens: 20, outputTokens: 5 });
+
+    await call('POST', '/v1/mentor/messages', 'token-a', { content: 'Und wie tief?', conversation_id: list[0].id });
+    await flush();
+    expect(calls).toHaveLength(1);
+    await app.close();
+  });
+
+  it('keeps a title the user renamed while the AI title was being generated', async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    const { titler } = fakeTitler('KI-Titel', gate);
+    const { app, call, consent, flush } = setup({ titler });
+    await consent('token-a');
+    const sent = await call('POST', '/v1/mentor/messages', 'token-a', { content: 'Hallo Mentor' });
+    const id = sent.json().conversation.id;
+    expect((await call('PATCH', `/v1/mentor/conversations/${id}`, 'token-a', { title: 'Mein Titel' })).statusCode).toBe(200);
+    open();
+    await flush();
+    const list = (await call('GET', '/v1/mentor/conversations', 'token-a')).json().conversations;
+    expect(list[0].title).toBe('Mein Titel');
+    await app.close();
+  });
+
+  it('keeps the derived title when the titler fails or returns nothing', async () => {
+    for (const result of [new Error('boom'), null]) {
+      const { titler } = fakeTitler(result);
+      const { app, call, consent, flush } = setup({ titler });
+      await consent('token-a');
+      expect((await call('POST', '/v1/mentor/messages', 'token-a', { content: 'Hallo Mentor' })).statusCode).toBe(201);
+      await flush();
+      const list = (await call('GET', '/v1/mentor/conversations', 'token-a')).json().conversations;
+      expect(list[0].title).toBe('Hallo Mentor');
+      await app.close();
+    }
   });
 });
 

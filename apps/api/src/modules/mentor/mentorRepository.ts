@@ -79,6 +79,8 @@ export type MentorRepository = {
   /** Oldest first, the newest `limit` messages. */
   recentMessages(userId: string, conversationId: string, limit: number): Promise<MentorMessageRecord[]>;
   renameConversation(userId: string, conversationId: string, title: string): Promise<MentorConversationRecord | null>;
+  /** P4b: sets the AI title only while the title is still the one derived at creation. */
+  replaceDerivedTitle(userId: string, conversationId: string, derivedTitle: string, title: string): Promise<boolean>;
   deleteConversation(userId: string, conversationId: string): Promise<boolean>;
   getDailyUsage(userId: string, usageDate: string): Promise<number>;
   /** Atomically reserves one message. Returns the new count or null if the limit is reached. */
@@ -252,6 +254,16 @@ export function createMentorRepository(
         [conversationId, userId, title],
       );
       return result.rows[0] ?? null;
+    },
+
+    async replaceDerivedTitle(userId, conversationId, derivedTitle, title) {
+      const result = await db().query(
+        `update public.mentor_conversations
+         set title = $4
+         where id = $1 and user_id = $2 and title = $3`,
+        [conversationId, userId, derivedTitle, title],
+      );
+      return (result.rowCount ?? 0) > 0;
     },
 
     async deleteConversation(userId, conversationId) {
