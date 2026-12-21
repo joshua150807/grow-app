@@ -326,7 +326,7 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 | P1 | Premium-Sperre | erledigt |
 | P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | erledigt |
 | P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | erledigt |
-| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming, KI-Titel, 👍/👎 erledigt) |
+| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming, KI-Titel, 👍/👎, Admin-Übersicht erledigt) |
 | P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
 
 ### P1 – Premium-Sperre (erledigt)
@@ -394,3 +394,12 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 - Neue Migration `20270120160000_mentor_message_feedback.sql`: drei Spalten an `mentor_messages` (`feedback_rating` −1/1, `feedback_reason` aus fester Liste, `feedback_at`) mit CHECK-Regeln und Teilindex für die Auswertung. Rein additiv, erst nach Freigabe einspielen.
 - App: optimistisch, bei Fehler zurück auf den alten Stand mit Hinweis.
 - Tests: `tests/mentor.test.ts` (Setzen, Ändern, Löschen, fremde und Nutzer-Nachrichten, ungültige Werte), `tests/mentorRepository.integration.test.ts` (Postgres inkl. CHECK-Regeln), App: Normalizer.
+
+### P4d – Admin-Übersicht (erledigt)
+
+- Neue Kachel „KI Mentor“ im Admin/CEO-Dashboard (nur sichtbar mit `EXPO_PUBLIC_MENTOR_API_ENABLED=true`), Zeitraum 7, 30 oder 90 Tage.
+- Zeigt: aktive Nutzer, Nutzer mit Einwilligung, Nachrichten gesamt und pro Tag, Input-/Output-Tokens (Grundlage für die Kostenrechnung), Anteil 👍, Gründe für 👎, Vorschläge nach Art (ausgeführt/gesamt), Wochenreviews (verschickt, übersprungen, fehlgeschlagen) und aktive Erinnerungen.
+- **Datenschutz:** nur Summen. Die Route liefert weder Chat-Inhalte noch Titel, Erinnerungen oder Nutzer-IDs; der Test prüft das ausdrücklich.
+- Route `GET /v1/admin/mentor/overview?days=7|30|90`, nur admin/ceo (Token-Rolle oder `profiles.role`, wie die anderen Admin-Routen). Sie existiert nur mit `MENTOR_ENABLED=true`, damit Production ohne Mentor-Migrationen keinen 500er liefern kann.
+- Keine neue Migration.
+- Tests: `tests/mentorAdmin.test.ts` (Rechte, Zeitraum, lückenlose Tagesreihe, keine IDs, Schalter aus), `tests/mentorRepository.integration.test.ts` (Summen gegen Postgres, keine Inhalte), App: `adminMentor.test.cjs`.

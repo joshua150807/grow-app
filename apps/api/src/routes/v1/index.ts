@@ -20,6 +20,7 @@ import type { AdminVideoRatingService } from '../../modules/adminVideoRatings/ad
 import type { AdminFeedbackService } from '../../modules/adminFeedback/adminFeedbackService.js';
 import type { RunService } from '../../modules/runs/runService.js';
 import type { MentorService } from '../../modules/mentor/mentorService.js';
+import type { MentorAdminService } from '../../modules/mentor/admin/mentorAdminService.js';
 import { authRoutes } from './auth.js';
 import { creatorRoutes } from './creator.js';
 import { healthRoutes } from './health.js';
@@ -127,6 +128,7 @@ export type V1RoutesOptions = {
   sponsorAdService?: SponsorAdService;
   mentorEnabled?: boolean;
   mentorService?: MentorService;
+  mentorAdminService?: MentorAdminService;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -252,6 +254,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   if (options.mentorEnabled) {
     await app.register(mentorRoutes, {
       mentorService: options.mentorService,
+      mentorAdminService: options.mentorAdminService,
     });
   }
 };

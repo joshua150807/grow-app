@@ -11,6 +11,7 @@ import {
   type MentorActionRepository,
 } from '../src/modules/mentor/actions/mentorActionRepository.js';
 import { createMentorWeeklyReviewRepository } from '../src/modules/mentor/weeklyReview/mentorWeeklyReviewRepository.js';
+import { createMentorAdminRepository } from '../src/modules/mentor/admin/mentorAdminRepository.js';
 
 const expectedDatabaseName = 'grow_api_integration_test';
 const expectedPort = '55432';
@@ -250,6 +251,53 @@ describe('mentor repository PostgreSQL integration', () => {
       'update public.mentor_messages set feedback_rating = 1 where id = $1',
       [saved!.userMessage.id],
     )).rejects.toThrow(/mentor_messages_feedback_rating_check/);
+  });
+
+  it('aggregates admin overview numbers without content (P4d)', async () => {
+    const admin = createMentorAdminRepository(() => pool);
+    await repository.grantConsent(userA, 'v1');
+    await repository.grantConsent(userB, 'v1');
+    await repository.updateSettings(userB, { weekly_review_enabled: false });
+    const saved = await repository.saveExchange({
+      userId: userA, conversationId: null, newConversationTitle: 'Geheim', userContent: 'geheim',
+      userCreatedAt: new Date(), assistant, usageDate: '2026-12-20',
+    });
+    await repository.consumeDailyQuota(userA, '2026-12-20', 10);
+    await repository.consumeDailyQuota(userA, '2026-12-20', 10);
+    await repository.consumeDailyQuota(userB, '2026-12-21', 10);
+    await repository.consumeDailyQuota(userB, '2026-11-01', 10);
+    await repository.addTokenUsage(userA, '2026-12-20', 120, 30);
+    await repository.setMessageFeedback(userA, saved!.assistantMessage.id, -1, 'tone');
+    await memories.applyOperations(userA, [{ type: 'add', category: 'goals', content: 'Mag Laufen' }], null);
+    await pool.query(
+      `insert into public.mentor_actions (user_id, type, payload, summary, status)
+       values ($1, 'todos.create', '{}', 'x', 'executed'), ($1, 'todos.create', '{}', 'y', 'rejected')`,
+      [userA],
+    );
+    await pool.query(
+      `insert into public.mentor_weekly_reviews (user_id, week_start, status) values ($1, '2026-12-15', 'done')`,
+      [userA],
+    );
+
+    const rows = await admin.overview({
+      fromDate: '2026-12-15', toDate: '2026-12-21', since: new Date(Date.now() - 7 * 24 * 3600 * 1000),
+    });
+    expect(rows.consentedUsers).toBe(2);
+    expect(rows.weeklyReviewEnabledUsers).toBe(1);
+    expect(rows.activeUsers).toBe(2);
+    expect(rows.activeMemories).toBe(1);
+    expect(rows.days.map((day) => [day.date, day.messages, day.activeUsers])).toEqual([
+      ['2026-12-20', 2, 1],
+      ['2026-12-21', 1, 1],
+    ]);
+    expect(rows.days[0]).toMatchObject({ inputTokens: 120, outputTokens: 30 });
+    expect(rows.feedback).toEqual([{ rating: -1, reason: 'tone', count: 1 }]);
+    expect(rows.actions.sort((a, b) => a.status.localeCompare(b.status))).toEqual([
+      { type: 'todos.create', status: 'executed', count: 1 },
+      { type: 'todos.create', status: 'rejected', count: 1 },
+    ]);
+    expect(rows.weeklyReviews).toEqual([{ status: 'done', count: 1 }]);
+    expect(JSON.stringify(rows)).not.toMatch(/geheim|Geheim|Laufen/);
   });
 
   it('never touches another user conversation', async () => {

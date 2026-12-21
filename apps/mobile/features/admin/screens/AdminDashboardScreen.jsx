@@ -20,6 +20,7 @@ import AdminInfoRow from '../components/AdminInfoRow';
 import { loadAdminReports } from '../services/adminReports';
 import { loadSocialModerationQueue } from '../services/adminSocialModeration';
 import { loadAdminChallenges } from '../services/adminChallenges';
+import { isAdminMentorEnabled } from '../services/adminMentor';
 import { isCommunityEnabled } from '../../community/communityFlags';
 import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
 
@@ -241,6 +242,16 @@ export default function AdminDashboardScreen() {
             subLabel={`${formatDuration(stats.totalToolSeconds)} Nutzung`}
             onPress={() => router.push('/admin-tool-analytics')}
           />
+
+          {isAdminMentorEnabled() ? (
+            <AdminStatCard
+              icon="sparkles-outline"
+              label="KI Mentor"
+              value="Mentor"
+              subLabel="Nutzung · Bewertungen"
+              onPress={() => router.push('/admin-mentor')}
+            />
+          ) : null}
 
           <AdminStatCard
             icon="megaphone-outline"

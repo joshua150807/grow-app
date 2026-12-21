@@ -63,6 +63,7 @@ import type { MonetizationService } from './modules/monetization/monetizationSer
 import type { AffiliateService } from './modules/affiliate/affiliateService.js';
 import type { SponsorAdService } from './modules/sponsorAds/sponsorAdService.js';
 import type { MentorService } from './modules/mentor/mentorService.js';
+import type { MentorAdminService } from './modules/mentor/admin/mentorAdminService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -124,6 +125,7 @@ export type BuildAppOptions = {
   sponsorAdService?: SponsorAdService;
   mentorEnabled?: boolean;
   mentorService?: MentorService;
+  mentorAdminService?: MentorAdminService;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -203,6 +205,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     sponsorAdService: options.sponsorAdService,
     mentorEnabled: options.mentorEnabled ?? config.MENTOR_ENABLED,
     mentorService: options.mentorService,
+    mentorAdminService: options.mentorAdminService,
   });
 
   return app;

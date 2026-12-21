@@ -1,9 +1,14 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { AppError } from '../../errors/appError.js';
 import { createMentorService, type MentorService } from '../../modules/mentor/mentorService.js';
+import {
+  createMentorAdminService,
+  type MentorAdminService,
+} from '../../modules/mentor/admin/mentorAdminService.js';
 
 export type MentorRoutesOptions = {
   mentorService?: MentorService;
+  mentorAdminService?: MentorAdminService;
 };
 
 export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app, options) => {
@@ -57,6 +62,13 @@ export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app,
 
   app.delete('/mentor/consent', { preHandler: [app.requireAuth] }, async (request) => ({
     settings: await getService().withdrawConsent(request.auth.user!),
+  }));
+
+  // P4d: aggregate KI Mentor numbers for admin/CEO (no chat content, no user ids).
+  let adminService: MentorAdminService | null = null;
+  const getAdminService = () => (adminService ??= options.mentorAdminService ?? createMentorAdminService());
+  app.get('/admin/mentor/overview', { preHandler: [app.requireAuth] }, async (request) => ({
+    overview: await getAdminService().overview(request.auth.user!, request.query),
   }));
 
   app.get('/mentor/usage', { preHandler: [app.requireAuth] }, async (request) => ({
