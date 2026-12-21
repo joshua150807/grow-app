@@ -77,6 +77,11 @@ export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app,
     return { conversation: await getService().renameConversation(request.auth.user!, id, request.body) };
   });
 
+  app.put('/mentor/messages/:id/feedback', { preHandler: [app.requireAuth], bodyLimit }, async (request) => {
+    const { id } = request.params as { id: string };
+    return getService().setMessageFeedback(request.auth.user!, id, request.body);
+  });
+
   app.delete('/mentor/conversations/:id', { preHandler: [app.requireAuth] }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await getService().deleteConversation(request.auth.user!, id);

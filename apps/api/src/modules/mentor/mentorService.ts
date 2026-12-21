@@ -33,6 +33,8 @@ import {
   listMentorMessagesQuerySchema,
   MENTOR_CONSENT_VERSION,
   mentorConversationIdSchema,
+  mentorMessageFeedbackRequestSchema,
+  mentorMessageIdSchema,
   renameMentorConversationRequestSchema,
   sendMentorMessageRequestSchema,
 } from './mentorSchemas.js';
@@ -120,6 +122,14 @@ function mapConversation(record: MentorConversationRecord) {
   };
 }
 
+function mapFeedback(record: MentorMessageRecord) {
+  if (record.role !== 'assistant' || (record.feedback_rating !== 1 && record.feedback_rating !== -1)) return null;
+  return {
+    rating: record.feedback_rating === 1 ? 'up' as const : 'down' as const,
+    reason: record.feedback_rating === -1 ? record.feedback_reason ?? null : null,
+  };
+}
+
 function mapMessage(record: MentorMessageRecord, actions: MentorActionRecord[] = []) {
   return {
     id: record.id,
@@ -127,6 +137,7 @@ function mapMessage(record: MentorMessageRecord, actions: MentorActionRecord[] =
     role: record.role,
     content: record.content,
     created_at: toIso(record.created_at),
+    feedback: mapFeedback(record),
     actions: actions.filter((action) => action.message_id === record.id).map(mapAction),
   };
 }
@@ -153,6 +164,10 @@ export function deriveConversationTitle(message: string): string {
   const collapsed = firstLine.replace(/\s+/g, ' ').trim();
   if (collapsed.length <= TITLE_MAX_LENGTH) return collapsed;
   return `${collapsed.slice(0, TITLE_MAX_LENGTH - 1).trimEnd()}…`;
+}
+
+function messageNotFound(): AppError {
+  return new AppError(404, 'MENTOR_MESSAGE_NOT_FOUND', 'Mentor message was not found.');
 }
 
 function conversationNotFound(): AppError {
@@ -406,6 +421,18 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
       const updated = await repository.renameConversation(user.id, conversation.id, input.title);
       if (!updated) throw conversationNotFound();
       return mapConversation(updated);
+    },
+
+    /** P4c: thumbs up/down on an own mentor reply (rating null removes it). */
+    async setMessageFeedback(user: AuthUser, messageIdValue: unknown, body: unknown) {
+      await requireConsent(user.id);
+      const parsedId = mentorMessageIdSchema.safeParse(messageIdValue);
+      if (!parsedId.success) throw messageNotFound();
+      const input = mentorMessageFeedbackRequestSchema.parse(body);
+      const rating = input.rating === 'up' ? 1 : input.rating === 'down' ? -1 : null;
+      const updated = await repository.setMessageFeedback(user.id, parsedId.data, rating, input.reason ?? null);
+      if (!updated) throw messageNotFound();
+      return { message_id: updated.id, feedback: mapFeedback(updated) };
     },
 
     async deleteConversation(user: AuthUser, conversationIdValue: unknown) {

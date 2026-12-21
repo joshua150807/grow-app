@@ -6,6 +6,7 @@ import {
   getMentorErrorMessage,
   normalizeMentorConversation,
   normalizeMentorAction,
+  normalizeMentorFeedback,
   normalizeMentorConversationList,
   normalizeMentorMemory,
   normalizeMentorMemoryList,
@@ -264,6 +265,17 @@ export function deleteMentorMemory(memoryId) {
 
 export function deleteAllMentorMemories() {
   return requestMentor('/v1/mentor/memories', { method: 'DELETE' }, () => null);
+}
+
+/** P4c: rating 'up' | 'down' | null (removes), reason only with 'down'. */
+export function setMentorMessageFeedback(messageId, { rating, reason = null }) {
+  const body = { rating };
+  if (rating === 'down' && reason) body.reason = reason;
+  return requestMentor(
+    `/v1/mentor/messages/${encodeURIComponent(messageId)}/feedback`,
+    jsonRequest('PUT', body),
+    (payload) => normalizeMentorFeedback(payload?.feedback),
+  );
 }
 
 export function confirmMentorAction(actionId) {

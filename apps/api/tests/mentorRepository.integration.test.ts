@@ -85,6 +85,10 @@ describe('mentor repository PostgreSQL integration', () => {
       new URL('../../../supabase/migrations/20270120150000_mentor_weekly_review.sql', import.meta.url),
       'utf8',
     ));
+    await pool.query(await readFile(
+      new URL('../../../supabase/migrations/20270120160000_mentor_message_feedback.sql', import.meta.url),
+      'utf8',
+    ));
     repository = createMentorRepository(() => pool);
     memories = createMentorMemoryRepository(() => pool);
     actions = createMentorActionRepository(() => pool);
@@ -213,6 +217,39 @@ describe('mentor repository PostgreSQL integration', () => {
     await repository.renameConversation(userA, conversationId, 'Eigener Titel');
     expect(await repository.replaceDerivedTitle(userA, conversationId, 'KI-Titel', 'Später')).toBe(false);
     expect((await repository.findConversation(userA, conversationId))?.title).toBe('Eigener Titel');
+  });
+
+  it('stores reply feedback only on own assistant messages and enforces the rules (P4c)', async () => {
+    const saved = await repository.saveExchange({
+      userId: userA, conversationId: null, newConversationTitle: 'F', userContent: 'Frage',
+      userCreatedAt: new Date(), assistant, usageDate: '2026-11-27',
+    });
+    const replyId = saved!.assistantMessage.id;
+    expect(saved!.assistantMessage.feedback_rating).toBeNull();
+
+    expect(await repository.setMessageFeedback(userB, replyId, 1, null)).toBeNull();
+    expect(await repository.setMessageFeedback(userA, saved!.userMessage.id, 1, null)).toBeNull();
+
+    const down = await repository.setMessageFeedback(userA, replyId, -1, 'wrong');
+    expect(down).toMatchObject({ feedback_rating: -1, feedback_reason: 'wrong' });
+    const up = await repository.setMessageFeedback(userA, replyId, 1, 'wrong');
+    expect(up).toMatchObject({ feedback_rating: 1, feedback_reason: null });
+    const at = await pool.query('select feedback_at from public.mentor_messages where id = $1', [replyId]);
+    expect(at.rows[0].feedback_at).not.toBeNull();
+
+    const cleared = await repository.setMessageFeedback(userA, replyId, null, null);
+    expect(cleared).toMatchObject({ feedback_rating: null, feedback_reason: null });
+    const clearedAt = await pool.query('select feedback_at from public.mentor_messages where id = $1', [replyId]);
+    expect(clearedAt.rows[0].feedback_at).toBeNull();
+
+    await expect(pool.query(
+      `update public.mentor_messages set feedback_rating = -1, feedback_reason = 'free text' where id = $1`,
+      [replyId],
+    )).rejects.toThrow(/mentor_messages_feedback_reason_check/);
+    await expect(pool.query(
+      'update public.mentor_messages set feedback_rating = 1 where id = $1',
+      [saved!.userMessage.id],
+    )).rejects.toThrow(/mentor_messages_feedback_rating_check/);
   });
 
   it('never touches another user conversation', async () => {

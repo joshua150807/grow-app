@@ -235,6 +235,50 @@ export const mentorStyles = StyleSheet.create({
   bubbleTextUser: {
     color: COLORS.paleGold,
   },
+  feedbackWrap: {
+    marginTop: sv(2),
+    marginBottom: sv(4),
+    paddingLeft: s(4),
+  },
+  feedbackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  feedbackButton: {
+    paddingHorizontal: s(6),
+    paddingVertical: sv(4),
+  },
+  feedbackThanks: {
+    marginLeft: s(6),
+    color: COLORS.textFaint,
+    fontSize: sf(12),
+  },
+  feedbackReasons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: sv(4),
+    maxWidth: '92%',
+  },
+  feedbackChip: {
+    borderRadius: s(14),
+    borderWidth: 1,
+    borderColor: COLORS.toolsCardBorder,
+    paddingHorizontal: s(10),
+    paddingVertical: sv(5),
+    marginRight: s(6),
+    marginBottom: sv(6),
+  },
+  feedbackChipActive: {
+    borderColor: COLORS.goldBorder,
+    backgroundColor: COLORS.darkCard3,
+  },
+  feedbackChipText: {
+    color: COLORS.textFaint,
+    fontSize: sf(12),
+  },
+  feedbackChipTextActive: {
+    color: COLORS.softGold,
+  },
   actionCard: {
     maxWidth: '86%',
     borderRadius: s(16),

@@ -326,7 +326,7 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 | P1 | Premium-Sperre | erledigt |
 | P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | erledigt |
 | P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | erledigt |
-| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming, KI-Titel erledigt) |
+| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming, KI-Titel, 👍/👎 erledigt) |
 | P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
 
 ### P1 – Premium-Sperre (erledigt)
@@ -386,3 +386,11 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 - Kein Titel bei Krisensignal, bei späteren Nachrichten oder wenn das Modell ausfällt. Fehler blockieren den Chat nie, geloggt werden nur Metadaten. Modell-Text wird bereinigt (Anführungszeichen, Steuerzeichen, Punkt am Ende, höchstens 60 Zeichen).
 - Kosten: ein Aufruf pro neuem Chat, Tokens landen in `mentor_usage_daily`, kein Tageskontingent. Mit dem Mock-Provider bleibt der abgeleitete Titel (keine Kosten lokal).
 - Tests: `tests/mentorConversationTitler.test.ts`, `tests/mentor.test.ts` (Titel, Umbenennen gewinnt, Fehler), `tests/mentorRepository.integration.test.ts`.
+
+### P4c – 👍/👎 auf Antworten (erledigt)
+
+- Unter jeder gespeicherten Mentor-Antwort stehen zwei Daumen. Nochmal tippen nimmt die Bewertung zurück. Nach 👎 kann der Nutzer optional einen Grund wählen: Falsch, Nicht hilfreich, Ton passt nicht, Zu lang, Anderes. **Kein Freitext**, damit die Admin-Übersicht nur Zahlen zeigt und nie Chat-Inhalte.
+- Route `PUT /v1/mentor/messages/:id/feedback` mit `{ rating: 'up' | 'down' | null, reason? }`. Nur eigene Assistant-Nachrichten, sonst 404 `MENTOR_MESSAGE_NOT_FOUND`. Nachrichten tragen jetzt `feedback: { rating, reason } | null`.
+- Neue Migration `20270120160000_mentor_message_feedback.sql`: drei Spalten an `mentor_messages` (`feedback_rating` −1/1, `feedback_reason` aus fester Liste, `feedback_at`) mit CHECK-Regeln und Teilindex für die Auswertung. Rein additiv, erst nach Freigabe einspielen.
+- App: optimistisch, bei Fehler zurück auf den alten Stand mit Hinweis.
+- Tests: `tests/mentor.test.ts` (Setzen, Ändern, Löschen, fremde und Nutzer-Nachrichten, ungültige Werte), `tests/mentorRepository.integration.test.ts` (Postgres inkl. CHECK-Regeln), App: Normalizer.

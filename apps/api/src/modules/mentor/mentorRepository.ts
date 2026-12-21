@@ -30,6 +30,9 @@ export type MentorMessageRecord = {
   role: 'user' | 'assistant';
   content: string;
   created_at: string;
+  /** P4c, assistant messages only. */
+  feedback_rating?: number | null;
+  feedback_reason?: string | null;
 };
 
 export type SaveMentorExchangeInput = {
@@ -79,6 +82,13 @@ export type MentorRepository = {
   /** Oldest first, the newest `limit` messages. */
   recentMessages(userId: string, conversationId: string, limit: number): Promise<MentorMessageRecord[]>;
   renameConversation(userId: string, conversationId: string, title: string): Promise<MentorConversationRecord | null>;
+  /** P4c: stores or clears feedback on an own assistant message; null when not found. */
+  setMessageFeedback(
+    userId: string,
+    messageId: string,
+    rating: -1 | 1 | null,
+    reason: string | null,
+  ): Promise<MentorMessageRecord | null>;
   /** P4b: sets the AI title only while the title is still the one derived at creation. */
   replaceDerivedTitle(userId: string, conversationId: string, derivedTitle: string, title: string): Promise<boolean>;
   deleteConversation(userId: string, conversationId: string): Promise<boolean>;
@@ -97,7 +107,7 @@ const settingsColumns = `
   weekly_review_enabled
 `;
 const conversationColumns = 'id, title, last_message_at, created_at, updated_at';
-const messageColumns = 'id, conversation_id, role, content, created_at';
+const messageColumns = 'id, conversation_id, role, content, created_at, feedback_rating, feedback_reason';
 
 function isForeignKeyViolation(error: unknown): boolean {
   return Boolean(error && typeof error === 'object' && (error as { code?: unknown }).code === '23503');
@@ -252,6 +262,19 @@ export function createMentorRepository(
          where id = $1 and user_id = $2
          returning ${conversationColumns}`,
         [conversationId, userId, title],
+      );
+      return result.rows[0] ?? null;
+    },
+
+    async setMessageFeedback(userId, messageId, rating, reason) {
+      const result = await db().query<MentorMessageRecord>(
+        `update public.mentor_messages
+         set feedback_rating = $3,
+             feedback_reason = $4,
+             feedback_at = case when $3::smallint is null then null else now() end
+         where id = $1 and user_id = $2 and role = 'assistant'
+         returning ${messageColumns}`,
+        [messageId, userId, rating, rating === -1 ? reason : null],
       );
       return result.rows[0] ?? null;
     },

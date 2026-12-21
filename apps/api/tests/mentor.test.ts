@@ -136,6 +136,13 @@ function createInMemoryRepository() {
       found.title = title;
       return strip(found);
     },
+    async setMessageFeedback(userId, id, rating, reason) {
+      const found = messages.find((m) => m.id === id && m.user_id === userId && m.role === 'assistant');
+      if (!found) return null;
+      found.feedback_rating = rating;
+      found.feedback_reason = rating === -1 ? reason : null;
+      return strip(found);
+    },
     async replaceDerivedTitle(userId, id, derivedTitle, title) {
       const found = conversations.find((c) => c.id === id && c.user_id === userId && c.title === derivedTitle);
       if (!found) return false;
@@ -1122,6 +1129,55 @@ function parseSse(payload: string) {
     return { event, data: data ? JSON.parse(data) : null };
   });
 }
+
+describe('mentor reply feedback (P4c)', () => {
+  async function sendOne() {
+    const ctx = setup();
+    await ctx.consent('token-a');
+    const sent = (await ctx.call('POST', '/v1/mentor/messages', 'token-a', { content: 'Hallo' })).json();
+    return { ...ctx, sent };
+  }
+
+  it('rates an own reply, changes and clears the rating and lists it with the messages', async () => {
+    const { app, call, sent } = await sendOne();
+    const id = sent.assistant_message.id;
+    expect(sent.assistant_message.feedback).toBeNull();
+
+    const up = await call('PUT', `/v1/mentor/messages/${id}/feedback`, 'token-a', { rating: 'up' });
+    expect(up.statusCode).toBe(200);
+    expect(up.json()).toEqual({ message_id: id, feedback: { rating: 'up', reason: null } });
+
+    const down = await call('PUT', `/v1/mentor/messages/${id}/feedback`, 'token-a', { rating: 'down', reason: 'too_long' });
+    expect(down.json().feedback).toEqual({ rating: 'down', reason: 'too_long' });
+    const page = (await call('GET', `/v1/mentor/conversations/${sent.conversation.id}/messages`, 'token-a')).json();
+    const listed = page.messages.find((m: { id: string }) => m.id === id);
+    expect(listed.feedback).toEqual({ rating: 'down', reason: 'too_long' });
+
+    const cleared = await call('PUT', `/v1/mentor/messages/${id}/feedback`, 'token-a', { rating: null });
+    expect(cleared.json().feedback).toBeNull();
+    await app.close();
+  });
+
+  it('rejects user messages, foreign messages, bad ids and invalid bodies', async () => {
+    const { app, call, consent, sent } = await sendOne();
+    const id = sent.assistant_message.id;
+    await consent('token-b');
+    for (const [url, token, payload, status] of [
+      [`/v1/mentor/messages/${sent.user_message.id}/feedback`, 'token-a', { rating: 'up' }, 404],
+      [`/v1/mentor/messages/${id}/feedback`, 'token-b', { rating: 'up' }, 404],
+      ['/v1/mentor/messages/not-a-uuid/feedback', 'token-a', { rating: 'up' }, 404],
+      [`/v1/mentor/messages/${id}/feedback`, 'token-a', { rating: 'up', reason: 'wrong' }, 400],
+      [`/v1/mentor/messages/${id}/feedback`, 'token-a', { rating: 'down', reason: 'free text' }, 400],
+      [`/v1/mentor/messages/${id}/feedback`, 'token-a', { rating: 'meh' }, 400],
+      [`/v1/mentor/messages/${id}/feedback`, undefined, { rating: 'up' }, 401],
+    ] as const) {
+      const response = await call('PUT', url, token, payload);
+      expect(response.statusCode, `${url} ${token}`).toBe(status);
+      if (status === 404) expect(response.json().error.code).toBe('MENTOR_MESSAGE_NOT_FOUND');
+    }
+    await app.close();
+  });
+});
 
 describe('mentor streaming (P4)', () => {
   const streamingEngine = (chunks: string[], options: { failAfter?: boolean } = {}): MentorReplyEngine => ({

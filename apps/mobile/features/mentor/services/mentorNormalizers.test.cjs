@@ -179,3 +179,22 @@ test('SSE parser skips invalid JSON and flushes a trailing event on end', () => 
   parser.end();
   assert.deepEqual(events, [{ event: 'error', data: { error: { code: 'X' } } }]);
 });
+
+test('messages carry normalized reply feedback (P4c)', () => {
+  const base = { id: 'm1', role: 'assistant', content: 'x' };
+  assert.equal(n.normalizeMentorMessage(base).feedback, null);
+  assert.deepEqual(n.normalizeMentorMessage({ ...base, feedback: { rating: 'up', reason: 'wrong' } }).feedback, { rating: 'up', reason: null });
+  assert.deepEqual(n.normalizeMentorMessage({ ...base, feedback: { rating: 'down', reason: 'too_long' } }).feedback, { rating: 'down', reason: 'too_long' });
+  assert.deepEqual(n.normalizeMentorFeedback({ rating: 'down', reason: 'bogus' }), { rating: 'down', reason: null });
+  assert.equal(n.normalizeMentorFeedback({ rating: 'meh' }), null);
+  assert.deepEqual(n.MENTOR_FEEDBACK_REASONS.map((r) => r.value), ['wrong', 'unhelpful', 'tone', 'too_long', 'other']);
+  assert.equal(n.getMentorErrorMessage('MENTOR_MESSAGE_NOT_FOUND'), 'Diese Nachricht gibt es nicht mehr.');
+});
+
+test('replaceMentorFeedback updates only the matching message', () => {
+  const messages = [{ id: 'a', feedback: null }, { id: 'b', feedback: null }];
+  const next = n.replaceMentorFeedback(messages, 'b', { rating: 'up', reason: null });
+  assert.deepEqual(next[1].feedback, { rating: 'up', reason: null });
+  assert.equal(next[0], messages[0]);
+  assert.equal(messages[1].feedback, null);
+});

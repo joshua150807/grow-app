@@ -66,6 +66,29 @@ export function normalizeMentorAction(payload) {
   };
 }
 
+/** P4c: reasons for a thumbs down (values match the backend). */
+export const MENTOR_FEEDBACK_REASONS = [
+  { value: 'wrong', label: 'Falsch' },
+  { value: 'unhelpful', label: 'Nicht hilfreich' },
+  { value: 'tone', label: 'Ton passt nicht' },
+  { value: 'too_long', label: 'Zu lang' },
+  { value: 'other', label: 'Anderes' },
+];
+
+export function normalizeMentorFeedback(payload) {
+  if (!payload || (payload.rating !== 'up' && payload.rating !== 'down')) return null;
+  const reason = payload.rating === 'down'
+    && MENTOR_FEEDBACK_REASONS.some((option) => option.value === payload.reason)
+    ? payload.reason
+    : null;
+  return { rating: payload.rating, reason };
+}
+
+/** Replaces the feedback of one message inside a message list (immutable). */
+export function replaceMentorFeedback(messages, messageId, feedback) {
+  return messages.map((message) => (message.id === messageId ? { ...message, feedback } : message));
+}
+
 export function normalizeMentorMessage(payload) {
   if (!payload || typeof payload !== 'object' || !payload.id) return null;
   if (payload.role !== 'user' && payload.role !== 'assistant') return null;
@@ -75,6 +98,7 @@ export function normalizeMentorMessage(payload) {
     role: payload.role,
     content: toText(payload.content),
     createdAt: payload.created_at ?? null,
+    feedback: normalizeMentorFeedback(payload.feedback),
     actions: Array.isArray(payload.actions) ? payload.actions.map(normalizeMentorAction).filter(Boolean) : [],
   };
 }
@@ -205,6 +229,8 @@ export function getMentorErrorMessage(code, { resetsAt = null, upgradeAvailable 
       return 'Der Mentor ist gerade nicht erreichbar. Versuch es später noch einmal.';
     case 'MENTOR_CONVERSATION_NOT_FOUND':
       return 'Dieser Chat existiert nicht mehr.';
+    case 'MENTOR_MESSAGE_NOT_FOUND':
+      return 'Diese Nachricht gibt es nicht mehr.';
     case 'MENTOR_ACTION_NOT_FOUND':
       return 'Diesen Vorschlag gibt es nicht mehr.';
     case 'MENTOR_ACTION_ALREADY_DECIDED':

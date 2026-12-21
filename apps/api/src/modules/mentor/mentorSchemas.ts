@@ -60,3 +60,20 @@ export const grantMentorConsentRequestSchema = z
     version: z.literal(MENTOR_CONSENT_VERSION),
   })
   .strict();
+
+/** P4c: thumbs up/down on a mentor reply. rating null removes the feedback. */
+export const MENTOR_FEEDBACK_REASONS = ['wrong', 'unhelpful', 'tone', 'too_long', 'other'] as const;
+
+export const mentorMessageIdSchema = z.string().uuid();
+
+export const mentorMessageFeedbackRequestSchema = z
+  .object({
+    rating: z.enum(['up', 'down']).nullable(),
+    reason: z.enum(MENTOR_FEEDBACK_REASONS).nullable().optional(),
+  })
+  .strict()
+  .refine((input) => !input.reason || input.rating === 'down', {
+    message: 'A reason is only allowed with rating "down".',
+    path: ['reason'],
+  });
+

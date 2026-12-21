@@ -26,9 +26,10 @@ import {
   listMentorMessages,
   MentorApiError,
   rejectMentorAction,
+  setMentorMessageFeedback,
   streamMentorMessage,
 } from '../services/mentorApi';
-import { normalizeMentorAction, replaceMentorAction } from '../services/mentorNormalizers';
+import { normalizeMentorAction, replaceMentorAction, replaceMentorFeedback } from '../services/mentorNormalizers';
 import { mentorStyles as styles } from '../styles/mentorStyles';
 
 const STARTER_PROMPTS = [
@@ -78,6 +79,7 @@ export default function MentorChatScreen() {
   const [blocked, setBlocked] = useState(false);
   const [usage, setUsage] = useState(null);
   const [actionState, setActionState] = useState({}); // { [actionId]: { pending, error } }
+  const [feedbackPending, setFeedbackPending] = useState({}); // { [messageId]: true }
   const mountedRef = useRef(true);
   const keyboardVisible = useKeyboardVisible();
 
@@ -225,6 +227,28 @@ export default function MentorChatScreen() {
   }, []);
 
   const handleConfirmAction = useCallback((action) => decideAction(action, 'confirm'), [decideAction]);
+
+  const handleFeedback = useCallback(async (messageId, next) => {
+    const previous = messages.find((message) => message.id === messageId)?.feedback ?? null;
+    const optimistic = next.rating ? { rating: next.rating, reason: next.rating === 'down' ? next.reason : null } : null;
+    setMessages((current) => replaceMentorFeedback(current, messageId, optimistic));
+    setFeedbackPending((current) => ({ ...current, [messageId]: true }));
+    try {
+      const saved = await setMentorMessageFeedback(messageId, next);
+      if (mountedRef.current) setMessages((current) => replaceMentorFeedback(current, messageId, saved));
+    } catch (error) {
+      if (!mountedRef.current) return;
+      setMessages((current) => replaceMentorFeedback(current, messageId, previous));
+      setBanner({ text: userMessageFor(error) });
+    } finally {
+      if (mountedRef.current) {
+        setFeedbackPending((current) => {
+          const { [messageId]: _done, ...rest } = current;
+          return rest;
+        });
+      }
+    }
+  }, [messages]);
   const handleRejectAction = useCallback((action) => decideAction(action, 'reject'), [decideAction]);
 
   // Inverted list: newest message first.
@@ -276,10 +300,12 @@ export default function MentorChatScreen() {
             message={item}
             actionState={actionState}
             onConfirmAction={handleConfirmAction}
+            feedbackPending={feedbackPending[item.id] === true}
+            onFeedback={handleFeedback}
             onRejectAction={handleRejectAction}
           />
         )}
-        extraData={actionState}
+        extraData={{ actionState, feedbackPending }}
         contentContainerStyle={styles.messagesContent}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}

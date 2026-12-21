@@ -3,8 +3,16 @@ import { Text, View } from 'react-native';
 
 import { mentorStyles as styles } from '../styles/mentorStyles';
 import MentorActionCard from './MentorActionCard';
+import MentorFeedbackRow from './MentorFeedbackRow';
 
-function MentorMessageBubble({ message, actionState, onConfirmAction, onRejectAction }) {
+function MentorMessageBubble({
+  message,
+  actionState,
+  onConfirmAction,
+  onRejectAction,
+  feedbackPending = false,
+  onFeedback,
+}) {
   const isUser = message.role === 'user';
   const actions = !isUser && Array.isArray(message.actions) ? message.actions : [];
 
@@ -23,6 +31,14 @@ function MentorMessageBubble({ message, actionState, onConfirmAction, onRejectAc
           </Text>
         </View>
       </View>
+      {!isUser && message.createdAt && onFeedback ? (
+        <MentorFeedbackRow
+          messageId={message.id}
+          feedback={message.feedback}
+          pending={feedbackPending}
+          onChange={onFeedback}
+        />
+      ) : null}
       {actions.map((action) => (
         <MentorActionCard
           key={action.id}
