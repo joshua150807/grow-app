@@ -91,6 +91,7 @@ describe('training V2 session-core PostgreSQL integration', () => {
       '20261126110000_training_v2_value_bounds.sql',
       '20261126120000_training_v2_cycle_last_completed_session.sql',
       '20261126130000_training_v2_session_read_indexes.sql',
+      '20261217120000_training_v2_plan_categories.sql',
     ]) {
       const sql = await readFile(new URL(`../../../supabase/migrations/${file}`, import.meta.url), 'utf8');
       await pool.query(sql);

@@ -8,6 +8,10 @@ import {
   applyPlanActivation, createTrainingPlanRepository, transaction,
 } from '../src/modules/trainingPlans/trainingPlanRepository.js';
 import { createTrainingPlanService } from '../src/modules/trainingPlans/trainingPlanService.js';
+import { createTrainingExerciseRepository } from '../src/modules/trainingExercises/trainingExerciseRepository.js';
+import { createTrainingExerciseService } from '../src/modules/trainingExercises/trainingExerciseService.js';
+import { createTrainingActions, type MentorTrainingServices } from '../src/modules/mentor/tools/trainingActions.js';
+import { createMentorActionRegistry } from '../src/modules/mentor/actions/mentorActionRegistry.js';
 
 const expectedDatabaseName = 'grow_api_integration_test';
 const expectedPort = '55432';
@@ -25,6 +29,7 @@ const tables = [
   'training_plan_cycle_states_v2', 'training_plan_activations_v2',
   'training_weekly_goal_versions_v2', 'training_plan_target_sets_v2',
   'training_plan_exercises_v2', 'training_plan_units_v2',
+  'training_plan_create_requests_v2',
   'training_plan_revisions_v2', 'training_plans_v2', 'training_exercises_v2',
 ];
 
@@ -116,6 +121,16 @@ describe('training plan API PostgreSQL integration', () => {
       'utf8',
     );
     await pool.query(cycleLastCompletedSessionMigration);
+    // Idempotent plan creation (idempotencyKey), as sent by current app builds and the mentor.
+    await pool.query(await readFile(
+      new URL('../../../supabase/migrations/20261123180000_training_v2_plan_create_replay.sql', import.meta.url),
+      'utf8',
+    ));
+    // Training V2 plans and templates carry a category (gym/run/recovery) since 2026-12-17.
+    await pool.query(await readFile(
+      new URL('../../../supabase/migrations/20261217120000_training_v2_plan_categories.sql', import.meta.url),
+      'utf8',
+    ));
     server = buildApp({
       authTokenVerifier: verify,
       trainingPlanService: createTrainingPlanService(createTrainingPlanRepository(pool)),
@@ -1002,4 +1017,93 @@ describe('training plan API PostgreSQL integration', () => {
       expect(await ownPrivateExerciseByName(userA, draft.name)).toBeNull();
     });
   });
+
+  describe('KI Mentor plan building (P2)', () => {
+    function mentorActions() {
+      const services = {
+        plans: createTrainingPlanService(createTrainingPlanRepository(pool)),
+        exercises: createTrainingExerciseService(createTrainingExerciseRepository(pool)),
+      } as unknown as MentorTrainingServices;
+      const registry = createMentorActionRegistry(createTrainingActions(
+        () => services,
+        { timeZone: 'Europe/Berlin', now: () => new Date() },
+      ));
+      return async (type: string, input: unknown) => {
+        const definition = registry.get(type)!;
+        const parsed = definition.inputSchema.parse(input);
+        if (definition.kind === 'write') await definition.summarize(parsed, userA);
+        return definition.execute(userA, parsed);
+      };
+    }
+
+    it('creates and edits a plan through the real plan service and keeps logical keys', async () => {
+      const run = mentorActions();
+      const created = await run('training_plan.create', {
+        name: 'Mentor Plan',
+        weekly_goal: 3,
+        activate: true,
+        units: [
+          { name: 'Oberkörper', type: 'strength', exercises: [
+            { exercise_id: systemExercise, sets: [{ reps_min: 8, reps_max: 10, weight_kg: 60 }, { reps_min: 8, reps_max: 10 }] },
+            { new_exercise_name: 'Face Pull Kabel', main_muscle: 'shoulders', sets: [{ reps_min: 15 }] },
+          ] },
+          { name: 'Unterkörper', type: 'strength', exercises: [{ exercise_id: ownExercise, sets: [{ reps_min: 5 }] }] },
+          { name: 'Pause', type: 'rest' },
+        ],
+      });
+      const planId = String(created.resultRef?.plan_id);
+      const draftExercise = await ownPrivateExerciseByName(userA, 'Face Pull Kabel');
+      expect(draftExercise).not.toBeNull();
+
+      const detail = await run('training.plan_detail', { plan_id: planId }) as { data: any };
+      expect(detail.data).toMatchObject({ status: 'active', category: 'gym', weekly_goal: 3 });
+      expect(detail.data.units.map((unit: any) => unit.exercises.length)).toEqual([2, 1, 0]);
+      const before = await pool.query<{ logical_unit_key: string; name: string }>(`
+        select unit.logical_unit_key, unit.name from public.training_plan_units_v2 unit
+        join public.training_plans_v2 plan on plan.current_revision_id = unit.revision_id
+        where plan.id = $1 order by unit.order_index`, [planId]);
+
+      await run('training_plan.update', {
+        plan_id: planId,
+        revision_id: detail.data.revision_id,
+        units: [
+          { name: 'Oberkörper', type: 'strength', exercises: [
+            { exercise_id: systemExercise, sets: [{ reps_min: 6, reps_max: 8, weight_kg: 65 }] },
+            { exercise_id: draftExercise!.id, sets: [{ reps_min: 15 }] },
+          ] },
+          { name: 'Beine', type: 'strength', exercises: [{ exercise_id: ownExercise, sets: [{ reps_min: 5 }] }] },
+        ],
+      });
+
+      const after = await pool.query<{ logical_unit_key: string; name: string; revision_number: number }>(`
+        select unit.logical_unit_key, unit.name, revision.revision_number from public.training_plan_units_v2 unit
+        join public.training_plans_v2 plan on plan.current_revision_id = unit.revision_id
+        join public.training_plan_revisions_v2 revision on revision.id = unit.revision_id
+        where plan.id = $1 order by unit.order_index`, [planId]);
+      expect(after.rows.map((row) => row.name)).toEqual(['Oberkörper', 'Beine']);
+      expect(after.rows[0].revision_number).toBe(2);
+      expect(after.rows.map((row) => row.logical_unit_key)).toEqual(before.rows.slice(0, 2).map((row) => row.logical_unit_key));
+
+      // The old revision id is stale now.
+      await expect(run('training_plan.update', {
+        plan_id: planId, revision_id: detail.data.revision_id,
+        units: [{ name: 'X', type: 'strength', exercises: [{ exercise_id: systemExercise, sets: [{ reps_min: 1 }] }] }],
+      })).rejects.toMatchObject({ code: 'MENTOR_ACTION_CONFLICT' });
+    });
+
+    it('never touches another user\'s plans or exercises', async () => {
+      const run = mentorActions();
+      await expect(run('training_plan.create', {
+        name: 'Fremd', weekly_goal: 2,
+        units: [{ name: 'A', type: 'strength', exercises: [{ exercise_id: foreignExercise, sets: [{ reps_min: 5 }] }] }],
+      })).rejects.toMatchObject({ code: 'MENTOR_ACTION_TARGET_NOT_FOUND' });
+      const foreignPlan = await createTrainingPlanService(createTrainingPlanRepository(pool)).create(
+        { id: userB, email: null, role: 'authenticated' },
+        singleUnitPayload([targetExercise(foreignExercise, 0)]),
+      );
+      await expect(run('training.plan_detail', { plan_id: foreignPlan.id }))
+        .rejects.toMatchObject({ code: 'MENTOR_ACTION_TARGET_NOT_FOUND' });
+    });
+  });
 });
+

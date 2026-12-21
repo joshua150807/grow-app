@@ -312,7 +312,7 @@ Offen vor einer Aktivierung:
 - `modules/mentor/tools/trainingActions.ts` nutzt die **Training-V2-Services** (gleiche Validierung, Ownership und Datenformen wie die App):
   - Lesen: `training.overview` (Pläne, Wochenziel, Gesamtwerte), `training.history`, `training.session_detail` (Übungen, Sätze, RIR, Notizen – z. B. Schmerzen/Verletzungen), `training.records` (Rekorde), `training.progress` (Konstanz/Volumen pro Woche in der User-Zeitzone), `training.exercise_progress` (Verlauf einer Übung – z. B. links/rechts vergleichen), `training.templates`.
   - Schreiben (mit Bestätigung): `training_template.activate` (Karte nennt den Plan, der archiviert wird), `training_plan.set_weekly_goal` (1–7 wie in Training V2).
-  - **Bewusst nicht:** Einheiten loggen/ändern (Sessions sind unveränderlich und werden Satz für Satz in der App erfasst), Planinhalte bearbeiten, Löschen.
+  - **Bewusst nicht:** Einheiten loggen/ändern (Sessions sind unveränderlich und werden Satz für Satz in der App erfasst) und Löschen. Planinhalte bearbeiten kam mit P2 dazu (Abschnitt 12).
 - Services werden erst bei Bedarf erzeugt.
 - Tests: `tests/mentorTrainingActions.test.ts` (Mapping, Dauer ohne Schätzung, Notizen gekürzt, fremde/fehlende IDs, Zeitzone, Kartentexte, Wochenziel-Grenzen). Die Training-V2-Services selbst sind in `main` getestet; deren Postgres-Tests brauchen ein lokales Supabase und liefen hier nicht.
 
@@ -324,7 +324,7 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 |---|---|---|
 | P0 | `social-profile-dev` und Monetarisierung (`claude/great-fermat-a1iaqg`) in den Mentor-Branch holen, Mentor-Migrationen auf `20270120…` | erledigt |
 | P1 | Premium-Sperre | erledigt |
-| P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | offen |
+| P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | erledigt |
 | P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | offen |
 | P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | offen |
 | P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
@@ -340,4 +340,19 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 - App: Ohne Premium zeigt der Mentor eine Paywall-Seite (`MentorPaywallView`) mit Link auf `/premium`. Nach der Rückkehr wird sofort neu geprüft. Im Chat führt das Banner bei `MENTOR_PREMIUM_REQUIRED` bzw. Upgrade-Hinweis zur Paywall.
 - `MENTOR_IN_PREMIUM` (Paywall-Text) hängt jetzt an `EXPO_PUBLIC_MENTOR_API_ENABLED`: Die Paywall wirbt nur mit dem Mentor, wenn er im Build eingeschaltet ist (Apple 2.3.1/3.1.2).
 - Tests: `apps/api/tests/mentor.test.ts` (Paywall, Free-Kontingent mit Upgrade, Premium-Limit ohne Upgrade), `features/mentor/services/mentorNormalizers.test.cjs`.
+
+### P2 – Trainingspläne bauen und ändern (erledigt)
+
+- Neue Datei `apps/api/src/modules/mentor/tools/trainingPlanActions.ts`, eingehängt in die Training-Tools. Alles läuft über die Training-V2-Services (`trainingPlanService.create/update`, `trainingExerciseService.list/lookup`): gleiche Validierung, Ownership und Revisionen wie in der App.
+- Lesen: `training.plan_detail` (Einheiten, Übungen mit Namen, Zielsätze, `revision_id`, nächste Einheit) und `training.exercises` (Katalogsuche, Grow-Übungen und eigene).
+- Schreiben, immer mit Bestätigung:
+  - `training_plan.create`: Name, Kategorie (`gym`/`run`/`recovery`), Wochenziel 1–7, optional sofort starten. Die Karte nennt den Plan derselben Kategorie, der dann archiviert wird.
+  - `training_plan.update`: kompletter neuer Plan mit der `revision_id` aus `plan_detail`. Hat sich der Plan seit dem Lesen geändert (zum Beispiel in der App), schlägt der Vorschlag mit `MENTOR_ACTION_CONFLICT` fehl, statt fremde Änderungen zu überschreiben. Die Karte listet die Änderungen auf (neue/entfernte Einheiten und Übungen, Sätze, Reihenfolge, Name).
+- Die KI arbeitet mit einer kompakten Form (Einheiten → Übungen → Sätze). Das Backend baut daraus den Training-V2-Baum und übernimmt beim Ändern die Logical Keys gleicher Einheiten (gleiche Position und Art), Übungen (gleiche Übung) und Sätze (gleiche Position). Dadurch bleiben Zyklus-Position und Übungsverlauf am Plan.
+- Übungen kommen bevorzugt aus dem Katalog. Neue Übungen legt der Plan-Service als private Übung an (gleiche Regeln wie in der App).
+- Weiterhin nicht: Einheiten loggen oder ändern, Pläne löschen.
+- Prompt `mentor-v1.4`: Vor einem Plan Ziel, Erfahrung, Tage, Equipment und Beschwerden klären; Gewichte nur aus dem Verlauf. Der falsche Hinweis, der Mentor könne Einheiten loggen, ist entfernt.
+- Einwilligungstext nennt jetzt Trainingsdaten und Planvorschläge. Keine neue Version (`v1` bleibt), weil der Mentor noch nie live war.
+- Tests: `tests/mentorTrainingActions.test.ts` (Baum, Keys, Kartentexte, Konflikte, unbekannte Übungen) und `tests/trainingPlans.integration.test.ts` (Anlegen und Ändern gegen Postgres über den echten Plan-Service, fremde Pläne und Übungen bleiben unsichtbar).
+- Nebenbei repariert: Die Integrationstests `trainingPlans`, `trainingTemplates` und `trainingV2SessionCore` spielen jetzt die Kategorien-Migration `20261217120000` ein, `trainingPlans` auch `20261123180000_training_v2_plan_create_replay` (vorher 92 Fehler).
 

@@ -18,7 +18,7 @@ const POINTS = [
   },
   {
     icon: 'apps-outline',
-    text: 'Der Mentor kann deine Gewohnheiten, To-dos, Ziele, Termine, Affirmationen und Leitfragen lesen. Änderungen schlägt er nur vor, sie passieren erst, wenn du bestätigst. Journal und Notizen sieht er nur, wenn du es extra erlaubst.',
+    text: 'Der Mentor kann deine Gewohnheiten, To-dos, Ziele, Termine, Trainingsdaten, Affirmationen und Leitfragen lesen. Änderungen, zum Beispiel einen neuen oder angepassten Trainingsplan, schlägt er nur vor. Sie passieren erst, wenn du bestätigst. Journal und Notizen sieht er nur, wenn du es extra erlaubst.',
   },
   {
     icon: 'trash-outline',

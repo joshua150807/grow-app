@@ -76,6 +76,11 @@ describe('training template read API PostgreSQL integration', () => {
       'utf8',
     );
     await pool.query(provenanceMigration);
+    // Templates carry a category (gym/run/recovery) since 2026-12-17.
+    await pool.query(await readFile(
+      new URL('../../../supabase/migrations/20261217120000_training_v2_plan_categories.sql', import.meta.url),
+      'utf8',
+    ));
     server = buildApp({
       authTokenVerifier: verify,
       trainingTemplateService: createTrainingTemplateService(
@@ -356,6 +361,11 @@ describe('training template save/unsave/activate PostgreSQL integration', () => 
       'utf8',
     );
     await pool.query(cycleLastCompletedSessionMigration);
+    // Training V2 plans and templates carry a category (gym/run/recovery) since 2026-12-17.
+    await pool.query(await readFile(
+      new URL('../../../supabase/migrations/20261217120000_training_v2_plan_categories.sql', import.meta.url),
+      'utf8',
+    ));
     server = buildApp({
       authTokenVerifier: verify,
       trainingTemplateService: createTrainingTemplateService(

@@ -7,19 +7,24 @@ import type { createTrainingPlanService } from '../../trainingPlans/trainingPlan
 import type { createTrainingSessionService } from '../../trainingSessions/trainingSessionService.js';
 import type { createTrainingAnalyticsService } from '../../trainingSessions/trainingAnalyticsService.js';
 import type { createTrainingTemplateService } from '../../trainingTemplates/trainingTemplateService.js';
+import type { createTrainingExerciseService } from '../../trainingExercises/trainingExerciseService.js';
 import { targetNotFound } from './toolShared.js';
+import { createTrainingPlanActions } from './trainingPlanActions.js';
 
 /**
  * Training V2 for the mentor. All reads and writes go through the existing
  * training services, so the mentor gets exactly the validation, ownership
  * checks and data shapes the app uses.
  *
+ * Building and editing plans: see trainingPlanActions.ts (P2).
+ *
  * Deliberately not offered: logging or editing sessions (sessions are
  * recorded set by set in the app and are immutable, like deep work, so the
- * history stays trustworthy), editing plan contents and deleting anything.
+ * history stays trustworthy) and deleting anything.
  */
 export type MentorTrainingServices = {
-  plans: Pick<ReturnType<typeof createTrainingPlanService>, 'list' | 'get' | 'updateWeeklyGoal'>;
+  plans: Pick<ReturnType<typeof createTrainingPlanService>, 'list' | 'get' | 'create' | 'update' | 'updateWeeklyGoal'>;
+  exercises: Pick<ReturnType<typeof createTrainingExerciseService>, 'list' | 'lookup'>;
   sessions: Pick<ReturnType<typeof createTrainingSessionService>, 'listHistory' | 'getHistory' | 'getStats'>;
   analytics: Pick<ReturnType<typeof createTrainingAnalyticsService>, 'records' | 'progress' | 'exercise'>;
   templates: Pick<ReturnType<typeof createTrainingTemplateService>, 'list' | 'get' | 'activate'>;
@@ -66,9 +71,10 @@ export function createTrainingActions(
   const activateSchema = z.object({ template_id: z.string().uuid() }).strict();
   const weeklyGoalSchema = z.object({ plan_id: z.string().uuid(), weekly_goal: z.number().int().min(TRAINING_V2_LIMITS.minWeeklyGoal).max(TRAINING_V2_LIMITS.maxWeeklyGoal) }).strict();
 
-  async function activePlanName(userId: string) {
+  /** One active plan per category (gym, run, recovery). */
+  async function activePlanName(userId: string, category: string = 'gym') {
     const plans = await getServices().plans.list(asUser(userId));
-    return plans.find((plan) => plan.status === 'active')?.name ?? null;
+    return plans.find((plan) => plan.status === 'active' && (plan.category ?? 'gym') === category)?.name ?? null;
   }
 
   async function requireTemplate(userId: string, templateId: string) {
@@ -93,7 +99,7 @@ export function createTrainingActions(
     {
       type: 'training.overview',
       kind: 'read',
-      description: "Read the user's training plans (active, draft, archived, with weekly goal) and overall totals (sessions, training time, volume). Start here for any training question.",
+      description: "Read the user's training plans (active, draft, archived, category gym/run/recovery, weekly goal) and overall totals (sessions, training time, volume). Start here for any training question. One plan per category can be active.",
       inputSchema: empty,
       jsonSchema: emptyJson,
       summarize: () => 'Training-Überblick lesen',
@@ -109,6 +115,7 @@ export function createTrainingActions(
               id: plan.id,
               name: plan.name,
               status: plan.status,
+              category: plan.category ?? 'gym',
               weekly_goal: plan.weeklyGoal,
               activated_at: plan.activatedAt,
               from_grow_template: plan.sourceTemplateId !== null,
@@ -340,7 +347,7 @@ export function createTrainingActions(
         if (userPlan.isActive) {
           throw new AppError(409, 'MENTOR_ACTION_CONFLICT', 'This template is already the active plan.');
         }
-        const current = await activePlanName(userId);
+        const current = await activePlanName(userId, template.category ?? 'gym');
         return current
           ? `Grow-Vorlage „${template.name}“ als aktiven Trainingsplan starten (dein Plan „${current}“ wird archiviert)`
           : `Grow-Vorlage „${template.name}“ als aktiven Trainingsplan starten`;
@@ -356,6 +363,7 @@ export function createTrainingActions(
         return { resultRef: { template_id: input.template_id, plan_id: result?.userPlan?.userPlanId ?? null } };
       },
     },
+    ...createTrainingPlanActions(getServices),
     {
       type: 'training_plan.set_weekly_goal',
       kind: 'write',

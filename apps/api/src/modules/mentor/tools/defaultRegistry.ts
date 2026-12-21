@@ -19,6 +19,7 @@ import { createTrainingPlanService } from '../../trainingPlans/trainingPlanServi
 import { createTrainingSessionService } from '../../trainingSessions/trainingSessionService.js';
 import { createTrainingAnalyticsService } from '../../trainingSessions/trainingAnalyticsService.js';
 import { createTrainingTemplateService } from '../../trainingTemplates/trainingTemplateService.js';
+import { createTrainingExerciseService } from '../../trainingExercises/trainingExerciseService.js';
 
 /** Created on first use so the mentor does not open a database pool just to start. */
 function lazyTrainingServices(): () => MentorTrainingServices {
@@ -28,12 +29,14 @@ function lazyTrainingServices(): () => MentorTrainingServices {
     sessions: createTrainingSessionService(),
     analytics: createTrainingAnalyticsService(),
     templates: createTrainingTemplateService(),
+    exercises: createTrainingExerciseService(),
   });
 }
 
 /**
  * Actions available to the mentor in production.
  * M8: habits, todos. M8b: training (Training V2, through its own services).
+ * P2: building and editing training plans.
  * M9: goals, daily planner, deep work (read-only).
  * M10: journal and notes (behind the user's data-access switches),
  *      affirmations, guiding questions (Leitfragen).
