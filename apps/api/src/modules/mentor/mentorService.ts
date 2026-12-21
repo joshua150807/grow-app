@@ -371,7 +371,7 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
       }
     },
 
-    async sendMessage(user: AuthUser, body: unknown) {
+    async sendMessage(user: AuthUser, body: unknown, options: { onTextDelta?: (text: string) => void } = {}) {
       const input = sendMentorMessageRequestSchema.parse(body);
       const settings = await requireConsent(user.id);
 
@@ -437,6 +437,7 @@ export function createMentorService(dependencies: MentorServiceDependencies = {}
           timeZone: config.MENTOR_QUOTA_TIME_ZONE,
           memories,
           ...(toolSession ? { tools: toolSession.tools, onToolCall: toolSession.onToolCall } : {}),
+          ...(options.onTextDelta ? { onTextDelta: options.onTextDelta } : {}),
         });
 
         const saved = await repository.saveExchange({

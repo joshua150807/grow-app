@@ -188,6 +188,22 @@ export async function requestProfileV1(
   return normalizeResponse(payload);
 }
 
+/**
+ * Base URL and access token for requests that cannot use requestProfileV1, such as the
+ * streamed KI Mentor reply (Server-Sent Events).
+ */
+export async function getApiRequestContext() {
+  const baseUrl = getProfileApiBaseUrl();
+  const session = await loadApiSession();
+  const accessToken = session?.access_token;
+  if (!accessToken || !session?.user?.id) {
+    throw new ProfileApiError('Profile API session is missing.', {
+      code: 'PROFILE_API_SESSION_MISSING',
+    });
+  }
+  return { baseUrl, accessToken };
+}
+
 function assertProfileApiV1Enabled() {
   if (!PROFILE_API_V1_ENABLED) {
     throw new ProfileApiError('Profile API V1 is disabled.', {

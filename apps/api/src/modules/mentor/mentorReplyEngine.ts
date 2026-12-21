@@ -32,6 +32,8 @@ export type GenerateMentorReplyInput = {
   onToolCall?: (call: MentorToolCall) => Promise<MentorToolResult>;
   /** P3: generate the weekly review (userMessage is only an internal trigger). */
   weeklyReview?: boolean;
+  /** P4 streaming: preview text as it is generated (the final reply stays authoritative). */
+  onTextDelta?: (text: string) => void;
 };
 
 /** Model round trips allowed for tool calls in one reply. */
@@ -131,6 +133,7 @@ export function createMentorReplyEngine(
           ...(input.tools?.length && input.onToolCall
             ? { tools: input.tools, onToolCall: input.onToolCall, maxToolRounds: MENTOR_MAX_TOOL_ROUNDS }
             : {}),
+          ...(input.onTextDelta ? { onTextDelta: input.onTextDelta } : {}),
         }));
       } catch (error) {
         const appError = toAppError(error);

@@ -221,4 +221,72 @@ describe('anthropic mentor provider tool loop', () => {
     await createAnthropicMentorProvider(config, client).generateReply(request());
     expect(create.mock.calls[0][0]).not.toHaveProperty('tools');
   });
+
+  describe('streaming (P4)', () => {
+    function streamingClient(rounds: Array<{ deltas: string[]; message: Record<string, unknown> }>) {
+      const create = vi.fn();
+      let index = 0;
+      const stream = vi.fn((_params: unknown, _options: unknown) => {
+        const round = rounds[index++];
+        const listeners: Array<(delta: string) => void> = [];
+        return {
+          on(_event: 'text', listener: (delta: string) => void) { listeners.push(listener); return this; },
+          async finalMessage() {
+            for (const delta of round.deltas) listeners.forEach((listener) => listener(delta));
+            return {
+              model: 'claude-sonnet-5-5', stop_reason: 'end_turn',
+              usage: { input_tokens: 10, output_tokens: 5 }, ...round.message,
+            };
+          },
+        };
+      });
+      return { client: { beta: { messages: { create, stream } } } as unknown as AnthropicMessagesClient, create, stream };
+    }
+
+    it('streams text deltas and keeps the final message authoritative', async () => {
+      const { client, create, stream } = streamingClient([
+        { deltas: ['Hal', 'lo!'], message: { content: [{ type: 'text', text: 'Hallo!' }] } },
+      ]);
+      const deltas: string[] = [];
+      const signal = new AbortController().signal;
+      const reply = await createAnthropicMentorProvider(config, client).generateReply({
+        ...request(signal), onTextDelta: (text) => deltas.push(text),
+      });
+      expect(deltas).toEqual(['Hal', 'lo!']);
+      expect(reply.content).toBe('Hallo!');
+      expect(create).not.toHaveBeenCalled();
+      expect((stream.mock.calls[0] as unknown as [unknown, { signal: AbortSignal }])[1].signal).toBe(signal);
+    });
+
+    it('separates text of tool rounds like the final reply', async () => {
+      const { client } = streamingClient([
+        {
+          deltas: ['Ich schaue nach.'],
+          message: {
+            stop_reason: 'tool_use',
+            content: [{ type: 'text', text: 'Ich schaue nach.' }, { type: 'tool_use', id: 't1', name: 'habit__list', input: {} }],
+          },
+        },
+        { deltas: ['Du hast 3 Gewohnheiten.'], message: { content: [{ type: 'text', text: 'Du hast 3 Gewohnheiten.' }] } },
+      ]);
+      const deltas: string[] = [];
+      const reply = await createAnthropicMentorProvider(config, client).generateReply({
+        ...request(),
+        tools: [{ name: 'habit__list', description: 'list', inputSchema: { type: 'object' } }],
+        onToolCall: async () => ({ content: '[]' }),
+        maxToolRounds: 3,
+        onTextDelta: (text) => deltas.push(text),
+      });
+      expect(deltas.join('')).toBe('Ich schaue nach.\n\nDu hast 3 Gewohnheiten.');
+      expect(reply.content).toBe(deltas.join(''));
+    });
+
+    it('falls back to a normal request without a delta callback', async () => {
+      const { client, create, stream } = streamingClient([]);
+      create.mockResolvedValue({ model: 'm', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Ok' }], usage: { input_tokens: 1, output_tokens: 1 } });
+      expect((await createAnthropicMentorProvider(config, client).generateReply(request())).content).toBe('Ok');
+      expect(stream).not.toHaveBeenCalled();
+    });
+  });
 });
+

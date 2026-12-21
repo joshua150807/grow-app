@@ -1,5 +1,8 @@
-import { ProfileApiError, requestProfileV1 } from '../../profile/services/profiles';
+import { fetch as streamingFetch } from 'expo/fetch';
+
+import { getApiRequestContext, ProfileApiError, requestProfileV1 } from '../../profile/services/profiles';
 import {
+  createMentorSseParser,
   getMentorErrorMessage,
   normalizeMentorConversation,
   normalizeMentorAction,
@@ -112,6 +115,101 @@ export function sendMentorMessage({ conversationId = null, content }) {
   const body = { content };
   if (conversationId) body.conversation_id = conversationId;
   return requestMentor('/v1/mentor/messages', jsonRequest('POST', body), normalizeMentorSendResult);
+}
+
+async function readJson(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * P4: sends a message and streams the reply. onDelta(text) receives the reply as it is
+ * written; the resolved value is the same as sendMentorMessage (stored messages). Falls back
+ * to the normal request when the backend has no stream route or the runtime cannot stream.
+ */
+export async function streamMentorMessage({ conversationId = null, content, onDelta, signal } = {}) {
+  const body = { content };
+  if (conversationId) body.conversation_id = conversationId;
+
+  let context;
+  try {
+    context = await getApiRequestContext();
+  } catch (error) {
+    if (error instanceof ProfileApiError) {
+      throw new MentorApiError('Mentor request failed.', { status: error.status, code: error.code });
+    }
+    throw error;
+  }
+
+  let response;
+  try {
+    response = await streamingFetch(`${context.baseUrl}/v1/mentor/messages/stream`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${context.accessToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch {
+    throw new MentorApiError('Mentor request failed.', { code: 'PROFILE_API_NETWORK_ERROR' });
+  }
+
+  if (!response.ok) {
+    const payload = await readJson(response);
+    const code = payload?.error?.code ?? null;
+    // Older backend without the stream route: use the normal request.
+    if (response.status === 404 && code === 'NOT_FOUND') return sendMentorMessage({ conversationId, content });
+    throw new MentorApiError('Mentor request failed.', {
+      status: response.status,
+      code: code ?? 'PROFILE_API_REQUEST_FAILED',
+      details: payload?.error?.details ?? null,
+    });
+  }
+
+  let result = null;
+  let streamError = null;
+  const parser = createMentorSseParser(({ event, data }) => {
+    if (event === 'delta' && typeof data?.text === 'string') onDelta?.(data.text);
+    else if (event === 'done') result = normalizeMentorSendResult(data);
+    else if (event === 'error') streamError = data?.error ?? {};
+  });
+
+  try {
+    const reader = response.body?.getReader?.();
+    if (reader) {
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        parser.push(decoder.decode(value, { stream: true }));
+      }
+    } else {
+      parser.push(await response.text());
+    }
+    parser.end();
+  } catch (error) {
+    if (error?.code === 'MENTOR_API_INVALID_RESPONSE') {
+      throw new MentorApiError(error.message, { code: error.code });
+    }
+    throw new MentorApiError('Mentor request failed.', { code: 'PROFILE_API_NETWORK_ERROR' });
+  }
+
+  if (streamError) {
+    throw new MentorApiError('Mentor request failed.', {
+      code: streamError.code ?? 'MENTOR_PROVIDER_UNAVAILABLE',
+      details: streamError.details ?? null,
+    });
+  }
+  if (!result) {
+    throw new MentorApiError('Mentor stream ended early.', { code: 'MENTOR_PROVIDER_UNAVAILABLE' });
+  }
+  return result;
 }
 
 export function renameMentorConversation(conversationId, title) {

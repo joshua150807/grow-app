@@ -15,11 +15,18 @@ export type AnthropicMentorProviderConfig = Pick<
 type BetaCreateParams = Anthropic.Beta.Messages.MessageCreateParamsNonStreaming;
 type BetaMessage = Anthropic.Beta.Messages.BetaMessage;
 
+/** What the provider needs from a streamed request. */
+export type AnthropicMessageStream = {
+  on(event: 'text', listener: (textDelta: string) => void): unknown;
+  finalMessage(): Promise<BetaMessage>;
+};
+
 /** The subset of the SDK client the provider uses; injectable for tests. */
 export type AnthropicMessagesClient = {
   beta: {
     messages: {
       create(params: BetaCreateParams, options?: Anthropic.RequestOptions): PromiseLike<BetaMessage>;
+      stream?(params: BetaCreateParams, options?: Anthropic.RequestOptions): AnthropicMessageStream;
     };
   };
 };
@@ -71,9 +78,27 @@ export function createAnthropicMentorProvider(
       let outputTokens = 0;
       let message: BetaMessage | null = null;
 
+      const streaming = Boolean(request.onTextDelta && anthropic.beta.messages.stream);
+      // Text of earlier rounds is joined with a blank line; mirror that in the preview.
+      let streamedText = false;
+
+      async function requestRound(params: BetaCreateParams): Promise<BetaMessage> {
+        if (!streaming) return anthropic.beta.messages.create(params, { signal: request.signal });
+        const stream = anthropic.beta.messages.stream!(params, { signal: request.signal });
+        let roundHasText = false;
+        stream.on('text', (delta) => {
+          if (!delta) return;
+          if (!roundHasText && streamedText) request.onTextDelta!('\n\n');
+          roundHasText = true;
+          streamedText = true;
+          request.onTextDelta!(delta);
+        });
+        return stream.finalMessage();
+      }
+
       for (let round = 0; ; round += 1) {
         try {
-          message = await anthropic.beta.messages.create(
+          message = await requestRound(
             {
               model: config.MENTOR_ANTHROPIC_MODEL,
               max_tokens: request.maxOutputTokens,
@@ -87,7 +112,6 @@ export function createAnthropicMentorProvider(
               betas: ['server-side-fallback-2026-07-01'],
               fallbacks: 'default',
             },
-            { signal: request.signal },
           );
         } catch (error) {
           throw mapSdkError(error);

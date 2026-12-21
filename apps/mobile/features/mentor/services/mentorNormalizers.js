@@ -226,3 +226,43 @@ export function getMentorErrorMessage(code, { resetsAt = null, upgradeAvailable 
       return 'Etwas ist schiefgelaufen. Versuch es bitte noch einmal.';
   }
 }
+
+/**
+ * Incremental parser for Server-Sent Events (streamed mentor replies). Feed it text chunks;
+ * it calls onEvent({ event, data }) for every complete event with JSON data.
+ */
+export function createMentorSseParser(onEvent) {
+  let buffer = '';
+  function flush(block) {
+    let event = 'message';
+    const dataLines = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
+    }
+    if (dataLines.length === 0) return;
+    let data;
+    try {
+      data = JSON.parse(dataLines.join('\n'));
+    } catch {
+      return;
+    }
+    onEvent({ event, data });
+  }
+  return {
+    push(chunk) {
+      buffer += String(chunk).replace(/\r\n/g, '\n');
+      let index = buffer.indexOf('\n\n');
+      while (index !== -1) {
+        flush(buffer.slice(0, index));
+        buffer = buffer.slice(index + 2);
+        index = buffer.indexOf('\n\n');
+      }
+    },
+    end() {
+      if (buffer.trim()) flush(buffer);
+      buffer = '';
+    },
+  };
+}
+

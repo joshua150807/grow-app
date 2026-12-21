@@ -1,4 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
+import { AppError } from '../../errors/appError.js';
 import { createMentorService, type MentorService } from '../../modules/mentor/mentorService.js';
 
 export type MentorRoutesOptions = {
@@ -85,5 +86,55 @@ export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app,
   app.post('/mentor/messages', { preHandler: [app.requireAuth], bodyLimit }, async (request, reply) => {
     const result = await getService().sendMessage(request.auth.user!, request.body);
     return reply.code(201).send(result);
+  });
+
+  /**
+   * P4 streaming: same as POST /mentor/messages, but the reply text arrives as Server-Sent
+   * Events while it is generated. Until the first text arrives this behaves like a normal
+   * route (errors such as consent, Premium or limits are plain JSON with their status code).
+   * Then: `event: delta` {text}, finally `event: done` with the POST /mentor/messages body,
+   * or `event: error` {error: {code, message}}. The reply is stored even if the app disconnects.
+   */
+  app.post('/mentor/messages/stream', { preHandler: [app.requireAuth], bodyLimit }, async (request, reply) => {
+    let started = false;
+    const write = (event: string, data: unknown) => {
+      if (reply.raw.writableEnded || reply.raw.destroyed) return;
+      reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    const start = () => {
+      if (started) return;
+      started = true;
+      reply.hijack();
+      reply.raw.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+    };
+
+    try {
+      const result = await getService().sendMessage(request.auth.user!, request.body, {
+        onTextDelta: (text) => {
+          start();
+          write('delta', { text });
+        },
+      });
+      start();
+      write('done', result);
+    } catch (error) {
+      if (!started) throw error;
+      const appError = error instanceof AppError ? error : null;
+      if (!appError) request.log.error({ error }, 'Mentor stream failed');
+      write('error', {
+        error: {
+          code: appError?.code ?? 'INTERNAL_ERROR',
+          message: appError?.message ?? 'Something went wrong.',
+          requestId: String(request.id),
+        },
+      });
+    }
+    if (!reply.raw.writableEnded) reply.raw.end();
+    return reply;
   });
 };

@@ -26,7 +26,7 @@ import {
   listMentorMessages,
   MentorApiError,
   rejectMentorAction,
-  sendMentorMessage,
+  streamMentorMessage,
 } from '../services/mentorApi';
 import { normalizeMentorAction, replaceMentorAction } from '../services/mentorNormalizers';
 import { mentorStyles as styles } from '../styles/mentorStyles';
@@ -73,6 +73,7 @@ export default function MentorChatScreen() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [replyStreaming, setReplyStreaming] = useState(false);
   const [banner, setBanner] = useState(null); // { text, action? }
   const [blocked, setBlocked] = useState(false);
   const [usage, setUsage] = useState(null);
@@ -137,16 +138,30 @@ export default function MentorChatScreen() {
     if (!content || sending || blocked) return;
 
     const localId = `local-${Date.now()}`;
+    const replyId = `${localId}-reply`;
+    let replyText = '';
     setBanner(null);
     setDraft('');
     setSending(true);
+    setReplyStreaming(false);
     setMessages((current) => [...current, { id: localId, role: 'user', content }]);
 
+    const onDelta = (delta) => {
+      if (!mountedRef.current) return;
+      const started = replyText.length > 0;
+      replyText += delta;
+      const text = replyText;
+      if (!started) setReplyStreaming(true);
+      setMessages((current) => (started
+        ? current.map((message) => (message.id === replyId ? { ...message, content: text } : message))
+        : [...current, { id: replyId, role: 'assistant', content: text, actions: [] }]));
+    };
+
     try {
-      const result = await sendMentorMessage({ conversationId, content });
+      const result = await streamMentorMessage({ conversationId, content, onDelta });
       if (!mountedRef.current) return;
       setMessages((current) => [
-        ...current.filter((message) => message.id !== localId),
+        ...current.filter((message) => message.id !== localId && message.id !== replyId),
         result.userMessage,
         result.assistantMessage,
       ]);
@@ -155,7 +170,7 @@ export default function MentorChatScreen() {
       setUsage(result.usage);
     } catch (error) {
       if (!mountedRef.current) return;
-      setMessages((current) => current.filter((message) => message.id !== localId));
+      setMessages((current) => current.filter((message) => message.id !== localId && message.id !== replyId));
       setDraft((current) => current || content);
 
       const code = error instanceof MentorApiError ? error.code : null;
@@ -181,7 +196,10 @@ export default function MentorChatScreen() {
       }
       setBanner({ text: userMessageFor(error), action: { label: 'Nochmal', onPress: () => send(content) } });
     } finally {
-      if (mountedRef.current) setSending(false);
+      if (mountedRef.current) {
+        setSending(false);
+        setReplyStreaming(false);
+      }
     }
   }, [blocked, conversationId, handleBack, router, sending]);
 
@@ -267,7 +285,7 @@ export default function MentorChatScreen() {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
         onEndReached={loadOlder}
         onEndReachedThreshold={0.3}
-        ListHeaderComponent={sending ? (
+        ListHeaderComponent={sending && !replyStreaming ? (
           <View style={styles.thinkingRow}>
             <ActivityIndicator size="small" color={COLORS.softGold} />
             <Text style={styles.thinkingText}>Dein Mentor denkt nach…</Text>

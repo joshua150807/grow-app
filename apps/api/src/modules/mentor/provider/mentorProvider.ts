@@ -32,6 +32,11 @@ export type MentorProviderRequest = {
   onToolCall?: (call: MentorToolCall) => Promise<MentorToolResult>;
   /** Maximum model round trips caused by tool calls (default 0 = no tools). */
   maxToolRounds?: number;
+  /**
+   * Streaming (P4): receives reply text as it is generated. Purely a preview:
+   * the returned content stays authoritative (it may differ, e.g. after a refusal).
+   */
+  onTextDelta?: (text: string) => void;
 };
 
 export type MentorProviderResponse = {

@@ -1040,3 +1040,76 @@ describe('mentor data-access switches', () => {
     await app.close();
   });
 });
+
+function parseSse(payload: string) {
+  return payload.split('\n\n').filter(Boolean).map((block) => {
+    const event = /^event: (.+)$/m.exec(block)?.[1];
+    const data = /^data: (.+)$/m.exec(block)?.[1];
+    return { event, data: data ? JSON.parse(data) : null };
+  });
+}
+
+describe('mentor streaming (P4)', () => {
+  const streamingEngine = (chunks: string[], options: { failAfter?: boolean } = {}): MentorReplyEngine => ({
+    async generateReply(input) {
+      for (const chunk of chunks) input.onTextDelta?.(chunk);
+      if (options.failAfter) {
+        const { AppError } = await import('../src/errors/appError.js');
+        throw new AppError(504, 'MENTOR_PROVIDER_TIMEOUT', 'timeout');
+      }
+      return {
+        content: chunks.join(''), promptVersion: 'mentor-test', provider: 'fake', model: 'fake',
+        inputTokens: 1, outputTokens: 2, truncated: false, crisisSignal: false,
+      };
+    },
+  });
+
+  it('streams deltas and ends with the stored exchange', async () => {
+    const { app, call, consent, store } = setup({ replyEngine: streamingEngine(['Guten ', 'Morgen!']) });
+    await consent('token-a');
+    const response = await call('POST', '/v1/mentor/messages/stream', 'token-a', { content: 'Hallo' });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/event-stream');
+    const events = parseSse(response.payload);
+    expect(events.map((event) => event.event)).toEqual(['delta', 'delta', 'done']);
+    expect(events.slice(0, 2).map((event) => event.data.text)).toEqual(['Guten ', 'Morgen!']);
+    expect(events[2].data).toMatchObject({
+      assistant_message: { role: 'assistant', content: 'Guten Morgen!' },
+      user_message: { content: 'Hallo' },
+      usage: { used: 1 },
+    });
+    expect(store.messages).toHaveLength(2);
+    await app.close();
+  });
+
+  it('answers errors before the first text as normal JSON with status codes', async () => {
+    const { app, call, consent } = setup({ replyEngine: streamingEngine(['x']), premiumUserIds: [] });
+    expect((await call('POST', '/v1/mentor/messages/stream', 'token-a', { content: 'Hallo' })).statusCode).toBe(403);
+    await consent('token-a');
+    const blocked = await call('POST', '/v1/mentor/messages/stream', 'token-a', { content: 'Hallo' });
+    expect(blocked.statusCode).toBe(402);
+    expect(blocked.json().error.code).toBe('MENTOR_PREMIUM_REQUIRED');
+    expect((await call('POST', '/v1/mentor/messages/stream', 'token-a', { content: '' })).statusCode).toBe(400);
+    expect((await call('POST', '/v1/mentor/messages/stream', undefined, { content: 'Hallo' })).statusCode).toBe(401);
+    await app.close();
+  });
+
+  it('sends an error event after text started and refunds the quota', async () => {
+    const { app, call, consent, store } = setup({ replyEngine: streamingEngine(['Ich '], { failAfter: true }) });
+    await consent('token-a');
+    const response = await call('POST', '/v1/mentor/messages/stream', 'token-a', { content: 'Hallo' });
+    const events = parseSse(response.payload);
+    expect(events.map((event) => event.event)).toEqual(['delta', 'error']);
+    expect(events[1].data.error.code).toBe('MENTOR_PROVIDER_TIMEOUT');
+    expect(store.messages).toHaveLength(0);
+    expect((await call('GET', '/v1/mentor/usage', 'token-a')).json().usage.used).toBe(0);
+    await app.close();
+  });
+
+  it('is not registered while the mentor is switched off', async () => {
+    const { app, call } = setup({ mentorEnabled: false });
+    expect((await call('POST', '/v1/mentor/messages/stream', 'token-a', { content: 'Hallo' })).statusCode).toBe(404);
+    await app.close();
+  });
+});
+

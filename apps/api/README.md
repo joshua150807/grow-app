@@ -168,6 +168,7 @@ Mentor routes are registered **only** when `MENTOR_ENABLED=true`. They require t
 - `GET /v1/mentor/conversations/:id/messages?limit=50&before=<message-id>` returns messages oldest first; `before` loads older pages.
 - `PATCH /v1/mentor/conversations/:id` with `{ "title": "..." }` renames. `DELETE /v1/mentor/conversations/:id` deletes the conversation and its messages (`204`).
 - `POST /v1/mentor/messages` with `{ "content": "...", "conversation_id"?: "<uuid>" }` sends a message. Without `conversation_id` a new conversation is created after a successful reply. Returns `201` with `conversation`, `user_message`, `assistant_message`, `safety` and `usage`.
+- `POST /v1/mentor/messages/stream` takes the same body and streams the reply as Server-Sent Events: `event: delta` with `{ "text": "..." }`, then `event: done` with the same body as `POST /v1/mentor/messages`. Errors before the first delta are normal JSON responses with status codes; later errors arrive as `event: error` with `{ "error": { "code", "message", "requestId" } }` and refund the daily quota.
 
 Memory (M6): after each reply the backend extracts durable facts from the user's message in the background (`MENTOR_MEMORY_MODEL`, default `claude-haiku-5-5`; the mock extractor only stores messages starting with "Merke dir:") and passes up to 80 facts to the mentor's system prompt. At most `MENTOR_MEMORY_MAX_ACTIVE` active facts per user; crisis messages are never stored. Requires migration `20270120130000_mentor_memories.sql`.
 

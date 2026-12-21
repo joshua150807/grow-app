@@ -326,7 +326,7 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 | P1 | Premium-Sperre | erledigt |
 | P2 | Mentor baut und ändert Trainingspläne (mit Bestätigung) | erledigt |
 | P3 | Proaktives Wochenreview (nur Premium, wöchentlich, abschaltbar) | erledigt |
-| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | offen |
+| P4 | Stufe 2: Streaming, KI-Chat-Titel, 👍/👎, Admin-Übersicht, wählbare Persona | in Arbeit (Streaming erledigt) |
 | P5 | Ernährungstool andocken (sobald es fertig ist) | wartet |
 
 ### P1 – Premium-Sperre (erledigt)
@@ -370,3 +370,11 @@ Ziel: Der Mentor kommt in Grow Premium. Danach wird alles zusammen mit der Monet
 - Tests: `tests/mentorWeeklyReview.test.ts` (Zeitfenster, Premium, Claim, Fehler ohne Retry, Push, Gedächtnis-Schalter, kein paralleler Tick, schreibgeschützte Tools), `tests/mentorRepository.integration.test.ts` (Kandidaten, Claim unter Parallelität, Speichern ohne Kontingent, Rechte, Cascade), App: Push-Route.
 - Nebenbei: Der wackelnde Paginierungstest in `mentorRepository.integration.test.ts` nutzt jetzt feste Zeitpunkte. Ursache war, dass zwei Nachrichten im Test in derselben Millisekunde entstanden.
 
+
+### P4a – Streaming (erledigt)
+
+- Die Antwort erscheint Wort für Wort statt nach mehreren Sekunden am Stück. „Dein Mentor denkt nach…“ bleibt nur, bis der erste Text kommt.
+- Neue Route `POST /v1/mentor/messages/stream` (Server-Sent Events): `event: delta` mit `{ text }`, am Ende `event: done` mit genau dem Body von `POST /v1/mentor/messages`. Fehler vor dem ersten Text (Einwilligung, Paywall, Limit, Validierung) kommen als normales JSON mit Statuscode, spätere Fehler als `event: error`. Gespeichert wird wie bisher erst die fertige Antwort; ein Fehler mitten im Stream gibt das Kontingent zurück.
+- Anthropic: `messages.stream` statt `create`, nur wenn ein Abnehmer für Text da ist. Tool-Runden laufen unverändert, Text aus späteren Runden wird mit Leerzeile angehängt. Der Mock streamt wortweise.
+- App: `streamMentorMessage` nutzt `expo/fetch` (lesbarer Body auf iOS und Android). Antwortet ein älteres Backend auf die Stream-Route mit 404, fällt die App auf `POST /v1/mentor/messages` zurück. Die alte Route bleibt für bestehende Builds unverändert.
+- Tests: `tests/anthropicMentorProvider.test.ts` (Streaming, Tool-Runden, Fallback), `tests/mentor.test.ts` (Deltas und done, JSON-Fehler vor dem Start, Fehler-Event mit Kontingent-Rückgabe, abgeschalteter Mentor), App: SSE-Parser.

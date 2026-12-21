@@ -155,3 +155,27 @@ test('replaceMentorAction updates only the matching action', () => {
   assert.equal(next[1], messages[1]);
   assert.equal(messages[0].actions[0].status, 'proposed');
 });
+
+test('SSE parser emits complete events across chunk boundaries', () => {
+  const events = [];
+  const parser = n.createMentorSseParser((event) => events.push(event));
+  parser.push('event: delta\ndata: {"text":"Hal');
+  assert.equal(events.length, 0);
+  parser.push('lo"}\n\nevent: delta\r\ndata: {"text":" du"}\r\n\r\n: comment\n\nevent: done\n');
+  parser.push('data: {"ok":true}\n\n');
+  parser.end();
+  assert.deepEqual(events, [
+    { event: 'delta', data: { text: 'Hallo' } },
+    { event: 'delta', data: { text: ' du' } },
+    { event: 'done', data: { ok: true } },
+  ]);
+});
+
+test('SSE parser skips invalid JSON and flushes a trailing event on end', () => {
+  const events = [];
+  const parser = n.createMentorSseParser((event) => events.push(event));
+  parser.push('event: delta\ndata: {broken\n\nevent: error\ndata: {"error":{"code":"X"}}');
+  assert.equal(events.length, 0);
+  parser.end();
+  assert.deepEqual(events, [{ event: 'error', data: { error: { code: 'X' } } }]);
+});
