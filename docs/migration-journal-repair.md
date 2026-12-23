@@ -37,6 +37,9 @@ Stand: 23.12.2026, Prüfung nur lesend gegen das Production-Projekt (`wuilllpzdn
 
 ## Ausführen
 
+**Entscheidung 23.12.2026:** Das Skript läuft komplett (Schritte 2–5) erst beim Merge, als Teil der Merge-Checkliste.
+Bis dahin bleibt Production unverändert, und `main` sowie `social-profile-dev` müssen nichts übernehmen.
+
 Skript `scripts/release/repair-migration-journal.ps1` (PowerShell, im Repo-Root, Branch
 `claude/ki-mentor-grow-planning-1v4cp9`, CLI mit `supabase link --project-ref wuilllpzdnnalavqkopx`):
 
