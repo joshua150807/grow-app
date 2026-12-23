@@ -23,9 +23,9 @@ Feste Regeln:
 | # | Thema | Entscheidung | Status |
 |---|---|---|---|
 | E1 | Werbequelle | Eigene Sponsor-Kampagnen (z. B. ESN) haben Vorrang, Google AdMob füllt auf. Strenge Inhaltsfilter. | entschieden |
-| E2 | Mentor ohne Premium | 3 Gratis-Nachrichten/Tag **oder** 7 Tage Testphase, siehe Kostenschätzung in Abschnitt 6 | **offen** |
+| E2 | Mentor ohne Premium | Kein Mentor ohne Premium, nur die Paywall (`MENTOR_FREE_DAILY_LIMIT=0`). Premium: 20 Nachrichten/Tag | entschieden (20.12.2026) |
 | E3 | Abo-Technik | RevenueCat (StoreKit + Google Play Billing). Ab ca. 2.500 $ Monatsumsatz native Abrechnung prüfen. Das Backend ist anbieterneutral (`source`-Spalte). | entschieden |
-| E4 | Preise | Vorschlag 4,99 €/Monat, 39,99 €/Jahr. Hinweis zur Mentor-Marge in Abschnitt 6 | **offen** |
+| E4 | Preise | **9,99 €/Monat, 99,99 €/Jahr**, zum Start keine Testphase. Rechnung in Abschnitt 6 | entschieden (23.12.2026) |
 | E5 | Altersprüfung | Grow fragt kein Alter ab. Deshalb ist `ADS_NON_PERSONALIZED_ONLY=true` Standard: nur nicht-personalisierte Werbung, alle Anfragen als „unter Einwilligungsalter“ markiert. | vorläufig, rechtlich prüfen |
 
 ## 3. Technik
@@ -110,9 +110,9 @@ Native Module und alte Builds:
 1. App Store Connect:
    - Paid-Apps-Vertrag, Steuer und Bank einrichten;
    - Abo-Gruppe „Grow Premium“ mit Monats- und Jahresabo anlegen;
-   - ggf. ein Einführungsangebot „7 Tage gratis“;
+   - Preise 9,99 €/Monat und 99,99 €/Jahr (E4), zum Start kein Einführungsangebot;
    - am Small-Business-Programm teilnehmen (15 % Provision).
-2. Google Play Console: Abos mit Basis-Tarifen anlegen, ggf. eine kostenlose Testphase.
+2. Google Play Console: Abos mit Basis-Tarifen 9,99 €/Monat und 99,99 €/Jahr anlegen, zum Start ohne Testphase.
 3. RevenueCat: ein Projekt mit beiden Apps anlegen.
    - Entitlement `premium` anlegen. Die ID muss `REVENUECAT_ENTITLEMENT_ID` entsprechen.
    - Ein Offering „default“ mit den Paketen Monthly und Annual anlegen.
@@ -175,7 +175,28 @@ Annahme: Claude Sonnet mit Prompt-Caching kostet ca. **2,3 US-Cent pro Nachricht
 
 **Marge:**
 
-- Bei 4,99 €/Monat bleiben netto ca. 3,55 €, nach MwSt. und 15 % Store-Gebühr.
+- Bei 4,99 €/Monat bleiben netto ca. 3,55 €, nach MwSt. und 15 % Store-Gebühr. Das deckt den Mentor nicht.
+
+**Preisrechnung (23.12.2026, Grundlage für E4):**
+
+Annahme: Jeder Premium-Nutzer nutzt den Mentor aktiv, Premium-Limit 20/Tag, Mix 50 % leicht, 35 % normal,
+12 % intensiv, 3 % am Limit, plus Wochenreview. Das ergibt **ca. 4,20 € pro Premium-Nutzer und Monat**
+(+50 % Puffer: 6,30 €; ein Nutzer, der täglich am Limit ist: höchstens ca. 12,90 €). Kurs 1 $ = 0,92 €.
+Netto = Preis / 1,19 × 0,85.
+
+| Preis | netto/Monat | Gewinn Ø | Gewinn bei +50 % Kosten |
+|---|---|---|---|
+| 4,99 €/Monat | 3,56 € | −0,62 € | −2,71 € |
+| 7,99 €/Monat | 5,71 € | 1,53 € | −0,57 € |
+| **9,99 €/Monat** | 7,14 € | **2,95 €** | **+0,86 €** |
+| 79,99 €/Jahr | 4,76 € | 0,58 € | −1,51 € |
+| **99,99 €/Jahr** | 5,95 € | **1,77 €** | −0,32 € |
+
+- Keine Testphase zum Start: Eine typische Testphase kostet ca. 1 €, bei ca. 35 % Umwandlung ca. 3 € pro zahlendem
+  Kunden. Später mit echten Zahlen neu entscheiden.
+- Nach 4 Wochen mit echten Tokens aus der Admin-Übersicht (KI Mentor) nachrechnen. Notbremse ohne Build:
+  `MENTOR_PREMIUM_DAILY_LIMIT` auf 15 (höchstens ca. 9,60 € pro Nutzer).
+- Falls die KI-Fotoerkennung des Ernährungstools zu Premium gehört, kommt bis ca. 1 € pro Nutzer dazu.
 - Bei einem Premium-Limit von 30 Nachrichten/Tag kann ein Intensivnutzer bis ca. 20,90 $ im Monat kosten.
 - Hebel:
   - Premium-Limit 15/Tag (höchstens ca. 10,40 $);

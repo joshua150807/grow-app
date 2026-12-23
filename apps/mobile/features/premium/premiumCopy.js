@@ -42,7 +42,7 @@ export function trialLabel(freeTrial) {
   return `${count} ${count === 1 ? labels[0] : labels[1]} gratis testen`;
 }
 
-/** Price line for a package: "39,99 € / Jahr (3,33 € / Monat)". */
+/** Price line for a package: "99,99 € / Jahr (8,33 € / Monat)". */
 export function priceLine(pkg) {
   if (!pkg?.priceString) return '';
   if (pkg.type === 'ANNUAL') {
