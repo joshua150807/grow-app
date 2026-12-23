@@ -28,6 +28,7 @@ import { useSocialAvailability } from '../../social/socialAvailability';
 import { useMonetization } from '../../monetization/monetizationState';
 import { isAdMobAvailable, showAdPrivacyOptions } from '../../feed/ads/admob';
 import { isAccountDeletionEnabled } from '../../account/services/accountDeletion';
+import { growTermsUrl } from '../../premium/premiumCopy';
 import {
   changeCurrentUserPassword,
   validatePasswordChange,
@@ -274,6 +275,16 @@ export default function ProfileSettingsScreen() {
           <SettingsRow icon="information-circle-outline" label="Impressum" onPress={() => router.push('/(tabs)/tools/imprint')} />
           <View style={styles.divider} />
           <SettingsRow icon="people-outline" label="Community-Regeln" onPress={() => router.push('/community-guidelines')} />
+          {growTermsUrl() ? (
+            <>
+              <View style={styles.divider} />
+              <SettingsRow
+                icon="document-text-outline"
+                label="Nutzungsbedingungen (AGB)"
+                onPress={() => Linking.openURL(growTermsUrl()).catch(() => {})}
+              />
+            </>
+          ) : null}
         </View>
 
         <Text style={styles.sectionTitle}>HILFE</Text>

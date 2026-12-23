@@ -6,7 +6,7 @@ Stand: 23.12.2026. Alle Texte sind Entwürfe und müssen vor dem Release rechtli
 |---|---|---|
 | Datenschutzerklärung (App) | `apps/mobile/features/legal/screens/PrivacyScreen.jsx` | ergänzt am 23.12.2026: 3c KI Mentor (Anthropic), Sentry, Konto löschen in der App, Mentor-Speicherdauer |
 | Datenschutzerklärung (Website) | Repo `Grow-website`, `datenschutz.html` | **muss die Änderungen der App übernehmen** (3b, 3c, Sentry, Konto löschen) |
-| AGB / Nutzungsbedingungen | `docs/legal/agb-entwurf.md` | Entwurf; danach als `joingrow.app/agb.html` veröffentlichen und in App (Einstellungen, Paywall) verlinken |
+| AGB / Nutzungsbedingungen | `docs/legal/agb-entwurf.md` | Entwurf; als `joingrow.app/agb.html` veröffentlichen, dann EAS-Env `EXPO_PUBLIC_TERMS_URL` setzen (zeigt den Link in Einstellungen und auf der Paywall) |
 | Seite „Konto löschen“ für Google Play | Website, z. B. `joingrow.app/konto-loeschen.html` | Text unten |
 | Impressum | `ImprintScreen.jsx` + Website | nach Gewerbeanmeldung/Rechtsform prüfen |
 

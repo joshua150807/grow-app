@@ -135,3 +135,12 @@ test('paywall copy: status line for active subscriptions', () => {
   assert.match(activeStatusLine({ active: true, willRenew: false, expiresAt: '2027-01-17T12:00:00Z' }, now), /gekündigt/);
   assert.match(activeStatusLine({ active: true, billingIssue: true, expiresAt: '2027-01-17T12:00:00Z' }, now), /Zahlung/);
 });
+
+test('own terms link only appears with a valid https URL', () => {
+  const { growTermsUrl } = loadCopy();
+  assert.equal(growTermsUrl(undefined), null);
+  assert.equal(growTermsUrl(''), null);
+  assert.equal(growTermsUrl('http://joingrow.app/agb.html'), null);
+  assert.equal(growTermsUrl('javascript:alert(1)'), null);
+  assert.equal(growTermsUrl(' https://joingrow.app/agb.html '), 'https://joingrow.app/agb.html');
+});

@@ -37,6 +37,7 @@ import {
   premiumBenefits,
   priceLine,
   renewalNote,
+  growTermsUrl,
   termsUrlFor,
   trialLabel,
 } from '../premiumCopy';
@@ -269,6 +270,12 @@ export default function PremiumScreen() {
 
         <View style={styles.legalLinks}>
           <Text style={styles.legalLink} onPress={() => Linking.openURL(termsUrlFor()).catch(() => {})}>Nutzungsbedingungen (EULA)</Text>
+          {growTermsUrl() ? (
+            <>
+              <Text style={styles.legalDot}>·</Text>
+              <Text style={styles.legalLink} onPress={() => Linking.openURL(growTermsUrl()).catch(() => {})}>AGB</Text>
+            </>
+          ) : null}
           <Text style={styles.legalDot}>·</Text>
           <Text style={styles.legalLink} onPress={() => router.push('/(tabs)/tools/privacy')}>Datenschutz</Text>
           <Text style={styles.legalDot}>·</Text>

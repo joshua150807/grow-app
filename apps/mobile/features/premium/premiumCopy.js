@@ -11,6 +11,12 @@ export const MENTOR_IN_PREMIUM = process.env.EXPO_PUBLIC_MENTOR_API_ENABLED === 
 export const APPLE_STANDARD_EULA_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 export const GOOGLE_PLAY_TERMS_URL = 'https://play.google.com/about/play-terms/';
 
+/** Grow's own terms (AGB), set once published (EXPO_PUBLIC_TERMS_URL). null hides the links. */
+export function growTermsUrl(rawValue = process.env.EXPO_PUBLIC_TERMS_URL) {
+  const value = typeof rawValue === 'string' ? rawValue.trim() : '';
+  return /^https:\/\/[^\s]+$/.test(value) ? value : null;
+}
+
 export function termsUrlFor(platform = Platform.OS) {
   return platform === 'ios' ? APPLE_STANDARD_EULA_URL : GOOGLE_PLAY_TERMS_URL;
 }
