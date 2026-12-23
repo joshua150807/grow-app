@@ -12,7 +12,7 @@ Installationen ohne Tracking, was die Vergütung pro Anzeige erhöht.
 
 ## app-ads.txt
 
-Muss unter `https://<Website aus dem Store-Eintrag>/app-ads.txt` liegen (Root der Domain, nicht in einem Unterordner).
+Muss unter `https://joingrow.app/app-ads.txt` liegen (bzw. der Website aus dem Store-Eintrag) (Root der Domain, nicht in einem Unterordner).
 Inhalt, nachdem das AdMob-Konto existiert (Publisher-ID steht in AdMob unter Einstellungen → Kontoinformationen):
 
 ```
