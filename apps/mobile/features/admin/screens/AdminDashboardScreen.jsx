@@ -17,6 +17,7 @@ import { loadAdminOverviewStats } from '../services/adminStats';
 import AdminLoadingState from '../components/AdminLoadingState';
 import AdminErrorState from '../components/AdminErrorState';
 import AdminStatCard from '../components/AdminStatCard';
+import { getCreatorApplications, getCreatorVideoQueue } from '../../creator/services/creatorApi';
 import AdminInfoRow from '../components/AdminInfoRow';
 import { loadAdminReports } from '../services/adminReports';
 import { loadSocialModerationQueue } from '../services/adminSocialModeration';
@@ -128,6 +129,34 @@ export default function AdminDashboardScreen() {
     }, [])
   );
 
+  // Creator-System: videos waiting for review plus open applications (hidden on older APIs).
+  const [creatorOpen, setCreatorOpen] = useState(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      Promise.all([
+        getCreatorVideoQueue({ status: 'open', limit: 1 }),
+        getCreatorApplications({ status: 'pending', limit: 100 }),
+      ])
+        .then(([queue, applications]) => {
+          if (active) {
+            setCreatorOpen({
+              videos: queue.counts.pending + queue.counts.needsReview,
+              applications: applications.applications.length + (applications.hasMore ? 1 : 0),
+            });
+          }
+        })
+        .catch((error) => {
+          logger.debug('Creator-Zahlen konnten nicht geladen werden:', error?.code ?? 'UNKNOWN');
+          if (active) setCreatorOpen(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
+
   // C4: Grow challenges that are planned or running (hidden count on older APIs).
   const [openChallenges, setOpenChallenges] = useState(null);
 
@@ -212,6 +241,16 @@ export default function AdminDashboardScreen() {
               value={openChallenges === null ? '–' : formatNumber(openChallenges)}
               subLabel="geplant · laufend"
               onPress={() => router.push('/admin-challenges')}
+            />
+          ) : null}
+
+          {creatorOpen !== null ? (
+            <AdminStatCard
+              icon="film-outline"
+              label="Creator"
+              value={formatNumber(creatorOpen.videos)}
+              subLabel={`Videos warten · ${creatorOpen.applications} Anträge`}
+              onPress={() => router.push('/admin-creators')}
             />
           ) : null}
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, View, Text, StyleSheet, TouchableOpacity, Image, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
@@ -7,6 +8,7 @@ import { s, sv, sf } from '../../../constants/layout';
 import TourTarget from '../../onboarding/components/TourTarget';
 import VideoRatingSlider from './VideoRatingSlider';
 import { GROW_POINTS_ICON } from '../../../constants/toolAssets';
+import UserAvatar from '../../community/components/UserAvatar';
 
 export default function VideoOverlay({
   saved = false,
@@ -24,8 +26,11 @@ export default function VideoOverlay({
   onShare = null,
   reposted = false,
   onToggleRepost = null,
+  creator = null,
+  onOpenCreator = null,
 }) {
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const pointFlyY = useRef(new Animated.Value(0)).current;
   const pointOpacity = useRef(new Animated.Value(0)).current;
   const pointScale = useRef(new Animated.Value(0.86)).current;
@@ -85,6 +90,21 @@ export default function VideoOverlay({
 
   return (
     <View style={styles.container} pointerEvents="box-none">
+      {creator ? (
+        // Creator-System: who made this video; a tap opens the profile.
+        <TouchableOpacity
+          style={[styles.creatorChip, { bottom: insets.bottom + sv(64) }]}
+          onPress={onOpenCreator ?? undefined}
+          disabled={!onOpenCreator}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={`Profil von ${creator.username} öffnen`}
+        >
+          <UserAvatar uri={creator.avatarUrl} username={creator.username} size={s(30)} />
+          <Text style={styles.creatorName} numberOfLines={1}>{creator.username}</Text>
+          <Ionicons name="checkmark-circle" size={s(14)} color={COLORS.gold} />
+        </TouchableOpacity>
+      ) : null}
       <View style={[styles.rightSide, { top: rightSideTop }]} pointerEvents="box-none">
         <TourTarget
           id={isActive ? 'feed-actions' : null}
@@ -195,6 +215,29 @@ export default function VideoOverlay({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+
+  creatorChip: {
+    position: 'absolute',
+    left: s(14),
+    maxWidth: '62%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: sv(4),
+    paddingLeft: s(4),
+    paddingRight: s(10),
+    borderRadius: s(20),
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+  },
+
+  creatorName: {
+    color: COLORS.white,
+    fontSize: sf(14),
+    fontWeight: '800',
+    marginHorizontal: s(6),
+    flexShrink: 1,
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowRadius: 3,
   },
 
   rightSide: {

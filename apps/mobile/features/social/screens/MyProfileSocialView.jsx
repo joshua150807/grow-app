@@ -17,6 +17,7 @@ import { useShowcase } from '../hooks/useShowcase';
 import { showAvatarPreview } from '../utils/avatarPreview';
 import { getFollowRequests, getSocialProfile, updateSocialSettings } from '../services/socialApi';
 import { isSocialUnavailableError, refreshSocialAvailability } from '../socialAvailability';
+import { useCreatorProfile } from '../../creator/hooks/useCreatorProfile';
 
 /**
  * Own profile (Profil-Redesign). ProfileScreen stays the host and keeps editing, avatar upload and
@@ -45,6 +46,7 @@ export default function MyProfileSocialView({
   const requestIdRef = useRef(0);
   const mountedRef = useRef(true);
   const { showcase } = useShowcase(userId);
+  const creator = useCreatorProfile(userId);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -97,9 +99,13 @@ export default function MyProfileSocialView({
     Alert.alert('Erstellen', undefined, [
       { text: 'Beitrag', onPress: () => router.push('/social/create-post') },
       { text: 'Story', onPress: () => router.push('/social/create-story') },
+      // Creator-System: creators upload here, everyone else can apply (the hub handles both).
+      ...(creator.available === true
+        ? [{ text: creator.isCreator ? 'Creator-Video' : 'Creator werden', onPress: () => router.push('/creator') }]
+        : []),
       { text: 'Abbrechen', style: 'cancel' },
     ]);
-  }, []);
+  }, [creator.available, creator.isCreator]);
 
   const togglePrivacy = useCallback(() => {
     if (!social || savingPrivacy) return;
@@ -176,6 +182,7 @@ export default function MyProfileSocialView({
           onPressFollowing={() => openFollows('following')}
           growPoints={growPoints}
           bio={profile.bio}
+          isCreator={creator.isCreator}
           avatar={(
             <HeroAvatar
               uri={profile.avatarUrl}
@@ -197,7 +204,7 @@ export default function MyProfileSocialView({
           <ProfileHighlights userId={userId} isSelf horizontalInset={s(16)} />
         </View>
 
-        <ProfilePostGrid profile={profile} horizontalInset={s(16)} onCreate={openCreate} />
+        <ProfilePostGrid profile={profile} horizontalInset={s(16)} onCreate={openCreate} isCreator={creator.isCreator} />
       </ScrollView>
 
       <ProfileActionBar bottom={barBottom}>

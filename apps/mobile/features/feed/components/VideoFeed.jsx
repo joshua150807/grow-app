@@ -28,6 +28,7 @@ import {
   repostVideo,
   unrepostVideo,
 } from "../../social/services/profileExtrasApi";
+import { useFeedCreators } from "../../creator/hooks/useFeedCreators";
 
 const GROW_LOGO_HEADER = require("../../../assets/images/grow_banner_lossless.webp");
 const { height } = Dimensions.get("window");
@@ -79,6 +80,8 @@ export default function VideoFeed({
   const [repostedIds, setRepostedIds] = useState(() => new Set());
   const repostCheckedRef = useRef(new Set());
   const repostRequestRef = useRef(new Set());
+  // Creator-System: name and avatar of the creator on creator videos.
+  const feedCreators = useFeedCreators(feedData);
 
   const clearVideoReadyFallbackTimer = useCallback(() => {
     if (videoReadyFallbackTimerRef.current) {
@@ -532,6 +535,8 @@ export default function VideoFeed({
         onShare={COMMUNITY_SHARE_ENABLED ? () => handleShare(item) : undefined}
         reposted={repostedIds.has(item.id)}
         onToggleRepost={repostEnabled ? () => handleToggleRepost(item.id) : undefined}
+        creator={feedCreators[item.id] ?? null}
+        onOpenCreator={feedCreators[item.id] ? () => router.push(`/user/${feedCreators[item.id].id}`) : undefined}
         onScrubStart={disableFeedScroll}
         onScrubEnd={enableFeedScroll}
         onRatingDragStart={disableFeedScroll}
@@ -557,6 +562,7 @@ export default function VideoFeed({
       isMuted,
       repostEnabled,
       repostedIds,
+      feedCreators,
       userId,
     ],
   );

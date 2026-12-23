@@ -22,13 +22,21 @@ export function createNativeFileUploader() {
         const info = await legacy.getInfoAsync(uri);
         return info?.exists ? Number(info.size) : NaN;
       },
-      async put(url, uri, headers) {
-        const result = await legacy.uploadAsync(url, uri, {
+      /** onProgress(fraction 0..1) is optional (creator videos show a progress bar). */
+      async put(url, uri, headers, onProgress) {
+        const options = {
           httpMethod: 'PUT',
           headers: headers ?? {},
           uploadType: legacy.FileSystemUploadType?.BINARY_CONTENT ?? 0,
           sessionType: legacy.FileSystemSessionType?.FOREGROUND ?? 1,
-        });
+        };
+        const result = typeof onProgress === 'function' && typeof legacy.createUploadTask === 'function'
+          ? await legacy.createUploadTask(url, uri, options, (event) => {
+            const total = Number(event?.totalBytesExpectedToSend);
+            const sent = Number(event?.totalBytesSent);
+            if (total > 0 && Number.isFinite(sent)) onProgress(Math.min(1, Math.max(0, sent / total)));
+          }).uploadAsync()
+          : await legacy.uploadAsync(url, uri, options);
         const status = Number(result?.status);
         return { ok: status >= 200 && status < 300, status };
       },

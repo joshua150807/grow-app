@@ -8,9 +8,9 @@ import { createNativeFileUploader } from './nativeFileUpload';
 export { createNativeFileUploader };
 import { completeMediaUpload, createMediaUpload } from './postApi';
 
-/** Same limits as the API (S11): posts 100 MB / 60 s, stories 50 MB / 30 s. */
-export const MAX_VIDEO_BYTES = { post: 100 * 1024 * 1024, story: 50 * 1024 * 1024 };
-export const MAX_VIDEO_SECONDS = { post: 60, story: 30 };
+/** Same limits as the API (S11): posts 100 MB / 60 s, stories 50 MB / 30 s; creator videos 150 MB / 90 s. */
+export const MAX_VIDEO_BYTES = { post: 100 * 1024 * 1024, story: 50 * 1024 * 1024, creator: 150 * 1024 * 1024 };
+export const MAX_VIDEO_SECONDS = { post: 60, story: 30, creator: 90 };
 const POSTER_MAX_EDGE = 1080;
 
 export function inferVideoType(asset) {
@@ -93,6 +93,7 @@ export async function uploadVideo(asset, {
   uploadPoster = (prepared) => uploadImage({ uri: 'poster' }, { purpose, prepare: async () => prepared }),
   api = { createMediaUpload, completeMediaUpload },
   onStep = () => undefined,
+  onProgress,
   fileUploader = createNativeFileUploader(),
 } = {}) {
   if (!asset?.uri) throw new MediaUploadError('MEDIA_INVALID', 'Video fehlt.');
@@ -130,7 +131,7 @@ export async function uploadVideo(asset, {
   let response;
   try {
     response = fileUploader
-      ? await fileUploader.put(grant.uploadUrl, asset.uri, grant.uploadHeaders)
+      ? await fileUploader.put(grant.uploadUrl, asset.uri, grant.uploadHeaders, onProgress)
       : await fetchImpl(grant.uploadUrl, { method: 'PUT', headers: grant.uploadHeaders, body });
   } catch {
     throw new MediaUploadError('MEDIA_UPLOAD_FAILED', 'Das Video konnte nicht hochgeladen werden. Bitte prüfe deine Verbindung.');

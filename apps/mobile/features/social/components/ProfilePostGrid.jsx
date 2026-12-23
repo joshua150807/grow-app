@@ -9,6 +9,7 @@ import { s, sf, sv } from '../../../constants/layout';
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import { getProfilePosts, getSavedPosts, getTaggedPosts } from '../services/postApi';
 import { getProfileReposts } from '../services/profileExtrasApi';
+import { getCreatorVideos } from '../../creator/services/creatorApi';
 import ProfileContentPlaceholder from './ProfileContentPlaceholder';
 import { PROFILE_ASSETS, SEEDS_TAB_RATIO } from './profile/profileAssets';
 import { GOLD_STOPS, PROFILE_THEME } from './profile/profileTheme';
@@ -24,12 +25,21 @@ const TABS = [
   { key: 'seeds', icon: 'seeds', label: 'Seeds' },
   { key: 'tagged', icon: 'tagged', label: 'Markiert' },
 ];
+// Creator-System: approved creator videos, only on creator profiles.
+const VIDEOS_TAB = { key: 'videos', icon: 'film-outline', activeIcon: 'film', label: 'Videos' };
 // B10: only on your own profile, only you see it.
 const SAVED_TAB = { key: 'saved', icon: 'bookmark-outline', activeIcon: 'bookmark', label: 'Gespeichert' };
 
 async function fetchTab(tab, userId, cursor) {
   if (tab === 'saved') return getSavedPosts(cursor);
   if (tab === 'tagged') return getTaggedPosts(userId, cursor);
+  if (tab === 'videos') {
+    const result = await getCreatorVideos(userId);
+    return {
+      posts: result.videos.map((video) => ({ id: video.id, thumbUrl: video.thumbnail, kind: 'creator', status: 'published', mediaCount: 1 })),
+      nextCursor: null,
+    };
+  }
   if (tab === 'seeds') {
     const page = await getProfileReposts(userId, cursor);
     return {
@@ -95,7 +105,7 @@ const tabStyles = StyleSheet.create({
  * own posts under review carry a clock badge. Reloads on focus so new posts appear at once.
  * `horizontalInset` is the parent's horizontal padding; the grid bleeds to the screen edges.
  */
-export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate }) {
+export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate, isCreator = false }) {
   const { width } = useWindowDimensions();
   const tile = Math.floor((width - GAP * (COLUMNS - 1)) / COLUMNS);
   const tileHeight = Math.round(tile * TILE_RATIO);
@@ -146,11 +156,14 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
     setError(null);
   }, [tab]);
 
+  useEffect(() => { if (!isCreator && tab === 'videos') switchTab('posts'); }, [isCreator, switchTab, tab]);
+
   if (!canView) return <ProfileContentPlaceholder profile={profile} />;
 
   const empty = loaded && posts.length === 0 && !error;
   const emptyTagged = tab === 'tagged';
-  const tabs = profile.isSelf ? [...TABS, SAVED_TAB] : TABS;
+  const baseTabs = isCreator ? [TABS[0], TABS[1], VIDEOS_TAB, TABS[2]] : TABS;
+  const tabs = profile.isSelf ? [...baseTabs, SAVED_TAB] : baseTabs;
 
   return (
     <View style={[styles.wrap, { marginHorizontal: -horizontalInset }]}>
@@ -191,7 +204,18 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
           ) : null}
         </View>
       ) : null}
-      {empty && tab !== 'saved' && tab !== 'seeds' ? (
+      {empty && tab === 'videos' ? (
+        <View style={styles.empty}>
+          <View style={styles.iconRing}>
+            <Ionicons name="film-outline" size={s(26)} color={COLORS.softGold} />
+          </View>
+          <Text style={styles.emptyTitle}>Noch keine Videos</Text>
+          {profile.isSelf ? (
+            <Text style={styles.emptyHint}>Freigegebene Creator-Videos erscheinen hier und im Feed.</Text>
+          ) : null}
+        </View>
+      ) : null}
+      {empty && tab !== 'saved' && tab !== 'seeds' && tab !== 'videos' ? (
         <View style={styles.empty}>
           <View style={styles.iconRing}>
             <Ionicons name={emptyTagged ? 'person-circle-outline' : 'camera-outline'} size={s(26)} color={COLORS.softGold} />
@@ -218,16 +242,18 @@ export default function ProfilePostGrid({ profile, horizontalInset = 0, onCreate
         {posts.map((post, index) => (
           <Pressable
             key={post.id}
-            onPress={() => (post.kind === 'seed'
-              ? router.push({ pathname: '/social/reposts/[userId]', params: { userId, initialIndex: String(index) } })
-              : router.push({ pathname: '/social/post/[postId]', params: { postId: post.id } }))}
+            onPress={() => {
+              if (post.kind === 'seed') router.push({ pathname: '/social/reposts/[userId]', params: { userId, initialIndex: String(index) } });
+              else if (post.kind === 'creator') router.push({ pathname: '/creator/videos/[userId]', params: { userId, initialIndex: String(index) } });
+              else router.push({ pathname: '/social/post/[postId]', params: { postId: post.id } });
+            }}
             style={[styles.tile, { width: tile, height: tileHeight, marginRight: index % COLUMNS === COLUMNS - 1 ? 0 : GAP }]}
             accessibilityRole="button"
-            accessibilityLabel={post.kind === 'seed' ? 'Seed abspielen' : 'Beitrag öffnen'}
+            accessibilityLabel={post.kind === 'seed' ? 'Seed abspielen' : post.kind === 'creator' ? 'Video abspielen' : 'Beitrag öffnen'}
           >
             {post.thumbUrl ? <Image source={{ uri: post.thumbUrl }} style={styles.image} /> : <View style={styles.image} />}
-            {post.kind === 'video' || post.kind === 'seed' ? <Ionicons name="play" size={s(16)} color={COLORS.white} style={styles.badge} /> : null}
-            {post.kind !== 'video' && post.mediaCount > 1 ? <Ionicons name="copy" size={s(15)} color={COLORS.white} style={styles.badge} /> : null}
+            {post.kind === 'video' || post.kind === 'seed' || post.kind === 'creator' ? <Ionicons name="play" size={s(16)} color={COLORS.white} style={styles.badge} /> : null}
+            {post.kind !== 'video' && post.kind !== 'creator' && post.mediaCount > 1 ? <Ionicons name="copy" size={s(15)} color={COLORS.white} style={styles.badge} /> : null}
             {post.status === 'pending_review' ? (
               <View style={styles.pending}>
                 <Ionicons name="time-outline" size={s(18)} color={COLORS.gold} />

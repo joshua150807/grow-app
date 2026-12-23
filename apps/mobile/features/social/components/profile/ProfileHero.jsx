@@ -31,7 +31,7 @@ function Stat({ value, label, onPress, align }) {
  * Name, Follower · avatar · Gefolgt, GROW Points and the bio as a quote. `avatar` is the ringed
  * avatar node (own profile: with the story "+" badge).
  */
-export default function ProfileHero({ username, followers, following, onPressFollowers, onPressFollowing, avatar, growPoints, bio }) {
+export default function ProfileHero({ username, followers, following, onPressFollowers, onPressFollowing, avatar, growPoints, bio, isCreator = false }) {
   const [rowWidth, setRowWidth] = useState(0);
   const quote = formatQuote(bio);
   return (
@@ -39,6 +39,12 @@ export default function ProfileHero({ username, followers, following, onPressFol
       <Text style={styles.name} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
         {formatHeroName(username) || ' '}
       </Text>
+      {isCreator ? (
+        <View style={styles.creatorBadge} accessibilityRole="text" accessibilityLabel="Grow Creator">
+          <Ionicons name="checkmark-circle" size={s(14)} color={PROFILE_THEME.goldBright} />
+          <Text style={styles.creatorBadgeText}>Creator</Text>
+        </View>
+      ) : null}
 
       <View style={styles.row} onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
         <EnergyGlow width={rowWidth} height={HERO_AVATAR_SIZE + sv(20)} />
@@ -112,6 +118,18 @@ export function AvatarPlusBadge({ onPress }) {
 
 const styles = StyleSheet.create({
   root: { alignItems: 'center', paddingTop: sv(4) },
+  creatorBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    marginTop: sv(2),
+    paddingHorizontal: s(8),
+    paddingVertical: sv(2),
+    borderRadius: s(10),
+    borderWidth: 1,
+    borderColor: PROFILE_THEME.goldMid,
+  },
+  creatorBadgeText: { color: PROFILE_THEME.goldBright, fontSize: sf(11), fontWeight: '800', marginLeft: s(4), letterSpacing: 0.4 },
   name: {
     color: PROFILE_THEME.name,
     fontSize: sf(30),

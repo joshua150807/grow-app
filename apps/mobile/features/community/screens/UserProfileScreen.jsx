@@ -21,6 +21,7 @@ import { applyRelationshipResult, getRelationshipAction } from '../utils/relatio
 import { communityStyles } from '../styles/communityStyles';
 import ProfileHighlights from '../../social/components/ProfileHighlights';
 import ProfilePostGrid from '../../social/components/ProfilePostGrid';
+import { useCreatorProfile } from '../../creator/hooks/useCreatorProfile';
 import ProfileActionBar, { ACTION_BAR_HEIGHT, ProfileActionButton } from '../../social/components/profile/ProfileActionBar';
 import ProfileHero, { HeroAvatar } from '../../social/components/profile/ProfileHero';
 import ProfileTopBar, { TopIcon } from '../../social/components/profile/ProfileTopBar';
@@ -90,6 +91,8 @@ export default function UserProfileScreen() {
   const [respondingRequest, setRespondingRequest] = useState(false);
   const storyRing = useProfileStories(targetId, socialAvailable && Boolean(social?.canViewContent));
   const { showcase } = useShowcase(targetId, socialAvailable);
+  // Creator-System: badge on the name and the "Videos" tab.
+  const creator = useCreatorProfile(socialAvailable ? targetId : null);
   const [openCard, setOpenCard] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const insets = useSafeAreaInsets();
@@ -295,6 +298,7 @@ export default function UserProfileScreen() {
               onPressFollowing={social?.canViewContent ? () => openFollows('following') : undefined}
               growPoints={null}
               bio={user.bio || social?.bio || ''}
+              isCreator={creator.isCreator}
               avatar={(
                 <HeroAvatar
                   uri={avatarUri}
@@ -358,6 +362,7 @@ export default function UserProfileScreen() {
               <ProfilePostGrid
                 profile={{ ...social, blockedByMe: user.blockedByMe, canViewContent: canSeeContent }}
                 horizontalInset={s(16)}
+                isCreator={creator.isCreator}
               />
             ) : null}
           </View>

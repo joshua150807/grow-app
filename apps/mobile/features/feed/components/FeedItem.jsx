@@ -90,6 +90,8 @@ export default function FeedItem({
   onShare,
   reposted = false,
   onToggleRepost,
+  creator = null,
+  onOpenCreator = null,
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -377,6 +379,8 @@ export default function FeedItem({
           onShare={onShare}
           reposted={reposted}
           onToggleRepost={onToggleRepost}
+          creator={creator}
+          onOpenCreator={onOpenCreator}
         />
       </View>
 
