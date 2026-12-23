@@ -79,3 +79,17 @@ export function logoutCurrentUser({ beforeSignOut, taskTimeoutMs = BEFORE_SIGN_O
 
   return operation;
 }
+
+/**
+ * After the account was deleted on the server the session cannot be revoked there any more:
+ * only remove it locally and go to the login screen.
+ */
+export async function endSessionAfterAccountDeletion() {
+  const error = await removeLocalSession();
+  if (error) {
+    // Fallback: signOut still clears the local session even when the server rejects the call.
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+  }
+  router.replace('/login');
+}
+

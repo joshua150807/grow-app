@@ -27,6 +27,7 @@ import PrivacySettingsCard from '../../social/components/PrivacySettingsCard';
 import { useSocialAvailability } from '../../social/socialAvailability';
 import { useMonetization } from '../../monetization/monetizationState';
 import { isAdMobAvailable, showAdPrivacyOptions } from '../../feed/ads/admob';
+import { isAccountDeletionEnabled } from '../../account/services/accountDeletion';
 import {
   changeCurrentUserPassword,
   validatePasswordChange,
@@ -283,6 +284,18 @@ export default function ProfileSettingsScreen() {
         <Text style={styles.sectionTitle}>SITZUNG</Text>
         <View style={[styles.card, styles.logoutCard]}>
           <SettingsRow icon="log-out-outline" label="Logout" onPress={confirmLogout} destructive loading={isLoggingOut} />
+          {isAccountDeletionEnabled() ? (
+            <>
+              <View style={styles.divider} />
+              <SettingsRow
+                icon="trash-outline"
+                label="Konto löschen"
+                onPress={() => router.push('/delete-account')}
+                disabled={isLoggingOut}
+                destructive
+              />
+            </>
+          ) : null}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

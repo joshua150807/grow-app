@@ -67,6 +67,8 @@ const envSchema = z.object({
   REVENUECAT_WEBHOOK_SECRET: z.string().trim().min(16).optional().or(z.literal('')),
   REVENUECAT_SECRET_API_KEY: z.string().trim().min(1).optional().or(z.literal('')),
   REVENUECAT_ENTITLEMENT_ID: z.string().trim().regex(/^[A-Za-z0-9_.-]{1,64}$/).default('premium'),
+  // In-app account deletion (DELETE /v1/account). Needs SUPABASE_SERVICE_ROLE_KEY.
+  ACCOUNT_DELETION_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   MENTOR_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   MENTOR_PROVIDER: z.enum(['mock', 'anthropic']).default('mock'),
   MENTOR_ANTHROPIC_MODEL: z.string().min(1).default('claude-sonnet-5-5'),

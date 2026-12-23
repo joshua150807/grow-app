@@ -25,6 +25,8 @@ import { authRoutes } from './auth.js';
 import { creatorRoutes } from './creator.js';
 import { healthRoutes } from './health.js';
 import { meRoutes } from './me.js';
+import { accountRoutes } from './account.js';
+import type { AccountDeletionService } from '../../modules/account/accountDeletionService.js';
 import { profileRoutes } from './profile.js';
 import { habitCollectionRoutes } from './habitCollections.js';
 import { toolOrderRoutes } from './toolOrder.js';
@@ -126,6 +128,8 @@ export type V1RoutesOptions = {
   monetizationService?: MonetizationService;
   affiliateService?: AffiliateService;
   sponsorAdService?: SponsorAdService;
+  accountDeletionEnabled?: boolean;
+  accountDeletionService?: AccountDeletionService;
   mentorEnabled?: boolean;
   mentorService?: MentorService;
   mentorAdminService?: MentorAdminService;
@@ -250,6 +254,10 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     affiliateService: options.affiliateService,
     sponsorAdService: options.sponsorAdService,
   });
+  // Feature flag: account deletion only exists when switched on (needs the service role key).
+  if (options.accountDeletionEnabled) {
+    await app.register(accountRoutes, { accountDeletionService: options.accountDeletionService });
+  }
   // Feature flag: mentor routes do not exist unless explicitly enabled.
   if (options.mentorEnabled) {
     await app.register(mentorRoutes, {

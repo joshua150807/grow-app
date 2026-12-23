@@ -64,6 +64,7 @@ import type { AffiliateService } from './modules/affiliate/affiliateService.js';
 import type { SponsorAdService } from './modules/sponsorAds/sponsorAdService.js';
 import type { MentorService } from './modules/mentor/mentorService.js';
 import type { MentorAdminService } from './modules/mentor/admin/mentorAdminService.js';
+import type { AccountDeletionService } from './modules/account/accountDeletionService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -123,6 +124,8 @@ export type BuildAppOptions = {
   monetizationService?: MonetizationService;
   affiliateService?: AffiliateService;
   sponsorAdService?: SponsorAdService;
+  accountDeletionEnabled?: boolean;
+  accountDeletionService?: AccountDeletionService;
   mentorEnabled?: boolean;
   mentorService?: MentorService;
   mentorAdminService?: MentorAdminService;
@@ -203,6 +206,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     monetizationService: options.monetizationService,
     affiliateService: options.affiliateService,
     sponsorAdService: options.sponsorAdService,
+    accountDeletionEnabled: options.accountDeletionEnabled ?? config.ACCOUNT_DELETION_ENABLED,
+    accountDeletionService: options.accountDeletionService,
     mentorEnabled: options.mentorEnabled ?? config.MENTOR_ENABLED,
     mentorService: options.mentorService,
     mentorAdminService: options.mentorAdminService,
