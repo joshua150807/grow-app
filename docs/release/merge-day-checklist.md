@@ -28,6 +28,8 @@ Ziel: Nach dem Merge läuft alles, Schalter werden einzeln eingeschaltet.
 1. [ ] **Backup + Migrationen:** `scripts/release/repair-migration-journal.ps1` ohne Schalter (Backup, Journal
        reparieren, Probelauf zeigt nur die 9 neuen Migrationen), danach mit `-ApplyNew`.
        Prüfen: `supabase migration list --linked` ohne Abweichungen.
+       Achtung: Hat der Ziel-Branch inzwischen neue Migrationen, die schon an der CLI vorbei in Production
+       eingespielt wurden, vorher die Prüfung vom 23.12. wiederholen und das Skript um diese Versionen ergänzen.
 2. [ ] **Merge** in den Ziel-Branch (`main`), App-Version vorher auf `1.1.0` setzen
        (`apps/mobile/app.json`, `runtimeVersion.policy = appVersion` trennt die Updates sauber).
 3. [ ] **Backend deployen** (Railway `grow-api`, Quelle `main`). Neue Variablen gesetzt lassen, alle neuen Schalter
