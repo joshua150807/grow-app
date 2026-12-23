@@ -35,6 +35,14 @@ const envSchema = z.object({
   R2_SOCIAL_BUCKET: z.string().trim().optional(),
   // "eu" for EU buckets (endpoint <account>.eu.r2.cloudflarestorage.com).
   R2_JURISDICTION: z.string().trim().toLowerCase().optional(),
+  // Creator-System V1: kill switch for every creator route (off → 404, the app hides it).
+  CREATOR_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  // Public R2 bucket of the video feed (public.videos.video_url). Approved creator videos are
+  // copied there. Same account and keys as above; without these, approving answers 503.
+  R2_FEED_BUCKET: z.string().trim().optional(),
+  R2_FEED_JURISDICTION: z.string().trim().toLowerCase().optional(),
+  // Public base URL of that bucket, e.g. https://pub-<id>.r2.dev (no trailing slash needed).
+  R2_FEED_PUBLIC_URL: z.string().trim().optional(),
   // B6: GIFs and stickers in chats (GIPHY). Without a key the app hides GIFs. The content rating
   // is fixed here; the app cannot change it.
   GIPHY_API_KEY: z.string().trim().optional(),

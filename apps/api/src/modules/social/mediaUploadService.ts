@@ -61,6 +61,11 @@ export type MediaUploadServiceDeps = {
   now?: () => Date;
   /** SOCIAL_VIDEO_ENABLED; read on every request. */
   videoEnabled?: () => boolean;
+  /**
+   * Creator-System: uploads with purpose 'creator' are only for approved creators (and only while
+   * CREATOR_ENABLED is on). Throws an AppError otherwise. Without it, creator uploads are refused.
+   */
+  assertCreatorUpload?: (userId: string, kind: 'image' | 'video') => Promise<void>;
   warn?: (context: Record<string, unknown>, message: string) => void;
 };
 
@@ -84,7 +89,8 @@ export function objectKeyFor(ownerId: string, uploadId: string, contentType: Med
 }
 
 /** Chat uploads are photos only (the schema refuses chat videos); the story limits are the strictest. */
-const videoPurpose = (purpose: MediaUploadRow['purpose']): 'post' | 'story' => (purpose === 'post' ? 'post' : 'story');
+const videoPurpose = (purpose: MediaUploadRow['purpose']): 'post' | 'story' | 'creator' =>
+  (purpose === 'post' || purpose === 'creator' ? purpose : 'story');
 
 const MANUAL_VIDEO_REVIEW: ModerationOutcome = {
   decision: 'pending_review', provider: 'manual', flagged: false, categories: [], scores: null, error: null, attempts: 0,
@@ -97,6 +103,9 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
   const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
   const now = deps.now ?? (() => new Date());
   const videoEnabled = deps.videoEnabled ?? (() => config.SOCIAL_VIDEO_ENABLED);
+  const assertCreatorUpload = deps.assertCreatorUpload ?? (async () => {
+    throw new AppError(403, 'CREATOR_REQUIRED', 'Only approved creators can upload creator videos.');
+  });
   const process = deps.processImage ?? processImage;
   const warn = deps.warn ?? (() => undefined);
 
@@ -272,7 +281,10 @@ export function createMediaUploadService(deps: MediaUploadServiceDeps = {}): Med
     async createUpload(user, body) {
       const input = createUploadSchema.parse(body);
       const isVideo = isVideoType(input.content_type);
-      if (isVideo && !videoEnabled()) {
+      if (input.purpose === 'creator') {
+        // Creator videos have their own switch (CREATOR_ENABLED) and are always reviewed by a person.
+        await assertCreatorUpload(user.id, isVideo ? 'video' : 'image');
+      } else if (isVideo && !videoEnabled()) {
         throw new AppError(403, 'FORBIDDEN', 'Video uploads are switched off right now.');
       }
       const store = storage();

@@ -10,6 +10,7 @@ import { createLoggerOptions } from './logger/logger.js';
 import { authPlugin } from './middleware/auth.js';
 import { rateLimitPlugin, type RateLimitPluginOptions } from './middleware/rateLimit.js';
 import { createCommunityGate } from './modules/community/communityGate.js';
+import type { CreatorVideoService } from './modules/creator/creatorVideoService.js';
 import { v1Routes } from './routes/v1/index.js';
 import type { AuthTokenVerifier } from './auth/types.js';
 import type {
@@ -103,6 +104,9 @@ export type BuildAppOptions = {
   communityEnabled?: boolean;
   /** Overrides SOCIAL_ENABLED (server-side kill switch for Social-Profil routes). */
   socialEnabled?: boolean;
+  /** Overrides CREATOR_ENABLED (server-side kill switch for the creator routes). */
+  creatorEnabled?: boolean;
+  creatorVideoService?: CreatorVideoService;
   trainingPlanService?: TrainingPlanService;
   trainingExerciseService?: TrainingExerciseService;
   trainingTemplateService?: TrainingTemplateService;
@@ -138,6 +142,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate('requireCommunity', createCommunityGate(() => options.communityEnabled ?? config.COMMUNITY_ENABLED));
   app.decorate('requireSocial', createCommunityGate(() => options.socialEnabled ?? config.SOCIAL_ENABLED));
   app.decorate('isSocialEnabled', () => options.socialEnabled ?? config.SOCIAL_ENABLED);
+  app.decorate('requireCreator', createCommunityGate(() => options.creatorEnabled ?? config.CREATOR_ENABLED));
   app.decorate('isStoriesEnabled', () => options.storiesEnabled ?? config.STORIES_ENABLED);
   app.decorate('requireStories', createCommunityGate(() => options.storiesEnabled ?? config.STORIES_ENABLED));
   app.register(usernameLoginRoutes, {
@@ -150,6 +155,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     prefix: '/v1',
     betaRegistrationCompletionService: options.betaRegistrationCompletionService,
     creatorService: options.creatorService,
+    creatorVideoService: options.creatorVideoService,
     profileService: options.profileService,
     profileStatsService: options.profileStatsService,
     deepWorkSessionService: options.deepWorkSessionService,
@@ -197,5 +203,6 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 declare module 'fastify' {
   interface FastifyInstance {
     communityNotifier: CommunityNotifier;
+    requireCreator: (request: import('fastify').FastifyRequest, reply: import('fastify').FastifyReply) => Promise<void>;
   }
 }

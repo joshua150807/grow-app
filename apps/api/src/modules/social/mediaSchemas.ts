@@ -16,9 +16,13 @@ export const MODERATION_URL_TTL_SECONDS = 5 * 60;
 export const MAX_OPEN_UPLOADS = 20;
 export const MAX_UPLOADS_PER_DAY = 150;
 
-/** Videos (S11): MP4/MOV, posts up to 100 MB and 60 s, stories up to 50 MB and 30 s. */
-export const MAX_VIDEO_BYTES = { post: 100 * 1024 * 1024, story: 50 * 1024 * 1024 } as const;
-export const MAX_VIDEO_SECONDS = { post: 60, story: 30 } as const;
+/**
+ * Videos (S11): MP4/MOV, posts up to 100 MB and 60 s, stories up to 50 MB and 30 s.
+ * Creator-System: creator videos for the feed up to 150 MB and 90 s (decided 23.12.2026).
+ */
+export const MAX_VIDEO_BYTES = { post: 100 * 1024 * 1024, story: 50 * 1024 * 1024, creator: 150 * 1024 * 1024 } as const;
+export const MAX_VIDEO_SECONDS = { post: 60, story: 30, creator: 90 } as const;
+export type UploadPurpose = 'post' | 'story' | 'chat' | 'creator';
 
 /** B5: chat voice messages, M4A up to 10 MB and 10 minutes (about 48 kbit/s from the app). */
 export const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
@@ -30,9 +34,9 @@ export const isVideoType = (type: string): type is VideoContentType => (VIDEO_CO
 export const isAudioType = (type: string): type is AudioContentType => (AUDIO_CONTENT_TYPES as readonly string[]).includes(type);
 
 export const createUploadSchema = z.object({
-  purpose: z.enum(['post', 'story', 'chat']),
+  purpose: z.enum(['post', 'story', 'chat', 'creator']),
   content_type: z.enum([...IMAGE_CONTENT_TYPES, ...VIDEO_CONTENT_TYPES, ...AUDIO_CONTENT_TYPES]),
-  byte_size: z.number().int().min(1).max(MAX_VIDEO_BYTES.post),
+  byte_size: z.number().int().min(1).max(MAX_VIDEO_BYTES.creator),
 }).strict().superRefine((value, context) => {
   // B4: chat uploads are photos (and B5 voice recordings); recordings only for chats.
   if (value.purpose === 'chat' && isVideoType(value.content_type)) {
@@ -77,7 +81,7 @@ export type ModerationStatus = 'unchecked' | 'approved' | 'pending_review' | 'bl
 
 export type MediaUpload = {
   id: string;
-  purpose: 'post' | 'story' | 'chat';
+  purpose: UploadPurpose;
   kind: 'image' | 'video' | 'audio';
   content_type: MediaContentType;
   status: UploadStatus;
@@ -103,7 +107,7 @@ export type UploadGrant = {
 export type ModerationQueueItem = {
   id: string;
   target_type: 'media_upload';
-  purpose: 'post' | 'story' | 'chat';
+  purpose: UploadPurpose;
   /** Voice recordings are never queued (no automatic check); the type follows the upload row. */
   kind: 'image' | 'video' | 'audio';
   moderation_status: 'pending_review' | 'blocked';

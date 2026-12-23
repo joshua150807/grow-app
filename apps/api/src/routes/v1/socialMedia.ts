@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { createMediaUploadService, type MediaUploadService } from '../../modules/social/mediaUploadService.js';
+import { createCreatorUploadGuard } from '../../modules/creator/creatorVideoService.js';
 
 export type SocialMediaRoutesOptions = {
   mediaUploadService?: MediaUploadService;
@@ -17,6 +18,7 @@ export const socialMediaRoutes: FastifyPluginAsync<SocialMediaRoutesOptions> = a
   let runtimeService: MediaUploadService | null = null;
   const getService = () => options.mediaUploadService ?? (runtimeService ??= createMediaUploadService({
     warn: (context, message) => app.log.warn(context, message),
+    assertCreatorUpload: createCreatorUploadGuard(),
   }));
 
   const base = [app.requireSocial, app.requireAuth];
@@ -29,7 +31,8 @@ export const socialMediaRoutes: FastifyPluginAsync<SocialMediaRoutesOptions> = a
     preHandler: [...base, app.rateLimit({ name: 'social.media.complete', max: 120, windowMs: HOUR })],
   }, async (request) => {
     const upload = await getService().completeUpload(request.auth.user!, request.params, request.body);
-    if (upload.moderation_status === 'pending_review' || upload.moderation_status === 'blocked') {
+    // Creator videos notify the admins once the creator submits them (POST /creator/videos).
+    if (upload.purpose !== 'creator' && (upload.moderation_status === 'pending_review' || upload.moderation_status === 'blocked')) {
       void app.communityNotifier.notifyModerationQueued(upload.moderation_status);
     }
     return { upload };

@@ -4,6 +4,7 @@ import type {
   BetaRegistrationCompletionService,
 } from '../../modules/betaRegistration/betaRegistrationService.js';
 import type { CreatorService } from '../../modules/creator/creatorService.js';
+import type { CreatorVideoService } from '../../modules/creator/creatorVideoService.js';
 import type { ProfileService } from '../../modules/profiles/profileService.js';
 import type { ProfileStatsService } from '../../modules/profileStats/profileStatsService.js';
 import type { DeepWorkSessionService } from '../../modules/profileStats/deepWorkSessionService.js';
@@ -77,6 +78,7 @@ import { runRoutes } from './runs.js';
 export type V1RoutesOptions = {
   betaRegistrationCompletionService?: BetaRegistrationCompletionService;
   creatorService?: CreatorService;
+  creatorVideoService?: CreatorVideoService;
   profileService?: ProfileService;
   profileStatsService?: ProfileStatsService;
   deepWorkSessionService?: DeepWorkSessionService;
@@ -126,6 +128,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   });
   await app.register(creatorRoutes, {
     creatorService: options.creatorService,
+    creatorVideoService: options.creatorVideoService,
   });
   await app.register(profileRoutes, {
     profileService: options.profileService,

@@ -1,12 +1,12 @@
 import type pg from 'pg';
 import { getPgPool } from '../../db/client.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
-import type { MediaContentType, ModerationStatus, UploadStatus } from './mediaSchemas.js';
+import type { MediaContentType, ModerationStatus, UploadPurpose, UploadStatus } from './mediaSchemas.js';
 
 export type MediaUploadRow = {
   id: string;
   owner_id: string;
-  purpose: 'post' | 'story' | 'chat';
+  purpose: UploadPurpose;
   kind: 'image' | 'video' | 'audio';
   object_key: string;
   content_type: MediaContentType;
@@ -47,7 +47,7 @@ export type ReviewQueueRow = MediaUploadRow & {
 export type NewUpload = {
   id: string;
   ownerId: string;
-  purpose: 'post' | 'story' | 'chat';
+  purpose: UploadPurpose;
   kind: 'image' | 'video' | 'audio';
   objectKey: string;
   contentType: MediaContentType;
@@ -253,7 +253,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
            order by check_row.created_at desc
            limit 1
          ) as latest on true
-         where upload.status = 'ready' and upload.moderation_status = any($1::text[]) and (upload.attached_at is null or upload.purpose = 'chat')
+         where upload.status = 'ready' and upload.moderation_status = any($1::text[]) and (upload.attached_at is null or upload.purpose = 'chat') and upload.purpose <> 'creator'
          order by (upload.moderation_status = 'blocked') desc, upload.ready_at asc, upload.id
          limit $2 offset $3`,
         [statuses, limit, offset],
@@ -264,7 +264,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
     async countReviewQueue() {
       const result = await pool().query<{ count: string }>(
         `select count(*) as count from public.social_media_uploads
-         where status = 'ready' and moderation_status in ('pending_review', 'blocked') and (attached_at is null or purpose = 'chat')`,
+         where status = 'ready' and moderation_status in ('pending_review', 'blocked') and (attached_at is null or purpose = 'chat') and purpose <> 'creator'`,
       );
       return Number(result.rows[0]?.count ?? 0);
     },
@@ -273,7 +273,7 @@ export function createMediaUploadRepository(db: Queryable | null = null): MediaU
       return inTransaction(pool(), async (client) => {
         const locked = await client.query<MediaUploadRow>(
           `select ${COLUMNS} from public.social_media_uploads
-           where id = $1 and status = 'ready' and moderation_status in ('pending_review', 'blocked') and (attached_at is null or purpose = 'chat')
+           where id = $1 and status = 'ready' and moderation_status in ('pending_review', 'blocked') and (attached_at is null or purpose = 'chat') and purpose <> 'creator'
            for update`,
           [id],
         );

@@ -36,6 +36,7 @@ describe('challenge chat, system messages and reminders (PostgreSQL, C3)', () =>
     notifyChallengeReminder: vi.fn(async () => undefined),
     notifyChallengeResult: vi.fn(async () => undefined),
     notifyChallengeCancelled: vi.fn(async () => undefined),
+    notifyCreator: vi.fn(async () => undefined),
   };
   let service: ReturnType<typeof createChallengeService>;
   let ticker: ReturnType<typeof createChallengeTicker>;

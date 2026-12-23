@@ -206,3 +206,45 @@ export function getConfiguredMediaStorage(config: Parameters<typeof readR2Settin
   }
   return cachedStorage;
 }
+
+/**
+ * Creator-System: the public bucket of the video feed. Approved creator videos are copied there
+ * and linked in public.videos like Grow's own videos. Same account and keys as the social bucket.
+ */
+export type FeedStorage = {
+  storage: MediaStorage;
+  /** Public URL of an object, the way public.videos.video_url stores it. */
+  publicUrl(key: string): string;
+};
+
+export function readFeedSettings(config: Pick<AppConfig,
+  'R2_ACCOUNT_ID' | 'R2_ACCESS_KEY_ID' | 'R2_SECRET_ACCESS_KEY' | 'R2_FEED_BUCKET' | 'R2_FEED_JURISDICTION' | 'R2_FEED_PUBLIC_URL'>):
+  { settings: R2Settings; publicBaseUrl: string } | null {
+  const settings = readR2Settings({
+    R2_ACCOUNT_ID: config.R2_ACCOUNT_ID,
+    R2_ACCESS_KEY_ID: config.R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY: config.R2_SECRET_ACCESS_KEY,
+    R2_SOCIAL_BUCKET: config.R2_FEED_BUCKET,
+    R2_JURISDICTION: config.R2_FEED_JURISDICTION,
+  });
+  const base = (config.R2_FEED_PUBLIC_URL ?? '').replace(/\/+$/, '');
+  if (!settings || !/^https:\/\/[a-z0-9.-]+(\/[A-Za-z0-9._~-]+)*$/i.test(base)) return null;
+  return { settings, publicBaseUrl: base };
+}
+
+export function feedPublicUrl(baseUrl: string, key: string): string {
+  return `${baseUrl}/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+let cachedFeedStorage: FeedStorage | null | undefined;
+
+/** Feed storage from the environment; null when it is not configured. */
+export function getConfiguredFeedStorage(config: Parameters<typeof readFeedSettings>[0]): FeedStorage | null {
+  if (cachedFeedStorage === undefined) {
+    const feed = readFeedSettings(config);
+    cachedFeedStorage = feed
+      ? { storage: createR2Storage(feed.settings), publicUrl: (key) => feedPublicUrl(feed.publicBaseUrl, key) }
+      : null;
+  }
+  return cachedFeedStorage;
+}

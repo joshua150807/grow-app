@@ -38,6 +38,7 @@ describe('challenge results, Grow Points, cancelling, admin and reports (Postgre
     notifyChallengeReminder: vi.fn(async () => undefined),
     notifyChallengeResult: vi.fn(async () => undefined),
     notifyChallengeCancelled: vi.fn(async () => undefined),
+    notifyCreator: vi.fn(async () => undefined),
   };
   const granted = new Set<string>();
   const points: ChallengePointsGranter & { grant: ReturnType<typeof vi.fn>; reject: ReturnType<typeof vi.fn> } = {

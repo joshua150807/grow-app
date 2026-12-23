@@ -28,6 +28,7 @@ function buildTestApp(
   return buildApp({
     authTokenVerifier: verifier,
     creatorService,
+    creatorEnabled: true,
   });
 }
 
@@ -35,6 +36,7 @@ function createMockRepository(overrides: Partial<CreatorRepository> = {}): Creat
   return {
     getCreatorApplicationById: vi.fn(async () => null),
     getLatestCreatorApplicationByUserId: vi.fn(async () => null),
+    getCreatorByUserId: vi.fn(async () => null),
     listCreatorApplications: vi.fn(async () => ({
       applications: [],
       hasMore: false,
@@ -50,6 +52,8 @@ const validPayload = {
   experience: 'I have created short-form educational content before.',
   content_focus: 'Mindset, discipline and fitness.',
   social_links: ['https://example.com/grower'],
+  confirmed_adult: true,
+  terms_version: '2026-12-v1',
 };
 
 describe('POST /v1/creator/applications', () => {
