@@ -1,177 +1,178 @@
-# Creator-System – Plan (Stand 2026-12-05)
+# Creator-System V1 – Plan
 
-Ziel: Creator (z. B. Leute, die schon Reels/Shorts machen) können bei Grow einen Antrag stellen.
-Nach unserer Freigabe bekommen sie ein Creator-Profil und dürfen Videos hochladen. Jedes Video wird
-von uns geprüft (KI-Empfehlung, Mensch entscheidet) und erst danach im Feed gezeigt.
+Stand: 23.12.2026 · Basis: `main` @ `8bcb8b7` (Social-Profil gemergt, PR #58) · Branch: `claude/keen-ptolemy-c0pa89`
 
-Abhängigkeit: Das Profilsystem wird gerade Instagram-ähnlich überarbeitet. Alles, was das Profil
-sichtbar verändert (Creator-Badge, Video-Grid auf dem Profil), kommt **nach** dem Profil-Umbau.
-Backend, Datenmodell, Upload und Moderation hängen nicht davon ab und können vorher starten.
+Ziel: Creator (z. B. Leute, die schon Reels/Shorts machen) beantragen bei Grow Creator-Zugang. Nach unserer
+Freigabe bekommen sie ein Creator-Profil und dürfen Videos für den Video-Feed („Seeds“) hochladen. Jedes Video
+prüft zuerst die KI (Empfehlung), dann entscheidet ein Admin/CEO. Erst danach ist es im Feed.
+
+Die erste Fassung dieses Plans (05.12.2026) ist überholt: Das Social-Profil hat inzwischen eine komplette
+Upload- und Prüf-Pipeline gebaut, ausdrücklich „gemeinsam mit Creator Video-Upload V1“ (S10). Die nutzen wir.
 
 ---
 
-## 1. Was es schon gibt
+## 1. Ist-Stand (geprüft am 23.12.2026)
 
+### Code auf `main`
 | Bereich | Stand |
 |---|---|
-| Tabellen `creator_applications`, `creators` | vorhanden (Migration `20260630164000_creator_system_v1.sql`), RLS aktiv |
-| RPC `review_creator_application` | vorhanden, nur `service_role`, legt bei Freigabe den `creators`-Eintrag an |
-| API `/v1/creator/applications` (POST), `/v1/creator/applications/me` (GET) | vorhanden, mit Tests (`apps/api/tests/creator.test.ts`) |
-| API `/v1/admin/creator/applications` (GET, PATCH) | vorhanden, prüft Admin/CEO |
-| Tabelle `videos` | existiert nur mit `title`, `video_url`, `thumbnail_url`, `is_active`; kein Uploader, kein Status |
-| Videos-RLS | nur `is_active = true` öffentlich lesbar, Admin/CEO alles (`20261130120000`) |
-| Mobile: Feed | liest `videos` direkt über Supabase (`features/feed/services/videos.js`) |
-| Mobile: Admin-Dashboard | Video-Analytics, Ratings, Reports, Users – **keine** Creator-Anträge, **keine** Video-Moderation |
-| Mobile: Creator-Antrag / Upload | **fehlt komplett** |
-| Creator sperren (suspend) | Status im Schema vorgesehen, **kein Endpoint** |
+| `creator_applications`, `creators` + RPC `review_creator_application` | vorhanden seit 30.06., RLS an, unverändert |
+| `/v1/creator/applications` (POST), `/v1/creator/applications/me` (GET) | vorhanden, getestet |
+| `/v1/admin/creator/applications` (GET, PATCH) | vorhanden, Admin/CEO-Prüfung |
+| Creator sperren | Status im Schema, **kein Endpunkt** |
+| Medien-Pipeline (`modules/media`, `modules/social/mediaUploadService.ts`) | fertig: signierte Upload-URL zu R2 (privat, EU), Prüfung von Größe und echtem Dateityp, MP4/MOV-Dauer ohne ffmpeg, Entfernen von Standort-Metadaten, Vorschaubild kommt von der App |
+| Moderation (`modules/moderation`) | fertig: OpenAI-Moderation (Bilder, Text), Wortfilter, fail-closed, Protokoll in `moderation_checks` |
+| Admin-Queue „KI-Prüfung“ (`/v1/admin/social/moderation`) | fertig, Videos werden dort immer manuell freigegeben |
+| Neues Profil (Instagram-ähnlich) | fertig: Tabs Beiträge · **Seeds** (Reposts von Feed-Videos) · Markiert · Gespeichert, Showcase-Karten |
+| Video-Feed | liest weiterhin **direkt** `public.videos` über Supabase (`features/feed/services/videos.js`), `is_active = true` |
+| App: Creator-Antrag, Upload, Admin-Ansicht für Creator | **fehlt komplett** |
 
-Fazit: Das Antrags-Backend steht. Es fehlen Upload, Moderation, Sperren und die komplette App-Seite.
+### Produktion (nur lesend geprüft)
+- `public.videos`: 432 Videos, alle aktiv, alle auf dem **öffentlichen** R2-Bucket `pub-…r2.dev`.
+  Spalten: `id, title, video_url, is_active, thumbnail_url, original_file_name`.
+- `creator_applications`: 0 · `creators`: 0. Es gibt also keine Altdaten, auf die wir Rücksicht nehmen müssen.
+
+### Andere Branches (noch nicht auf `main`)
+| Branch | Was | Bezug zum Creator-System |
+|---|---|---|
+| `claude/ki-mentor-grow-planning-1v4cp9` (71 Commits) | KI Mentor P1–P4, Monetarisierung (Premium, Werbe-Seeds, Amazon), **Account-Löschung in der App**, Store-Datenschutzangaben, **Mindestalter 16**, Umnummerierung doppelter Migrationen, Reparatur-Skript für das Migrations-Journal | Account-Löschung muss später auch Creator-Videos löschen. Werbe-Seeds ändern `VideoFeed.jsx` und das Admin-Dashboard → Merge-Konflikte möglich. Unsere Migrationen bekommen Nummern **nach** `20270120170000` |
+| `claude/great-fermat-a1iaqg` | Monetarisierung (in Mentor-Branch enthalten) | s. o. |
+| `claude/social-profile-dev`, `claude/tender-hopper-66d8t7` | Expo SDK 58, iOS-Widgets, Live Activities | Neuer nativer Build; für uns nur relevant, falls wir ein natives Modul brauchen |
+| `claude/lucid-darwin-dxskhl` | Übungs-Bibliothek, Admin-Analytics V2, Musik für Stories (S17c) | ändert `modules/media/r2Storage.ts` → beim Merge abgleichen |
+| `claude/admiring-goldberg-z9bnng` | Ernährungs-Tool | keiner |
+| `claude/peaceful-ritchie-yfm0zc` | Design-Doku Community | keiner |
+
+Wichtig aus der Mentor-Branch: Das Prod-Journal (`schema_migrations`) endet bei `20261126130000`, alles danach
+wurde per SQL Editor eingespielt. Unsere Migrationen folgen deshalb dem Social-Muster: rein additiv,
+`begin;`/`commit;`, Rückbau-Skript unter `docs/creator/`.
 
 ---
 
 ## 2. Ablauf (Zielbild)
 
 ```
-User                    Backend (/v1)                     Admin/CEO
- │ Antrag stellen ───────▶ creator_applications: pending
- │                                                  ◀──── Antrag prüfen
- │                         approved → creators: approved   (oder rejected + Grund)
- │◀── Status in App: "Du bist Creator"
- │ Upload anfragen ──────▶ prüft: Creator approved? Limits?
- │◀── signierte Upload-URL (privater Bucket)
- │ Datei hochladen ──────▶ Storage (privat)
- │ Upload abschließen ───▶ creator_videos: pending → technische Prüfung
- │                         KI-Empfehlung (asynchron) → video_ai_reviews
- │                                                  ◀──── Video ansehen + KI-Empfehlung
- │                         approved → Eintrag in videos (is_active = true), Feed
- │                         rejected → Grund an Creator    (oder needs_review)
- │◀── Status je Video sichtbar (in Prüfung / live / abgelehnt)
+User                         Backend (/v1)                                Admin/CEO
+ │ Antrag stellen ──────────▶ creator_applications: pending  ──Push──▶ Admins
+ │                                                              ◀──── freigeben / ablehnen (+Grund)
+ │◀── Push + Status in App    creators: approved
+ │ Video wählen, Titel ─────▶ Upload-Freigabe (Zweck „creator“, Creator-Prüfung)
+ │ Datei → R2 (privat)
+ │ abschließen ─────────────▶ Größe, Typ, Dauer, Metadaten weg; Vorschaubild → KI-Sicherheitsprüfung
+ │                            KI-Empfehlung „passt zu Grow?“ (asynchron) → creator_videos: pending
+ │                                                              ◀──── Video ansehen + Empfehlung
+ │                            approved: Datei in den Feed-Bucket kopieren, Zeile in public.videos
+ │◀── Push „Dein Video ist live“ / „abgelehnt: Grund“
 ```
 
-Grundregeln (aus Release-Plan und AGENTS.md):
-- Keine automatische Freigabe. KI empfiehlt nur.
-- Upload nur für `creators.status = 'approved'`, geprüft im Backend, nicht im Client.
-- Ungeprüfte Videos liegen in einem **privaten** Bucket und sind nie öffentlich abrufbar.
-- Jede Moderationsentscheidung wird protokolliert (wer, wann, was, Grund).
-- Neue Tabellen sind Backend-only (Postgres über `getPgPool()`), App nur über `/v1`.
+Grundregeln:
+- Keine automatische Freigabe. Die KI empfiehlt nur.
+- Upload nur mit `creators.status = 'approved'`, geprüft im Backend.
+- Ungeprüfte Videos liegen nur im privaten Bucket.
+- Jede Entscheidung wird protokolliert.
+- Kill-Switch über die API: `CREATOR_ENABLED` (aus → Creator-Routen antworten 404, die App blendet alles aus).
+  Kein Build-Flag (`scripts/betaBuildConfig.test.cjs` verbietet `EXPO_PUBLIC_*_ENABLED`).
+
+### Warum freigegebene Videos in `public.videos` landen
+Der Feed liest `public.videos` direkt, auch in allen alten Builds. Ein freigegebenes Creator-Video bekommt dort
+eine ganz normale Zeile mit öffentlicher URL (wie die 432 bestehenden). Damit funktioniert es sofort überall:
+Feed, Ratings, Speichern, Teilen in Chats, Seeds-Repost, Video-Analytics. Vor der Freigabe existiert keine Zeile
+in `public.videos`, also kann nichts Ungeprüftes in den Feed rutschen.
 
 ---
 
-## 3. Datenmodell (neu)
+## 3. Datenmodell (neu, nur Backend, RLS an, keine Client-Rechte)
 
-**`creator_videos`** (Backend-only, kein Client-Zugriff)
-- `id`, `creator_id` → `creators.user_id`
-- `title`, `description` (Längenlimits)
-- `storage_path` (privater Bucket), `thumbnail_path`
-- `duration_seconds`, `size_bytes`, `mime_type`, `width`, `height`
-- `status`: `uploading` | `pending` | `needs_review` | `approved` | `rejected` | `removed`
+**`creator_videos`**
+- `id`, `creator_id` → `creators.user_id`, `upload_id` → `social_media_uploads.id` (Datei + Vorschaubild)
+- `title` (≤ 80), `description` (≤ 500, optional)
+- `status`: `processing` | `pending` | `needs_review` | `approved` | `rejected` | `withdrawn`
+- `ai_recommendation`: `suitable` | `critical` | `reject` | `manual_review` (null bis die KI fertig ist),
+  `ai_reasons` (jsonb), `ai_model`
 - `rejection_reason`, `reviewed_by`, `reviewed_at`
-- `published_video_id` → `videos.id` (gesetzt bei Freigabe)
-- `created_at`, `updated_at`
+- `published_video_id` → `videos.id` (bei Freigabe)
+- Zeitstempel
 
-**`video_ai_reviews`**: `creator_video_id`, `recommendation` (`suitable` | `critical` | `reject` |
-`manual_review`), `reasons` (jsonb), `model`, `created_at`.
-
-**`admin_actions`** (Audit-Log, falls noch nicht vorhanden): `actor_id`, `action`, `target_type`,
-`target_id`, `payload`, `created_at`. Für Antrag-Entscheidung, Video-Entscheidung, Sperren.
-
-**`videos`** bekommt nur zusätzlich `creator_id uuid null` (alte Grow-Videos bleiben `null`).
-Damit bleibt der bestehende Feed (und alte App-Builds) unverändert: Er liest weiter nur
-`is_active = true`. Ein Creator-Video landet in `videos` erst bei Freigabe.
-
-Warum eigene Tabelle statt Status in `videos`: Alte Builds lesen `videos` direkt. Ein ungeprüftes
-Video in `videos` wäre ein Risiko bei jedem Policy-Fehler. Mit `creator_videos` ist "nicht freigegeben"
-strukturell vom Feed getrennt.
-
-**Storage**: neuer privater Bucket `creator-uploads` (keine Public-Policy). Bei Freigabe wird die
-Datei in den bestehenden Feed-Speicherort kopiert/verschoben bzw. über eine signierte oder öffentliche
-URL veröffentlicht. Bei Ablehnung wird die Datei nach Frist gelöscht.
+**Erweiterungen (additiv)**
+- `social_media_uploads.purpose` erlaubt zusätzlich `creator`
+- `public.videos.creator_id uuid null` (bestehende Grow-Videos bleiben `null`; alte Builds lesen `*`, eine
+  zusätzliche Spalte stört nicht)
+- `creators`: `display_name`/Kategorie nur falls nötig (siehe offene Fragen)
+- Admin-Protokoll: bestehendes Moderationsprotokoll wiederverwenden, sonst `creator_admin_actions`
 
 ---
 
-## 4. API (neu, alles unter `/v1`)
+## 4. API (neu, unter `/v1`)
 
 Creator:
-- `POST /creator/videos/upload-url` – prüft Creator-Status, Tageslimit, Dateigröße/-typ aus Metadaten;
-  legt `creator_videos` mit `uploading` an, gibt signierte Upload-URL zurück
-- `POST /creator/videos/:id/complete` – prüft, ob Datei existiert, Größe/Typ/Länge; setzt `pending`,
-  stößt KI-Prüfung an
-- `GET /creator/videos` – eigene Videos mit Status
-- `DELETE /creator/videos/:id` – eigenes Video zurückziehen/entfernen
-- `GET /creator/me` – Creator-Status (`none` | `requested` | `approved` | `rejected` | `suspended`)
+- `GET  /creator/me` → `{ status: none | requested | approved | rejected | suspended, application, limits }`
+- `POST /social/media/uploads` mit `purpose: 'creator'` (bestehende Route, prüft zusätzlich Creator-Status)
+- `POST /creator/videos` `{ upload_id, poster_upload_id, title, description }` → schließt ab, startet KI
+- `GET  /creator/videos` → eigene Videos mit Status und Ablehnungsgrund
+- `DELETE /creator/videos/:id` → zurückziehen (vor Freigabe) bzw. aus dem Feed nehmen (nach Freigabe)
 
 Admin/CEO:
-- `GET /admin/creator/videos?status=pending` – Moderations-Queue inkl. KI-Empfehlung und signierter
-  Vorschau-URL (kurz gültig)
-- `PATCH /admin/creator/videos/:id` – `approved` | `rejected` (+Grund) | `needs_review`
-- `GET /admin/creators`, `PATCH /admin/creators/:userId` – sperren/entsperren
-- vorhandene Antrags-Endpunkte bleiben
+- `GET/PATCH /admin/creator/applications` (vorhanden) + Push an Admins bei neuem Antrag
+- `GET  /admin/creators`, `PATCH /admin/creators/:userId` → sperren / entsperren
+  (Sperren nimmt alle Videos des Creators aus dem Feed: `is_active = false`)
+- `GET  /admin/creator/videos?status=pending` → Queue mit KI-Empfehlung und kurzlebigem Abspiel-Link
+- `PATCH /admin/creator/videos/:id` → `approved` | `rejected` (+Grund) | `needs_review`
 
-Limits V1 (Vorschlag, anpassbar): MP4/MOV, max. 200 MB, 5–180 s, Hochformat bevorzugt,
-max. 5 Uploads pro Creator und Tag, max. 20 offene (`pending`) Videos.
+Profil:
+- `GET /social/profiles/:id` liefert zusätzlich `is_creator` (alte Builds ignorieren das Feld)
+- `GET /social/profiles/:id/creator-videos` → freigegebene Videos des Creators (für den Profil-Tab)
 
 ---
 
 ## 5. KI-Empfehlung
 
-V1 bewusst einfach und ohne Blocker für den Release:
-- Asynchron nach `complete` (Job/Queue im Backend, kein Warten im Request).
-- Grundlage: Titel/Beschreibung + einige Frames (Thumbnails) + ggf. Transkript.
-- Ergebnis nur als Empfehlung im Admin-Dashboard. Fällt die KI aus, steht das Video trotzdem in der
-  Queue (`recommendation = manual_review`).
-- Prüfkriterien: motivierend/zu Grow passend, keine Gewalt/Nacktheit/Hass, keine Werbung,
-  keine gefährlichen Trainings-/Gesundheitstipps.
+Zwei Stufen:
+1. **Sicherheit** (vorhanden): OpenAI-Moderation auf das Vorschaubild. Blockiert → Video bleibt blockiert.
+2. **Passt es zu Grow?** (neu): Ein Sprachmodell mit Bildverständnis bekommt Titel, Beschreibung und mehrere
+   Einzelbilder (die App erzeugt sie wie das Vorschaubild) und antwortet mit Empfehlung + kurzer Begründung:
+   motivierend/zu Grow passend, keine Werbung, keine gefährlichen Trainings- oder Gesundheitstipps.
+   Fällt die KI aus → `manual_review`. Das Video steht trotzdem in der Queue.
+
+Ohne ffmpeg auf Railway hört die KI den Ton nicht (kein Transkript). Für V1 reicht das, weil ein Mensch ohnehin
+jedes Video ansieht.
 
 ---
 
-## 6. App (Mobile)
+## 6. App
 
-Unabhängig vom Profil-Umbau (kann vorher kommen, hinter Feature-Flag):
-- Screen "Creator werden": Formular (Motivation, Erfahrung, Themen, bis zu 5 Social-Links), Status-Anzeige
-- Screen "Video hochladen": Auswahl aus Galerie, Titel/Beschreibung, Vorab-Check (Größe/Länge),
-  Fortschrittsbalken, saubere Fehlermeldungen
-- Screen "Meine Videos": Liste mit Status (In Prüfung / Live / Abgelehnt + Grund)
-- Admin-Dashboard: "Creator-Anträge" und "Video-Moderation" (Player, KI-Empfehlung, Freigeben/Ablehnen)
-
-Nach dem Profil-Umbau:
-- Creator-Badge am Profil
-- Video-Grid der freigegebenen Videos auf dem Creator-Profil
-- Creator-Name/Avatar im Feed am Video, Tap führt zum Profil
-- Einstieg "Creator werden" / "Video hochladen" im neuen Profil
+- **Profil:** eigenes Profil → „Creator werden“ (Menü/Einstellungen) bzw. bei Creatorn „Video hochladen“ im Plus-Menü.
+  Creator-Abzeichen am Namen. Neuer Tab „Videos“ mit den freigegebenen Creator-Videos (Tippen öffnet sie im Feed).
+- **Antrag:** Formular (Motivation, Erfahrung, Themen, bis zu 5 Social-Links), Zustimmung zu den Creator-Regeln,
+  Statusanzeige.
+- **Upload:** Galerie-Auswahl, Vorab-Prüfung von Länge und Größe, Titel/Beschreibung, Fortschrittsbalken,
+  klare Fehlertexte.
+- **Meine Videos:** Liste mit Status (In Prüfung / Live / Abgelehnt + Grund), zurückziehen.
+- **Feed:** Creator-Name + Profilbild am Video, Tippen öffnet das Profil (braucht eine kleine API, weil der Feed
+  heute direkt Supabase liest).
+- **CEO-Dashboard:** Karten „Creator-Anträge“ und „Creator-Videos“ mit Zähler; Videos abspielen, KI-Empfehlung
+  sehen, freigeben/ablehnen; Creator sperren.
 
 ---
 
-## 7. Tickets (Reihenfolge)
+## 7. Tickets
 
-Jeweils ein abgegrenztes Ticket, mit Tests.
+| Ticket | Inhalt |
+|---|---|
+| C1 | Kill-Switch `CREATOR_ENABLED`, `GET /creator/me`, Sperren/Entsperren, Push an Admins bei neuem Antrag, Tests |
+| C2 | Migration `creator_videos`, `purpose = 'creator'`, `videos.creator_id` + Rückbau-Skript, Migrationstests |
+| C3 | Upload-Flow Backend: Creator-Prüfung, Limits, `POST/GET/DELETE /creator/videos`, Tests |
+| C4 | Freigabe Backend: Admin-Queue, Abspiel-Link, Entscheidung, Kopie in den Feed-Bucket + Zeile in `public.videos`, Sperren nimmt Videos raus, Protokoll, Push an Creator |
+| C5 | KI-Empfehlung „passt zu Grow?“ (asynchron, fail-safe) |
+| C6 | App: CEO-Dashboard (Anträge, Videos, Creator) |
+| C7 | App: Antrag + Status + Creator-Regeln |
+| C8 | App: Upload + Meine Videos |
+| C9 | App: Profil (Abzeichen, Tab „Videos“) + Creator-Name im Feed |
+| C10 | Recht: Creator-Regeln/Nutzungsrechte, Datenschutz-Ergänzung (KI-Anbieter), Account-Löschung löscht Creator-Videos (nach Merge der Mentor-Branch), Gesamt-Gerätetest |
 
-1. **Creator-Status + Sperren (Backend)** – `GET /v1/creator/me`, `GET/PATCH /v1/admin/creators`,
-   `admin_actions`-Log für Antrag-Entscheidungen und Sperren. *Kein Profil-Bezug.*
-2. **Datenmodell Video-Upload** – Migration `creator_videos`, `video_ai_reviews`,
-   `videos.creator_id`, privater Bucket `creator-uploads` + Storage-Policies; Migrationstests.
-3. **Upload-API** – `upload-url`, `complete`, `GET/DELETE /creator/videos`, Limits, technische Prüfung.
-4. **Moderations-API** – Queue, Vorschau-URL, Entscheidung, Veröffentlichung in `videos`, Audit-Log.
-5. **Admin-Dashboard (Mobile)** – Creator-Anträge + Video-Moderation.
-6. **Creator-Antrag (Mobile)** – Formular + Status, hinter Feature-Flag.
-7. **Upload + Meine Videos (Mobile)** – hinter Feature-Flag.
-8. **KI-Empfehlung** – asynchroner Job, Ergebnis in `video_ai_reviews`, Anzeige im Dashboard.
-9. **Nach Profil-Umbau:** Creator-Profil (Badge, Video-Grid), Creator-Info im Feed.
-10. **Release-Pflicht:** Nutzungsbedingungen für Creator (Rechte am Video, Inhaltsregeln),
-    Melden von Creator-Videos (bestehende Reports nutzen), Löschung bei Account-Löschung,
-    Moderationsprozess in Datenschutz/App-Store-Angaben erklären.
-
-Tickets 1–4 und 8 können sofort starten. 5–7 brauchen 1–4. 9 wartet auf das Profilsystem.
+Reihenfolge: C1 → C2 → C3 → C4 → C6 → C7 → C8 → C5 → C9 → C10. C5 kann parallel laufen, weil Videos ohne
+KI-Ergebnis als `manual_review` in der Queue stehen.
 
 ---
 
 ## 8. Offene Entscheidungen
 
-- **Rechte & Vergütung:** Bekommen Creator V1 etwas (nur Reichweite)? Welche Nutzungsrechte
-  räumen sie uns ein? Muss vor Release in die Creator-Bedingungen.
-- **Wer darf beantragen:** Jeder User oder nur mit Mindestalter (z. B. 16+/18+) bzw. Mindest-Follower?
-- **Upload-Limits:** Länge, Größe, Anzahl pro Tag (Vorschlag in Abschnitt 4).
-- **Video-Hosting:** Supabase Storage reicht für V1? Bei vielen Uploads später Transcoding/CDN
-  (z. B. Mux/Cloudflare Stream) prüfen.
-- **Antrag erneut stellen:** Nach Ablehnung sofort oder erst nach Wartezeit (z. B. 30 Tage)?
-- **Creator-Profil:** Sind Creator-Profile öffentlich für alle sichtbar, auch für Nicht-Freunde?
-  (hängt vom neuen Profilsystem ab)
+Siehe Chat vom 23.12.2026; Antworten werden hier nachgetragen.
