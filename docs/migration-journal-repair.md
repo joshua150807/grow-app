@@ -23,10 +23,31 @@ Stand: 23.12.2026, Prüfung nur lesend gegen das Production-Projekt (`wuilllpzdn
 
 ## Plan (nur mit Freigabe, vorher Backup)
 
-1. Duplikate im Repo umbenennen, jeweils die zweite Datei einer Nummer auf `…120001` usw. Gefahrlos, weil keine
-   davon im Journal steht. Danach alle Test-Setups anpassen, die die Dateinamen laden.
+1. **Erledigt (23.12.2026):** 7 Duplikate umbenannt (`20261203120002_community_groups`,
+   `20261204120001_link_run_activities_to_training_sessions`, `20261207120001_widen_feedback_importance_range`,
+   `20261218120001_feedback_admin_triage`, `20261218120002_link_run_activities_to_training_sessions_v2`,
+   `20261219120001_community_scheduled_messages_client_id_text`, `20270105120001_social_profile_showcase_reposts`).
+   Eigener Commit, lässt sich sauber auf `main` übertragen. **Muss auf `main` und `social-profile-dev`, bevor dort
+   jemand `supabase db push` macht**, sonst kennt die CLI dort die neuen Nummern aus dem Journal nicht.
 2. Backup ziehen.
 3. `supabase migration repair --status applied <version>` für alle 55 Versionen (nach dem Umbenennen).
 4. `supabase migration list` muss lokal und remote deckungsgleich sein, `supabase db push --dry-run` darf dann
    nur noch Monetarisierung und Mentor zeigen.
 5. Erst danach die 9 neuen Migrationen per `supabase db push` einspielen, wenn sie freigegeben sind.
+
+## Ausführen
+
+Skript `scripts/release/repair-migration-journal.ps1` (PowerShell, im Repo-Root, Branch
+`claude/ki-mentor-grow-planning-1v4cp9`, CLI mit `supabase link --project-ref wuilllpzdnnalavqkopx`):
+
+- ohne Schalter: Schritte 2–4. Prüft Branch, Projekt und Duplikate, legt das Backup unter
+  `~/grow-backups/<Zeitstempel>` an (Rollen, Schema, Daten), markiert die 55 Versionen und zeigt
+  `migration list` und `db push --dry-run`.
+- mit `-ApplyNew`: zusätzlich Schritt 5, erst nach Eingabe von `JA`.
+
+**Hinweis zu Schritt 5:** Sobald die 9 neuen Versionen im Journal stehen, lehnt die CLI `db push` aus jedem Branch ab,
+der diese Dateien nicht hat (`main`, `social-profile-dev`, Ernährung). Solange der Mentor-Branch nicht gemergt ist,
+müssen andere Branches ihre Migrationen dann auch über diesen Branch einspielen.
+
+**Bekannte Kollision:** Das Ernährungstool (`claude/admiring-goldberg-z9bnng`) nutzt `20270106120000`, wie die
+Monetarisierung. Wird beim Andocken umbenannt.
