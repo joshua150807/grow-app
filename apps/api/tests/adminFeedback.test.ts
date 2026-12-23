@@ -166,7 +166,7 @@ describe('admin feedback repository', () => {
 describe('feedback admin triage migration', () => {
   it('adds defaulted columns and stops app users from setting them', async () => {
     const sql = (await readFile(
-      new URL('../../../supabase/migrations/20261218120000_feedback_admin_triage.sql', import.meta.url),
+      new URL('../../../supabase/migrations/20261218120001_feedback_admin_triage.sql', import.meta.url),
       'utf8',
     )).toLowerCase();
     expect(sql).toContain("add column if not exists admin_category text not null default 'technical'");

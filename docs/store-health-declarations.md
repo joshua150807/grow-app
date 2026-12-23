@@ -96,7 +96,7 @@ HealthKit muss am App Identifier `app.joingrow.grow` aktiv sein. Das Expo-Plugin
 
 ## Checkliste vor dem Einreichen
 
-- [ ] Migrationen `20261203120000_add_run_activities.sql` und `20261204120000_link_run_activities_to_training_sessions.sql` in Produktion ausgeführt
+- [ ] Migrationen `20261203120000_add_run_activities.sql` und `20261204120001_link_run_activities_to_training_sessions.sql` in Produktion ausgeführt
 - [ ] Backend mit `/v1/runs` deployt, bevor der neue App-Build live geht
 - [x] Öffentliche Datenschutzerklärung als Seite angelegt (`Grow-website`, Branch `claude/privacy-policy-page`)
 - [ ] Website-Branch gemergt, https://joingrow.app/datenschutz.html erreichbar und in beiden Stores als Datenschutz-URL eingetragen

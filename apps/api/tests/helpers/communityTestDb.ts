@@ -40,14 +40,14 @@ export const LATER_COMMUNITY_MIGRATIONS = [
   '20261229120000_community_challenges.sql',
   '20261230120000_community_challenge_chat.sql',
   '20261231120000_community_challenge_results.sql',
-  '20270105120000_social_profile_showcase_reposts.sql',
+  '20270105120001_social_profile_showcase_reposts.sql',
 ] as const;
 
 /** Community migrations in deploy order. Tests apply the real files. */
 export const COMMUNITY_MIGRATIONS = [
   '20261201120000_community_foundation.sql',
   '20261202120000_community_conversations.sql',
-  '20261203120000_community_groups.sql',
+  '20261203120002_community_groups.sql',
   '20261204120000_community_reports.sql',
   '20261205120000_community_push_tokens.sql',
 ] as const;

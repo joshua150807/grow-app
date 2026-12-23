@@ -42,7 +42,7 @@ describe('run activities migration', () => {
 
 describe('run activities training session link migration', () => {
   const linkUrl = new URL(
-    '../../../supabase/migrations/20261204120000_link_run_activities_to_training_sessions.sql',
+    '../../../supabase/migrations/20261204120001_link_run_activities_to_training_sessions.sql',
     import.meta.url,
   );
 
@@ -62,7 +62,7 @@ describe('run activities training session link migration', () => {
 
 describe('run activities training V2 link migration', () => {
   const linkV2Url = new URL(
-    '../../../supabase/migrations/20261218120000_link_run_activities_to_training_sessions_v2.sql',
+    '../../../supabase/migrations/20261218120002_link_run_activities_to_training_sessions_v2.sql',
     import.meta.url,
   );
 

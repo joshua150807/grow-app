@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
-const migrationUrl = new URL('../../../supabase/migrations/20261203120000_community_groups.sql', import.meta.url);
+const migrationUrl = new URL('../../../supabase/migrations/20261203120002_community_groups.sql', import.meta.url);
 
 async function migration() {
   return (await readFile(migrationUrl, 'utf8')).toLowerCase();
