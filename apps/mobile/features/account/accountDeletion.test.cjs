@@ -38,7 +38,7 @@ test('deleteOwnAccount sends the fixed confirmation and requires deleted: true',
   const { deleteOwnAccount } = load();
   const calls = [];
   await deleteOwnAccount({ request: async (...args) => { calls.push(args); return { deleted: true }; } });
-  assert.deepEqual(calls, [['/account', { method: 'DELETE', body: { confirmation: 'DELETE' } }]]);
+  assert.deepEqual(calls, [['/v1/account', { method: 'DELETE', body: { confirmation: 'DELETE' } }]]);
   await assert.rejects(deleteOwnAccount({ request: async () => ({}) }), { code: 'ACCOUNT_DELETION_FAILED' });
 });
 
@@ -61,4 +61,14 @@ test('screen warns about the store subscription, needs the word and ends the ses
   const settings = fs.readFileSync(path.join(__dirname, '../profile/screens/ProfileSettingsScreen.jsx'), 'utf8');
   assert.match(settings, /isAccountDeletionEnabled\(\) \?/);
   assert.match(settings, /router\.push\('\/delete-account'\)/);
+});
+
+test('the request path passes the real API client path check', () => {
+  const { buildApiPath } = loadModule(path.join(__dirname, '../../services/apiClient.js'), {
+    '../lib/offline/networkErrors': { isNetworkError: () => false },
+    './supabaseClient': { supabase: {} },
+  });
+  const source = fs.readFileSync(path.join(__dirname, 'services/accountDeletion.js'), 'utf8');
+  const requestPath = source.match(/request\('([^']+)'/)[1];
+  assert.equal(buildApiPath(requestPath), '/v1/account');
 });

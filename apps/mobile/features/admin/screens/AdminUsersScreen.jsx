@@ -1,6 +1,7 @@
 import { logger } from '../../../lib/logger';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,6 +15,14 @@ import { Feather } from '@expo/vector-icons';
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import { loadAdminUsersOverview } from '../services/adminUsers';
+import {
+  adminPremiumErrorMessage,
+  describeAdminPremium,
+  grantAdminPremium,
+  loadAdminPremium,
+  revokeAdminPremium,
+} from '../services/adminPremium';
+import { useMonetization } from '../../monetization/monetizationState';
 
 import AdminUserCard from '../components/AdminUserCard';
 import AdminLoadingState from '../components/AdminLoadingState';
@@ -30,6 +39,45 @@ export default function AdminUsersScreen() {
   const [sortMode, setSortMode] = useState('activity');
   const activeRequestRef = useRef(0);
   const isFocusedRef = useRef(false);
+  const monetization = useMonetization({ refresh: false });
+  const [premiumBusyId, setPremiumBusyId] = useState(null);
+
+  const runPremiumAction = useCallback(async (user, action) => {
+    setPremiumBusyId(user.id);
+    try {
+      const status = await action();
+      Alert.alert(user.username ?? 'Nutzer', describeAdminPremium(status));
+    } catch (error) {
+      Alert.alert('Premium', adminPremiumErrorMessage(error));
+    } finally {
+      setPremiumBusyId(null);
+    }
+  }, []);
+
+  const openPremiumActions = useCallback(async (user) => {
+    if (premiumBusyId) return;
+    setPremiumBusyId(user.id);
+    let status;
+    try {
+      status = await loadAdminPremium(user.id);
+    } catch (error) {
+      Alert.alert('Premium', adminPremiumErrorMessage(error));
+      return;
+    } finally {
+      setPremiumBusyId(null);
+    }
+    const buttons = [{ text: 'Abbrechen', style: 'cancel' }];
+    if (!status.active || status.source === 'admin_grant') {
+      buttons.push(
+        { text: '30 Tage freischalten', onPress: () => runPremiumAction(user, () => grantAdminPremium(user.id, { days: 30 })) },
+        { text: 'Unbegrenzt freischalten', onPress: () => runPremiumAction(user, () => grantAdminPremium(user.id)) },
+      );
+    }
+    if (status.active && status.source === 'admin_grant') {
+      buttons.push({ text: 'Premium entziehen', style: 'destructive', onPress: () => runPremiumAction(user, () => revokeAdminPremium(user.id)) });
+    }
+    Alert.alert(user.username ?? 'Nutzer', describeAdminPremium(status), buttons);
+  }, [premiumBusyId, runPremiumAction]);
 
   const loadUsers = useCallback(async ({ refreshing = false } = {}) => {
     const requestId = activeRequestRef.current + 1;
@@ -226,7 +274,12 @@ export default function AdminUsersScreen() {
 
         {!errorText &&
           sortedUsers.map((user) => (
-            <AdminUserCard key={user.id} user={user} />
+            <AdminUserCard
+              key={user.id}
+              user={user}
+              onPremiumPress={monetization.premium.enabled ? openPremiumActions : null}
+              premiumBusy={premiumBusyId === user.id}
+            />
           ))}
       </ScrollView>
       <AdminFloatingBackButton />

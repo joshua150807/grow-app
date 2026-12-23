@@ -1,10 +1,10 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 
-export default function AdminUserCard({ user }) {
+export default function AdminUserCard({ user, onPremiumPress = null, premiumBusy = false }) {
   const createdAt = formatDate(user.createdAt);
   const isInternal = user.role === 'ceo' || user.role === 'admin';
 
@@ -47,6 +47,19 @@ export default function AdminUserCard({ user }) {
         <MiniStat icon="bar-chart-2" label="Ratings" value={user.ratingsCount} />
         <MiniStat icon="message-square" label="Feedbacks" value={user.feedbacksCount} />
       </View>
+
+      {onPremiumPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Premium für ${user.username} verwalten`}
+          disabled={premiumBusy}
+          onPress={() => onPremiumPress(user)}
+          style={({ pressed }) => [styles.premiumButton, (pressed || premiumBusy) && styles.premiumButtonPressed]}
+        >
+          <Ionicons name="diamond-outline" size={s(15)} color={COLORS.softGold} />
+          <Text style={styles.premiumButtonText}>{premiumBusy ? 'Lädt …' : 'Premium verwalten'}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -87,6 +100,25 @@ function formatDate(value) {
 }
 
 const styles = StyleSheet.create({
+  premiumButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: s(6),
+    minHeight: sv(40),
+    marginTop: sv(12),
+    borderRadius: s(12),
+    borderWidth: 1,
+    borderColor: COLORS.goldBorder,
+  },
+  premiumButtonPressed: {
+    opacity: 0.6,
+  },
+  premiumButtonText: {
+    color: COLORS.softGold,
+    fontSize: sf(13),
+    fontWeight: '800',
+  },
   card: {
     borderRadius: s(20),
     backgroundColor: 'rgba(255,255,255,0.045)',

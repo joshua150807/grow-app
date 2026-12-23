@@ -14,7 +14,7 @@ export function isDeletionConfirmed(input) {
 }
 
 export async function deleteOwnAccount({ request = requestApiV1 } = {}) {
-  const result = await request('/account', { method: 'DELETE', body: { confirmation: 'DELETE' } });
+  const result = await request('/v1/account', { method: 'DELETE', body: { confirmation: 'DELETE' } });
   if (result?.deleted !== true) {
     const error = new Error('Account deletion was not confirmed by the server.');
     error.code = 'ACCOUNT_DELETION_FAILED';
