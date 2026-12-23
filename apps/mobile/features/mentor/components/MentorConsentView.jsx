@@ -21,6 +21,10 @@ const POINTS = [
     text: 'Der Mentor kann deine Gewohnheiten, To-dos, Ziele, Termine, Trainingsdaten, Affirmationen und Leitfragen lesen. Änderungen, zum Beispiel einen neuen oder angepassten Trainingsplan, schlägt er nur vor. Sie passieren erst, wenn du bestätigst. Journal und Notizen sieht er nur, wenn du es extra erlaubst.',
   },
   {
+    icon: 'calendar-outline',
+    text: 'Mit Premium schickt er dir einmal pro Woche ein kurzes Review deiner Woche als neuen Chat. Das kannst du jederzeit abschalten.',
+  },
+  {
     icon: 'trash-outline',
     text: 'Du kannst einzelne Chats jederzeit löschen. Wenn du deinen Account löschst, werden alle Mentor-Daten mitgelöscht.',
   },
