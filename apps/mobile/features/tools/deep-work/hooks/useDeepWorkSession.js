@@ -1,6 +1,6 @@
 import { logger } from '../../../../lib/logger';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, AppState } from 'react-native';
+import { Alert, Animated, AppState } from 'react-native';
 import { useAudioPlayer } from 'expo-audio';
 
 import {
@@ -14,6 +14,13 @@ import {
 } from '../services/deepWorkStore';
 import { createDeepWorkClientSessionId } from '../services/deepWorkClientId';
 import { isDeepWorkSyncEnabled } from '../services/deepWorkSyncConfig';
+import {
+  isAppBlockActive,
+  pauseAppBlock,
+  resumeAppBlock,
+  startAppBlock,
+  stopAppBlock,
+} from '../services/deepWorkAppBlock';
 import { triggerDeepWorkSyncForCurrentUser } from '../services/deepWorkSyncWorker';
 import { supabase } from '../../../../services/supabaseClient';
 import { useBackgroundTimerNotifications } from '../../../../hooks/useBackgroundTimerNotifications';
@@ -50,6 +57,10 @@ function buildDeepWorkNotificationTexts(taskName, endsAt, totalMinutes) {
   };
 }
 
+function logAppBlockError(error) {
+  logger.debug('[DeepWorkAppBlock] Fehler:', error?.code ?? 'UNKNOWN');
+}
+
 export function useDeepWorkSession() {
   const [phase, setPhase] = useState('idle');
   const [taskName, setTaskName] = useState('');
@@ -69,6 +80,8 @@ export function useDeepWorkSession() {
   const [doneVisible, setDoneVisible] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
+
+  const [appsBlocked, setAppsBlocked] = useState(false);
 
   const intervalRef = useRef(null);
   const mountedRef = useRef(true);
@@ -203,7 +216,31 @@ export function useDeepWorkSession() {
     }
   }, [donePlayer]);
 
+  const releaseApps = useCallback(() => {
+    if (mountedRef.current) setAppsBlocked(false);
+    stopAppBlock().catch(logAppBlockError);
+  }, []);
+
+  const blockApps = useCallback(async (endsAt) => {
+    try {
+      const status = await startAppBlock(endsAt);
+      if (mountedRef.current) setAppsBlocked(status === 'blocked');
+      if (status !== 'failed') return;
+    } catch (error) {
+      logAppBlockError(error);
+    }
+    Alert.alert(
+      'Apps sind nicht gesperrt',
+      'Deine Session läuft, aber die App-Sperre konnte nicht aktiviert werden. Prüfe in den iPhone-Einstellungen, ob Grow auf die Bildschirmzeit zugreifen darf.',
+    );
+  }, []);
+
   const restoreIntoState = useCallback((saved) => {
+    if (saved.phase === 'running') {
+      isAppBlockActive()
+        .then((active) => { if (mountedRef.current) setAppsBlocked(active); })
+        .catch(logAppBlockError);
+    }
     setPhase(saved.phase || 'paused');
     setRemaining(saved.remaining || 0);
     setTotalMinutes(Math.ceil((saved.totalSeconds || saved.remaining || 0) / 60));
@@ -285,6 +322,7 @@ export function useDeepWorkSession() {
       if ((snapshot.ownerUserId || null) === nextUserId && snapshot.phase !== 'idle') return;
       if ((snapshot.ownerUserId || null) !== nextUserId) {
         clearTicker();
+        releaseApps();
         latestSessionRef.current = {
           ...snapshot,
           phase: 'idle',
@@ -310,7 +348,7 @@ export function useDeepWorkSession() {
         });
     });
     return () => subscription?.unsubscribe();
-  }, [clearTicker, restoreIntoState]);
+  }, [clearTicker, releaseApps, restoreIntoState]);
 
   useEffect(() => {
     latestSessionRef.current = {
@@ -382,6 +420,7 @@ export function useDeepWorkSession() {
 
         if (!completedRef.current) {
           completedRef.current = true;
+          releaseApps();
           const completedSeconds = totalMinutes * 60;
 
           playDoneSound();
@@ -417,7 +456,7 @@ export function useDeepWorkSession() {
     intervalRef.current = setInterval(updateRemaining, 1000);
 
     return clearTicker;
-  }, [phase, appState, endTimestamp, totalMinutes, playDoneSound, clearTicker, runFinalization]);
+  }, [phase, appState, endTimestamp, totalMinutes, playDoneSound, clearTicker, releaseApps, runFinalization]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -527,6 +566,7 @@ export function useDeepWorkSession() {
       };
       setSetupVisible(false);
       setPhase('running');
+      void blockApps(sessionEndTimestamp);
     } catch (e) {
       logger.debug('Fehler beim Starten der Deep-Work-Session:', e);
     } finally {
@@ -535,7 +575,7 @@ export function useDeepWorkSession() {
         setIsStarting(false);
       }
     }
-  }, [inputTask, selHours, selMinutes, selCategory, customCategory, getCurrentUserId]);
+  }, [inputTask, selHours, selMinutes, selCategory, customCategory, getCurrentUserId, blockApps]);
 
   const togglePause = useCallback(() => {
     const snapshot = latestSessionRef.current;
@@ -553,6 +593,13 @@ export function useDeepWorkSession() {
       setRemaining(nextRemaining);
       setEndTimestamp(nextEndTimestamp);
       setPhase(nextPhase);
+
+      const appBlock = nextPhase === 'running'
+        ? resumeAppBlock(nextEndTimestamp)
+        : pauseAppBlock().then(() => false);
+      appBlock
+        .then((active) => { if (mountedRef.current) setAppsBlocked(active); })
+        .catch(logAppBlockError);
 
       persistCurrentSession({
         phase: nextPhase,
@@ -578,6 +625,7 @@ export function useDeepWorkSession() {
   const endSession = useCallback(async () => {
     setIsEnding(true);
     clearTicker();
+    releaseApps();
 
     const snapshot = latestSessionRef.current;
     const totalSeconds = snapshot.totalMinutes * 60;
@@ -606,7 +654,7 @@ export function useDeepWorkSession() {
         setIsEnding(false);
       }
     }
-  }, [clearTicker, runFinalization]);
+  }, [clearTicker, releaseApps, runFinalization]);
 
   const openSetup = useCallback(() => {
     setInputTask('');
@@ -641,6 +689,7 @@ export function useDeepWorkSession() {
     progress,
     canStart,
     pulseAnim,
+    appsBlocked,
 
     setupVisible,
     inputTask,

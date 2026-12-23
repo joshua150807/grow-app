@@ -1,0 +1,7 @@
+{
+  "name": "app-block",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lokales Expo-Modul: gibt Webseiten frei, während Deep Work andere Apps sperrt.",
+  "main": "index.js"
+}

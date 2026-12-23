@@ -18,6 +18,7 @@ export default function DeepWorkSessionView({
   pulseAnim,
   togglePause,
   endSession,
+  appsBlocked = false,
 }) {
   return (
     <ImageBackground
@@ -59,6 +60,13 @@ export default function DeepWorkSessionView({
             {category.toUpperCase()}
           </Text>
         </View>
+
+        {appsBlocked && phase === 'running' && (
+          <View style={styles.blockedRow}>
+            <Ionicons name="lock-closed" size={s(13)} color={COLORS.softGold} />
+            <Text style={styles.blockedText}>Andere Apps gesperrt</Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.progressTrack}>

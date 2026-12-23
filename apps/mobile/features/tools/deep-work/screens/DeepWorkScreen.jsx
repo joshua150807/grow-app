@@ -100,6 +100,7 @@ export default function DeepWorkScreen() {
         togglePause={session.togglePause}
         endSession={session.endSession}
         isEnding={session.isEnding}
+        appsBlocked={session.appsBlocked}
       />
     </>
   );

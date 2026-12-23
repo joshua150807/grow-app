@@ -53,6 +53,7 @@ import { initSentry, setSentryUser } from '../lib/sentry';
 import { claimLegacyDeepWorkData } from '../features/tools/deep-work/services/deepWorkStore';
 import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deepWorkSyncConfig';
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
+import { releaseStaleAppBlock, stopAppBlock } from '../features/tools/deep-work/services/deepWorkAppBlock';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
 import { useHomeWidgetsSync } from '../hooks/useHomeWidgetsSync';
@@ -294,6 +295,7 @@ export default function RootLayout() {
 
       if (event === 'SIGNED_OUT') {
         const previousOwnerId = getActivePreloadedToolOwner();
+        stopAppBlock().catch(() => {});
         applySession(null)
           .then(() => purgePersistedToolCache(previousOwnerId))
           .catch(() => {});
@@ -369,6 +371,15 @@ export default function RootLayout() {
         logger.debug('[DeepWorkSync] Bootstrap failed:', error?.code ?? 'UNKNOWN');
       });
   }, [session?.user?.id, session?.access_token]);
+
+  // Deep Work: Apps freigeben, falls eine Sperre ihre Session überlebt hat.
+  useEffect(() => {
+    releaseStaleAppBlock().catch(() => {});
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') releaseStaleAppBlock().catch(() => {});
+    });
+    return () => subscription?.remove?.();
+  }, []);
 
   // Home-Screen-Widgets (iOS): Daten des eingeloggten Nutzers, beim Abmelden geleert.
   useHomeWidgetsSync(session === undefined ? undefined : session?.user?.id ?? null);
