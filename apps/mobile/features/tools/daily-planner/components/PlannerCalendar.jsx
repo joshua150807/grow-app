@@ -19,6 +19,7 @@ export function PlannerCalendar({
   onPrevMonth,
   onNextMonth,
   onOpenDay,
+  footer = null,
 }) {
   const cells = buildCalendarCells(currentYear, currentMonth);
 
@@ -107,6 +108,8 @@ export function PlannerCalendar({
             );
           })}
         </View>
+
+        {footer}
       </ScrollView>
       </View>
     </ImageBackground>

@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Platform,
 } from 'react-native';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORS } from '../../../../constants/colors';
@@ -32,6 +32,9 @@ import {
 } from '../utils/plannerUtils';
 
 import { useDailyPlannerEvents } from '../hooks/useDailyPlannerEvents';
+import { usePlannerCalendarSync } from '../hooks/usePlannerCalendarSync';
+import { clipFieldsToDay, isOvernight, plannerRowToFields } from '../services/calendarMapping';
+import { AllDayEventsRow } from '../components/AllDayEventsRow';
 import { PlannerEventItem } from '../components/PlannerEventItem';
 import { AddEventModal } from '../components/AddEventModal';
 import { DeleteEventModal } from '../components/DeleteEventModal';
@@ -87,9 +90,45 @@ export default function DailyPlannerDayScreen() {
   const dayScrollRef = useRef(null);
   const showDayLoading = useDelayedLoading(dayLoading);
 
+  const reloadDay = useCallback(
+    () => loadDayEvents(selectedDate, { silent: true }),
+    [loadDayEvents, selectedDate],
+  );
+  const { externalEvents, sync, openExternalEvent, openLinkedEvent } = usePlannerCalendarSync({
+    startDate: selectedDate,
+    endDate: selectedDate,
+    onPlannerChanged: reloadDay,
+  });
+
+  useFocusEffect(useCallback(() => { void sync(); }, [sync]));
+
+  const allDayExternalEvents = useMemo(
+    () => externalEvents.filter((event) => event.isAllDay),
+    [externalEvents],
+  );
+
+  // Kalendertermine und Termine über Mitternacht zeigen nur ihren Teil dieses Tages.
+  // `source` ist der ganze Termin zum Öffnen und Bearbeiten.
   const eventsWithLayout = useMemo(() => {
-    return applyEventOverlapLayout(events);
-  }, [events]);
+    const visible = [...events, ...externalEvents.filter((event) => !event.isAllDay)].map((event) => {
+      const fields = plannerRowToFields(event);
+      if (!event.isExternal && !isOvernight(fields)) return { ...event, source: event };
+      const { startTime, endTime } = clipFieldsToDay(fields, selectedDate);
+      return { ...event, start_time: startTime, end_time: endTime, source: event };
+    });
+    return applyEventOverlapLayout(visible);
+  }, [events, externalEvents, selectedDate]);
+
+  const handleEventPress = useCallback(async (event) => {
+    const { source } = event;
+    if (source.isExternal) {
+      await openExternalEvent(source);
+      return;
+    }
+    // Das Grow-Formular kennt keine Termine über Mitternacht. Der Kalender schon.
+    if (isOvernight(plannerRowToFields(source)) && await openLinkedEvent(source.id)) return;
+    setDeleteTarget(source);
+  }, [openExternalEvent, openLinkedEvent]);
 
   useEffect(() => {
     const now = new Date();
@@ -245,6 +284,8 @@ export default function DailyPlannerDayScreen() {
         return;
       }
 
+      void sync({ preferPlannerId: savedEvent.id });
+
       setModalVisible(false);
       setEditingEventId(null);
       resetModalBaseState();
@@ -265,12 +306,14 @@ export default function DailyPlannerDayScreen() {
     modalColor,
     saveEvent,
     resetModalBaseState,
+    sync,
   ]);
 
   const handleDelete = useCallback(async (id) => {
     setDeleteTarget(null);
     await removeEvent(id);
-  }, [removeEvent]);
+    void sync();
+  }, [removeEvent, sync]);
 
   return (
     <>
@@ -308,6 +351,8 @@ export default function DailyPlannerDayScreen() {
               <Ionicons name="add" size={s(22)} color={COLORS.gold} />
             </Pressable>
           </View>
+
+          <AllDayEventsRow events={allDayExternalEvents} onPress={openExternalEvent} />
 
           {showDayLoading ? (
             <View style={styles.center}>
@@ -349,7 +394,7 @@ export default function DailyPlannerDayScreen() {
                     key={event.id}
                     event={event}
                     timelineWidth={timelineWidth}
-                    onPress={setDeleteTarget}
+                    onPress={handleEventPress}
                   />
                 ))}
               </View>

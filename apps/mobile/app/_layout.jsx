@@ -56,6 +56,7 @@ import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/s
 import { releaseStaleAppBlock, stopAppBlock } from '../features/tools/deep-work/services/deepWorkAppBlock';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
+import { syncPlannerCalendar } from '../features/tools/daily-planner/services/calendarSync';
 import { useHomeWidgetsSync } from '../hooks/useHomeWidgetsSync';
 import { GROW_NAVIGATION_THEME } from '../lib/navigationTheme';
 
@@ -371,6 +372,17 @@ export default function RootLayout() {
         logger.debug('[DeepWorkSync] Bootstrap failed:', error?.code ?? 'UNKNOWN');
       });
   }, [session?.user?.id, session?.access_token]);
+
+  // Tagesplaner und Gerätekalender abgleichen (nur wenn der Nutzer sie verbunden hat).
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return undefined;
+    void syncPlannerCalendar(userId);
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') void syncPlannerCalendar(userId);
+    });
+    return () => subscription?.remove?.();
+  }, [session?.user?.id]);
 
   // Deep Work: Apps freigeben, falls eine Sperre ihre Session überlebt hat.
   useEffect(() => {
