@@ -161,6 +161,37 @@ export default function PrivacyScreen() {
         bitte vorher in den Abo-Einstellungen deines App-Store- bzw. Google-Play-Kontos.
       </Text>
 
+      <Text style={styles.heading}>3c. KI Mentor (Teil von Grow Premium)</Text>
+      <Text style={styles.text}>
+        <Text style={styles.subheading}>Was passiert:{'\n'}</Text>
+        Der KI Mentor ist ein Chat mit einer künstlichen Intelligenz. Er steht nur mit Grow Premium
+        zur Verfügung und erst, nachdem du im Mentor ausdrücklich eingewilligt hast.{'\n\n'}
+        <Text style={styles.subheading}>Welche Daten:{'\n'}</Text>
+        • deine Nachrichten an den Mentor und seine Antworten{'\n'}
+        • Erinnerungen, die der Mentor sich merkt (du siehst und löschst sie unter „Was der Mentor
+        über mich weiß“){'\n'}
+        • für die Antwort nötige Daten aus deinen Tools: Gewohnheiten, To-dos, Ziele, Termine,
+        Trainingsdaten, Affirmationen und Leitfragen. Journal und Notizen nur, wenn du das extra
+        erlaubst{'\n'}
+        • deine Bewertungen von Antworten (Daumen hoch/runter) und der gewählte Stil{'\n\n'}
+        <Text style={styles.subheading}>Empfänger:{'\n'}</Text>
+        Zur Beantwortung übermitteln wir diese Daten an Anthropic (Anthropic PBC, USA) als
+        Auftragsverarbeiter. Anthropic nutzt die Daten nicht zum Training seiner Modelle. Die
+        Übermittlung in die USA erfolgt auf Grundlage der EU-Standardvertragsklauseln. Dein Name
+        und deine E-Mail-Adresse werden nicht übermittelt.{'\n\n'}
+        <Text style={styles.subheading}>Rechtsgrundlage:{'\n'}</Text>
+        Deine ausdrückliche Einwilligung (Art. 6 Abs. 1 lit. a und Art. 9 Abs. 2 lit. a DSGVO, da
+        Trainings- und Gesundheitsangaben enthalten sein können). Du kannst sie im Mentor jederzeit
+        widerrufen; danach übermitteln wir nichts mehr.{'\n\n'}
+        <Text style={styles.subheading}>Wochenreview:{'\n'}</Text>
+        Mit Premium erstellt der Mentor einmal pro Woche ein kurzes Review deiner Woche. Du kannst
+        das jederzeit abschalten.{'\n\n'}
+        <Text style={styles.subheading}>Wichtig:{'\n'}</Text>
+        Der Mentor ersetzt keine ärztliche, therapeutische, rechtliche oder finanzielle Beratung.
+        Änderungen an deinen Daten schlägt er nur vor; sie passieren erst nach deiner Bestätigung.
+        Gesprächsinhalte nutzen wir nie für Werbung.
+      </Text>
+
       <Text style={styles.heading}>4. Zweck der Datenverarbeitung</Text>
       <Text style={styles.text}>
         • Bereitstellung und Betrieb der App{'\n'}
@@ -171,7 +202,9 @@ export default function PrivacyScreen() {
         • Moderation von Meldungen und Schutz vor Missbrauch{'\n'}
         • automatische Prüfung von Fotos, Vorschaubildern und Texten in Beiträgen, Stories und Kommentaren auf verbotene Inhalte; Videos prüft zusätzlich ein Mensch vor der Veröffentlichung{'\n'}
         • Gewährleistung der Sicherheit der Plattform{'\n'}
-        • Finanzierung der App über Werbung, Affiliate-Links und Grow Premium (siehe 3b)
+        • Finanzierung der App über Werbung, Affiliate-Links und Grow Premium (siehe 3b){'\n'}
+        • Bereitstellung des KI Mentors (siehe 3c){'\n'}
+        • Erkennen und Beheben von Abstürzen und Fehlern
       </Text>
  
       <Text style={styles.heading}>5. Rechtsgrundlagen der Verarbeitung</Text>
@@ -198,7 +231,10 @@ export default function PrivacyScreen() {
         • Antworten auf die Leitfragen speichern wir, bis du sie änderst oder deinen Account löschst.
         Briefe an dich speichern wir, bis du sie löschst oder deinen Account löschst.{'\n'}
         • Protokolle der Inhaltsprüfung bewahren wir zur Nachvollziehbarkeit bis zur Löschung des
-        Inhalts bzw. deines Accounts auf.
+        Inhalts bzw. deines Accounts auf.{'\n'}
+        • Chats mit dem KI Mentor und seine Erinnerungen speichern wir, bis du sie löschst, deine
+        Einwilligung widerrufst oder deinen Account löschst.{'\n'}
+        • Absturzberichte löscht Sentry nach 90 Tagen.
       </Text>
  
       <Text style={styles.heading}>7. Weitergabe von Daten</Text>
@@ -225,6 +261,12 @@ export default function PrivacyScreen() {
         werden der Push-Token sowie Titel und Text der Benachrichtigung (z. B. Absendername und eine
         Nachrichtenvorschau). Du kannst Benachrichtigungen jederzeit in den Einstellungen deines
         Geräts deaktivieren.{'\n'}
+        • Sentry (Functional Software, Inc., USA) für Absturz- und Fehlerberichte. Übermittelt
+        werden technische Daten wie Gerätetyp, Betriebssystem, App-Version und der Fehlerverlauf,
+        ohne Namen, E-Mail-Adresse oder Inhalte. Die Daten werden in der EU gespeichert; für einen
+        Zugriff aus den USA gelten die EU-Standardvertragsklauseln. Rechtsgrundlage ist unser berechtigtes Interesse an einer
+        stabilen App (Art. 6 Abs. 1 lit. f DSGVO).{'\n'}
+        • Anthropic (Anthropic PBC, USA) für den KI Mentor, siehe 3c.{'\n'}
         • Google AdMob (Werbung), RevenueCat (Abo-Verwaltung) und Amazon (Partnerprogramm), siehe 3b.
       </Text>
  
@@ -324,7 +366,7 @@ export default function PrivacyScreen() {
         Du kannst folgende Funktionen direkt in der App nutzen:{'\n'}
         • Änderung deiner E-Mail-Adresse{'\n'}
         • Änderung deines Benutzernamens{'\n'}
-        • Löschen deines Accounts
+        • Löschen deines Accounts (Profil → Einstellungen → Konto löschen)
       </Text>
  
       <Text style={styles.heading}>Kontakt für Datenschutzanfragen</Text>
