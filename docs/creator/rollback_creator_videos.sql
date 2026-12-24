@@ -25,31 +25,13 @@ alter table public.social_media_uploads
   drop constraint social_media_uploads_purpose_check,
   add constraint social_media_uploads_purpose_check check (purpose in ('post', 'story', 'chat'));
 
+-- Creators who joined without an application (POST /v1/creator/join) did not exist before.
+delete from public.creators where approved_application_id is null and terms_version is not null;
+
 alter table public.creators
   drop constraint if exists creators_suspension_reason_check,
+  drop constraint if exists creators_terms_version_check,
   drop column if exists suspension_reason,
-  drop column if exists suspended_by;
-
-alter table public.creator_applications
-  drop constraint if exists creator_applications_terms_version_check,
+  drop column if exists suspended_by,
   drop column if exists terms_accepted_at,
-  drop column if exists terms_version,
-  drop column if exists confirmed_adult;
-
--- Restore the direct insert policy from 20260630164000_creator_system_v1.sql.
-drop policy if exists "Users can create own creator applications" on public.creator_applications;
-create policy "Users can create own creator applications"
-on public.creator_applications
-for insert
-to authenticated
-with check (
-  auth.uid() = user_id
-  and status in ('pending', 'requested')
-  and reviewed_by is null
-  and reviewed_at is null
-  and not exists (
-    select 1
-    from public.creators c
-    where c.user_id = auth.uid()
-  )
-);
+  drop column if exists terms_version;

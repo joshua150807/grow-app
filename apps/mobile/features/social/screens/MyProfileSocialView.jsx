@@ -99,9 +99,9 @@ export default function MyProfileSocialView({
     Alert.alert('Erstellen', undefined, [
       { text: 'Beitrag', onPress: () => router.push('/social/create-post') },
       { text: 'Story', onPress: () => router.push('/social/create-story') },
-      // Creator-System: creators upload here, everyone else can apply (the hub handles both).
-      ...(creator.available === true
-        ? [{ text: creator.isCreator ? 'Creator-Video' : 'Creator werden', onPress: () => router.push('/creator') }]
+      // Creator-System: quick upload for creators (becoming one is in the profile settings).
+      ...(creator.available === true && creator.isCreator
+        ? [{ text: 'Creator-Video', onPress: () => router.push('/creator/upload') }]
         : []),
       { text: 'Abbrechen', style: 'cancel' },
     ]);

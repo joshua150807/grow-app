@@ -25,6 +25,7 @@ import { isCommunityEnabled } from '../../community/communityFlags';
 import ChatPrivacyCard from '../../community/components/ChatPrivacyCard';
 import PrivacySettingsCard from '../../social/components/PrivacySettingsCard';
 import { useSocialAvailability } from '../../social/socialAvailability';
+import { useCreatorMe } from '../../creator/hooks/useCreatorMe';
 import {
   changeCurrentUserPassword,
   validatePasswordChange,
@@ -75,6 +76,8 @@ export default function ProfileSettingsScreen() {
   const insets = useSafeAreaInsets();
   const { startTutorial } = useOnboarding();
   const socialAvailable = useSocialAvailability() === true;
+  // Creator-System: shown only while the API has creators switched on.
+  const creator = useCreatorMe({ enabled: socialAvailable });
   const [passwords, setPasswords] = useState(EMPTY_PASSWORDS);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
@@ -222,6 +225,19 @@ export default function ProfileSettingsScreen() {
           <>
             <Text style={styles.sectionTitle}>CHATS</Text>
             <ChatPrivacyCard cardStyle={styles.card} />
+          </>
+        ) : null}
+
+        {creator.available === true && creator.me ? (
+          <>
+            <Text style={styles.sectionTitle}>CREATOR</Text>
+            <View style={styles.card}>
+              <SettingsRow
+                icon={creator.me.status === 'approved' ? 'film-outline' : creator.me.status === 'suspended' ? 'lock-closed-outline' : 'videocam-outline'}
+                label={creator.me.status === 'approved' ? 'Creator-Studio' : creator.me.status === 'suspended' ? 'Creator-Zugang (gesperrt)' : 'Creator werden'}
+                onPress={() => router.push('/creator')}
+              />
+            </View>
           </>
         ) : null}
 

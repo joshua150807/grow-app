@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Image,
-  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,9 +17,7 @@ import { COLORS } from '../../../constants/colors';
 import { s, sv, sf } from '../../../constants/layout';
 import {
   creatorErrorMessage,
-  decideCreatorApplication,
   decideCreatorVideo,
-  getCreatorApplications,
   getCreators,
   getCreatorVideos,
   getCreatorVideoQueue,
@@ -35,7 +32,6 @@ import AdminVideoPlayerModal from '../components/AdminVideoPlayerModal';
 
 const SECTIONS = [
   { key: 'videos', label: 'Videos' },
-  { key: 'applications', label: 'Anträge' },
   { key: 'creators', label: 'Creator' },
 ];
 
@@ -102,42 +98,6 @@ function VideoCard({ item, busy, onPlay, onApprove, onReject, onNeedsReview }) {
   );
 }
 
-function ApplicationCard({ item, busy, onApprove, onReject }) {
-  return (
-    <View style={styles.card}>
-      <View style={styles.cardHeader}>
-        <Text style={styles.cardTitle}>@{item.username ?? 'unbekannt'}</Text>
-        <Text style={styles.cardMeta}>{formatDate(item.createdAt)}</Text>
-      </View>
-      <Text style={styles.label}>Motivation</Text>
-      <Text style={styles.itemText}>{item.motivation}</Text>
-      {item.experience ? (<><Text style={styles.label}>Erfahrung</Text><Text style={styles.itemText}>{item.experience}</Text></>) : null}
-      {item.contentFocus ? (<><Text style={styles.label}>Themen</Text><Text style={styles.itemText}>{item.contentFocus}</Text></>) : null}
-      {item.socialLinks.length ? (
-        <View style={styles.links}>
-          {item.socialLinks.map((url) => (
-            <Pressable key={url} onPress={() => { void Linking.openURL(url).catch(() => null); }} accessibilityRole="link">
-              <Text style={styles.linkText} numberOfLines={1}>{url}</Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-      {item.status === 'pending' || item.status === 'requested' ? (
-        <View style={styles.actions}>
-          {busy ? <ActivityIndicator color={COLORS.softGold} /> : (
-            <>
-              <ActionButton icon="check" label="Annehmen" onPress={() => onApprove(item)} />
-              <ActionButton icon="x" label="Ablehnen" danger onPress={() => onReject(item)} />
-            </>
-          )}
-        </View>
-      ) : (
-        <Text style={styles.owner}>Status: {item.status}{item.rejectionReason ? ` – ${item.rejectionReason}` : ''}</Text>
-      )}
-    </View>
-  );
-}
-
 function CreatorCard({ item, busy, onToggle, onPlay, onRemoveVideo }) {
   const suspended = item.status === 'suspended';
   const [liveVideos, setLiveVideos] = useState(null);
@@ -197,12 +157,11 @@ function CreatorCard({ item, busy, onToggle, onPlay, onRemoveVideo }) {
   );
 }
 
-/** CEO dashboard: creator videos to review, creator applications, and the creator list. */
+/** CEO dashboard: creator videos to review and the creator list. */
 export default function AdminCreatorScreen() {
   const [section, setSection] = useState('videos');
   const [videos, setVideos] = useState([]);
   const [counts, setCounts] = useState({ pending: 0, needsReview: 0 });
-  const [applications, setApplications] = useState([]);
   const [creators, setCreators] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -219,9 +178,6 @@ export default function AdminCreatorScreen() {
         const result = await getCreatorVideoQueue({ status: 'open', limit: 50 });
         setVideos(result.items);
         setCounts(result.counts);
-      } else if (section === 'applications') {
-        const result = await getCreatorApplications({ status: 'pending', limit: 50 });
-        setApplications(result.applications);
       } else {
         const result = await getCreators({ limit: 100 });
         setCreators(result.creators);
@@ -278,25 +234,6 @@ export default function AdminCreatorScreen() {
     onSubmit: (note) => run(item.id, () => decideCreatorVideo(item.id, { decision: 'needs_review', note }), () => load()),
   });
 
-  const approveApplication = (item) => Alert.alert('Antrag annehmen?', `@${item.username ?? 'Person'} kann danach Videos hochladen.`, [
-    { text: 'Abbrechen', style: 'cancel' },
-    {
-      text: 'Annehmen',
-      onPress: () => run(item.id, () => decideCreatorApplication(item.id, { decision: 'approved' }),
-        () => setApplications((current) => current.filter((entry) => entry.id !== item.id))),
-    },
-  ]);
-  const rejectApplication = (item) => setPrompt({
-    title: 'Antrag ablehnen',
-    message: 'Die Begründung sieht die Person in der App. Ein neuer Antrag ist nach 30 Tagen möglich.',
-    placeholder: 'Begründung',
-    required: true,
-    destructive: true,
-    confirmLabel: 'Ablehnen',
-    onSubmit: (reason) => run(item.id, () => decideCreatorApplication(item.id, { decision: 'rejected', reason }),
-      () => setApplications((current) => current.filter((entry) => entry.id !== item.id))),
-  });
-
   const toggleCreator = (item) => {
     if (item.status === 'suspended') {
       Alert.alert('Creator entsperren?', 'Freigegebene Videos erscheinen wieder im Feed.', [
@@ -340,7 +277,7 @@ export default function AdminCreatorScreen() {
     current?.onSubmit(value);
   };
 
-  const list = section === 'videos' ? videos : section === 'applications' ? applications : creators;
+  const list = section === 'videos' ? videos : creators;
 
   return (
     <View style={styles.screen}>
@@ -384,7 +321,7 @@ export default function AdminCreatorScreen() {
           <AdminEmptyState
             icon={section === 'creators' ? 'users' : 'check-circle'}
             title={section === 'creators' ? 'Noch keine Creator' : 'Alles erledigt'}
-            text={section === 'videos' ? 'Neue Creator-Videos erscheinen hier.' : section === 'applications' ? 'Neue Anträge erscheinen hier.' : 'Angenommene Anträge erscheinen hier.'}
+            text={section === 'videos' ? 'Neue Creator-Videos erscheinen hier.' : 'Wer in der App Creator wird, erscheint hier.'}
           />
         ) : null}
 
@@ -398,9 +335,6 @@ export default function AdminCreatorScreen() {
             onReject={rejectVideo}
             onNeedsReview={parkVideo}
           />
-        ))}
-        {!errorText && section === 'applications' && applications.map((item) => (
-          <ApplicationCard key={item.id} item={item} busy={busyId === item.id} onApprove={approveApplication} onReject={rejectApplication} />
         ))}
         {!errorText && section === 'creators' && creators.map((item) => (
           <CreatorCard key={item.userId} item={item} busy={busyId === item.userId} onToggle={toggleCreator} onPlay={play} onRemoveVideo={removeLiveVideo} />

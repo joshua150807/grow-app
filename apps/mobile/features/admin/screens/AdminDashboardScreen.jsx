@@ -17,7 +17,7 @@ import { loadAdminOverviewStats } from '../services/adminStats';
 import AdminLoadingState from '../components/AdminLoadingState';
 import AdminErrorState from '../components/AdminErrorState';
 import AdminStatCard from '../components/AdminStatCard';
-import { getCreatorApplications, getCreatorVideoQueue } from '../../creator/services/creatorApi';
+import { getCreatorVideoQueue } from '../../creator/services/creatorApi';
 import AdminInfoRow from '../components/AdminInfoRow';
 import { loadAdminReports } from '../services/adminReports';
 import { loadSocialModerationQueue } from '../services/adminSocialModeration';
@@ -129,23 +129,15 @@ export default function AdminDashboardScreen() {
     }, [])
   );
 
-  // Creator-System: videos waiting for review plus open applications (hidden on older APIs).
+  // Creator-System: videos waiting for review (hidden on older APIs).
   const [creatorOpen, setCreatorOpen] = useState(null);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      Promise.all([
-        getCreatorVideoQueue({ status: 'open', limit: 1 }),
-        getCreatorApplications({ status: 'pending', limit: 100 }),
-      ])
-        .then(([queue, applications]) => {
-          if (active) {
-            setCreatorOpen({
-              videos: queue.counts.pending + queue.counts.needsReview,
-              applications: applications.applications.length + (applications.hasMore ? 1 : 0),
-            });
-          }
+      getCreatorVideoQueue({ status: 'open', limit: 1 })
+        .then((queue) => {
+          if (active) setCreatorOpen({ videos: queue.counts.pending + queue.counts.needsReview, needsReview: queue.counts.needsReview });
         })
         .catch((error) => {
           logger.debug('Creator-Zahlen konnten nicht geladen werden:', error?.code ?? 'UNKNOWN');
@@ -249,7 +241,7 @@ export default function AdminDashboardScreen() {
               icon="film-outline"
               label="Creator"
               value={formatNumber(creatorOpen.videos)}
-              subLabel={`Videos warten · ${creatorOpen.applications} Anträge`}
+              subLabel={`Videos warten · ${creatorOpen.needsReview} zweite Meinung`}
               onPress={() => router.push('/admin-creators')}
             />
           ) : null}

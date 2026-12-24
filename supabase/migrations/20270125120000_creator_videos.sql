@@ -13,38 +13,31 @@
 -- that, nothing about the video exists in public.videos, so the feed (also in old app builds,
 -- which read public.videos directly) can never show an unreviewed video.
 
--- 1) Applications: 18+ confirmation and the accepted creator terms (old rows stay null).
-ALTER TABLE public.creator_applications
-  ADD COLUMN IF NOT EXISTS confirmed_adult boolean,
-  ADD COLUMN IF NOT EXISTS terms_version text,
-  ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz;
-
-ALTER TABLE public.creator_applications
-  DROP CONSTRAINT IF EXISTS creator_applications_terms_version_check,
-  ADD CONSTRAINT creator_applications_terms_version_check
-    CHECK (terms_version IS NULL OR char_length(terms_version) BETWEEN 1 AND 40);
-
--- Applications are created only through the API (POST /v1/creator/applications), which checks the
--- 18+ confirmation, the terms and the 30-day wait after a rejection. The direct insert policy from
--- Creator-System V1 would let the app skip those checks; no app build uses it.
-DROP POLICY IF EXISTS "Users can create own creator applications" ON public.creator_applications;
-
--- 2) Creators: who suspended and why.
+-- 1) Creators: anyone can become a creator without approval (POST /v1/creator/join). The row
+--    records which creator rules were accepted, and who suspended a creator and why.
+--    The application tables of Creator-System V1 stay as they are (unused by the app).
 ALTER TABLE public.creators
+  ADD COLUMN IF NOT EXISTS terms_version text,
+  ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz,
   ADD COLUMN IF NOT EXISTS suspended_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS suspension_reason text;
+
+ALTER TABLE public.creators
+  DROP CONSTRAINT IF EXISTS creators_terms_version_check,
+  ADD CONSTRAINT creators_terms_version_check
+    CHECK (terms_version IS NULL OR char_length(terms_version) BETWEEN 1 AND 40);
 
 ALTER TABLE public.creators
   DROP CONSTRAINT IF EXISTS creators_suspension_reason_check,
   ADD CONSTRAINT creators_suspension_reason_check
     CHECK (suspension_reason IS NULL OR char_length(trim(suspension_reason)) BETWEEN 1 AND 500);
 
--- 3) Uploads may be creator videos.
+-- 2) Uploads may be creator videos.
 ALTER TABLE public.social_media_uploads
   DROP CONSTRAINT social_media_uploads_purpose_check,
   ADD CONSTRAINT social_media_uploads_purpose_check CHECK (purpose IN ('post', 'story', 'chat', 'creator'));
 
--- 4) Feed videos know their creator (Grow's own videos stay null).
+-- 3) Feed videos know their creator (Grow's own videos stay null).
 ALTER TABLE public.videos
   ADD COLUMN IF NOT EXISTS creator_id uuid REFERENCES public.creators(user_id) ON DELETE SET NULL;
 
@@ -52,7 +45,7 @@ CREATE INDEX IF NOT EXISTS videos_creator_id_idx
   ON public.videos (creator_id)
   WHERE creator_id IS NOT NULL;
 
--- 5) Creator videos and their review.
+-- 4) Creator videos and their review.
 CREATE TABLE public.creator_videos (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   creator_id uuid NOT NULL REFERENCES public.creators(user_id) ON DELETE CASCADE,
@@ -127,7 +120,7 @@ BEFORE DELETE ON public.creators
 FOR EACH ROW
 EXECUTE FUNCTION public.creator_deactivate_videos_on_delete();
 
--- 6) Append-only log of every admin decision in the creator system.
+-- 5) Append-only log of every admin decision in the creator system.
 CREATE TABLE public.creator_admin_actions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id uuid REFERENCES auth.users(id) ON DELETE SET NULL,

@@ -4,7 +4,6 @@ import type { AuthTokenVerifier } from '../src/auth/types.js';
 import { creatorPushText, silentNotifier, type CommunityNotifier } from '../src/modules/community/communityNotifier.js';
 import { feedPublicUrl, readFeedSettings, type MediaStorage } from '../src/modules/media/r2Storage.js';
 import type { CreatorVideoRepository, CreatorVideoRow } from '../src/modules/creator/creatorVideoRepository.js';
-import type { CreatorRepository } from '../src/modules/creator/creatorRepository.js';
 import { createCreatorVideoService, feedKeys, type CreatorVideoServiceDeps } from '../src/modules/creator/creatorVideoService.js';
 import { createMediaUploadService } from '../src/modules/social/mediaUploadService.js';
 import type { MediaUploadRepository, MediaUploadRow } from '../src/modules/social/mediaUploadRepository.js';
@@ -49,6 +48,7 @@ function videoRow(overrides: Partial<CreatorVideoRow> = {}): CreatorVideoRow {
 function repository(overrides: Partial<CreatorVideoRepository> = {}): CreatorVideoRepository {
   return {
     getCreator: vi.fn(async () => ({ user_id: me.id, status: 'approved' as const, approved_at: '2026-12-20T10:00:00.000Z', suspended_at: null, suspension_reason: null })),
+    joinCreator: vi.fn(async () => undefined),
     countSubmittedSince: vi.fn(async () => 0),
     createVideo: vi.fn(async () => videoRow()),
     getVideo: vi.fn(async () => videoRow()),
@@ -67,18 +67,6 @@ function repository(overrides: Partial<CreatorVideoRepository> = {}): CreatorVid
     listPublicVideos: vi.fn(async () => []),
     feedCreators: vi.fn(async () => []),
     listFeedKeys: vi.fn(async () => []),
-    ...overrides,
-  };
-}
-
-function applications(overrides: Partial<CreatorRepository> = {}): CreatorRepository {
-  return {
-    getCreatorApplicationById: vi.fn(async () => null),
-    getLatestCreatorApplicationByUserId: vi.fn(async () => null),
-    getCreatorByUserId: vi.fn(async () => null),
-    listCreatorApplications: vi.fn(async () => ({ applications: [], hasMore: false })),
-    createCreatorApplicationForUser: vi.fn(),
-    updateCreatorApplicationDecision: vi.fn(),
     ...overrides,
   };
 }
@@ -103,7 +91,6 @@ function setup(deps: Partial<CreatorVideoServiceDeps> = {}, options: { enabled?:
   const feedStore = storage();
   const service = createCreatorVideoService({
     repository: repo,
-    applications: applications(),
     storage: social,
     feed: { storage: feedStore, publicUrl: (key) => feedPublicUrl('https://pub-test.r2.dev', key) },
     lookupRole: async (userId) => (userId === admin.id ? 'ceo' : 'user'),
@@ -135,9 +122,39 @@ describe('creator routes', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       status: 'approved',
-      terms_version: '2026-12-v1',
-      limits: { max_video_seconds: 90, max_video_bytes: 150 * 1024 * 1024, videos_per_day: 3, videos_left_today: 2 },
+      terms_version: '2026-12-v2',
+      limits: { max_video_seconds: 90, max_video_bytes: 150 * 1024 * 1024, videos_per_day: 100, videos_left_today: 99 },
     });
+  });
+
+  it('anyone can become a creator with the current rules, without approval', async () => {
+    let creator: Awaited<ReturnType<CreatorVideoRepository['getCreator']>> = null;
+    const repo = repository({
+      getCreator: vi.fn(async () => creator),
+      joinCreator: vi.fn(async () => {
+        creator = { user_id: me.id, status: 'approved', approved_at: 'x', suspended_at: null, suspension_reason: null };
+      }),
+    });
+    const { app } = setup({ repository: repo });
+    expect((await app.inject({ method: 'GET', url: '/v1/creator/me', headers })).json()).toMatchObject({ status: 'none', limits: { videos_left_today: null } });
+
+    const old = await app.inject({ method: 'POST', url: '/v1/creator/join', headers, payload: { terms_version: '2026-12-v1' } });
+    expect(old.statusCode).toBe(400);
+    expect(repo.joinCreator).not.toHaveBeenCalled();
+
+    const joined = await app.inject({ method: 'POST', url: '/v1/creator/join', headers, payload: { terms_version: '2026-12-v2' } });
+    expect(joined.statusCode).toBe(200);
+    expect(joined.json()).toMatchObject({ status: 'approved', limits: { videos_left_today: 100 } });
+    expect(repo.joinCreator).toHaveBeenCalledWith(me.id, '2026-12-v2');
+  });
+
+  it('joining does not lift a suspension', async () => {
+    const repo = repository({
+      getCreator: vi.fn(async () => ({ user_id: me.id, status: 'suspended' as const, approved_at: 'x', suspended_at: 'x', suspension_reason: 'x' })),
+    });
+    const { app } = setup({ repository: repo });
+    const response = await app.inject({ method: 'POST', url: '/v1/creator/join', headers, payload: { terms_version: '2026-12-v2' } });
+    expect(response.json().status).toBe('suspended');
   });
 
   it('refuses submissions from non-creators, suspended creators and over the daily limit', async () => {
@@ -150,18 +167,26 @@ describe('creator routes', () => {
     }) });
     expect((await suspended.app.inject({ method: 'POST', url: '/v1/creator/videos', headers, payload: body })).json().error.code).toBe('CREATOR_SUSPENDED');
 
-    const limited = setup({ repository: repository({ countSubmittedSince: vi.fn(async () => 3) }) });
+    const allowed = setup({ repository: repository({ countSubmittedSince: vi.fn(async () => 99) }) });
+    expect((await allowed.app.inject({ method: 'POST', url: '/v1/creator/videos', headers, payload: body })).statusCode).toBe(201);
+
+    const limited = setup({ repository: repository({ countSubmittedSince: vi.fn(async () => 100) }) });
     const response = await limited.app.inject({ method: 'POST', url: '/v1/creator/videos', headers, payload: body });
     expect(response.statusCode).toBe(429);
     expect(response.json().error.code).toBe('CREATOR_DAILY_LIMIT');
   });
 
-  it('submits a video and tells the admins', async () => {
-    const { app, notifier } = setup();
-    const response = await app.inject({ method: 'POST', url: '/v1/creator/videos', headers, payload: { upload_id: uploadId, title: ' Clip ' } });
+  it('submits a video and tells the admins once when the queue starts filling', async () => {
+    const first = setup({ repository: repository({ countQueue: vi.fn(async () => ({ pending: 1, needs_review: 0 })) }) });
+    const response = await first.app.inject({ method: 'POST', url: '/v1/creator/videos', headers, payload: { upload_id: uploadId, title: ' Clip ' } });
     expect(response.statusCode).toBe(201);
     expect(response.json().video).toMatchObject({ id: videoId, status: 'pending', feed_video_id: null });
-    expect(notifier.notifyCreator).toHaveBeenCalledWith({ type: 'video_submitted' });
+    await vi.waitFor(() => expect(first.notifier.notifyCreator).toHaveBeenCalledWith({ type: 'video_submitted' }));
+
+    const more = setup({ repository: repository({ countQueue: vi.fn(async () => ({ pending: 5, needs_review: 1 })) }) });
+    await more.app.inject({ method: 'POST', url: '/v1/creator/videos', headers, payload: { upload_id: uploadId, title: 'Clip' } });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(more.notifier.notifyCreator).not.toHaveBeenCalled();
   });
 
   it('rejects an upload that is not a finished creator video', async () => {

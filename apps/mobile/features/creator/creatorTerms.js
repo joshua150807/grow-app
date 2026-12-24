@@ -1,11 +1,11 @@
-// Creator-Regeln, Version 2026-12-v1 (docs/creator/creator-terms.md). The API only accepts
-// applications with the version it knows (GET /v1/creator/me → terms_version).
-export const CREATOR_TERMS_VERSION = '2026-12-v1';
+// Creator-Regeln, Version 2026-12-v2 (docs/creator/creator-terms.md). The API only accepts
+// POST /v1/creator/join with the version it knows (CREATOR_TERMS_VERSION in creatorVideoService.ts).
+export const CREATOR_TERMS_VERSION = '2026-12-v2';
 
 export const CREATOR_TERMS = [
   {
-    title: 'Wer Creator werden kann',
-    text: 'Du bist mindestens 18 Jahre alt und lädst nur Videos hoch, die du selbst gemacht hast oder für die du alle Rechte hast (auch an Musik und an Personen, die zu sehen sind).',
+    title: 'Nur deine eigenen Videos',
+    text: 'Du lädst nur Videos hoch, die du selbst gemacht hast oder für die du alle Rechte hast (auch an Musik und an Personen, die zu sehen sind).',
   },
   {
     title: 'Was wir mit deinen Videos machen',

@@ -19,30 +19,6 @@ function loadFeedHook() {
   });
 }
 
-const validApplication = {
-  motivation: 'Ich mache seit Jahren Videos über Disziplin.',
-  links: ['https://instagram.com/grow'],
-  confirmedAdult: true,
-  acceptedTerms: true,
-};
-
-test('application needs motivation, 18+ and the rules', () => {
-  assert.deepEqual(form.validateApplication(validApplication), {});
-  const errors = form.validateApplication({ motivation: 'kurz' });
-  assert.ok(errors.motivation);
-  assert.ok(errors.confirmedAdult);
-  assert.ok(errors.acceptedTerms);
-});
-
-test('application links must be https and at most five', () => {
-  assert.ok(form.validateApplication({ ...validApplication, links: ['http://insta.com/x'] }).links);
-  assert.ok(form.validateApplication({ ...validApplication, links: ['javascript:alert(1)'] }).links);
-  assert.ok(form.validateApplication({ ...validApplication, links: Array(6).fill('https://a.de') }).links);
-  assert.deepEqual(form.validateApplication({ ...validApplication, links: ['', '  '] }), {});
-  assert.equal(form.isHttpsUrl('https://youtube.com/@grow'), true);
-  assert.equal(form.isHttpsUrl('https://localhost'), false);
-});
-
 test('video draft needs a video and a title within limits', () => {
   assert.deepEqual(form.validateVideoDraft({ title: 'Morgenroutine', hasVideo: true }), {});
   const errors = form.validateVideoDraft({ title: ' ', description: 'x'.repeat(501) });
@@ -67,42 +43,33 @@ test('status labels, durations and upload progress', () => {
 test('normalizes /creator/me defensively', () => {
   const api = loadApi();
   const me = api.normalizeCreatorMe({
-    status: 'rejected',
-    application: { id: 'a1', motivation: 'm', social_links: ['https://x.de', 3], status: 'rejected', rejection_reason: 'Zu wenig' },
-    can_reapply_at: '2027-01-20T10:00:00.000Z',
-    terms_version: '2026-12-v1',
-    limits: { max_video_seconds: 90, max_video_bytes: 157286400, videos_per_day: 3, videos_left_today: 2 },
+    status: 'approved',
+    terms_version: '2026-12-v2',
+    limits: { max_video_seconds: 90, max_video_bytes: 157286400, videos_per_day: 100, videos_left_today: 97 },
   });
-  assert.equal(me.status, 'rejected');
-  assert.deepEqual(me.application.socialLinks, ['https://x.de']);
-  assert.equal(me.application.rejectionReason, 'Zu wenig');
-  assert.equal(me.limits.videosLeftToday, 2);
-  assert.equal(api.normalizeCreatorMe({ status: 'hacker' }).status, 'none');
-  assert.equal(api.normalizeCreatorMe(null).limits.videosPerDay, 3);
+  assert.equal(me.status, 'approved');
+  assert.equal(me.limits.videosPerDay, 100);
+  assert.equal(me.limits.videosLeftToday, 97);
+  assert.equal(api.normalizeCreatorMe({ status: 'pending' }).status, 'none');
+  assert.equal(api.normalizeCreatorMe(null).limits.videosPerDay, 100);
 });
 
-test('application request sends 18+ confirmation, terms version and trimmed links', async () => {
+test('becoming a creator sends only the accepted rules version', async () => {
   const calls = [];
   const api = loadApi(async (pathName, options, normalize) => {
     calls.push({ pathName, options });
-    return normalize({ application: { id: 'a1', motivation: 'm', status: 'pending' } });
+    return normalize({ status: 'approved', terms_version: '2026-12-v2', limits: { videos_left_today: 100 } });
   });
-  const application = await api.submitCreatorApplication({
-    motivation: '  Motivation  ',
-    experience: ' ',
-    contentFocus: 'Mindset',
-    socialLinks: [' https://a.de ', ''],
-    termsVersion: '2026-12-v1',
-  });
-  assert.equal(application.status, 'pending');
-  assert.equal(calls[0].pathName, '/v1/creator/applications');
-  assert.deepEqual(calls[0].options.body, {
-    motivation: 'Motivation',
-    confirmed_adult: true,
-    terms_version: '2026-12-v1',
-    content_focus: 'Mindset',
-    social_links: ['https://a.de'],
-  });
+  const me = await api.joinCreator('2026-12-v2');
+  assert.equal(me.status, 'approved');
+  assert.deepEqual(calls, [{ pathName: '/v1/creator/join', options: { method: 'POST', body: { terms_version: '2026-12-v2' } } }]);
+});
+
+test('app and API use the same creator rules version', () => {
+  const fs = require('node:fs');
+  const terms = loadModule(path.resolve(__dirname, './creatorTerms.js'));
+  const api = fs.readFileSync(path.resolve(__dirname, '../../../api/src/modules/creator/creatorVideoService.ts'), 'utf8');
+  assert.match(api, new RegExp(`CREATOR_TERMS_VERSION = '${terms.CREATOR_TERMS_VERSION}'`));
 });
 
 test('public creator videos map to the feed shape and drop entries without a file', async () => {
@@ -122,14 +89,10 @@ test('admin decisions send only the needed fields', async () => {
   const calls = [];
   const api = loadApi(async (pathName, options) => { calls.push({ pathName, options }); return null; });
   await api.decideCreatorVideo('cv1', { decision: 'rejected', reason: ' Unpassend ', note: ' ' });
-  await api.decideCreatorApplication('a1', { decision: 'rejected', reason: ' Nein ' });
-  await api.decideCreatorApplication('a2', { decision: 'approved' });
   await api.setCreatorSuspended('u1', { suspended: true, reason: ' Spam ' });
   await api.setCreatorSuspended('u1', { suspended: false });
   assert.deepEqual(calls.map((call) => call.options.body), [
     { decision: 'rejected', reason: 'Unpassend' },
-    { decision: 'rejected', rejection_reason: 'Nein' },
-    { decision: 'approved' },
     { status: 'suspended', reason: 'Spam' },
     { status: 'approved' },
   ]);
@@ -138,8 +101,8 @@ test('admin decisions send only the needed fields', async () => {
 
 test('error codes become German messages; 404 means switched off', () => {
   const api = loadApi();
-  assert.match(api.creatorErrorMessage({ code: 'CREATOR_DAILY_LIMIT' }), /3 Videos/);
-  assert.match(api.creatorErrorMessage({ code: 'CREATOR_APPLICATION_COOLDOWN' }), /30 Tagen/);
+  assert.match(api.creatorErrorMessage({ code: 'CREATOR_DAILY_LIMIT' }), /100 Videos/);
+  assert.match(api.creatorErrorMessage({ code: 'CREATOR_REQUIRED' }), /Einstellungen/);
   assert.equal(api.creatorErrorMessage({ code: 'SOMETHING' }, 'fallback'), 'fallback');
   assert.equal(api.creatorErrorMessage({ name: 'MediaUploadError', message: 'Zu lang' }), 'Zu lang');
   assert.equal(api.isCreatorUnavailableError({ status: 404, code: 'NOT_FOUND' }), true);

@@ -8,9 +8,6 @@ import { createAvatarUrlSigner, type AvatarUrlSigner } from '../community/avatar
 import { uuidSchema } from '../community/communitySchemas.js';
 import { getConfiguredFeedStorage, getConfiguredMediaStorage, type FeedStorage, type MediaStorage } from '../media/r2Storage.js';
 import { MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS, READ_URL_TTL_SECONDS } from '../social/mediaSchemas.js';
-import { createCreatorRepository, type CreatorRepository } from './creatorRepository.js';
-import { CREATOR_TERMS_VERSION, creatorMeResponseSchema, type CreatorMeResponse } from './creatorSchemas.js';
-import { creatorReapplyAt } from './creatorService.js';
 import {
   createCreatorVideoRepository,
   type CreatorVideoRepository,
@@ -18,8 +15,32 @@ import {
   type CreatorVideoStatus,
 } from './creatorVideoRepository.js';
 
-/** Creator videos per creator per 24 hours (decided 23.12.2026). No cap on videos waiting for review. */
-export const CREATOR_VIDEOS_PER_DAY = 3;
+/** Creator videos per creator per 24 hours (decided 24.12.2026). No cap on videos waiting for review. */
+export const CREATOR_VIDEOS_PER_DAY = 100;
+
+/**
+ * Creator rules the person accepts when becoming a creator (docs/creator/creator-terms.md).
+ * Change together with apps/mobile/features/creator/creatorTerms.js.
+ */
+export const CREATOR_TERMS_VERSION = '2026-12-v2';
+
+export const joinCreatorSchema = z.object({
+  terms_version: z.literal(CREATOR_TERMS_VERSION),
+}).strict();
+
+export const creatorMeResponseSchema = z.object({
+  /** none · approved (creator) · suspended */
+  status: z.enum(['none', 'approved', 'suspended']),
+  terms_version: z.string(),
+  limits: z.object({
+    max_video_seconds: z.number().int(),
+    max_video_bytes: z.number().int(),
+    videos_per_day: z.number().int(),
+    videos_left_today: z.number().int().nullable(),
+  }),
+});
+
+export type CreatorMeResponse = z.infer<typeof creatorMeResponseSchema>;
 
 const OPEN_STATUSES: CreatorVideoStatus[] = ['pending', 'needs_review'];
 
@@ -113,6 +134,10 @@ export type QueueItem = {
 
 export type CreatorVideoService = {
   getMe(user: AuthUser): Promise<CreatorMeResponse>;
+  /** Become a creator: no approval, only the creator rules. Idempotent; suspended creators stay suspended. */
+  join(user: AuthUser, body: unknown): Promise<CreatorMeResponse>;
+  /** Videos waiting for a decision (pending + needs_review); used to send the admin push only once. */
+  openQueueCount(): Promise<number>;
   /** Guard for POST /social/media/uploads with purpose 'creator'. */
   assertCanUpload(userId: string, kind: 'image' | 'video'): Promise<void>;
   submitVideo(user: AuthUser, body: unknown): Promise<OwnCreatorVideo>;
@@ -130,7 +155,6 @@ export type CreatorVideoService = {
 
 export type CreatorVideoServiceDeps = {
   repository?: CreatorVideoRepository;
-  applications?: CreatorRepository;
   /** Private social bucket (uploads). null: not configured. */
   storage?: MediaStorage | null;
   /** Public feed bucket. null: not configured, approving answers 503. */
@@ -157,7 +181,6 @@ export function feedKeys(creatorId: string, videoId: string, videoKey: string): 
 
 export function createCreatorVideoService(deps: CreatorVideoServiceDeps = {}): CreatorVideoService {
   const repository = deps.repository ?? createCreatorVideoRepository();
-  const applications = deps.applications ?? createCreatorRepository();
   const storage = deps.storage === undefined ? getConfiguredMediaStorage(config) : deps.storage;
   const feed = deps.feed === undefined ? getConfiguredFeedStorage(config) : deps.feed;
   const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
@@ -170,9 +193,27 @@ export function createCreatorVideoService(deps: CreatorVideoServiceDeps = {}): C
 
   async function requireActiveCreator(userId: string) {
     const creator = await repository.getCreator(userId);
-    if (!creator) throw new AppError(403, 'CREATOR_REQUIRED', 'Only approved creators can upload creator videos.');
+    if (!creator) throw new AppError(403, 'CREATOR_REQUIRED', 'Become a creator first to upload creator videos.');
     if (creator.status !== 'approved') throw new AppError(403, 'CREATOR_SUSPENDED', 'Your creator access is suspended.');
     return creator;
+  }
+
+  async function meFor(userId: string): Promise<CreatorMeResponse> {
+    const creator = await repository.getCreator(userId);
+    const status: CreatorMeResponse['status'] = !creator ? 'none' : creator.status === 'suspended' ? 'suspended' : 'approved';
+    const videosLeft = status === 'approved'
+      ? Math.max(0, CREATOR_VIDEOS_PER_DAY - await repository.countSubmittedSince(userId, 24))
+      : null;
+    return creatorMeResponseSchema.parse({
+      status,
+      terms_version: CREATOR_TERMS_VERSION,
+      limits: {
+        max_video_seconds: MAX_VIDEO_SECONDS.creator,
+        max_video_bytes: MAX_VIDEO_BYTES.creator,
+        videos_per_day: CREATOR_VIDEOS_PER_DAY,
+        videos_left_today: videosLeft,
+      },
+    });
   }
 
   async function readUrl(key: string | null): Promise<string | null> {
@@ -242,45 +283,19 @@ export function createCreatorVideoService(deps: CreatorVideoServiceDeps = {}): C
   return {
     async getMe(user) {
       if (!enabled()) throw DISABLED();
-      const [creator, application] = await Promise.all([
-        repository.getCreator(user.id),
-        applications.getLatestCreatorApplicationByUserId(user.id),
-      ]);
-      const status: CreatorMeResponse['status'] = creator
-        ? (creator.status === 'suspended' ? 'suspended' : 'approved')
-        : !application ? 'none'
-          : application.status === 'pending' || application.status === 'requested' ? 'pending'
-            : application.status === 'rejected' ? 'rejected' : 'none';
-      const reapplyAt = status === 'rejected' ? creatorReapplyAt(application) : null;
-      const videosLeft = status === 'approved'
-        ? Math.max(0, CREATOR_VIDEOS_PER_DAY - await repository.countSubmittedSince(user.id, 24))
-        : null;
-      return creatorMeResponseSchema.parse({
-        status,
-        application: application
-          ? {
-            id: application.id,
-            user_id: application.user_id,
-            motivation: application.motivation,
-            experience: application.experience ?? null,
-            content_focus: application.content_focus ?? null,
-            social_links: application.social_links ?? null,
-            status: application.status,
-            rejection_reason: application.rejection_reason ?? null,
-            reviewed_at: application.reviewed_at ?? null,
-            created_at: application.created_at ?? null,
-            updated_at: application.updated_at ?? null,
-          }
-          : null,
-        can_reapply_at: reapplyAt && reapplyAt.getTime() > now().getTime() ? reapplyAt.toISOString() : null,
-        terms_version: CREATOR_TERMS_VERSION,
-        limits: {
-          max_video_seconds: MAX_VIDEO_SECONDS.creator,
-          max_video_bytes: MAX_VIDEO_BYTES.creator,
-          videos_per_day: CREATOR_VIDEOS_PER_DAY,
-          videos_left_today: videosLeft,
-        },
-      });
+      return meFor(user.id);
+    },
+
+    async join(user, body) {
+      if (!enabled()) throw DISABLED();
+      const input = joinCreatorSchema.parse(body);
+      await repository.joinCreator(user.id, input.terms_version);
+      return meFor(user.id);
+    },
+
+    async openQueueCount() {
+      const counts = await repository.countQueue();
+      return counts.pending + counts.needs_review;
     },
 
     async assertCanUpload(userId, kind) {

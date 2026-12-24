@@ -17,9 +17,9 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 /**
- * Creator-System V1 (docs/creator/creator-system-plan.md).
+ * Creator-System (docs/creator/creator-system-plan.md).
  * Creator routes answer 404 while CREATOR_ENABLED is off; the admin routes stay reachable so
- * open applications and videos can still be decided.
+ * open videos can still be decided. Becoming a creator needs no approval (POST /creator/join).
  * Upload: POST /social/media/uploads with purpose 'creator' (video + poster image), complete both,
  * then POST /creator/videos. Nothing reaches the feed before an admin approves it.
  */
@@ -37,7 +37,7 @@ export const creatorRoutes: FastifyPluginAsync<CreatorRoutesOptions> = async (
   const creatorBase = [app.requireCreator, app.requireAuth];
   const adminBase = [app.requireAuth];
 
-  // --- Applications -------------------------------------------------------------------------
+  // --- Applications (Creator-System V1, unchanged; the app no longer uses them) ------------
 
   app.get('/admin/creator/applications', {
     preHandler: adminBase,
@@ -54,35 +54,20 @@ export const creatorRoutes: FastifyPluginAsync<CreatorRoutesOptions> = async (
       params.id,
       request.body,
     );
-
-    if (application.status === 'approved' || application.status === 'rejected') {
-      void app.communityNotifier.notifyCreator({
-        type: 'application_decided',
-        userId: application.user_id,
-        decision: application.status,
-      });
-    }
-
-    return {
-      application,
-    };
+    return { application };
   });
 
   app.get('/creator/applications/me', {
-    preHandler: creatorBase,
+    preHandler: [app.requireAuth],
   }, async (request) => (
     await creators().getMyCreatorApplication(request.auth.user!)
   ));
 
   app.post('/creator/applications', {
-    preHandler: [...creatorBase, app.rateLimit({ name: 'creator.applications.create', max: 5, windowMs: HOUR })],
+    preHandler: [app.requireAuth],
   }, async (request, reply) => {
     const application = await creators().createCreatorApplication(request.auth.user!, request.body);
-    void app.communityNotifier.notifyCreator({ type: 'application_submitted' });
-
-    return reply.status(201).send({
-      application,
-    });
+    return reply.status(201).send({ application });
   });
 
   // --- Creator ------------------------------------------------------------------------------
@@ -91,11 +76,19 @@ export const creatorRoutes: FastifyPluginAsync<CreatorRoutesOptions> = async (
     preHandler: [...creatorBase, app.rateLimit({ name: 'creator.me', max: 60, windowMs: MINUTE })],
   }, async (request) => videos().getMe(request.auth.user!));
 
+  // Anyone can become a creator without approval; every video is still reviewed before the feed.
+  app.post('/creator/join', {
+    preHandler: [...creatorBase, app.rateLimit({ name: 'creator.join', max: 10, windowMs: HOUR })],
+  }, async (request) => videos().join(request.auth.user!, request.body));
+
   app.post('/creator/videos', {
     preHandler: [...creatorBase, app.rateLimit({ name: 'creator.videos.create', max: 20, windowMs: HOUR })],
   }, async (request, reply) => {
     const video = await videos().submitVideo(request.auth.user!, request.body);
-    void app.communityNotifier.notifyCreator({ type: 'video_submitted' });
+    // One push when the queue starts filling, not one per video (up to 100 per creator per day).
+    void videos().openQueueCount()
+      .then((open) => { if (open === 1) return app.communityNotifier.notifyCreator({ type: 'video_submitted' }); return undefined; })
+      .catch(() => undefined);
     return reply.code(201).send({ video });
   });
 

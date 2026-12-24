@@ -83,6 +83,8 @@ export type AdminVideoDecision =
 
 export type CreatorVideoRepository = {
   getCreator(userId: string): Promise<CreatorRow | null>;
+  /** Makes the person a creator (no approval). Existing creators, also suspended ones, stay as they are. */
+  joinCreator(userId: string, termsVersion: string): Promise<void>;
   countSubmittedSince(creatorId: string, hours: number): Promise<number>;
   /**
    * Attaches a ready creator video upload of this creator and creates the creator video.
@@ -170,6 +172,15 @@ export function createCreatorVideoRepository(db: Queryable | null = null): Creat
     async getCreator(userId) {
       const result = await pool().query<CreatorRow>(`select ${CREATOR_COLUMNS} from public.creators where user_id = $1`, [userId]);
       return result.rows[0] ?? null;
+    },
+
+    async joinCreator(userId, termsVersion) {
+      await pool().query(
+        `insert into public.creators (user_id, status, approved_at, terms_version, terms_accepted_at)
+         values ($1, 'approved', now(), $2, now())
+         on conflict (user_id) do nothing`,
+        [userId, termsVersion],
+      );
     },
 
     async countSubmittedSince(creatorId, hours) {

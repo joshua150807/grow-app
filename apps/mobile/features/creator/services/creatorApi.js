@@ -1,7 +1,8 @@
 import { requestApiV1 } from '../../../services/apiClient';
 
-// Creator-System V1 (docs/creator/creator-system-plan.md). Everything goes through /v1; the API
-// switch CREATOR_ENABLED answers 404 NOT_FOUND while creators are switched off.
+// Creator-System (docs/creator/creator-system-plan.md). Everything goes through /v1; the API
+// switch CREATOR_ENABLED answers 404 NOT_FOUND while creators are switched off. Anyone can become a
+// creator without approval; every video is reviewed before it reaches the feed.
 
 const id = (value) => encodeURIComponent(value);
 const ignore = () => null;
@@ -10,41 +11,20 @@ const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : null);
 
 export const CREATOR_STATUS = Object.freeze({
   NONE: 'none',
-  PENDING: 'pending',
-  REJECTED: 'rejected',
   APPROVED: 'approved',
   SUSPENDED: 'suspended',
 });
-
-export function normalizeApplication(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  return {
-    id: String(raw.id),
-    userId: text(raw.user_id),
-    username: text(raw.username),
-    motivation: text(raw.motivation) ?? '',
-    experience: text(raw.experience),
-    contentFocus: text(raw.content_focus),
-    socialLinks: Array.isArray(raw.social_links) ? raw.social_links.filter((link) => typeof link === 'string') : [],
-    status: text(raw.status) ?? 'pending',
-    rejectionReason: text(raw.rejection_reason),
-    reviewedAt: text(raw.reviewed_at),
-    createdAt: text(raw.created_at),
-  };
-}
 
 export function normalizeCreatorMe(raw) {
   const limits = raw?.limits ?? {};
   const status = Object.values(CREATOR_STATUS).includes(raw?.status) ? raw.status : CREATOR_STATUS.NONE;
   return {
     status,
-    application: normalizeApplication(raw?.application),
-    canReapplyAt: text(raw?.can_reapply_at),
     termsVersion: text(raw?.terms_version) ?? '',
     limits: {
       maxVideoSeconds: num(limits.max_video_seconds) ?? 90,
       maxVideoBytes: num(limits.max_video_bytes) ?? 150 * 1024 * 1024,
-      videosPerDay: num(limits.videos_per_day) ?? 3,
+      videosPerDay: num(limits.videos_per_day) ?? 100,
       videosLeftToday: num(limits.videos_left_today),
     },
   };
@@ -108,17 +88,9 @@ export function getCreatorMe() {
   return requestApiV1('/v1/creator/me', {}, normalizeCreatorMe);
 }
 
-export function submitCreatorApplication({ motivation, experience, contentFocus, socialLinks, termsVersion }) {
-  const body = {
-    motivation: motivation.trim(),
-    confirmed_adult: true,
-    terms_version: termsVersion,
-  };
-  if (experience?.trim()) body.experience = experience.trim();
-  if (contentFocus?.trim()) body.content_focus = contentFocus.trim();
-  const links = (socialLinks ?? []).map((link) => link.trim()).filter(Boolean);
-  if (links.length) body.social_links = links;
-  return requestApiV1('/v1/creator/applications', { method: 'POST', body }, (payload) => normalizeApplication(payload?.application));
+/** Become a creator: no approval, only the creator rules. Returns the new /creator/me. */
+export function joinCreator(termsVersion) {
+  return requestApiV1('/v1/creator/join', { method: 'POST', body: { terms_version: termsVersion } }, normalizeCreatorMe);
 }
 
 export function submitCreatorVideo({ uploadId, title, description }) {
@@ -176,19 +148,6 @@ export function decideCreatorVideo(videoId, { decision, reason, note, title }) {
   return requestApiV1(`/v1/admin/creator/videos/${id(videoId)}`, { method: 'PATCH', body }, (payload) => normalizeOwnVideo(payload?.video));
 }
 
-export function getCreatorApplications({ status = 'pending', page = 0, limit = 30 } = {}) {
-  return requestApiV1('/v1/admin/creator/applications', { query: { ...(status ? { status } : {}), page, limit } }, (payload) => ({
-    applications: Array.isArray(payload?.applications) ? payload.applications.map(normalizeApplication) : [],
-    hasMore: payload?.pagination?.has_more === true,
-  }));
-}
-
-export function decideCreatorApplication(applicationId, { decision, reason }) {
-  const body = { decision };
-  if (decision === 'rejected') body.rejection_reason = reason.trim();
-  return requestApiV1(`/v1/admin/creator/applications/${id(applicationId)}`, { method: 'PATCH', body }, (payload) => normalizeApplication(payload?.application));
-}
-
 export function getCreators({ status, page = 0, limit = 50 } = {}) {
   return requestApiV1('/v1/admin/creators', { query: { ...(status ? { status } : {}), page, limit } }, (payload) => ({
     creators: Array.isArray(payload?.creators)
@@ -215,19 +174,16 @@ export function setCreatorSuspended(userId, { suspended, reason }) {
 // --- Errors -----------------------------------------------------------------------------------
 
 const MESSAGES = {
-  CREATOR_APPLICATION_EXISTS: 'Du hast schon einen offenen Antrag. Wir melden uns, sobald er geprüft ist.',
-  CREATOR_APPLICATION_COOLDOWN: 'Nach einer Ablehnung kannst du erst nach 30 Tagen einen neuen Antrag stellen.',
-  CREATOR_ALREADY_APPROVED: 'Du bist bereits Creator.',
-  CREATOR_REQUIRED: 'Nur freigeschaltete Creator können Videos hochladen.',
+  CREATOR_REQUIRED: 'Werde zuerst Creator (Profil → Einstellungen), um Videos hochzuladen.',
   CREATOR_SUSPENDED: 'Dein Creator-Zugang ist gerade gesperrt.',
-  CREATOR_DAILY_LIMIT: 'Du hast heute schon 3 Videos eingereicht. Morgen geht es weiter.',
+  CREATOR_DAILY_LIMIT: 'Du hast das Tageslimit von 100 Videos erreicht. Morgen geht es weiter.',
   CREATOR_VIDEO_UPLOAD_INVALID: 'Das Video ist noch nicht fertig hochgeladen. Bitte versuch es erneut.',
   CREATOR_VIDEO_ALREADY_DECIDED: 'Über dieses Video wurde bereits entschieden.',
   CREATOR_FEED_STORAGE_UNAVAILABLE: 'Der Feed-Speicher ist auf dem Server noch nicht eingerichtet.',
   CREATOR_NOT_FOUND: 'Diesen Creator gibt es nicht mehr.',
   CREATOR_VIDEO_NOT_FOUND: 'Dieses Video gibt es nicht mehr.',
   RATE_LIMITED: 'Zu viele Versuche. Bitte warte kurz.',
-  VALIDATION_ERROR: 'Bitte prüfe deine Eingaben.',
+  VALIDATION_ERROR: 'Bitte prüfe deine Eingaben. Falls du die App länger nicht aktualisiert hast, lade bitte das Update.',
   FORBIDDEN: 'Dafür fehlt dir die Berechtigung.',
   NOT_FOUND: 'Das Creator-Programm ist gerade nicht verfügbar.',
   API_NETWORK_ERROR: 'Keine Verbindung. Bitte prüfe dein Internet.',

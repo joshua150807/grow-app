@@ -2,7 +2,6 @@ import type { AuthUser } from '../../auth/types.js';
 import { requireAdminOrCeo } from '../../auth/permissions.js';
 import { AppError } from '../../errors/appError.js';
 import {
-  CREATOR_REAPPLY_DAYS,
   creatorApplicationDecisionRequestSchema,
   creatorApplicationRequestSchema,
   creatorApplicationResponseSchema,
@@ -68,8 +67,6 @@ function mapCreatorApplicationRow(
     social_links: nullableStringArray(row.social_links),
     status: row.status,
     rejection_reason: nullableString(row.rejection_reason),
-    reviewed_at: row.reviewed_at === undefined ? undefined : nullableString(row.reviewed_at),
-    username: row.username === undefined ? undefined : nullableString(row.username),
     created_at: nullableString(row.created_at),
     updated_at: nullableString(row.updated_at),
   });
@@ -199,19 +196,8 @@ function throwCreatorApplicationAlreadyReviewed(): never {
   );
 }
 
-/** Earliest time for a new application after a rejection; null when there is no wait. */
-export function creatorReapplyAt(application: Pick<CreatorApplicationRow, 'status' | 'reviewed_at' | 'updated_at'> | null): Date | null {
-  if (!application || application.status !== 'rejected') return null;
-  const reviewed = application.reviewed_at ?? application.updated_at;
-  if (!reviewed) return null;
-  const reviewedAt = new Date(reviewed);
-  if (Number.isNaN(reviewedAt.getTime())) return null;
-  return new Date(reviewedAt.getTime() + CREATOR_REAPPLY_DAYS * 24 * 60 * 60 * 1000);
-}
-
 export function createCreatorService(
   creatorRepository: CreatorRepository = createCreatorRepository(),
-  now: () => Date = () => new Date(),
 ): CreatorService {
   return {
     async getMyCreatorApplication(user: AuthUser): Promise<MyCreatorApplicationResponse> {
@@ -304,20 +290,6 @@ export function createCreatorService(
         OPEN_CREATOR_APPLICATION_STATUSES.has(latestApplication.status)
       ) {
         throwCreatorApplicationExists();
-      }
-
-      if (await creatorRepository.getCreatorByUserId(user.id)) {
-        throw new AppError(409, 'CREATOR_ALREADY_APPROVED', 'This account already has creator access.');
-      }
-
-      const reapplyAt = creatorReapplyAt(latestApplication);
-      if (reapplyAt && reapplyAt.getTime() > now().getTime()) {
-        throw new AppError(
-          409,
-          'CREATOR_APPLICATION_COOLDOWN',
-          `A new application is possible from ${reapplyAt.toISOString()}.`,
-          { can_reapply_at: reapplyAt.toISOString() },
-        );
       }
 
       try {

@@ -2,12 +2,13 @@
 
 Stand: 23.12.2026 · Basis: `main` @ `8bcb8b7` (Social-Profil gemergt, PR #58) · Branch: `claude/keen-ptolemy-c0pa89`
 
-Ziel: Creator (z. B. Leute, die schon Reels/Shorts machen) beantragen bei Grow Creator-Zugang. Nach unserer
-Freigabe bekommen sie ein Creator-Profil und dürfen Videos für den Video-Feed („Seeds“) hochladen. Jedes Video
-sieht sich ein Admin/CEO an und gibt es frei. Erst danach ist es im Feed. (Eine KI-Empfehlung „passt zu Grow?“
+Ziel: Jeder kann in den Profil-Einstellungen sofort Creator werden (ohne Antrag und ohne Freigabe, nur Zustimmung
+zu den Creator-Regeln) und Videos für den Video-Feed („Seeds“) hochladen. Jedes Video sieht sich ein Admin/CEO an
+und gibt es frei. Erst danach ist es im Feed. (Eine KI-Empfehlung „passt zu Grow?“
 gibt es in V1 nicht, siehe Abschnitt 5. Die kostenlose Sicherheitsprüfung des Vorschaubilds bleibt.)
 
-**Status 23.12.2026:** C1–C4 und C6–C9 sind gebaut (Branch `claude/keen-ptolemy-c0pa89`). Wie man es
+**Status 24.12.2026:** gebaut auf Branch `claude/keen-ptolemy-c0pa89`, **noch nicht** nach
+`claude/social-profile-dev` gemergt (erst nach Test und Freigabe). Wie man es
 einschaltet, steht in [creator-go-live.md](creator-go-live.md); die Regeln für Creator in
 [creator-terms.md](creator-terms.md). Offen ist C10 (siehe Abschnitt 7).
 
@@ -57,20 +58,18 @@ wurde per SQL Editor eingespielt. Unsere Migrationen folgen deshalb dem Social-M
 
 ```
 User                         Backend (/v1)                                Admin/CEO
- │ Antrag stellen ──────────▶ creator_applications: pending  ──Push──▶ Admins
- │                                                              ◀──── freigeben / ablehnen (+Grund)
- │◀── Push + Status in App    creators: approved
- │ Video wählen, Titel ─────▶ Upload-Freigabe (Zweck „creator“, Creator-Prüfung)
+ │ Einstellungen: „Creator werden“ + Regeln ─▶ creators: approved (sofort, keine Freigabe)
+ │ Video wählen, Titel ─────▶ Upload-Freigabe (Zweck „creator“, Creator-Prüfung, 100/Tag)
  │ Datei → R2 (privat)
  │ abschließen ─────────────▶ Größe, Typ, Dauer, Metadaten weg; Vorschaubild → KI-Sicherheitsprüfung
- │                            KI-Empfehlung „passt zu Grow?“ (asynchron) → creator_videos: pending
- │                                                              ◀──── Video ansehen + Empfehlung
+ │ einreichen ──────────────▶ creator_videos: pending  ──Push (wenn Queue leer war)──▶ Admins
+ │                                                              ◀──── Video ansehen
  │                            approved: Datei in den Feed-Bucket kopieren, Zeile in public.videos
  │◀── Push „Dein Video ist live“ / „abgelehnt: Grund“
 ```
 
 Grundregeln:
-- Keine automatische Freigabe. Die KI empfiehlt nur.
+- Keine automatische Freigabe eines Videos.
 - Upload nur mit `creators.status = 'approved'`, geprüft im Backend.
 - Ungeprüfte Videos liegen nur im privaten Bucket.
 - Jede Entscheidung wird protokolliert.
@@ -112,19 +111,19 @@ Creator-Routen antworten mit 404, solange `CREATOR_ENABLED=false` ist. Admin-Rou
 
 Creator:
 - `GET  /creator/me` → `{ status: none | pending | rejected | approved | suspended, application, can_reapply_at, terms_version, limits }`
-- `POST /creator/applications` `{ motivation, experience?, content_focus?, social_links? (https), confirmed_adult: true, terms_version }`
-  → 409 `CREATOR_APPLICATION_COOLDOWN` (30 Tage nach Ablehnung), 409 `CREATOR_ALREADY_APPROVED`.
-  Direktes Einfügen über Supabase ist gesperrt (Policy entfernt).
-- `POST /social/media/uploads` mit `purpose: 'creator'` (bestehende Route; prüft Creator-Status und 3 Videos/Tag;
+- `POST /creator/join` `{ terms_version }` → sofort Creator (keine Freigabe). Mehrfach aufrufen ändert nichts;
+  eine Sperre wird dadurch nicht aufgehoben. Die Antragsrouten aus Creator-System V1 bleiben unverändert, die App
+  nutzt sie nicht.
+- `POST /social/media/uploads` mit `purpose: 'creator'` (bestehende Route; prüft Creator-Status und 100 Videos/Tag;
   150 MB / 90 s). Braucht zusätzlich `SOCIAL_ENABLED`.
-- `POST /creator/videos` `{ upload_id, title, description? }` → `pending`, Push an Admins
+- `POST /creator/videos` `{ upload_id, title, description? }` → `pending`; Push an Admins nur, wenn die Queue vorher
+  leer war (sonst bei 100 Videos/Tag zu viele Pushes)
 - `GET  /creator/videos?before=` → eigene Videos mit Status und Ablehnungsgrund
 - `DELETE /creator/videos/:id` → zurückziehen bzw. aus dem Feed nehmen; Dateien werden gelöscht
 - `GET  /creators/:userId/videos` → freigegebene Videos (Profil-Tab), `is_creator`; beachtet Blockierungen
 - `POST /creators/feed-lookup` `{ video_ids }` → Creator-Name und Profilbild für Feed-Videos
 
 Admin/CEO:
-- `GET/PATCH /admin/creator/applications(/:id)` + Push an Admins bei neuem Antrag, Push an die Person bei Entscheidung
 - `GET  /admin/creator/videos?status=pending|needs_review|open` → Queue mit kurzlebigen Links zu Video und Vorschaubild
 - `PATCH /admin/creator/videos/:id` `{ decision: approved | rejected | needs_review | removed, reason?, note?, title? }`
   Freigabe kopiert Video und Vorschaubild in den öffentlichen Feed-Bucket und legt die Zeile in `public.videos` an.
@@ -144,17 +143,16 @@ oben in der Queue. Jedes Video sieht sich ein Mensch an.
 
 ## 6. App
 
-- **Profil:** eigenes Profil → „Creator werden“ (Menü/Einstellungen) bzw. bei Creatorn „Video hochladen“ im Plus-Menü.
-  Creator-Abzeichen am Namen. Neuer Tab „Videos“ mit den freigegebenen Creator-Videos (Tippen öffnet sie im Feed).
-- **Antrag:** Formular (Motivation, Erfahrung, Themen, bis zu 5 Social-Links), Zustimmung zu den Creator-Regeln,
-  Statusanzeige.
+- **Einstellungen:** Abschnitt „Creator“ → „Creator werden“ (Regeln + Haken, sofort aktiv) bzw. „Creator-Studio“.
+- **Profil:** bei Creatorn „Creator-Video“ im Plus-Menü. Creator-Abzeichen am Namen. Tab „Videos“ mit den
+  freigegebenen Creator-Videos (Tippen öffnet sie im Feed).
 - **Upload:** Galerie-Auswahl, Vorab-Prüfung von Länge und Größe, Titel/Beschreibung, Fortschrittsbalken,
   klare Fehlertexte.
 - **Meine Videos:** Liste mit Status (In Prüfung / Live / Abgelehnt + Grund), zurückziehen.
 - **Feed:** Creator-Name + Profilbild am Video, Tippen öffnet das Profil (braucht eine kleine API, weil der Feed
   heute direkt Supabase liest).
-- **CEO-Dashboard:** Karten „Creator-Anträge“ und „Creator-Videos“ mit Zähler; Videos abspielen, KI-Empfehlung
-  sehen, freigeben/ablehnen; Creator sperren.
+- **CEO-Dashboard:** Karte „Creator“ mit Zähler; Videos abspielen, freigeben (Titel anpassbar), ablehnen mit Grund,
+  zweite Meinung; Creator-Liste mit Sperren/Entsperren und Live-Videos entfernen.
 
 ---
 
@@ -162,13 +160,13 @@ oben in der Queue. Jedes Video sieht sich ein Mensch an.
 
 | Ticket | Inhalt |
 |---|---|
-| C1 | Kill-Switch `CREATOR_ENABLED`, `GET /creator/me`, Sperren/Entsperren, Push an Admins bei neuem Antrag, Tests |
+| C1 | Kill-Switch `CREATOR_ENABLED`, `GET /creator/me`, `POST /creator/join`, Sperren/Entsperren, Tests |
 | C2 | Migration `creator_videos`, `purpose = 'creator'`, `videos.creator_id` + Rückbau-Skript, Migrationstests |
 | C3 | Upload-Flow Backend: Creator-Prüfung, Limits, `POST/GET/DELETE /creator/videos`, Tests |
 | C4 | Freigabe Backend: Admin-Queue, Abspiel-Link, Entscheidung, Kopie in den Feed-Bucket + Zeile in `public.videos`, Sperren nimmt Videos raus, Protokoll, Push an Creator |
 | ~~C5~~ | ~~KI-Empfehlung~~, gestrichen (Kosten) |
 | C6 | App: CEO-Dashboard (Anträge, Videos, Creator) |
-| C7 | App: Antrag + Status + Creator-Regeln |
+| C7 | App: „Creator werden“ in den Einstellungen + Creator-Regeln |
 | C8 | App: Upload + Meine Videos |
 | C9 | App: Profil (Abzeichen, Tab „Videos“) + Creator-Name im Feed |
 | C10 | Recht: Creator-Regeln/Nutzungsrechte, Datenschutz-Ergänzung (KI-Anbieter), Account-Löschung löscht Creator-Videos (nach Merge der Mentor-Branch), Gesamt-Gerätetest |
@@ -179,14 +177,17 @@ sobald die Mentor-Branch (In-App-Löschung) gemergt ist (die DB-Seite erledigt d
 
 ---
 
-## 8. Entscheidungen (23.12.2026)
+## 8. Entscheidungen
 
-1. Creator müssen 18+ sein, Bestätigung per Haken (`confirmed_adult`, wird gespeichert).
-2. Keine Bezahlung in V1. Einfache, widerrufliche Lizenz; löscht der Creator ein Video, ist es aus dem Feed weg.
-3. Limits: max. 90 s, 150 MB, Hochformat (Hinweis in der App), 3 Uploads pro Tag. **Keine** Obergrenze für
-   gleichzeitig wartende Videos.
-4. Keine KI-Empfehlung „passt zu Grow?“ (Kosten). Sicherheitsprüfung des Vorschaubilds bleibt.
-5. Creator-Abzeichen am Namen und eigener Profil-Tab „Videos“ neben Seeds.
-6. Creator-Name und Profilbild am Feed-Video, Tippen öffnet das Profil.
-7. Neuer Antrag nach Ablehnung erst nach 30 Tagen.
-8. Entwicklung auf dieser Branch, dann Merge nach `claude/social-profile-dev` zum Testen.
+Stand 24.12.2026 (ersetzt die Antworten vom 23.12.):
+
+1. **Kein Antrag, keine Freigabe der Person:** Jeder wird in den Profil-Einstellungen sofort Creator. Geprüft
+   werden nur die Videos.
+2. **Kein Alters-Haken beim Creator:** Das Alter wird bei der Registrierung abgefragt (eigener Chat/Branch).
+3. **Keine Felder** für Motivation, Erfahrung oder Themen.
+4. **Bis zu 100 Videos pro Tag**, jedes wird manuell geprüft. Keine Obergrenze für wartende Videos.
+5. Max. 90 s, 150 MB, Hochformat (Hinweis in der App).
+6. Keine Bezahlung in V1; einfache, widerrufliche Lizenz (Creator-Regeln, Version `2026-12-v2`).
+7. Keine KI-Empfehlung „passt zu Grow?“ (Kosten). Sicherheitsprüfung des Vorschaubilds bleibt.
+8. Creator-Abzeichen am Namen und Profil-Tab „Videos“; Creator-Name und Profilbild am Feed-Video.
+9. Merge nach `claude/social-profile-dev` **erst nach Test und ausdrücklicher Freigabe**.

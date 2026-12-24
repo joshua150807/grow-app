@@ -3,6 +3,9 @@
 Alles ist standardmäßig **aus** (`CREATOR_ENABLED=false`): Creator-Routen antworten mit 404, die App zeigt dann
 keinen Einstieg. Die Admin-Seite „Creator“ im CEO-Dashboard funktioniert trotzdem (zum Vorbereiten).
 
+Reihenfolge: erst auf einer Test-/Staging-Umgebung bzw. mit TestFlight testen, dann Produktion. Nichts davon ist
+bisher passiert.
+
 ## 1. Datenbank (Supabase SQL-Editor, Produktion)
 
 Voraussetzung (geprüft am 24.12.2026, nur lesend): `creator_applications`, `creators` und
@@ -18,8 +21,8 @@ Voraussetzung (geprüft am 24.12.2026, nur lesend): `creator_applications`, `cre
 3. Meldet die Supabase-API danach PGRST205/PGRST202: Checkliste „Backend-only-Tabellen und die Supabase-API“
    in `docs/architecture-security-review-notes.md`.
 
-Rückbau: `docs/creator/rollback_creator_videos.sql` (nimmt alle Creator-Videos aus dem Feed und löscht die neuen
-Tabellen).
+Rückbau: `docs/creator/rollback_creator_videos.sql` (nimmt alle Creator-Videos aus dem Feed, löscht die neuen
+Tabellen und die Creator, die ohne Antrag Creator geworden sind).
 
 ## 2. Cloudflare R2
 
@@ -43,23 +46,23 @@ Nicht freigegebene Videos liegen nur im privaten Social-Bucket.
 Ohne Feed-Bucket funktioniert alles außer der Freigabe: Sie antwortet dann mit 503
 `CREATOR_FEED_STORAGE_UNAVAILABLE`, und nichts wird veröffentlicht.
 
-## 4. Test (social-profile-dev / TestFlight)
+## 4. Test (TestFlight / Entwicklungs-Build)
 
-1. Testkonto: Profil → „+“ → „Creator werden“ → Antrag (18+-Haken, Regeln) senden → Admin bekommt Push.
-2. CEO-Dashboard → „Creator“ → „Anträge“ → annehmen → Testkonto bekommt Push, Profil zeigt das Abzeichen.
-3. „+“ → „Creator-Video“ → Hochformat-Video (≤ 90 s) hochladen → Fortschritt → „In Prüfung“.
-4. Dashboard → „Creator“ → „Videos“ → abspielen → freigeben (Titel anpassbar) → Video im Feed mit Creator-Name,
+1. Testkonto: Profil → Einstellungen → „Creator werden“ → Creator-Regeln lesen, Haken, „Creator werden“
+   → sofort Creator-Studio, Profil zeigt das Abzeichen.
+2. „Video hochladen“ (oder Profil → „+“ → „Creator-Video“) → Hochformat-Video (≤ 90 s) → Fortschritt → „In Prüfung“.
+   Admins bekommen eine Push-Nachricht (nur, wenn vorher nichts in der Queue war).
+3. Dashboard → „Creator“ → „Videos“ → abspielen → freigeben (Titel anpassbar) → Video im Feed mit Creator-Name,
    Tippen öffnet das Profil; Tab „Videos“ zeigt es.
-5. Ablehnen mit Grund → Creator sieht den Grund unter „Meine Videos“.
-6. Zurückziehen eines Live-Videos → verschwindet aus Feed und Profil.
-7. Creator sperren → alle Videos weg; entsperren → freigegebene wieder da.
-8. 4. Upload am selben Tag → Meldung „3 Videos“.
-9. Abgelehnter Antrag → neuer Antrag erst nach 30 Tagen (Datum wird angezeigt).
+4. Ablehnen mit Grund → Creator sieht den Grund unter „Meine Videos“.
+5. Zurückziehen eines Live-Videos → verschwindet aus Feed und Profil.
+6. Dashboard → „Creator“ → „Creator“ → sperren → alle Videos weg, Upload gesperrt; entsperren → freigegebene wieder da.
+7. Mehrere Videos hintereinander hochladen (Limit 100 pro Tag).
 
 ## 5. Noch offen
 
 - Account-Löschung (Mentor-Branch): vor dem Löschen des Auth-Users
   `createCreatorVideoService().purgeFeedFiles(userId)` aufrufen. Die DB-Seite (Feed-Zeilen deaktivieren)
   erledigt schon der Trigger `creator_deactivate_videos_on_delete`.
-- Datenschutzerklärung: Creator-Videos, Speicherung der 18+-Bestätigung.
+- Datenschutzerklärung: Creator-Videos, Speicherung der Zustimmung zu den Creator-Regeln.
 - Creator-Regeln rechtlich prüfen lassen (`creator-terms.md`).

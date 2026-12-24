@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createCreatorRepository } from '../src/modules/creator/creatorRepository.js';
 import { createCreatorVideoRepository } from '../src/modules/creator/creatorVideoRepository.js';
 import {
   createPool,
@@ -42,7 +41,6 @@ const errorCode = async (operation: Promise<unknown>) => {
 
 describe('creator system (PostgreSQL)', () => {
   let pool: Pool;
-  let applications: ReturnType<typeof createCreatorRepository>;
   let videos: ReturnType<typeof createCreatorVideoRepository>;
 
   async function applyCreatorMigrations() {
@@ -51,13 +49,8 @@ describe('creator system (PostgreSQL)', () => {
   }
 
   async function makeCreator(userId = creator) {
-    const application = await applications.createCreatorApplicationForUser(userId, {
-      motivation: 'I make short motivating videos about discipline.',
-      status: 'pending',
-      confirmed_adult: true,
-      terms_version: '2026-12-v1',
-    });
-    return applications.updateCreatorApplicationDecision(application.id, { decision: 'approved', reviewerId: admin });
+    await videos.joinCreator(userId, '2026-12-v2');
+    return videos.getCreator(userId);
   }
 
   async function readyVideoUpload(ownerId = creator, purpose = 'creator') {
@@ -85,7 +78,6 @@ describe('creator system (PostgreSQL)', () => {
     await pool.query(DROP_CREATOR);
     await setupSocialDatabase(pool);
     await applyCreatorMigrations();
-    applications = createCreatorRepository(pool);
     videos = createCreatorVideoRepository(pool);
   });
 
@@ -104,26 +96,15 @@ describe('creator system (PostgreSQL)', () => {
     await pool.end();
   });
 
-  it('stores the 18+ confirmation and logs the application decision', async () => {
-    const decided = await makeCreator();
-    expect(decided).toMatchObject({ status: 'approved', confirmed_adult: true, terms_version: '2026-12-v1' });
-    expect(decided.reviewed_at).not.toBeNull();
-    expect(await applications.getCreatorByUserId(creator)).toMatchObject({ status: 'approved' });
-    const log = await pool.query('select action, target_type, creator_id, actor_id from public.creator_admin_actions');
-    expect(log.rows).toEqual([{ action: 'application_approved', target_type: 'application', creator_id: creator, actor_id: admin }]);
-  });
+  it('anyone becomes a creator without approval; joining again changes nothing', async () => {
+    expect(await makeCreator()).toMatchObject({ status: 'approved' });
+    const row = await pool.query('select terms_version, terms_accepted_at, approved_application_id from public.creators where user_id = $1', [creator]);
+    expect(row.rows[0]).toMatchObject({ terms_version: '2026-12-v2', approved_application_id: null });
+    expect(row.rows[0].terms_accepted_at).not.toBeNull();
 
-  it('lists applications with the username for admins', async () => {
-    await applications.createCreatorApplicationForUser(viewer, {
-      motivation: 'I want to share my training journey here.',
-      status: 'pending',
-      confirmed_adult: true,
-      terms_version: '2026-12-v1',
-      social_links: ['https://example.com/me'],
-    });
-    const result = await applications.listCreatorApplications({ limit: 10, page: 0, status: 'pending' });
-    expect(result.applications).toHaveLength(1);
-    expect(result.applications[0]).toMatchObject({ username: 'viewer_user', social_links: ['https://example.com/me'] });
+    await videos.setSuspended(creator, admin, true, 'Spam');
+    await videos.joinCreator(creator, '2026-12-v2');
+    expect(await videos.getCreator(creator)).toMatchObject({ status: 'suspended' });
   });
 
   it('attaches only a finished creator video upload of the creator, once', async () => {
@@ -254,10 +235,9 @@ describe('creator system (PostgreSQL)', () => {
     expect(await errorCode(inRole(pool, 'authenticated', creator, (client) => client.query('select * from public.creator_videos')))).toBe('42501');
     expect(await errorCode(inRole(pool, 'authenticated', admin, (client) => client.query('select * from public.creator_admin_actions')))).toBe('42501');
     expect(await errorCode(inRole(pool, 'anon', null, (client) => client.query('select * from public.creator_videos')))).toBe('42501');
-    // Applications only through the API (18+ and terms are checked there).
-    await pool.query('grant select, insert on public.creator_applications to authenticated');
+    // Becoming a creator only through the API: the app cannot write public.creators.
     expect(await errorCode(inRole(pool, 'authenticated', viewer, (client) => client.query(
-      `insert into public.creator_applications (user_id, motivation) values ($1, 'I want to post videos on Grow please')`, [viewer],
+      `insert into public.creators (user_id, status) values ($1, 'approved')`, [viewer],
     )))).toBe('42501');
   });
 
@@ -273,6 +253,8 @@ describe('creator system (PostgreSQL)', () => {
     expect(feed.rows[0].is_active).toBe(false);
     const column = await pool.query(`select count(*)::int as count from information_schema.columns where table_name = 'videos' and column_name = 'creator_id'`);
     expect(column.rows[0].count).toBe(0);
+    // Creators who joined without an application are gone with the rollback.
+    expect((await pool.query('select count(*)::int as count from public.creators')).rows[0].count).toBe(0);
 
     await pool.query(await migration('20270125120000_creator_videos.sql'));
     expect((await pool.query(`select to_regclass('public.creator_videos') as name`)).rows[0].name).toBe('creator_videos');

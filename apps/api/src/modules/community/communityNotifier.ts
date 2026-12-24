@@ -29,28 +29,20 @@ export type CommunityNotifier = {
   notifyChallengeResult(event: { challengeId: string; userId: string; title: string; body: string }): Promise<void>;
   /** C4: a challenge was cancelled (creator, admin or after a report). */
   notifyChallengeCancelled(challengeId: string, title: string, userIds: string[]): Promise<void>;
-  /** Creator-System: new applications and videos for the admins, decisions for the creator. */
+  /** Creator-System: new videos for the admins, decisions for the creator. */
   notifyCreator(event: CreatorPushEvent): Promise<void>;
 };
 
 export type CreatorPushEvent =
-  | { type: 'application_submitted' }
   | { type: 'video_submitted' }
-  | { type: 'application_decided'; userId: string; decision: 'approved' | 'rejected' }
   | { type: 'video_decided'; userId: string; decision: 'approved' | 'rejected'; title: string }
   | { type: 'creator_suspended'; userId: string; suspended: boolean };
 
-/** Push texts for the creator events (no content of the application or the reason). */
+/** Push texts for the creator events (never the rejection reason). */
 export function creatorPushText(event: CreatorPushEvent): { title: string; body: string } {
   switch (event.type) {
-    case 'application_submitted':
-      return { title: 'Neuer Creator-Antrag', body: 'Ein Creator-Antrag wartet im Dashboard auf Prüfung.' };
     case 'video_submitted':
-      return { title: 'Neues Creator-Video', body: 'Ein Creator-Video wartet im Dashboard auf Freigabe.' };
-    case 'application_decided':
-      return event.decision === 'approved'
-        ? { title: 'Du bist jetzt Creator 🎉', body: 'Dein Antrag wurde angenommen. Du kannst jetzt Videos hochladen.' }
-        : { title: 'Dein Creator-Antrag', body: 'Dein Antrag wurde leider abgelehnt. Die Begründung findest du in der App.' };
+      return { title: 'Neue Creator-Videos', body: 'Creator-Videos warten im Dashboard auf Freigabe.' };
     case 'video_decided':
       return event.decision === 'approved'
         ? { title: 'Dein Video ist live', body: truncatePushText(`„${event.title}“ ist jetzt im Feed.`) }
@@ -370,7 +362,7 @@ export function createCommunityNotifier(
 
     notifyCreator: (event) => safely('creator_push_failed', async () => {
       const text = creatorPushText(event);
-      if (event.type === 'application_submitted' || event.type === 'video_submitted') {
+      if (event.type === 'video_submitted') {
         await deliver(await repository.getAdminTokens(), () => ({
           ...text,
           data: { type: 'admin_creator', event: event.type },
