@@ -145,18 +145,6 @@
         }
       ],
       [
-        "react-native-device-activity",
-        {
-          "appGroup": "group.app.joingrow.grow"
-        }
-      ],
-      [
-        "./plugins/withScreenTimeExtensionTargets",
-        {
-          "deploymentTarget": "16.4"
-        }
-      ],
-      [
         "expo-calendar",
         {
           "calendarPermission": "Grow zeigt deine Kalendertermine im Tagesplaner und trägt Termine aus dem Tagesplaner in deinen Kalender ein. Fremde Termine bleiben auf deinem Gerät.",
