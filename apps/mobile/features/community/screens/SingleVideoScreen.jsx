@@ -131,13 +131,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.black,
   },
   videoWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   video: {
     flex: 1,
   },
   playOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

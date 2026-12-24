@@ -11,7 +11,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { router, useNavigation } from 'expo-router';
+import { router } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -108,7 +109,6 @@ function AddButton({ label, onPress, disabled }) {
  */
 export default function ProfileShowcaseEditScreen() {
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
   const { id: userId } = useProfile();
   const [draft, setDraft] = useState(null);
   const [loadError, setLoadError] = useState(null);
@@ -144,15 +144,19 @@ export default function ProfileShowcaseEditScreen() {
   const visibleErrors = showErrors ? errors : {};
   const dirty = Boolean(draft) && JSON.stringify(draftToShowcase(draft)) !== initialRef.current;
 
-  // Unsaved changes: ask before leaving (back button and swipe).
-  useEffect(() => navigation.addListener('beforeRemove', (event) => {
-    if (!dirty || savedRef.current) return;
-    event.preventDefault();
+  // Unsaved changes: ask before leaving (back button and swipe). Since expo-router 58 the blocked
+  // action only goes through via `repeat()`, which lifts the guard first; dispatching the same
+  // action again would be blocked again.
+  usePreventRemove(dirty, ({ repeat }) => {
+    if (savedRef.current) {
+      repeat();
+      return;
+    }
     Alert.alert('Änderungen verwerfen?', 'Deine Änderungen an Ziel, Erfolgen und Top 5 sind noch nicht gespeichert.', [
       { text: 'Weiter bearbeiten', style: 'cancel' },
-      { text: 'Verwerfen', style: 'destructive', onPress: () => navigation.dispatch(event.data.action) },
+      { text: 'Verwerfen', style: 'destructive', onPress: repeat },
     ]);
-  }), [dirty, navigation]);
+  });
 
   const update = useCallback((recipe) => {
     setSaveError(null);

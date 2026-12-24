@@ -854,7 +854,7 @@ const styles = StyleSheet.create({
   },
   binActive: { backgroundColor: COLORS.white, transform: [{ scale: 1.25 }] },
   progress: {
-    ...StyleSheet.absoluteFillObject, borderRadius: s(16), backgroundColor: 'rgba(0,0,0,0.45)',
+    ...StyleSheet.absoluteFill, borderRadius: s(16), backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center', justifyContent: 'center', gap: sv(12),
   },
   progressText: { color: COLORS.white, fontSize: sf(14), fontWeight: '800' },

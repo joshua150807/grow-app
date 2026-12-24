@@ -18,8 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useNavigation } from '@react-navigation/native';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
 import { COLORS } from '../../../constants/colors';
@@ -760,7 +759,7 @@ export default function StoryViewerScreen() {
 }
 
 const styles = StyleSheet.create({
-  mediaLoading: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  mediaLoading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   // Pictures are never cropped: the whole image is shown, the rest is filled black.
   fullImage: { backgroundColor: '#000' },
   screen: { flex: 1, backgroundColor: COLORS.black },

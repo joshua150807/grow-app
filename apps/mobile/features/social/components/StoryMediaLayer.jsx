@@ -129,8 +129,8 @@ const styles = StyleSheet.create({
   media: { overflow: 'hidden', backgroundColor: COLORS.nearBlack },
   // Same anchor as the editor layers (DraggableOverlay), so the drawn photo matches its position.
   anchor: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  dim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.25)' },
-  placeholderWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  dim: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.25)' },
+  placeholderWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   placeholder: {
     color: 'rgba(255,255,255,0.75)', fontSize: sf(26), fontWeight: '700',
     textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,

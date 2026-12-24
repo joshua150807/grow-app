@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
   },
 
   overlayContent: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 6,
   },
 });

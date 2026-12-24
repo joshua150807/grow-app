@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, AppState, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useIsFocused, useNavigation, usePreventRemove } from '@react-navigation/native';
+import { router, useLocalSearchParams, useIsFocused, useNavigation } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
 
 import CompletionCelebration from '../../../../components/ui/CompletionCelebration';
 import { COLORS } from '../../../../constants/colors';
@@ -281,6 +281,14 @@ export default function TrainingV2SessionActiveScreen() {
       title: 'Satzpause vorbei',
       body: nextExerciseName ? `Weiter mit ${nextExerciseName}.` : 'Alle Sätze erledigt. Schließe dein Training ab.',
     },
+    // iOS Live Activity: the countdown stays on the Lock Screen and in the Dynamic Island.
+    liveActivity: {
+      title: 'Satzpause',
+      subtitle: nextExerciseName ? `Weiter mit ${nextExerciseName}` : 'Alle Sätze erledigt',
+      doneTitle: 'Satzpause vorbei',
+      doneSubtitle: nextExerciseName ? `Weiter mit ${nextExerciseName}` : 'Schließe dein Training ab',
+      symbol: 'dumbbell.fill',
+    },
   }));
   // While this training is open, other tabs show a bar with the rest timer that leads back
   // here (e.g. watching the feed during a Satzpause). Switching tabs keeps this screen open.
@@ -337,10 +345,10 @@ export default function TrainingV2SessionActiveScreen() {
   // in flight is instead handled inside the callback below (see `if (saving) return;`), which
   // blocks a second, concurrent leave attempt without popping a second dialog and without ever
   // letting it slip through unconfirmed.
-  usePreventRemove(Boolean(draft), ({ data }) => {
+  usePreventRemove(Boolean(draft), ({ repeat }) => {
     if (bypassLeaveGuardRef.current) {
       bypassLeaveGuardRef.current = false;
-      navigation.dispatch(data.action);
+      repeat();
       return;
     }
     if (saving) return;
@@ -356,7 +364,7 @@ export default function TrainingV2SessionActiveScreen() {
           onPress: async () => {
             const outcome = await save('incomplete');
             if (outcome.queued) showQueuedNotice();
-            if (outcome.ok) navigation.dispatch(data.action);
+            if (outcome.ok) repeat();
             else if (outcome.error) Alert.alert('Speichern nicht möglich', saveErrorMessage(outcome.error));
           },
         },
@@ -365,7 +373,7 @@ export default function TrainingV2SessionActiveScreen() {
           style: 'destructive',
           onPress: async () => {
             const outcome = await discard();
-            if (outcome.ok) navigation.dispatch(data.action);
+            if (outcome.ok) repeat();
             else if (outcome.error) Alert.alert('Verwerfen nicht möglich', saveErrorMessage(outcome.error));
           },
         },

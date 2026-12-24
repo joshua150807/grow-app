@@ -17,6 +17,7 @@ import { useInboxUnread } from '../../features/community/hooks/useInboxUnread';
 import { usePresenceHeartbeat } from '../../features/community/hooks/usePresenceHeartbeat';
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { useLetterNotificationRouting } from '../../features/tools/leitfragen/hooks/useLetterNotificationRouting';
+import { useWidgetLinkRouting } from '../../hooks/useWidgetLinkRouting';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
@@ -127,6 +128,8 @@ export default function TabsLayout() {
   // B1: online status ("Gerade aktiv"); the backend decides who may see it.
   usePresenceHeartbeat(COMMUNITY_ENABLED && Boolean(currentUserId));
   useLetterNotificationRouting({ userId: currentUserId });
+  // Taps on a Home Screen widget open its screen.
+  useWidgetLinkRouting({ userId: currentUserId });
   // Ask once per signed-in user whether the Social-Profil is switched on (API kill switch).
   useEffect(() => {
     if (currentUserId) void refreshSocialAvailability();

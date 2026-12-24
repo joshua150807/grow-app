@@ -5,7 +5,7 @@ const { loadModule } = require('../community/testUtils/loadModule.cjs');
 
 const tabActions = { jumpTo: (name) => ({ type: 'JUMP_TO', payload: { name } }) };
 const nav = loadModule(path.resolve(__dirname, './utils/ownProfileNavigation.js'), {
-  '@react-navigation/native': { TabActions: tabActions },
+  'expo-router/react-navigation': { TabActions: tabActions },
 });
 
 const rootState = (names, tabsKey = 'tabs-1') => ({

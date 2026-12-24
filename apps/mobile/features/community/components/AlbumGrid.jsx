@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#140D18',
   },
-  fill: { ...StyleSheet.absoluteFillObject },
+  fill: { ...StyleSheet.absoluteFill },
   empty: { backgroundColor: '#140D18' },
   removed: {
     alignItems: 'center',

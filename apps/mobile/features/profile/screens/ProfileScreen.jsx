@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
   },
   showcaseText: { flex: 1 },
   showcaseHint: { color: COLORS.textDim, fontSize: sf(11.5), marginTop: sv(2) },
-  modalBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.62)' },
+  modalBackdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.62)' },
   editSheet: {
     maxHeight: '76%',
     borderTopLeftRadius: s(28),

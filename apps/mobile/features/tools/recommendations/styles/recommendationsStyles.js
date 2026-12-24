@@ -78,7 +78,7 @@ export const styles = StyleSheet.create({
     top: COMPASS_TARGET_Y - HERO_IMAGE_HEIGHT * 0.272,
   },
   heroShade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.28)',
   },
   heroFade: {

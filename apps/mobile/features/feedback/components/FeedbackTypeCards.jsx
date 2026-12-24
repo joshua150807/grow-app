@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
     borderRadius: s(22),
   },
   inactiveShade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.10)',
   },
   cardTitle: {

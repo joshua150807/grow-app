@@ -229,12 +229,12 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   imageFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     width: '100%',
     height: '100%',
   },
   placeholderCenter: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -261,7 +261,7 @@ export const styles = StyleSheet.create({
     alignItems: 'stretch',
   },
   areaCardShade: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     top: '45%',
     backgroundColor: 'rgba(16,8,24,0.55)',
   },
@@ -659,7 +659,7 @@ export const styles = StyleSheet.create({
 
   // --- Sperre (Face ID) ---
   lockLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 10,
   },
   lockContent: {

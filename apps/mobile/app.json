@@ -3,10 +3,9 @@
     "scheme": "growapp",
     "name": "Grow",
     "slug": "Grow",
-    "version": "1.0.11",
+    "version": "1.0.15",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
     "icon": "./assets/images/icon.png",
     "splash": {
       "image": "./assets/images/grow-loading.png",
@@ -33,11 +32,7 @@
         "CFBundleAllowMixedLocalizations": true
       }
     },
-    "androidNavigationBar": {
-      "enforceContrast": false
-    },
     "android": {
-      "edgeToEdgeEnabled": true,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -139,6 +134,59 @@
           "NSHealthShareUsageDescription": "Grow liest deine Läufe aus Apple Health (Datum, Dauer, Distanz und App), damit du sie im Lauf-Tool und in deinem Trainingsplan siehst. Die Daten werden nicht für Werbung genutzt.",
           "NSHealthUpdateUsageDescription": "Grow schreibt keine Daten in Apple Health. Grow liest nur deine Läufe, um sie im Lauf-Tool anzuzeigen.",
           "background": false
+        }
+      ],
+      "expo-splash-screen",
+      "expo-status-bar",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "app.joingrow.grow.widgets",
+          "groupIdentifier": "group.app.joingrow.grow",
+          "widgets": [
+            {
+              "name": "GrowHabits",
+              "displayName": "Gewohnheiten heute",
+              "description": "Deine Gewohnheiten für heute und was schon erledigt ist.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            },
+            {
+              "name": "GrowSteps",
+              "displayName": "Schritte",
+              "description": "Deine Schritte von heute, Stand beim letzten Öffnen von Grow.",
+              "ios": {
+                "supportedFamilies": ["systemSmall"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            },
+            {
+              "name": "GrowPoints",
+              "displayName": "Grow Points",
+              "description": "Deine Grow Points und Coins.",
+              "ios": {
+                "supportedFamilies": ["systemSmall"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            },
+            {
+              "name": "GrowTraining",
+              "displayName": "Nächstes Training",
+              "description": "Die nächste Einheit aus deinem aktiven Trainingsplan.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "initialLayout": "lib/homeWidgetsLayout.ios.js"
+              }
+            }
+          ]
         }
       ]
     ],

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useIsFocused } from '@react-navigation/native';
 import { Alert, RefreshControl, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from 'expo-router';
 
 import ToolStateCard from '../../../components/ui/ToolStateCard';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';

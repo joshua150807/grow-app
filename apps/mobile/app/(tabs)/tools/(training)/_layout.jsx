@@ -1,7 +1,8 @@
 import { ImageBackground, StyleSheet, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, ThemeProvider } from 'expo-router';
 
 import { TRAINING_PAGE_BG } from '../../../../constants/toolAssets';
+import { TRANSPARENT_NAVIGATION_THEME } from '../../../../lib/navigationTheme';
 
 export default function TrainingToolsLayout() {
   return (
@@ -13,12 +14,15 @@ export default function TrainingToolsLayout() {
     >
       <View style={styles.overlay} />
 
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: styles.stackContent,
-        }}
-      />
+      {/* The stack container must stay see-through, or it hides the image (SDK 58). */}
+      <ThemeProvider value={TRANSPARENT_NAVIGATION_THEME}>
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: styles.stackContent,
+          }}
+        />
+      </ThemeProvider>
     </ImageBackground>
   );
 }
@@ -31,7 +35,7 @@ const styles = StyleSheet.create({
     opacity: 0.82,
   },
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.28)',
   },
   stackContent: {

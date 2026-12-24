@@ -8,7 +8,7 @@ import {
   useRef,
 } from 'react';
 import { AppState, Dimensions, Image, Platform, View } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { Stack, ThemeProvider, router } from 'expo-router';
 
 import HealthPrivacyIntentHandler from '../features/legal/components/HealthPrivacyIntentHandler';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -56,6 +56,8 @@ import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/s
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
 import { ToolUsageTracker } from '../features/tools/analytics/hooks/useToolUsageTracking';
+import { useHomeWidgetsSync } from '../hooks/useHomeWidgetsSync';
+import { GROW_NAVIGATION_THEME } from '../lib/navigationTheme';
 
 const SWIPE_BACK_GESTURE_DISTANCE = Math.round(Dimensions.get('window').width / 3);
 
@@ -369,6 +371,9 @@ export default function RootLayout() {
       });
   }, [session?.user?.id, session?.access_token]);
 
+  // Home-Screen-Widgets (iOS): Daten des eingeloggten Nutzers, beim Abmelden geleert.
+  useHomeWidgetsSync(session === undefined ? undefined : session?.user?.id ?? null);
+
   // Offline geloggte Trainingseinheiten nach dem Start hochladen.
   useEffect(() => {
     if (!session?.user?.id) return;
@@ -541,6 +546,7 @@ export default function RootLayout() {
           <OnboardingProvider isAuthenticated={Boolean(session?.user?.id)}>
             <RootErrorBoundary>
               <ToolUsageTracker enabled={Boolean(session?.user?.id)} />
+              <ThemeProvider value={GROW_NAVIGATION_THEME}>
               <Stack
                 screenOptions={{
                   headerShown: false,
@@ -558,6 +564,7 @@ export default function RootLayout() {
                 <Stack.Screen name="(auth)" options={{ animation: 'none', gestureEnabled: false }} />
                 <Stack.Screen name="(tabs)" options={{ animation: 'none', gestureEnabled: false }} />
               </Stack>
+              </ThemeProvider>
               <OnboardingLayer />
               <OfflineBanner />
               <AvatarPreviewHost />

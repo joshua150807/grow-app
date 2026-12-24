@@ -11,8 +11,7 @@ function editor({ saving = false, clear = async () => {} } = {}) {
       react,
       'react-native': { Alert: { alert: (...args) => alerts.push(args) } },
       'expo-router': { useLocalSearchParams: () => ({ planId: 'plan' }), router: { replace: () => events.push('replace'), back() {} } },
-      '@react-navigation/native': { useNavigation: () => ({ dispatch: () => events.push('navigate') }),
-        usePreventRemove: (enabled, callback) => { guard = { enabled, callback }; } },
+      'expo-router/react-navigation': { usePreventRemove: (enabled, callback) => { guard = { enabled, callback }; } },
       '../../../../constants/colors': { COLORS: {} },
       '../components/TrainingV2StateView': {}, '../components/TrainingV2UnitEditorCard': {}, '../components/TrainingV2CategoryTabs': {},
       '../models/trainingV2ViewModel': { TRAINING_V2_PLAN_CATEGORIES: [{ key: 'gym' }] },
@@ -32,7 +31,7 @@ function editor({ saving = false, clear = async () => {} } = {}) {
 
 test('B06: confirmed editor discard clears persisted draft before navigation', async () => {
   const screen = editor();
-  screen.guard.callback({ data: { action: {} } });
+  screen.guard.callback({ data: { action: {} }, repeat: () => screen.events.push('navigate') });
   const discard = screen.alerts[0][2].find((button) => button.text === 'Verwerfen');
   await discard.onPress();
   assert.ok(screen.events.indexOf('clear') >= 0);
@@ -41,7 +40,7 @@ test('B06: confirmed editor discard clears persisted draft before navigation', a
 
 test('B06/B09: cleanup failure keeps editor and reports a recoverable error', async () => {
   const screen = editor({ clear: async () => { throw new Error('disk error'); } });
-  screen.guard.callback({ data: { action: {} } });
+  screen.guard.callback({ data: { action: {} }, repeat: () => screen.events.push('navigate') });
   await screen.alerts[0][2].find((button) => button.text === 'Verwerfen').onPress();
   assert.equal(screen.events.includes('navigate'), false);
   assert.equal(screen.alerts.length, 2);
@@ -50,7 +49,7 @@ test('B06/B09: cleanup failure keeps editor and reports a recoverable error', as
 test('B12: editor removal guard remains armed during save and blocks another navigation silently', () => {
   const screen = editor({ saving: true });
   assert.equal(screen.guard.enabled, true);
-  screen.guard.callback({ data: { action: {} } });
+  screen.guard.callback({ data: { action: {} }, repeat: () => screen.events.push('navigate') });
   assert.equal(screen.alerts.length, 0);
   assert.equal(screen.events.length, 0);
 });

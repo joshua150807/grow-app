@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
   remoteAvatar: { width: '100%', height: '100%' },
   defaultAvatar: { width: '90%', height: '90%' },
   avatarLoading: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(5,5,8,0.58)',
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
   balanceLabel: { marginTop: 2, color: 'rgba(231,220,235,0.72)', fontWeight: '700' },
   statisticsHeading: { color: '#FFF5DE', fontWeight: '800', textAlign: 'center', textAlignVertical: 'center' },
   periodPill: { position: 'absolute', left: 0, top: 0 },
-  periodRow: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
+  periodRow: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
   periodSegment: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   periodLabel: { color: 'rgba(239,231,242,0.82)', fontWeight: '600' },
   periodLabelSelected: { color: '#FFF5DE', fontWeight: '800' },

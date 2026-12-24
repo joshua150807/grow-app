@@ -3,10 +3,11 @@ const path = require('node:path');
 const test = require('node:test');
 const { transformFileSync } = require('@babel/core');
 const commonjs = require('@babel/plugin-transform-modules-commonjs');
+const reactJsx = require('@babel/plugin-transform-react-jsx');
 
 function transform(filename, mocks, jsx = false) {
   const code = transformFileSync(filename, { babelrc: false, configFile: false,
-    presets: jsx ? ['@babel/preset-react'] : [], plugins: [commonjs] }).code;
+    plugins: jsx ? [reactJsx, commonjs] : [commonjs] }).code;
   const module = { exports: {} };
   new Function('require', 'module', 'exports', code)(request => mocks[request] || require(request), module, module.exports);
   return module.exports;

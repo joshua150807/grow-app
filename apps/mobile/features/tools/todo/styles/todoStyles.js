@@ -12,7 +12,7 @@ export const styles = StyleSheet.create({
     opacity: 1,
   },
   pageOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.42)',
   },
   topBar: {
