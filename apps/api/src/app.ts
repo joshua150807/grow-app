@@ -66,6 +66,7 @@ import type { MentorService } from './modules/mentor/mentorService.js';
 import type { MentorAdminService } from './modules/mentor/admin/mentorAdminService.js';
 import type { AccountDeletionService } from './modules/account/accountDeletionService.js';
 import type { AgeService } from './modules/age/ageService.js';
+import type { AgeRequirement } from './modules/age/ageRequirement.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -132,6 +133,7 @@ export type BuildAppOptions = {
   mentorEnabled?: boolean;
   mentorService?: MentorService;
   mentorAdminService?: MentorAdminService;
+  mentorAgeRequirement?: AgeRequirement;
 };
 
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
@@ -216,6 +218,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     mentorEnabled: options.mentorEnabled ?? config.MENTOR_ENABLED,
     mentorService: options.mentorService,
     mentorAdminService: options.mentorAdminService,
+    mentorAgeRequirement: options.mentorAgeRequirement,
   });
 
   return app;

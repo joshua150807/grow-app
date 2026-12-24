@@ -17,6 +17,7 @@ function memoryRepository(initial: string | null = null): AgeRepository & { stor
       repository.stored = birthDate;
       return true;
     }),
+    applyTeenDefaults: vi.fn(async () => undefined),
   };
   return repository;
 }
@@ -61,7 +62,7 @@ describe('/v1/me/age', () => {
   it('reports an undeclared age', async () => {
     const server = app(memoryRepository());
     const response = await server.inject({ method: 'GET', url: '/v1/me/age', headers });
-    expect(response.json()).toEqual({ age: { declared: false, age: null, meetsMinimumAge: false, isAdult: false, minimumAge: 16 } });
+    expect(response.json()).toEqual({ age: { declared: false, age: null, meetsMinimumAge: false, isAdult: false, isTeen: false, teenProtectionLocked: false, minimumAge: 13 } });
     await server.close();
   });
 
@@ -70,8 +71,9 @@ describe('/v1/me/age', () => {
     const server = app(repository);
     const first = await server.inject({ method: 'PUT', url: '/v1/me/age', headers, payload: { birthDate: '2009-06-01', source: 'registration' } });
     expect(first.statusCode).toBe(200);
-    expect(first.json().age).toEqual({ declared: true, age: 17, meetsMinimumAge: true, isAdult: false, minimumAge: 16 });
+    expect(first.json().age).toEqual({ declared: true, age: 17, meetsMinimumAge: true, isAdult: false, isTeen: true, teenProtectionLocked: false, minimumAge: 13 });
     expect(repository.insertDeclaration).toHaveBeenCalledWith(user.id, '2009-06-01', 'registration');
+    expect(repository.applyTeenDefaults).toHaveBeenCalledWith(user.id);
 
     const second = await server.inject({ method: 'PUT', url: '/v1/me/age', headers, payload: { birthDate: '1990-01-01' } });
     expect(second.statusCode).toBe(409);
@@ -80,10 +82,24 @@ describe('/v1/me/age', () => {
     await server.close();
   });
 
-  it('stores nothing below the minimum age', async () => {
+  it('teen accounts: 13-15 locked, 16-17 not, adults get no teen defaults', async () => {
+    for (const [birthDate, isTeen, locked, defaults] of [
+      ['2013-12-24', true, true, true],
+      ['2010-12-25', true, true, true],
+      ['2010-12-24', true, false, true],
+      ['2008-12-24', false, false, false],
+    ] as const) {
+      const repository = memoryRepository();
+      const status = await createAgeService(repository, now).declare(user, { birthDate });
+      expect({ isTeen: status.isTeen, locked: status.teenProtectionLocked }).toEqual({ isTeen, locked });
+      expect(repository.applyTeenDefaults).toHaveBeenCalledTimes(defaults ? 1 : 0);
+    }
+  });
+
+  it('stores nothing below the minimum age of 13', async () => {
     const repository = memoryRepository();
     const server = app(repository);
-    const response = await server.inject({ method: 'PUT', url: '/v1/me/age', headers, payload: { birthDate: '2010-12-25' } });
+    const response = await server.inject({ method: 'PUT', url: '/v1/me/age', headers, payload: { birthDate: '2013-12-25' } });
     expect(response.statusCode).toBe(403);
     expect(response.json().error.code).toBe('AGE_BELOW_MINIMUM');
     expect(repository.insertDeclaration).not.toHaveBeenCalled();

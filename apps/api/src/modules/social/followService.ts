@@ -1,3 +1,5 @@
+import { createAgeService } from '../age/ageService.js';
+import { getDefaultTeenGuard, type TeenGuard } from '../age/teenProtection.js';
 import type { AuthUser } from '../../auth/types.js';
 import { AppError } from '../../errors/appError.js';
 import { createAvatarUrlSigner, type AvatarUrlSigner } from '../community/avatarUrls.js';
@@ -83,6 +85,7 @@ async function guard<T>(operation: () => Promise<T>, context?: CommunityErrorCon
 export function createFollowService(
   repository: FollowRepository = createFollowRepository(),
   signAvatars: AvatarUrlSigner = createAvatarUrlSigner(),
+  teenGuard: TeenGuard = getDefaultTeenGuard(() => createAgeService()),
 ): FollowService {
   async function loadProfile(viewerId: string, targetId: string): Promise<SocialProfileRow> {
     const row = await repository.getProfile(viewerId, targetId);
@@ -182,6 +185,8 @@ export function createFollowService(
 
     async updateSettings(user, body) {
       const input = privacySettingsSchema.parse(body);
+      // Teen accounts under 16 keep their protections (docs/release/age-declaration.md).
+      await teenGuard.assertAllowed(user.id, input);
       if (input.story_replies) await guard(() => repository.setStoryReplies(user.id, input.story_replies!), USER_NOT_FOUND);
       if (input.tag_permission) await guard(() => repository.setTagPermission(user.id, input.tag_permission!), USER_NOT_FOUND);
       if (input.showcase_visibility) {

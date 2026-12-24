@@ -26,7 +26,7 @@ Feste Regeln:
 | E2 | Mentor ohne Premium | Kein Mentor ohne Premium, nur die Paywall (`MENTOR_FREE_DAILY_LIMIT=0`). Premium: 20 Nachrichten/Tag | entschieden (20.12.2026) |
 | E3 | Abo-Technik | RevenueCat (StoreKit + Google Play Billing). Ab ca. 2.500 $ Monatsumsatz native Abrechnung prüfen. Das Backend ist anbieterneutral (`source`-Spalte). | entschieden |
 | E4 | Preise | **9,99 €/Monat, 99,99 €/Jahr**, zum Start keine Testphase. Rechnung in Abschnitt 6 | entschieden (23.12.2026) |
-| E5 | Altersprüfung | Grow fragt kein Alter ab. Deshalb ist `ADS_NON_PERSONALIZED_ONLY=true` Standard: nur nicht-personalisierte Werbung, alle Anfragen als „unter Einwilligungsalter“ markiert. Entschieden (24.12.2026): Mindestalter 16, Geburtsdatum bei der Registrierung (`docs/release/age-declaration.md`), Werbung bleibt nicht-personalisiert. | entschieden, rechtliche Prüfung offen |
+| E5 | Altersprüfung | Grow fragt kein Alter ab. Deshalb ist `ADS_NON_PERSONALIZED_ONLY=true` Standard: nur nicht-personalisierte Werbung, alle Anfragen als „unter Einwilligungsalter“ markiert. Entschieden (24.12.2026): wie Instagram, Grow ab 13, Teen-Konten 13–17 mit Schutzeinstellungen, KI Mentor ab 16, Geburtsdatum bei der Registrierung (`docs/release/age-declaration.md`), Werbung bleibt nicht-personalisiert. | entschieden, rechtliche Prüfung offen |
 
 ## 3. Technik
 

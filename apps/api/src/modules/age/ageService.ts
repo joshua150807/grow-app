@@ -3,11 +3,14 @@ import { z } from 'zod';
 import { getPgPool } from '../../db/client.js';
 import { AppError } from '../../errors/appError.js';
 
+import { applyTeenDefaults, TEEN_LOCK_AGE } from './teenProtection.js';
+
 /**
- * Self-declared age (birth date at registration). Grow is for people aged 16 and over.
- * Other modules (creator system, ads) ask `getAgeStatus(userId)` instead of reading the table.
+ * Self-declared age (birth date at registration), modelled on Instagram: Grow is for people aged
+ * 13 and over; 13-17 get a teen account (teenProtection.ts). Other modules (mentor, creator
+ * system, ads) ask `getAgeStatus(userId)` instead of reading the table.
  */
-export const MINIMUM_USER_AGE = 16;
+export const MINIMUM_USER_AGE = 13;
 export const ADULT_AGE = 18;
 const MAX_AGE = 120;
 const TIME_ZONE = 'Europe/Berlin';
@@ -19,6 +22,10 @@ export type AgeStatus = {
   age: number | null;
   meetsMinimumAge: boolean;
   isAdult: boolean;
+  /** 13-17: teen account with protective defaults. */
+  isTeen: boolean;
+  /** Under 16: the teen protections cannot be loosened. */
+  teenProtectionLocked: boolean;
   minimumAge: number;
 };
 
@@ -33,6 +40,7 @@ export type AgeRepository = {
   getBirthDate(userId: string): Promise<string | null>;
   /** Inserts once; returns false when the user already declared a birth date. */
   insertDeclaration(userId: string, birthDate: string, source: AgeSource): Promise<boolean>;
+  applyTeenDefaults(userId: string): Promise<void>;
 };
 
 export function createAgeRepository(db: () => Queryable = getPgPool): AgeRepository {
@@ -52,6 +60,9 @@ export function createAgeRepository(db: () => Queryable = getPgPool): AgeReposit
         [userId, birthDate, source],
       );
       return (result.rowCount ?? 0) > 0;
+    },
+    applyTeenDefaults(userId) {
+      return applyTeenDefaults(userId, db);
     },
   };
 }
@@ -88,6 +99,8 @@ function statusFor(birthDate: string | null, today: string): AgeStatus {
     age,
     meetsMinimumAge: age !== null && age >= MINIMUM_USER_AGE,
     isAdult: age !== null && age >= ADULT_AGE,
+    isTeen: age !== null && age >= MINIMUM_USER_AGE && age < ADULT_AGE,
+    teenProtectionLocked: age !== null && age >= MINIMUM_USER_AGE && age < TEEN_LOCK_AGE,
     minimumAge: MINIMUM_USER_AGE,
   };
 }
@@ -129,6 +142,8 @@ export function createAgeService(
       if (!inserted) {
         throw new AppError(409, 'AGE_ALREADY_DECLARED', 'Your birth date is already saved. Please contact support to change it.');
       }
+      // Teen account: protective defaults, also for existing accounts that declare later (like Instagram).
+      if (age < ADULT_AGE) await repository.applyTeenDefaults(user.id);
       return getAgeStatus(user.id);
     },
   };

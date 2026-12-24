@@ -5,7 +5,7 @@ Stand: 23.12.2026. **Entwurf, keine Rechtsberatung.** Vor der Veröffentlichung 
 `https://joingrow.app/agb.html`, in der App unter Einstellungen → Rechtliches verlinken und auf der Paywall neben der
 EULA zeigen.
 
-Entschieden: Mindestalter 16 (E5, 24.12.2026; Geburtsdatum bei der Registrierung). Offen: Rechtsform/Anbieter nach
+Entschieden: Mindestalter 13 mit Teen-Konten wie bei Instagram (E5, 24.12.2026; Geburtsdatum bei der Registrierung). Offen: Rechtsform/Anbieter nach
 der Gewerbeanmeldung.
 
 ---
@@ -22,8 +22,10 @@ regeln.
 
 ## 2. Mindestalter und Konto
 
-2.1 Grow richtet sich an Personen ab 16 Jahren. Bei der Registrierung gibst du dein Geburtsdatum an; es muss stimmen.
-Einzelne Funktionen können ein höheres Mindestalter haben (z. B. das Creator-Programm).
+2.1 Grow richtet sich an Personen ab 13 Jahren. Bei der Registrierung gibst du dein Geburtsdatum an; es muss stimmen.
+Für Konten unter 18 gelten Schutzeinstellungen (privates Profil, eingeschränkte Nachrichten); unter 16 lassen sie sich
+nicht lockern. Einzelne Funktionen haben ein höheres Mindestalter (KI Mentor ab 16, Creator-Programm nach dessen
+Bedingungen). [Rechtlich prüfen: Zustimmung der Eltern bei Käufen und bei Nutzern unter 16.]
 
 2.2 Du brauchst ein Konto. Deine Angaben müssen stimmen, dein Passwort hältst du geheim. Pro Person ist ein Konto
 erlaubt.

@@ -1,8 +1,11 @@
 import { requestApiV1 } from '../../../services/apiClient';
 
-// Age at registration (minimum age 16). The backend stores the birth date once; the creator
-// system and ad settings can later rely on GET /v1/me/age.
-export const MINIMUM_USER_AGE = 16;
+// Age at registration, modelled on Instagram: Grow is 13+, 13-17 get a teen account with
+// protective settings (locked under 16), the KI Mentor starts at 16. The backend stores the birth
+// date once; the creator system and ad settings can rely on GET /v1/me/age.
+export const MINIMUM_USER_AGE = 13;
+export const TEEN_UNLOCK_AGE = 16;
+export const MENTOR_MINIMUM_AGE = 16;
 
 export function isAgeDeclarationEnabled() {
   return process.env.EXPO_PUBLIC_AGE_DECLARATION_ENABLED === 'true';
@@ -54,6 +57,8 @@ export function normalizeAgeStatus(payload) {
     age: Number.isInteger(age.age) ? age.age : null,
     meetsMinimumAge: age.meetsMinimumAge === true,
     isAdult: age.isAdult === true,
+    isTeen: age.isTeen === true,
+    teenProtectionLocked: age.teenProtectionLocked === true,
   };
 }
 

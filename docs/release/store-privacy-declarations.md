@@ -29,7 +29,7 @@ Alle Typen: **mit der Identität verknüpft: Ja**, **Tracking: Nein**, sofern ni
 |---|---|---|
 | Kontaktinformationen → E-Mail-Adresse | App-Funktionalität | Login |
 | Kontaktinformationen → Name | App-Funktionalität | Benutzer- und Anzeigename |
-| Andere Daten → Andere Datentypen | App-Funktionalität | Geburtsdatum (Mindestalter 16) |
+| Andere Daten → Andere Datentypen | App-Funktionalität | Geburtsdatum (Mindestalter 13, Teen-Schutz) |
 | Gesundheit & Fitness → Fitness | App-Funktionalität | Training, Läufe (siehe Health-Dokument) |
 | Finanzinformationen | – (nicht erhoben, Zahlung läuft über Apple) | |
 | Standort → Ungefährer Standort | App-Funktionalität; Werbung durch Drittanbieter (IP-basiert, AdMob) | Story-Ortssticker, AdMob |
@@ -49,8 +49,9 @@ Nicht erhoben: Kontakte, Browserverlauf, Suchverlauf, sensible Infos, genauer St
 das Gerät nur für die Ortssuche bei Apple und wird nicht gespeichert), Gesundheitsdaten im medizinischen Sinn.
 
 **Altersfreigabe (Fragebogen):** Nutzergenerierte Inhalte: Ja. Nachrichten/Chat: Ja. Werbung: Ja. Medizinische
-oder Behandlungsinformationen: Nein. Inhalte zu Alkohol, Glücksspiel, Gewalt: Nein. Empfehlung: Altersfreigabe
-**16+** wählen, passend zum Mindestalter in den AGB (siehe E5 unten).
+oder Behandlungsinformationen: Nein. Inhalte zu Alkohol, Glücksspiel, Gewalt: Nein. Mit Chat und
+nutzergenerierten Inhalten landet Grow bei Apple in der Regel bei **13+**, passend zum Mindestalter (siehe E5 unten).
+Bei der Frage nach Altersbeschränkung/Jugendschutz angeben: Teen-Konten mit Schutzeinstellungen, KI Mentor ab 16.
 
 ---
 
@@ -82,7 +83,8 @@ Hinweise:
   nicht als „Teilen“. AdMob verarbeitet als eigener Verantwortlicher → „Geteilt: Ja“.
 - „Enthält Werbung“: **Ja**. Werbe-ID-Erklärung: **Ja, App nutzt die Werbe-ID** (Werbung, Analyse, Betrugsprävention).
   Die Berechtigung `com.google.android.gms.permission.AD_ID` setzt das AdMob-Plugin.
-- Zielgruppe und Inhalte: Altersgruppen **16–17 und 18+** (nicht für Kinder). Damit gilt die Familienrichtlinie nicht.
+- Zielgruppe und Inhalte: Altersgruppen **13–15, 16–17 und 18+** (nicht unter 13). Damit gilt die Familienrichtlinie
+  nicht, Google prüft aber die Angaben für Jugendliche (Werbung bleibt nicht-personalisiert).
 - Fragebogen Einstufung (IARC): Nutzerinteraktion Ja, Teilen von Inhalten Ja, Werbung Ja, Käufe Ja.
 
 ---
@@ -115,8 +117,9 @@ Hinweise:
 
 ## Mindestalter und Werbung (Entscheidung E5)
 
-**Entschieden 24.12.2026:** Mindestalter 16, Geburtsdatum bei der Registrierung (gebaut, `docs/release/age-declaration.md`),
-Werbung bleibt nicht-personalisiert. Ursprünglicher Vorschlag:
+**Entschieden 24.12.2026 (geändert):** Wie bei Instagram: Grow ab **13**, Konten von 13–17 sind Teen-Konten mit
+Schutzeinstellungen (unter 16 fest), KI Mentor ab 16, Geburtsdatum bei der Registrierung (gebaut,
+`docs/release/age-declaration.md`). Werbung bleibt nicht-personalisiert. Ursprünglicher Vorschlag (überholt):
 
 1. **Mindestalter 16** für Grow (AGB-Entwurf, Altersfreigabe 16+ in beiden Stores). Grund: Chats mit Fremden, KI
    Mentor (Anthropic verlangt für Angebote an Minderjährige zusätzliche Schutzmaßnahmen) und DSGVO-Einwilligungsalter

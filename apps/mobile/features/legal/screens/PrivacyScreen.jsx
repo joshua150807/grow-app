@@ -35,11 +35,12 @@ export default function PrivacyScreen() {
         • E-Mail-Adresse{'\n'}
         • Benutzername{'\n'}
         • Passwort (verschlüsselt gespeichert){'\n'}
-        • Geburtsdatum. Grow ist ab 16 Jahren; damit prüfen wir das Mindestalter und später
-        Altersgrenzen einzelner Funktionen (z. B. für Creator). Das Geburtsdatum ist für andere
-        nicht sichtbar, wird nicht für Werbung genutzt und mit deinem Account gelöscht. Bist du
-        jünger als 16, speichern wir es nicht. Rechtsgrundlage ist die Vertragserfüllung (Art. 6
-        Abs. 1 lit. b DSGVO).{'\n\n'}
+        • Geburtsdatum. Grow ist ab 13 Jahren. Damit prüfen wir das Mindestalter, schützen Konten
+        unter 18 (privates Profil, Nachrichten nur von Leuten, denen du folgst; unter 16 lassen
+        sich diese Einstellungen nicht lockern) und Altersgrenzen einzelner Funktionen (KI Mentor
+        ab 16, Creator). Das Geburtsdatum ist für andere nicht sichtbar, wird nicht für Werbung
+        genutzt und mit deinem Account gelöscht. Bist du jünger als 13, speichern wir es nicht.
+        Rechtsgrundlage ist die Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO).{'\n\n'}
         <Text style={styles.subheading}>Bei Nutzung der App:{'\n'}</Text>
         • Angesehene Videos{'\n'}
         • Interaktionen (z. B. Likes){'\n'}

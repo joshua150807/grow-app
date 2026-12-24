@@ -32,13 +32,14 @@ test('formats input while typing and parses only real dates', () => {
   assert.equal(parseBirthDateInput('2009-05-24'), null);
 });
 
-test('minimum age 16, counted from the birthday itself', () => {
+test('minimum age 13, counted from the birthday itself', () => {
   const { validateBirthDateInput, ageFromBirthDate } = loadApi();
   const today = new Date(2026, 11, 24);
-  assert.equal(ageFromBirthDate('2010-12-24', today), 16);
+  assert.equal(ageFromBirthDate('2013-12-24', today), 13);
   assert.equal(ageFromBirthDate('2010-12-25', today), 15);
   assert.equal(validateBirthDateInput('24.12.2010', today), null);
-  assert.match(validateBirthDateInput('25.12.2010', today), /ab 16 Jahren/);
+  assert.match(validateBirthDateInput('25.12.2013', today), /ab 13 Jahren/);
+  assert.equal(validateBirthDateInput('24.12.2013', today), null);
   assert.match(validateBirthDateInput('', today), /Geburtsdatum ein/);
   assert.match(validateBirthDateInput('31.02.2000', today), /TT\.MM\.JJJJ/);
   assert.match(validateBirthDateInput('01.01.2030', today), /prüfe/);

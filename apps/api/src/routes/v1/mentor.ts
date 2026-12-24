@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { AppError } from '../../errors/appError.js';
 import { createMentorService, type MentorService } from '../../modules/mentor/mentorService.js';
+import { createAgeRequirement, MENTOR_MINIMUM_AGE, type AgeRequirement } from '../../modules/age/ageRequirement.js';
 import {
   createMentorAdminService,
   type MentorAdminService,
@@ -9,12 +10,21 @@ import {
 export type MentorRoutesOptions = {
   mentorService?: MentorService;
   mentorAdminService?: MentorAdminService;
+  /** Default: 16+ when AGE_DECLARATION_ENABLED is on, otherwise no check. */
+  mentorAgeRequirement?: AgeRequirement;
 };
 
 export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app, options) => {
   let runtimeService: MentorService | null = null;
   const getService = () => options.mentorService
     ?? (runtimeService ??= createMentorService({ logger: app.log }));
+
+  // Teen accounts: the mentor starts at 16. Reading and deleting own data stays open to everyone.
+  const requireMentorAge = options.mentorAgeRequirement
+    ?? createAgeRequirement({ minimumAge: MENTOR_MINIMUM_AGE, code: 'MENTOR_AGE_RESTRICTED' });
+  const ageCheck = async (request: { auth: { user?: { id: string } | null } }) => {
+    await requireMentorAge(request.auth.user!.id);
+  };
 
   // Mentor replies can take a while; keep request bodies small.
   const bodyLimit = 32 * 1024;
@@ -56,7 +66,7 @@ export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app,
     return { action: await getService().rejectAction(request.auth.user!, id) };
   });
 
-  app.put('/mentor/consent', { preHandler: [app.requireAuth], bodyLimit }, async (request) => ({
+  app.put('/mentor/consent', { preHandler: [app.requireAuth, ageCheck], bodyLimit }, async (request) => ({
     settings: await getService().grantConsent(request.auth.user!, request.body),
   }));
 
@@ -100,7 +110,7 @@ export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app,
     return reply.code(204).send();
   });
 
-  app.post('/mentor/messages', { preHandler: [app.requireAuth], bodyLimit }, async (request, reply) => {
+  app.post('/mentor/messages', { preHandler: [app.requireAuth, ageCheck], bodyLimit }, async (request, reply) => {
     const result = await getService().sendMessage(request.auth.user!, request.body);
     return reply.code(201).send(result);
   });
@@ -112,7 +122,7 @@ export const mentorRoutes: FastifyPluginAsync<MentorRoutesOptions> = async (app,
    * Then: `event: delta` {text}, finally `event: done` with the POST /mentor/messages body,
    * or `event: error` {error: {code, message}}. The reply is stored even if the app disconnects.
    */
-  app.post('/mentor/messages/stream', { preHandler: [app.requireAuth], bodyLimit }, async (request, reply) => {
+  app.post('/mentor/messages/stream', { preHandler: [app.requireAuth, ageCheck], bodyLimit }, async (request, reply) => {
     let started = false;
     const write = (event: string, data: unknown) => {
       if (reply.raw.writableEnded || reply.raw.destroyed) return;

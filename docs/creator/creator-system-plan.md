@@ -168,7 +168,7 @@ Tickets 1–4 und 8 können sofort starten. 5–7 brauchen 1–4. 9 wartet auf d
 
 - **Rechte & Vergütung:** Bekommen Creator V1 etwas (nur Reichweite)? Welche Nutzungsrechte
   räumen sie uns ein? Muss vor Release in die Creator-Bedingungen.
-- **Wer darf beantragen:** Jeder User oder nur mit Mindestalter (z. B. 16+/18+) bzw. Mindest-Follower? Das Alter liefert seit 24.12.2026 `getAgeStatus(userId)` (`isAdult`, `age`), siehe `docs/release/age-declaration.md`.
+- **Wer darf beantragen:** Jeder User oder nur mit Mindestalter (z. B. 16+/18+) bzw. Mindest-Follower? Grow selbst ist ab 13 (Teen-Konten). Für Creator ein eigenes Mindestalter festlegen; die Prüfung geht mit `createAgeRequirement` bzw. `getAgeStatus(userId)` (`isAdult`, `age`), siehe `docs/release/age-declaration.md`.
 - **Upload-Limits:** Länge, Größe, Anzahl pro Tag (Vorschlag in Abschnitt 4).
 - **Video-Hosting:** Supabase Storage reicht für V1? Bei vielen Uploads später Transcoding/CDN
   (z. B. Mux/Cloudflare Stream) prüfen.

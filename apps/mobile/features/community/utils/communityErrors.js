@@ -1,4 +1,5 @@
 const MESSAGES = {
+  TEEN_SETTING_LOCKED: 'Unter 16 bleibt diese Schutzeinstellung an, so wie bei Teen-Konten üblich.',
   RATE_LIMITED: 'Zu viele Anfragen. Bitte warte kurz und versuch es erneut.',
   USER_NOT_FOUND: 'Diese Person wurde nicht gefunden.',
   USERNAME_AMBIGUOUS: 'Mehrere Personen passen zu diesem Namen. Bitte wähle sie in der Suche aus.',

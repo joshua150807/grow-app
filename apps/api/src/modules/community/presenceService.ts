@@ -9,6 +9,8 @@ import {
   type PresenceRepository,
   type ReadStateRow,
 } from './presenceRepository.js';
+import { createAgeService } from '../age/ageService.js';
+import { getDefaultTeenGuard, type TeenGuard } from '../age/teenProtection.js';
 
 export const updateCommunitySettingsSchema = z.object({
   show_activity: z.boolean().optional(),
@@ -52,6 +54,7 @@ export function resolveLastReadByOthers(row: ReadStateRow): string | null {
 
 export function createPresenceService(
   repository: PresenceRepository = createPresenceRepository(),
+  teenGuard: TeenGuard = getDefaultTeenGuard(() => createAgeService()),
 ): PresenceService {
   return {
     async touch(user) {
@@ -64,6 +67,8 @@ export function createPresenceService(
 
     async updateSettings(user, body) {
       const input = updateCommunitySettingsSchema.parse(body);
+      // Teen accounts under 16 keep their protections (docs/release/age-declaration.md).
+      await teenGuard.assertAllowed(user.id, input);
       return { settings: await repository.updateSettings(user.id, input) };
     },
 

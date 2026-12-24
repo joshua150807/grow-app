@@ -28,6 +28,7 @@ import { meRoutes } from './me.js';
 import { accountRoutes } from './account.js';
 import { ageRoutes } from './age.js';
 import type { AgeService } from '../../modules/age/ageService.js';
+import type { AgeRequirement } from '../../modules/age/ageRequirement.js';
 import type { AccountDeletionService } from '../../modules/account/accountDeletionService.js';
 import { profileRoutes } from './profile.js';
 import { habitCollectionRoutes } from './habitCollections.js';
@@ -137,6 +138,7 @@ export type V1RoutesOptions = {
   mentorEnabled?: boolean;
   mentorService?: MentorService;
   mentorAdminService?: MentorAdminService;
+  mentorAgeRequirement?: AgeRequirement;
 };
 
 export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options) => {
@@ -271,6 +273,7 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     await app.register(mentorRoutes, {
       mentorService: options.mentorService,
       mentorAdminService: options.mentorAdminService,
+      mentorAgeRequirement: options.mentorAgeRequirement,
     });
   }
 };

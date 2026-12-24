@@ -218,6 +218,10 @@ export function getMentorErrorMessage(code, { resetsAt = null, upgradeAvailable 
   switch (code) {
     case 'MENTOR_PREMIUM_REQUIRED':
       return 'Der KI Mentor ist Teil von Grow Premium.';
+    case 'MENTOR_AGE_RESTRICTED':
+      return 'Der KI Mentor ist ab 16 Jahren verfügbar.';
+    case 'AGE_DECLARATION_REQUIRED':
+      return 'Bitte gib zuerst dein Geburtsdatum an. Starte die App dazu neu.';
     case 'MENTOR_DAILY_LIMIT_REACHED': {
       if (upgradeAvailable) {
         return 'Deine kostenlosen Mentor-Nachrichten für heute sind aufgebraucht. Mit Grow Premium schreibst du mehr.';

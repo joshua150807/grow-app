@@ -8,7 +8,9 @@ Ziel: Nach dem Merge läuft alles, Schalter werden einzeln eingeschaltet.
 - [ ] Konten nach `docs/release/accounts-setup.md` eingerichtet, alle Werte vorhanden
 - [ ] Rechtstexte geprüft und veröffentlicht (`docs/legal/README.md`): Datenschutz Website = App, AGB online,
       Seite „Konto löschen“ online, `app-ads.txt` online
-- [x] Entscheidung E5: Mindestalter 16, Geburtsdatum bei der Registrierung gebaut (`docs/release/age-declaration.md`)
+- [x] Entscheidung E5: Grow ab 13 mit Teen-Konten, Mentor ab 16, Geburtsdatum bei der Registrierung gebaut
+      (`docs/release/age-declaration.md`)
+- [ ] Rechtliche Prüfung Teen-Konten (Gesundheitsdaten und Käufe unter 16, siehe `docs/release/age-declaration.md`)
 - [ ] Ernährungstool angedockt oder bewusst später (Migration `20270106120000_add_nutrition_tool.sql` braucht eine
       neue Nummer, sie kollidiert mit der Monetarisierung)
 - [ ] Ziel-Branch aktuell in den Mentor-Branch gemergt, Konflikte gelöst, alle Tests grün:
@@ -21,8 +23,7 @@ Ziel: Nach dem Merge läuft alles, Schalter werden einzeln eingeschaltet.
   - [ ] KI Mentor mit echtem Anthropic-Test-Key: Einwilligung, Antworten, Streaming, Trainingsplan-Vorschlag
         bestätigen, Titel, 👍/👎, Stil, Wochenreview (manuell auslösen)
   - [ ] Konto löschen nach `docs/release/account-deletion.md`
-  - [ ] Geburtsdatum: Registrierung mit 15 Jahren scheitert ohne Konto, mit 16 klappt sie; Bestandskonto bekommt
-        einmal die Abfrage (`docs/release/age-declaration.md`)
+  - [ ] Geburtsdatum und Teen-Konten nach der Testanleitung in `docs/release/age-declaration.md`
   - [ ] Bestehende Beta-Funktionen (Training, Lauf-Tool, Community, Feed) unverändert
 
 ## B. Merge-Tag

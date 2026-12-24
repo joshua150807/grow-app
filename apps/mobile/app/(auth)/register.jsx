@@ -279,7 +279,8 @@ export default function RegisterScreen() {
                   accessibilityHint={`Grow ist ab ${MINIMUM_USER_AGE} Jahren`}
                 />
                 <Text style={styles.ageHint}>
-                  Grow ist ab {MINIMUM_USER_AGE} Jahren. Dein Geburtsdatum ist für andere nicht sichtbar.
+                  Grow ist ab {MINIMUM_USER_AGE} Jahren. Dein Geburtsdatum ist für andere nicht sichtbar. Unter 18
+                  gelten automatisch Schutzeinstellungen.
                 </Text>
               </>
             ) : null}

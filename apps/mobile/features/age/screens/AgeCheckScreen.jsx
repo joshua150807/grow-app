@@ -105,7 +105,8 @@ export default function AgeCheckScreen() {
             <Text style={styles.title}>Wann hast du Geburtstag?</Text>
             <Text style={styles.text}>
               Grow ist ab {MINIMUM_USER_AGE} Jahren. Wir fragen einmalig nach deinem Geburtsdatum. Es ist für andere
-              nicht sichtbar und lässt sich danach nur über den Support ändern.
+              nicht sichtbar und lässt sich danach nur über den Support ändern. Unter 18 gelten automatisch
+              Schutzeinstellungen: privates Profil und Nachrichten nur von Leuten, denen du folgst.
             </Text>
             <TextInput
               value={birthDate}
