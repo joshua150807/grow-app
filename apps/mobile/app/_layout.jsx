@@ -53,9 +53,11 @@ import { initSentry, setSentryUser } from '../lib/sentry';
 import { claimLegacyDeepWorkData } from '../features/tools/deep-work/services/deepWorkStore';
 import { isDeepWorkSyncEnabled } from '../features/tools/deep-work/services/deepWorkSyncConfig';
 import { triggerDeepWorkSyncForCurrentUser } from '../features/tools/deep-work/services/deepWorkSyncWorker';
+import { releaseStaleAppBlock, stopAppBlock } from '../features/tools/deep-work/services/deepWorkAppBlock';
 import { triggerTrainingSessionSyncForCurrentUser } from '../features/tools/training/services/trainingSessionSync';
 import { triggerTrainingV2SessionSyncForCurrentUser } from '../features/tools/training-v2/services/trainingV2SessionSync';
 import { ToolUsageTracker } from '../features/tools/analytics/hooks/useToolUsageTracking';
+import { syncPlannerCalendar } from '../features/tools/daily-planner/services/calendarSync';
 import { useHomeWidgetsSync } from '../hooks/useHomeWidgetsSync';
 import { GROW_NAVIGATION_THEME } from '../lib/navigationTheme';
 
@@ -295,6 +297,7 @@ export default function RootLayout() {
 
       if (event === 'SIGNED_OUT') {
         const previousOwnerId = getActivePreloadedToolOwner();
+        stopAppBlock().catch(() => {});
         applySession(null)
           .then(() => purgePersistedToolCache(previousOwnerId))
           .catch(() => {});
@@ -370,6 +373,26 @@ export default function RootLayout() {
         logger.debug('[DeepWorkSync] Bootstrap failed:', error?.code ?? 'UNKNOWN');
       });
   }, [session?.user?.id, session?.access_token]);
+
+  // Tagesplaner und Gerätekalender abgleichen (nur wenn der Nutzer sie verbunden hat).
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return undefined;
+    void syncPlannerCalendar(userId);
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') void syncPlannerCalendar(userId);
+    });
+    return () => subscription?.remove?.();
+  }, [session?.user?.id]);
+
+  // Deep Work: Apps freigeben, falls eine Sperre ihre Session überlebt hat.
+  useEffect(() => {
+    releaseStaleAppBlock().catch(() => {});
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') releaseStaleAppBlock().catch(() => {});
+    });
+    return () => subscription?.remove?.();
+  }, []);
 
   // Home-Screen-Widgets (iOS): Daten des eingeloggten Nutzers, beim Abmelden geleert.
   useHomeWidgetsSync(session === undefined ? undefined : session?.user?.id ?? null);

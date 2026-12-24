@@ -199,6 +199,58 @@ export const styles = StyleSheet.create({
   chipTextActive: {
     color: COLORS.gold,
   },
+  appBlockCard: {
+    borderWidth: 1,
+    borderColor: COLORS.borderSubtle,
+    borderRadius: s(12),
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    marginBottom: sv(14),
+  },
+  appBlockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(12),
+    minHeight: sv(52),
+    paddingHorizontal: s(14),
+    paddingVertical: sv(8),
+  },
+  appBlockRowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.borderSubtle,
+  },
+  appBlockTextWrap: {
+    flex: 1,
+  },
+  appBlockTitle: {
+    color: COLORS.white,
+    fontSize: sf(15),
+    fontWeight: '600',
+  },
+  appBlockHint: {
+    color: COLORS.textMuted,
+    fontSize: sf(12),
+    marginTop: sv(2),
+  },
+  appBlockValue: {
+    color: COLORS.gold,
+    fontSize: sf(14),
+    fontWeight: '600',
+  },
+  appBlockPickerAnchor: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+  },
+  blockedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+  },
+  blockedText: {
+    color: COLORS.softGold,
+    fontSize: sf(13),
+    fontWeight: '600',
+  },
   modalButtons: {
     flexDirection: 'row',
     gap: s(10),

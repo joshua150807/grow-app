@@ -20,6 +20,7 @@ import {
   DEFAULT_SESSION_MINUTES,
 } from '../utils/deepWorkUtils';
 import { PickerColumn } from './PickerColumn';
+import DeepWorkAppBlockSection from './DeepWorkAppBlockSection';
 
 export default function DeepWorkSetupModal({
   visible,
@@ -135,6 +136,8 @@ export default function DeepWorkSetupModal({
               }}
               returnKeyType="done"
             />
+
+            <DeepWorkAppBlockSection visible={visible} />
 
             <View style={styles.modalButtons}>
               <Pressable

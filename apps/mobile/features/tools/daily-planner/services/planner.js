@@ -85,6 +85,45 @@ export async function getEventsForMonth(year, month) {
   return normalizePlannerEvents(data);
 }
 
+/** Alle Termine, die den Zeitraum berühren. Wirft, wenn nicht `expectedUserId` angemeldet ist. */
+export async function getEventsForRange(startDate, endDate, expectedUserId) {
+  if (!isValidDateString(startDate) || !isValidDateString(endDate)) throw new Error('Ungültiges Datum.');
+  const userId = await getCurrentUserId();
+  if (!userId || userId !== expectedUserId) throw new Error('Nicht eingeloggt');
+
+  const { data, error } = await supabase
+    .from('daily_planner_events')
+    .select('*')
+    .eq('user_id', userId)
+    .lte('date', endDate)
+    .or(buildOverlapFilter(startDate))
+    .order('date', { ascending: true });
+
+  if (error) throw error;
+  return normalizePlannerEvents(data);
+}
+
+const ID_CHUNK_SIZE = 100;
+
+export async function getEventsByIds(ids, expectedUserId) {
+  const validIds = ids.filter(isValidEventId);
+  if (validIds.length === 0) return [];
+  const userId = await getCurrentUserId();
+  if (!userId || userId !== expectedUserId) throw new Error('Nicht eingeloggt');
+
+  const events = [];
+  for (let index = 0; index < validIds.length; index += ID_CHUNK_SIZE) {
+    const { data, error } = await supabase
+      .from('daily_planner_events')
+      .select('*')
+      .eq('user_id', userId)
+      .in('id', validIds.slice(index, index + ID_CHUNK_SIZE));
+    if (error) throw error;
+    events.push(...normalizePlannerEvents(data));
+  }
+  return events;
+}
+
 export async function addEvent({
   date,
   endDate = null,

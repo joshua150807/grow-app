@@ -4,7 +4,7 @@ const test = require('node:test');
 const { transformFileSync } = require('@babel/core');
 const transformModulesCommonJs = require('@babel/plugin-transform-modules-commonjs');
 
-function loadHook({ enabled, session, stateOverrides = {}, executeEffects = false, savedSession = null, finalizeImpl }) {
+function loadHook({ enabled, session, stateOverrides = {}, executeEffects = false, savedSession = null, finalizeImpl, appBlockStatus = 'off' }) {
   const filename = path.resolve(__dirname, './useDeepWorkSession.js');
   const code = transformFileSync(filename, {
     babelrc: false,
@@ -12,6 +12,8 @@ function loadHook({ enabled, session, stateOverrides = {}, executeEffects = fals
     plugins: [transformModulesCommonJs],
   }).code;
   const refs = [];
+  const appBlockCalls = [];
+  const alerts = [];
   const effects = [];
   const saved = [];
   const finalized = [];
@@ -44,6 +46,7 @@ function loadHook({ enabled, session, stateOverrides = {}, executeEffects = fals
     const mocks = {
       react,
       'react-native': {
+        Alert: { alert(title) { alerts.push(title); } },
         Animated: {
           Value: function Value() { return animatedValue; },
           loop: () => ({ start() {}, stop() {} }),
@@ -57,6 +60,13 @@ function loadHook({ enabled, session, stateOverrides = {}, executeEffects = fals
       },
       'expo-audio': { useAudioPlayer: () => ({ seekTo() {}, play() {} }) },
       '../../../../lib/logger': { logger: { debug() {} } },
+      '../services/deepWorkAppBlock': {
+        isAppBlockActive: async () => false,
+        startAppBlock: async (endsAt) => { appBlockCalls.push(['start', endsAt]); return appBlockStatus; },
+        pauseAppBlock: async () => { appBlockCalls.push(['pause']); },
+        resumeAppBlock: async (endsAt) => { appBlockCalls.push(['resume', endsAt]); return true; },
+        stopAppBlock: async () => { appBlockCalls.push(['stop']); },
+      },
       '../services/deepWorkStore': {
         saveDeepWorkSession: async (value) => { saved.push(value); },
         clearDeepWorkSession: async () => {},
@@ -111,7 +121,7 @@ function loadHook({ enabled, session, stateOverrides = {}, executeEffects = fals
   global.setInterval = originalSetInterval;
   global.clearInterval = originalClearInterval;
   return {
-    result, refs, saved, finalized, legacyCompleted, restoreOwners,
+    result, refs, appBlockCalls, alerts, saved, finalized, legacyCompleted, restoreOwners,
     emitAuthChange: (nextSession) => authChangeHandler?.('SIGNED_IN', nextSession),
     getAuthReads: () => authReads,
     getSyncTriggers: () => syncTriggers,
@@ -311,4 +321,46 @@ test('token refresh for the same user does not reload (and re-finalize) a runnin
   harness.emitAuthChange({ user: { id: 'user-a' } });
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(harness.restoreOwners.length, readsBefore);
+});
+
+test('app block: start uses the session end and only a failed block warns', async () => {
+  const blocked = loadHook({ enabled: false, session: null, appBlockStatus: 'blocked' });
+  await blocked.result.startSession();
+  assert.deepEqual(blocked.appBlockCalls, [['start', blocked.saved[0].endTimestamp]]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(blocked.alerts, []);
+
+  const failed = loadHook({ enabled: false, session: null, appBlockStatus: 'failed' });
+  await failed.result.startSession();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(failed.alerts, ['Apps sind nicht gesperrt']);
+});
+
+test('app block: pause frees the apps, resume blocks until the new end, ending frees them', async () => {
+  const harness = loadHook({ enabled: false, session: null });
+  const snapshot = {
+    phase: 'running', remaining: 60, totalMinutes: 1, taskName: 'T', category: 'Fokus',
+    endTimestamp: Date.now() + 60_000, ownerUserId: null, clientSessionId: null,
+  };
+  harness.refs[5].current = snapshot;
+  harness.result.togglePause();
+  assert.deepEqual(harness.appBlockCalls, [['pause']]);
+
+  harness.refs[5].current = { ...snapshot, phase: 'paused', remaining: 30, endTimestamp: null };
+  const before = Date.now();
+  harness.result.togglePause();
+  assert.equal(harness.appBlockCalls[1][0], 'resume');
+  assert.ok(harness.appBlockCalls[1][1] >= before + 30_000);
+
+  await harness.result.endSession();
+  assert.deepEqual(harness.appBlockCalls[2], ['stop']);
+});
+
+test('app block: natural expiry frees the apps', async () => {
+  const harness = loadHook({
+    enabled: true, session: null, executeEffects: true,
+    stateOverrides: { 0: 'running', 3: 1, 4: 0, 5: 1, 6: 'active' },
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(harness.appBlockCalls.some(([name]) => name === 'stop'));
 });
