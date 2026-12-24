@@ -8,7 +8,7 @@ Ziel: Nach dem Merge läuft alles, Schalter werden einzeln eingeschaltet.
 - [ ] Konten nach `docs/release/accounts-setup.md` eingerichtet, alle Werte vorhanden
 - [ ] Rechtstexte geprüft und veröffentlicht (`docs/legal/README.md`): Datenschutz Website = App, AGB online,
       Seite „Konto löschen“ online, `app-ads.txt` online
-- [ ] Entscheidung E5 (Mindestalter) getroffen; falls 16+: Häkchen bei der Registrierung gebaut
+- [x] Entscheidung E5: Mindestalter 16, Geburtsdatum bei der Registrierung gebaut (`docs/release/age-declaration.md`)
 - [ ] Ernährungstool angedockt oder bewusst später (Migration `20270106120000_add_nutrition_tool.sql` braucht eine
       neue Nummer, sie kollidiert mit der Monetarisierung)
 - [ ] Ziel-Branch aktuell in den Mentor-Branch gemergt, Konflikte gelöst, alle Tests grün:
@@ -21,19 +21,21 @@ Ziel: Nach dem Merge läuft alles, Schalter werden einzeln eingeschaltet.
   - [ ] KI Mentor mit echtem Anthropic-Test-Key: Einwilligung, Antworten, Streaming, Trainingsplan-Vorschlag
         bestätigen, Titel, 👍/👎, Stil, Wochenreview (manuell auslösen)
   - [ ] Konto löschen nach `docs/release/account-deletion.md`
+  - [ ] Geburtsdatum: Registrierung mit 15 Jahren scheitert ohne Konto, mit 16 klappt sie; Bestandskonto bekommt
+        einmal die Abfrage (`docs/release/age-declaration.md`)
   - [ ] Bestehende Beta-Funktionen (Training, Lauf-Tool, Community, Feed) unverändert
 
 ## B. Merge-Tag
 
 1. [ ] **Backup + Migrationen:** `scripts/release/repair-migration-journal.ps1` ohne Schalter (Backup, Journal
-       reparieren, Probelauf zeigt nur die 9 neuen Migrationen), danach mit `-ApplyNew`.
+       reparieren, Probelauf zeigt nur die 10 neuen Migrationen), danach mit `-ApplyNew`.
        Prüfen: `supabase migration list --linked` ohne Abweichungen.
        Achtung: Hat der Ziel-Branch inzwischen neue Migrationen, die schon an der CLI vorbei in Production
        eingespielt wurden, vorher die Prüfung vom 23.12. wiederholen und das Skript um diese Versionen ergänzen.
 2. [ ] **Merge** in den Ziel-Branch (`main`), App-Version vorher auf `1.1.0` setzen
        (`apps/mobile/app.json`, `runtimeVersion.policy = appVersion` trennt die Updates sauber).
 3. [ ] **Backend deployen** (Railway `grow-api`, Quelle `main`). Neue Variablen gesetzt lassen, alle neuen Schalter
-       noch aus. `ACCOUNT_DELETION_ENABLED=true` darf sofort an.
+       noch aus. `ACCOUNT_DELETION_ENABLED=true` und `AGE_DECLARATION_ENABLED=true` dürfen sofort an.
        Prüfen: `GET /v1/health`, `GET /v1/monetization/config` liefert alles aus.
 4. [ ] **AdMob-App-IDs** in `app.json` eintragen (statt Googles Test-IDs).
 5. [ ] **Store-Build** mit EAS (Profil für den Store, Umgebung `production`), TestFlight / interner Test.

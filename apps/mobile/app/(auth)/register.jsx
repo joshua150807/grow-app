@@ -19,10 +19,19 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { supabase } from '../../services/supabaseClient';
 import { COLORS } from '../../constants/colors';
+import {
+  MINIMUM_USER_AGE,
+  declareBirthDate,
+  formatBirthDateInput,
+  isAgeDeclarationEnabled,
+  parseBirthDateInput,
+  validateBirthDateInput,
+} from '../../features/age/services/ageApi';
 import { s, sv, sf } from '../../constants/layout';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_REGEX = /^[a-z0-9_\.]{3,24}$/;
+const AGE_DECLARATION_ENABLED = isAgeDeclarationEnabled();
 
 export default function RegisterScreen() {
   const [username, setUsername] = useState('');
@@ -30,6 +39,7 @@ export default function RegisterScreen() {
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
+  const [birthDate, setBirthDate] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorText, setErrorText] = useState('');
@@ -95,6 +105,13 @@ export default function RegisterScreen() {
 
     if (password !== password2) {
       showError('Passwörter stimmen nicht überein.');
+      return;
+    }
+
+    // Minimum age 16: checked before the account exists, so nothing is created for younger people.
+    const birthDateError = AGE_DECLARATION_ENABLED ? validateBirthDateInput(birthDate) : null;
+    if (birthDateError) {
+      showError(birthDateError);
       return;
     }
 
@@ -169,6 +186,15 @@ export default function RegisterScreen() {
         return;
       }
 
+      if (AGE_DECLARATION_ENABLED) {
+        // Best effort: if this fails, the app asks for the birth date once after login.
+        try {
+          await declareBirthDate(parseBirthDateInput(birthDate), { source: 'registration' });
+        } catch (ageError) {
+          logger.debug('REGISTRATION AGE ERROR:', ageError?.code ?? ageError);
+        }
+      }
+
       router.replace('/(tabs)');
     } catch (err) {
       logger.debug('REGISTER ERROR:', err);
@@ -236,6 +262,27 @@ export default function RegisterScreen() {
                 <Text style={styles.recoveryInfoButtonText}>?</Text>
               </Pressable>
             </View>
+
+            {AGE_DECLARATION_ENABLED ? (
+              <>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Geburtsdatum (TT.MM.JJJJ)"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={birthDate}
+                  onChangeText={(text) => setBirthDate(formatBirthDateInput(text))}
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  autoCorrect={false}
+                  returnKeyType="next"
+                  accessibilityLabel="Geburtsdatum"
+                  accessibilityHint={`Grow ist ab ${MINIMUM_USER_AGE} Jahren`}
+                />
+                <Text style={styles.ageHint}>
+                  Grow ist ab {MINIMUM_USER_AGE} Jahren. Dein Geburtsdatum ist für andere nicht sichtbar.
+                </Text>
+              </>
+            ) : null}
 
             <TextInput
               style={styles.input}
@@ -347,6 +394,12 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
+  ageHint: {
+    marginTop: sv(6),
+    paddingHorizontal: s(4),
+    color: COLORS.textMuted,
+    fontSize: sf(11.5),
+  },
   screen: {
     flex: 1,
     backgroundColor: COLORS.background,

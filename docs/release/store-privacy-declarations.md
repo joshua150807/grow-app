@@ -29,6 +29,7 @@ Alle Typen: **mit der Identität verknüpft: Ja**, **Tracking: Nein**, sofern ni
 |---|---|---|
 | Kontaktinformationen → E-Mail-Adresse | App-Funktionalität | Login |
 | Kontaktinformationen → Name | App-Funktionalität | Benutzer- und Anzeigename |
+| Andere Daten → Andere Datentypen | App-Funktionalität | Geburtsdatum (Mindestalter 16) |
 | Gesundheit & Fitness → Fitness | App-Funktionalität | Training, Läufe (siehe Health-Dokument) |
 | Finanzinformationen | – (nicht erhoben, Zahlung läuft über Apple) | |
 | Standort → Ungefährer Standort | App-Funktionalität; Werbung durch Drittanbieter (IP-basiert, AdMob) | Story-Ortssticker, AdMob |
@@ -64,6 +65,7 @@ z. B. `https://joingrow.app/konto-loeschen.html` mit Anleitung (App → Einstell
 | Persönliche Infos → E-Mail-Adresse | Ja | Nein | Nein | App-Funktionalität, Kontoverwaltung |
 | Persönliche Infos → Name | Ja | Nein | Nein | App-Funktionalität |
 | Persönliche Infos → Nutzer-IDs | Ja | Nein | Nein | App-Funktionalität, Kontoverwaltung |
+| Persönliche Infos → Sonstige Infos (Geburtsdatum) | Ja | Nein | Nein | App-Funktionalität, Kontoverwaltung |
 | Gesundheit und Fitness → Fitnessinformationen | Ja | Nein | Ja | App-Funktionalität |
 | Standort → Ungefährer Standort | Ja | Ja (AdMob, IP) | Ja | App-Funktionalität, Werbung |
 | Finanzinfos → Kaufverlauf | Ja | Nein | Ja | App-Funktionalität |
@@ -113,7 +115,8 @@ Hinweise:
 
 ## Mindestalter und Werbung (Entscheidung E5)
 
-Vorschlag zum Entscheiden:
+**Entschieden 24.12.2026:** Mindestalter 16, Geburtsdatum bei der Registrierung (gebaut, `docs/release/age-declaration.md`),
+Werbung bleibt nicht-personalisiert. Ursprünglicher Vorschlag:
 
 1. **Mindestalter 16** für Grow (AGB-Entwurf, Altersfreigabe 16+ in beiden Stores). Grund: Chats mit Fremden, KI
    Mentor (Anthropic verlangt für Angebote an Minderjährige zusätzliche Schutzmaßnahmen) und DSGVO-Einwilligungsalter

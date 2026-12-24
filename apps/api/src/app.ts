@@ -65,6 +65,7 @@ import type { SponsorAdService } from './modules/sponsorAds/sponsorAdService.js'
 import type { MentorService } from './modules/mentor/mentorService.js';
 import type { MentorAdminService } from './modules/mentor/admin/mentorAdminService.js';
 import type { AccountDeletionService } from './modules/account/accountDeletionService.js';
+import type { AgeService } from './modules/age/ageService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -124,6 +125,8 @@ export type BuildAppOptions = {
   monetizationService?: MonetizationService;
   affiliateService?: AffiliateService;
   sponsorAdService?: SponsorAdService;
+  ageDeclarationEnabled?: boolean;
+  ageService?: AgeService;
   accountDeletionEnabled?: boolean;
   accountDeletionService?: AccountDeletionService;
   mentorEnabled?: boolean;
@@ -206,6 +209,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     monetizationService: options.monetizationService,
     affiliateService: options.affiliateService,
     sponsorAdService: options.sponsorAdService,
+    ageDeclarationEnabled: options.ageDeclarationEnabled ?? config.AGE_DECLARATION_ENABLED,
+    ageService: options.ageService,
     accountDeletionEnabled: options.accountDeletionEnabled ?? config.ACCOUNT_DELETION_ENABLED,
     accountDeletionService: options.accountDeletionService,
     mentorEnabled: options.mentorEnabled ?? config.MENTOR_ENABLED,

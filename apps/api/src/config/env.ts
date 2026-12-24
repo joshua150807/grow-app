@@ -67,6 +67,8 @@ const envSchema = z.object({
   REVENUECAT_WEBHOOK_SECRET: z.string().trim().min(16).optional().or(z.literal('')),
   REVENUECAT_SECRET_API_KEY: z.string().trim().min(1).optional().or(z.literal('')),
   REVENUECAT_ENTITLEMENT_ID: z.string().trim().regex(/^[A-Za-z0-9_.-]{1,64}$/).default('premium'),
+  // Birth date at registration (once per account). Needs migration 20270120180000.
+  AGE_DECLARATION_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   // In-app account deletion (DELETE /v1/account). Needs SUPABASE_SERVICE_ROLE_KEY.
   ACCOUNT_DELETION_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   MENTOR_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),

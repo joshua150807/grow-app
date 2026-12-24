@@ -34,7 +34,12 @@ export default function PrivacyScreen() {
         <Text style={styles.subheading}>Bei Registrierung:{'\n'}</Text>
         • E-Mail-Adresse{'\n'}
         • Benutzername{'\n'}
-        • Passwort (verschlüsselt gespeichert){'\n\n'}
+        • Passwort (verschlüsselt gespeichert){'\n'}
+        • Geburtsdatum. Grow ist ab 16 Jahren; damit prüfen wir das Mindestalter und später
+        Altersgrenzen einzelner Funktionen (z. B. für Creator). Das Geburtsdatum ist für andere
+        nicht sichtbar, wird nicht für Werbung genutzt und mit deinem Account gelöscht. Bist du
+        jünger als 16, speichern wir es nicht. Rechtsgrundlage ist die Vertragserfüllung (Art. 6
+        Abs. 1 lit. b DSGVO).{'\n\n'}
         <Text style={styles.subheading}>Bei Nutzung der App:{'\n'}</Text>
         • Angesehene Videos{'\n'}
         • Interaktionen (z. B. Likes){'\n'}

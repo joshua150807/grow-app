@@ -26,6 +26,8 @@ import { creatorRoutes } from './creator.js';
 import { healthRoutes } from './health.js';
 import { meRoutes } from './me.js';
 import { accountRoutes } from './account.js';
+import { ageRoutes } from './age.js';
+import type { AgeService } from '../../modules/age/ageService.js';
 import type { AccountDeletionService } from '../../modules/account/accountDeletionService.js';
 import { profileRoutes } from './profile.js';
 import { habitCollectionRoutes } from './habitCollections.js';
@@ -128,6 +130,8 @@ export type V1RoutesOptions = {
   monetizationService?: MonetizationService;
   affiliateService?: AffiliateService;
   sponsorAdService?: SponsorAdService;
+  ageDeclarationEnabled?: boolean;
+  ageService?: AgeService;
   accountDeletionEnabled?: boolean;
   accountDeletionService?: AccountDeletionService;
   mentorEnabled?: boolean;
@@ -254,6 +258,10 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
     affiliateService: options.affiliateService,
     sponsorAdService: options.sponsorAdService,
   });
+  // Feature flag: birth date routes only exist once the table is migrated.
+  if (options.ageDeclarationEnabled) {
+    await app.register(ageRoutes, { ageService: options.ageService });
+  }
   // Feature flag: account deletion only exists when switched on (needs the service role key).
   if (options.accountDeletionEnabled) {
     await app.register(accountRoutes, { accountDeletionService: options.accountDeletionService });

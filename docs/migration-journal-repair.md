@@ -14,7 +14,8 @@ Stand: 23.12.2026, Prüfung nur lesend gegen das Production-Projekt (`wuilllpzdn
     `community_forward_message` mit GIFs, `community_send_message` mit `community_message_access`,
     `content_reports_target_type_check` mit `challenge`, Leserechte auf `recommendation_ratings`).
 - Grenze der Prüfung: Bei Funktionen ist nur Existenz plus die Stichproben geprüft, nicht der komplette Quelltext.
-- Noch **nicht** in Production: die 3 Monetarisierungs- und 6 Mentor-Migrationen (`20270106…`, `20270120…`).
+- Noch **nicht** in Production: die 3 Monetarisierungs- und 6 Mentor-Migrationen (`20270106…`, `20270120…`) sowie
+  `20270120180000_user_age_declarations` (Geburtsdatum), zusammen 10.
 
 ## Risiko
 
@@ -33,7 +34,7 @@ Stand: 23.12.2026, Prüfung nur lesend gegen das Production-Projekt (`wuilllpzdn
 3. `supabase migration repair --status applied <version>` für alle 55 Versionen (nach dem Umbenennen).
 4. `supabase migration list` muss lokal und remote deckungsgleich sein, `supabase db push --dry-run` darf dann
    nur noch Monetarisierung und Mentor zeigen.
-5. Erst danach die 9 neuen Migrationen per `supabase db push` einspielen, wenn sie freigegeben sind.
+5. Erst danach die 10 neuen Migrationen per `supabase db push` einspielen, wenn sie freigegeben sind.
 
 ## Ausführen
 
@@ -48,7 +49,7 @@ Skript `scripts/release/repair-migration-journal.ps1` (PowerShell, im Repo-Root,
   `migration list` und `db push --dry-run`.
 - mit `-ApplyNew`: zusätzlich Schritt 5, erst nach Eingabe von `JA`.
 
-**Hinweis zu Schritt 5:** Sobald die 9 neuen Versionen im Journal stehen, lehnt die CLI `db push` aus jedem Branch ab,
+**Hinweis zu Schritt 5:** Sobald die 10 neuen Versionen im Journal stehen, lehnt die CLI `db push` aus jedem Branch ab,
 der diese Dateien nicht hat (`main`, `social-profile-dev`, Ernährung). Solange der Mentor-Branch nicht gemergt ist,
 müssen andere Branches ihre Migrationen dann auch über diesen Branch einspielen.
 

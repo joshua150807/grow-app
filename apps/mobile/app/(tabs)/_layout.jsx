@@ -18,6 +18,7 @@ import { usePresenceHeartbeat } from '../../features/community/hooks/usePresence
 import { useCommunityPush } from '../../features/community/push/useCommunityPush';
 import { useLetterNotificationRouting } from '../../features/tools/leitfragen/hooks/useLetterNotificationRouting';
 import { useWidgetLinkRouting } from '../../hooks/useWidgetLinkRouting';
+import { useAgeGate } from '../../features/age/hooks/useAgeGate';
 import { refreshSocialAvailability } from '../../features/social/socialAvailability';
 import { isDeepWorkSessionRunning } from '../../features/tools/deep-work/services/deepWorkStore';
 import { triggerHaptic } from '../../lib/haptics';
@@ -130,6 +131,8 @@ export default function TabsLayout() {
   useLetterNotificationRouting({ userId: currentUserId });
   // Taps on a Home Screen widget open its screen.
   useWidgetLinkRouting({ userId: currentUserId });
+  // Minimum age 16: asks once for the birth date if none is saved (EXPO_PUBLIC_AGE_DECLARATION_ENABLED).
+  useAgeGate(currentUserId);
   // Ask once per signed-in user whether the Social-Profil is switched on (API kill switch).
   useEffect(() => {
     if (currentUserId) void refreshSocialAvailability();

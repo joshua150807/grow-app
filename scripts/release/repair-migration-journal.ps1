@@ -3,7 +3,7 @@
 # the production project. Needs no secrets in this file: the CLI asks for the database password.
 #
 #   .\scripts\release\repair-migration-journal.ps1            # steps 2-4: backup, repair, check
-#   .\scripts\release\repair-migration-journal.ps1 -ApplyNew  # step 5 as well: apply the 9 new migrations
+#   .\scripts\release\repair-migration-journal.ps1 -ApplyNew  # step 5 as well: apply the 10 new migrations
 param([switch]$ApplyNew)
 $ErrorActionPreference = 'Stop'
 
@@ -45,12 +45,12 @@ Run (@('migration', 'repair', '--linked', '--status', 'applied') + $versions)
 
 Step '4. Check'
 Run @('migration', 'list', '--linked')
-Write-Host 'Dry run: must list ONLY the 9 new migrations (20270106..., 20270120...).' -ForegroundColor Yellow
+Write-Host 'Dry run: must list ONLY the 10 new migrations (20270106..., 20270120...).' -ForegroundColor Yellow
 Run @('db', 'push', '--linked', '--dry-run')
 
 if ($ApplyNew) {
-  Step '5. Apply the 9 new migrations'
-  $answer = Read-Host 'Dry run showed only the 9 new migrations? Type JA to apply'
+  Step '5. Apply the 10 new migrations'
+  $answer = Read-Host 'Dry run showed only the 10 new migrations? Type JA to apply'
   if ($answer -ne 'JA') { Write-Host 'Stopped before step 5.'; exit 0 }
   Run @('db', 'push', '--linked')
   Run @('migration', 'list', '--linked')

@@ -119,6 +119,7 @@ Feste Werte von Grow:
 |---|---|---|---|
 | `SUPABASE_SERVICE_ROLE_KEY` | existiert schon | ja | – |
 | `ACCOUNT_DELETION_ENABLED` | `true` | nein | Merge-Tag |
+| `AGE_DECLARATION_ENABLED` | `true` | nein | Merge-Tag (nach der Migration) |
 | `AFFILIATE_ENABLED` | `true` | nein | Launch, Schritt 1 |
 | `AMAZON_PARTNER_TAG` | Tracking-ID | nein | vor `AFFILIATE_ENABLED` |
 | `PREMIUM_ENABLED` | `true` | nein | Launch, Schritt 2 |
@@ -144,6 +145,7 @@ Alle anderen `MENTOR_*` und `ADS_*` haben passende Standardwerte (`apps/api/.env
 | `EXPO_PUBLIC_ADMOB_NATIVE_UNIT_ANDROID` | `ca-app-pub-…/…` | Plain text |
 | `EXPO_PUBLIC_MENTOR_API_ENABLED` | `true` | Plain text |
 | `EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED` | `true` | Plain text |
+| `EXPO_PUBLIC_AGE_DECLARATION_ENABLED` | `true` | Plain text |
 | `EXPO_PUBLIC_TERMS_URL` | `https://joingrow.app/agb.html` | Plain text |
 
 `EXPO_PUBLIC_*`-Werte landen in der App und sind deshalb nie geheim. Geheime Keys gehören nur nach Railway.
