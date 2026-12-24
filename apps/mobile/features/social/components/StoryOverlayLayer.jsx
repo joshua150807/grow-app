@@ -3,6 +3,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { sf } from '../../../constants/layout';
 import StoryAnimatedText from './StoryAnimatedText';
 import StoryDrawingLayer from './StoryDrawingLayer';
+import StoryMusicSticker from './StoryMusicSticker';
 import StoryPhotoSticker from './StoryPhotoSticker';
 import StoryShape from './StoryShape';
 import StorySticker from './StorySticker';
@@ -76,9 +77,11 @@ export function overlayTextStyle(overlay, boxWidth) {
 }
 
 /** One layer, centred on its x/y, scaled and rotated like in the editor. */
-/** `still`: no text animation (saving a picture). */
-export function OverlayContent({ overlay, boxWidth, interaction = null, still = false }) {
+/** `still`: no text animation (saving a picture). `editing`: in the editor (S17c: "Nur Ton" stays visible). */
+export function OverlayContent({ overlay, boxWidth, interaction = null, still = false, editing = false }) {
   if (STICKERS.has(overlay.type)) return <StorySticker overlay={overlay} boxWidth={boxWidth} interaction={interaction} />;
+  // S17c
+  if (overlay.type === 'music') return <StoryMusicSticker overlay={overlay} boxWidth={boxWidth} editing={editing && !still} />;
   if (overlay.type === 'emoji') {
     return <Text style={{ fontSize: sf(Math.max(28, boxWidth * 0.12)) }}>{overlay.emoji}</Text>;
   }

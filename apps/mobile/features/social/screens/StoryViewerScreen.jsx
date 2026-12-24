@@ -30,6 +30,7 @@ import { createClientMessageId } from '../../community/services/clientMessageId'
 import { getCommunityErrorMessage } from '../../community/utils/communityErrors';
 import PostVideo from '../components/PostVideo';
 import StoryOverlayLayer from '../components/StoryOverlayLayer';
+import { toggleMusicMuted, useClipPlayback, useMusicPlayerState } from '../services/musicPlayer';
 import { formatRelativeTime } from '../services/postNormalizers';
 import { savePhotoFromView, saveVideo } from '../services/saveStory';
 import { canSave } from '../utils/nativeCapabilities';
@@ -255,6 +256,10 @@ export default function StoryViewerScreen() {
     return () => clearTimeout(timer);
   }, [loadedId, story]);
   const mediaReady = storyMediaReady(story, loadedId);
+  // S17c: the story's song plays with it (the video stays silent then).
+  const music = story?.overlays?.find((overlay) => overlay.type === 'music') ?? null;
+  const musicState = useMusicPlayerState();
+  useClipPlayback(story?.id ?? null, music, Boolean(music) && mediaReady && !paused && !dragging && !reportTarget && !answerDraft, 'story');
 
   // Progress bar drives the timing; it stops while paused and resumes where it stopped.
   // S22h: it also waits until the picture is there.
@@ -572,6 +577,7 @@ export default function StoryViewerScreen() {
                 playing={!paused && !dragging && !reportTarget && !answerDraft}
                 loop={false}
                 onEnd={() => go(1)}
+                silent={Boolean(music)}
               />
             ) : story.media.url ? (
               <>
@@ -629,6 +635,17 @@ export default function StoryViewerScreen() {
                     </View>
                   ) : null}
                 </Pressable>
+                {music ? (
+                  <Pressable
+                    onPress={() => toggleMusicMuted('story')}
+                    hitSlop={s(10)}
+                    style={styles.headerButton}
+                    accessibilityRole="button"
+                    accessibilityLabel={musicState.muted.story ? 'Musik einschalten' : 'Musik ausschalten'}
+                  >
+                    <Ionicons name={musicState.muted.story ? 'volume-mute' : 'volume-high'} size={s(20)} color={COLORS.white} />
+                  </Pressable>
+                ) : null}
                 <Pressable onPress={openMenu} hitSlop={s(10)} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Optionen">
                   <Ionicons name="ellipsis-horizontal" size={s(22)} color={COLORS.white} />
                 </Pressable>

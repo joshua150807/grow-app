@@ -2,9 +2,10 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const test = require('node:test');
 const { loadModule } = require('../community/testUtils/loadModule.cjs');
+const musicUtils = loadModule(path.resolve(__dirname, './utils/music.js'));
 
 const socialNormalizers = loadModule(path.resolve(__dirname, './services/socialNormalizers.js'));
-const posts = loadModule(path.resolve(__dirname, './services/postNormalizers.js'), { './socialNormalizers': socialNormalizers });
+const posts = loadModule(path.resolve(__dirname, './services/postNormalizers.js'), { './socialNormalizers': socialNormalizers, '../utils/music': musicUtils });
 const places = loadModule(path.resolve(__dirname, './utils/places.js'));
 
 const author = { id: 'u1', username: 'alpha', avatar_url: null };
@@ -15,6 +16,7 @@ function loadApi() {
     '../../../services/apiClient': { requestApiV1: async (url, options) => { calls.push({ url, options }); return null; } },
     '../../community/services/videoShareApi': { normalizeShareResults: (value) => value },
     './postNormalizers': posts,
+    '../utils/music': musicUtils,
   });
   return { api, calls };
 }
@@ -53,6 +55,14 @@ test('S22e: the place is only sent when set or changed (older APIs reject unknow
   assert.equal(calls[3].options.body.location, null);
   await api.updatePost('p1', { location: { name: 'Park', locality: 'Bonn' } });
   assert.deepEqual(calls[4].options.body.location, { name: 'Park', locality: 'Bonn' });
+});
+
+test('S17c: music is only sent when chosen', async () => {
+  const { api, calls } = loadApi();
+  await api.createPost({ uploadIds: ['a'], caption: 'x', commentsEnabled: true });
+  assert.equal('music' in calls[0].options.body, false);
+  await api.createPost({ uploadIds: ['a'], caption: 'x', commentsEnabled: true, music: { trackId: 't1', startMs: 1200.4, durationMs: 10_000 } });
+  assert.deepEqual(calls[1].options.body.music, { track_id: 't1', start_ms: 1200, duration_ms: 10_000 });
 });
 
 test('S22e: admins see the place of a held post with its caption', () => {

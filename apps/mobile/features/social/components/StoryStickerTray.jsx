@@ -15,14 +15,17 @@ import { GOLD_INK } from './StorySticker';
  * S22f: search field on top (sticker names and German emoji words).
  * S22g: `photo` adds the photo sticker tile.
  * S22h: shapes (filled and outlined) under the stickers; `onShape(shape, style)`.
+ * S17c: `music` adds the music tile (first, like in the big story apps).
  */
 const SHAPE_LABELS = { square: 'Viereck', circle: 'Kreis', heart: 'Herz', star: 'Stern', arrow: 'Pfeil', line: 'Linie' };
 
-export default function StoryStickerTray({ onClose, onSticker, onEmoji, onShape, photo = false }) {
+export default function StoryStickerTray({ onClose, onSticker, onEmoji, onShape, photo = false, music = false }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [query, setQuery] = useState('');
   const tiles = [
+    // S17c
+    music ? { type: 'music', label: 'Musik', keywords: 'song lied sound audio ton', content: <TileWithIcon icon="musical-notes" text="MUSIK" /> } : null,
     photo ? { type: 'photo', label: 'Foto', keywords: 'bild galerie photo selfie', content: <TileWithIcon icon="image" text="FOTO" /> } : null,
     { type: 'time', label: 'Uhrzeit', keywords: 'zeit time', content: <Text style={styles.timeTile}>{timeLabel()}</Text> },
     { type: 'mention', label: '@Erwähnung', keywords: 'person markieren erwähnen', content: <Text style={styles.tileGold}>@ERWÄHNUNG</Text> },

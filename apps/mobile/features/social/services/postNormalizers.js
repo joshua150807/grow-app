@@ -1,3 +1,4 @@
+import { normalizePlayback } from '../utils/music';
 import { SocialResponseError } from './socialNormalizers';
 
 const POST_STATUSES = new Set(['published', 'pending_review']);
@@ -65,6 +66,8 @@ export function normalizePostData(raw) {
     author,
     caption: typeof raw.caption === 'string' ? raw.caption : '',
     location: normalizePostLocation(raw.location),
+    // S17c: null without music (or with an older API).
+    music: normalizePlayback(raw.music),
     commentsEnabled: raw.comments_enabled !== false,
     status: POST_STATUSES.has(raw.status) ? raw.status : 'published',
     media,

@@ -39,6 +39,18 @@ export type PostRow = {
   media: PostMediaRow[];
   /** S20; absent in rows from older test doubles. */
   tags?: PostTagRow[];
+  /** S17c: only with an active track; absent in rows from older test doubles. */
+  music?: PostMusicRow | null;
+};
+
+export type PostMusicRow = {
+  track_id: string;
+  title: string;
+  artist: string;
+  attribution: string | null;
+  audio_key: string;
+  start_ms: number;
+  duration_ms: number;
 };
 
 export type PostTagRow = { user_id: string; username: string; position: number; x: number; y: number };
@@ -72,6 +84,8 @@ export type CreatePostInput = {
   commentsEnabled: boolean;
   /** S22e: null without a place. */
   location?: { name: string; locality: string } | null;
+  /** S17c: a checked clip, or null. */
+  music?: { track_id: string; start_ms: number; duration_ms: number } | null;
   captionOutcome: ModerationOutcome | null;
 };
 
@@ -188,6 +202,13 @@ export const POST_SELECT = `
     post.caption,
     post.location_name,
     post.location_locality,
+    (
+      select json_build_object(
+        'track_id', track.id, 'title', track.title, 'artist', track.artist, 'attribution', track.attribution,
+        'audio_key', track.audio_key, 'start_ms', post.music_start_ms, 'duration_ms', post.music_duration_ms)
+      from public.music_tracks as track
+      where track.id = post.music_track_id and track.is_active
+    ) as music,
     post.comments_enabled,
     post.status,
     post.created_at::text as created_at,
@@ -284,9 +305,11 @@ export function createPostRepository(db: Queryable | null = null): PostRepositor
         const status: PostStatus = needsReview ? 'pending_review' : 'published';
 
         const post = await client.query<{ id: string }>(
-          `insert into public.posts (author_id, caption, comments_enabled, status, location_name, location_locality)
-           values ($1, $2, $3, $4, $5, $6) returning id`,
-          [input.authorId, input.caption, input.commentsEnabled, status, input.location?.name ?? null, input.location ? input.location.locality || null : null],
+          `insert into public.posts (author_id, caption, comments_enabled, status, location_name, location_locality,
+             music_track_id, music_start_ms, music_duration_ms)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+          [input.authorId, input.caption, input.commentsEnabled, status, input.location?.name ?? null, input.location ? input.location.locality || null : null,
+            input.music?.track_id ?? null, input.music?.start_ms ?? null, input.music?.duration_ms ?? null],
         );
         const postId = post.rows[0]!.id;
         await client.query(

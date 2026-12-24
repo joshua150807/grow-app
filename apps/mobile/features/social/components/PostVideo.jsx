@@ -9,8 +9,9 @@ import { s } from '../../../constants/layout';
 /**
  * Looping, muted-by-default video for posts (S11). Plays only while `playing` (visible page),
  * a tap toggles the sound. The poster (thumbnail) shows until the first frame.
+ * S17c: `silent` (music plays instead) keeps the video muted and hides its sound button.
  */
-export default function PostVideo({ media, width, height, playing, onEnd, loop = true, contentFit = 'cover' }) {
+export default function PostVideo({ media, width, height, playing, onEnd, loop = true, contentFit = 'cover', silent = false }) {
   const [muted, setMuted] = useState(true);
   const player = useVideoPlayer(media.url ? { uri: media.url } : null, (instance) => {
     instance.loop = loop;
@@ -23,8 +24,8 @@ export default function PostVideo({ media, width, height, playing, onEnd, loop =
   }, [player, playing]);
 
   useEffect(() => {
-    if (player) player.muted = muted;
-  }, [player, muted]);
+    if (player) player.muted = silent || muted;
+  }, [player, muted, silent]);
 
   useEffect(() => {
     if (!player || !onEnd) return undefined;
@@ -36,6 +37,7 @@ export default function PostVideo({ media, width, height, playing, onEnd, loop =
     <View style={{ width, height, backgroundColor: COLORS.black }}>
       {media.thumbUrl ? <Image source={{ uri: media.thumbUrl }} style={StyleSheet.absoluteFill} resizeMode={contentFit} /> : null}
       <VideoView style={{ width, height }} player={player} contentFit={contentFit} nativeControls={false} />
+      {silent ? null : (
       <Pressable
         onPress={() => setMuted((value) => !value)}
         style={styles.mute}
@@ -45,6 +47,7 @@ export default function PostVideo({ media, width, height, playing, onEnd, loop =
       >
         <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={s(14)} color={COLORS.white} />
       </Pressable>
+      )}
     </View>
   );
 }

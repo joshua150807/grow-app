@@ -353,6 +353,8 @@ describe('social posts (PostgreSQL)', () => {
 
   it('rollback removes the post tables and columns and allows re-applying', async () => {
     await publish();
+    // S17c music sits on posts and story layers, so its rollback runs first.
+    await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_music.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_post_location.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../docs/profile-social/rollback_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
@@ -382,6 +384,7 @@ describe('social posts (PostgreSQL)', () => {
     await pool.query(await readFile(new URL('../../../supabase/migrations/20270105120000_social_story_sticker_responses.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20270103120000_social_post_location.sql', import.meta.url), 'utf8'));
     await pool.query(await readFile(new URL('../../../supabase/migrations/20270104120000_social_story_photo_stickers.sql', import.meta.url), 'utf8'));
+    await pool.query(await readFile(new URL('../../../supabase/migrations/20270110120000_social_music.sql', import.meta.url), 'utf8'));
     expect(await publish()).toBeTruthy();
   });
 });

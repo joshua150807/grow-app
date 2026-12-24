@@ -34,6 +34,7 @@ import { isVideoAsset, MAX_VIDEO_SECONDS, uploadMedia, videoProblem } from '../s
 import MentionSuggestionList from '../components/MentionSuggestionList';
 import TagPeopleSheet from '../components/TagPeopleSheet';
 import PostLocationRow from '../components/PostLocationRow';
+import PostMusicRow from '../components/PostMusicRow';
 import ZoomableImageModal from '../../../components/ZoomableImageModal';
 import { useMentionSuggestions } from '../hooks/useMentionSuggestions';
 import { createPost, deleteMediaUpload } from '../services/postApi';
@@ -78,6 +79,7 @@ export default function CreatePostScreen() {
   const [commentsEnabled, setCommentsEnabled] = useState(true);
   // S22e: optional place (name + town).
   const [location, setLocation] = useState(null);
+  const [music, setMusic] = useState(null);
   // S20: tagged people per photo and @mention suggestions in the caption.
   const [tags, setTags] = useState([]);
   const [tagging, setTagging] = useState(false);
@@ -236,7 +238,7 @@ export default function CreatePostScreen() {
       if (failed) throw failed.reason;
       const uploadIds = results.map((result) => result.value.id);
       setProgress({ current: final.length, total: final.length, finishing: true });
-      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, location, tags: toApiTags(tags, final.map((item) => item.key)) });
+      const post = await createPost({ uploadIds, caption: caption.trim(), commentsEnabled, location, music, tags: toApiTags(tags, final.map((item) => item.key)) });
       postedRef.current = true;
       uploadsRef.current.commit(final.map((item) => item.key));
       if (post.status === 'pending_review') {
@@ -249,7 +251,7 @@ export default function CreatePostScreen() {
       setBusy(false);
       setProgress(null);
     }
-  }, [busy, caption, commentsEnabled, final, forgetUpload, location, remove, tags]);
+  }, [busy, caption, commentsEnabled, final, forgetUpload, location, music, remove, tags]);
 
   const close = useCallback(() => {
     if (busy || preparing) return;
@@ -368,6 +370,7 @@ export default function CreatePostScreen() {
           </Pressable>
 
           <PostLocationRow value={location} onChange={setLocation} disabled={busy} />
+          <PostMusicRow value={music} onChange={setMusic} disabled={busy} />
 
           <View style={styles.switchRow}>
             <View style={styles.flex}>

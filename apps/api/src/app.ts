@@ -60,6 +60,9 @@ import type { LeitfragenService } from './modules/leitfragen/leitfragenService.j
 import type { LeitfragenLetterService } from './modules/leitfragen/leitfragenLetterService.js';
 import type { RunService } from './modules/runs/runService.js';
 import type { NutritionService } from './modules/nutrition/nutritionService.js';
+import type { MusicService } from './modules/music/musicService.js';
+import type { AdminAnalyticsService } from './modules/adminAnalytics/adminAnalyticsService.js';
+import type { ExerciseLibraryService } from './modules/exerciseLibrary/exerciseLibraryService.js';
 
 export type BuildAppOptions = {
   usernameLoginEnabled?: boolean;
@@ -97,6 +100,11 @@ export type BuildAppOptions = {
   activityService?: ActivityService;
   /** Overrides STORIES_ENABLED (kill switch for stories and highlights). */
   storiesEnabled?: boolean;
+  /** Overrides MUSIC_ENABLED (kill switch for music in stories and posts). */
+  musicEnabled?: boolean;
+  musicService?: MusicService;
+  adminAnalyticsService?: AdminAnalyticsService;
+  exerciseLibraryService?: ExerciseLibraryService;
   /** Push notifications for community events. Defaults to silent in tests. */
   communityNotifier?: CommunityNotifier;
   rateLimit?: RateLimitPluginOptions;
@@ -142,6 +150,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.decorate('isSocialEnabled', () => options.socialEnabled ?? config.SOCIAL_ENABLED);
   app.decorate('isStoriesEnabled', () => options.storiesEnabled ?? config.STORIES_ENABLED);
   app.decorate('requireStories', createCommunityGate(() => options.storiesEnabled ?? config.STORIES_ENABLED));
+  app.decorate('isMusicEnabled', () => options.musicEnabled ?? config.MUSIC_ENABLED);
+  app.decorate('requireMusic', createCommunityGate(() => options.musicEnabled ?? config.MUSIC_ENABLED));
   app.register(usernameLoginRoutes, {
     prefix: '/v1',
     enabled: options.usernameLoginEnabled ?? config.USERNAME_LOGIN_V1_ENABLED === 'true',
@@ -178,6 +188,9 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     postService: options.postService,
     postShareService: options.postShareService,
     storyService: options.storyService,
+    musicService: options.musicService,
+    adminAnalyticsService: options.adminAnalyticsService,
+    exerciseLibraryService: options.exerciseLibraryService,
     activityService: options.activityService,
     trainingPlanService: options.trainingPlanService,
     trainingExerciseService: options.trainingExerciseService,

@@ -24,7 +24,7 @@ Wünsche des Gründers nach dem ersten Gerätetest von S5–S16. Jedes Ticket wi
 2. **S18** Story-Interaktionen: Likes, Reaktionen, Antwort mit Vorschau. Per OTA, Migration nötig.
 3. **S20** Markieren in Beiträgen und Stories. Per OTA, Migration nötig.
 4. **S21** Teilen: Beitrag in die eigene Story. Baut auf S17 auf.
-5. **S17** Story-Kamera und Editor wie Instagram: **neuer nativer Build**. S17c (Musik) hängt am Lizenzvertrag.
+5. **S17** Story-Kamera und Editor wie Instagram: **neuer nativer Build**. S17c (Musik) nutzt eine eigene lizenzfreie Bibliothek (CC0/CC BY), siehe unten.
 
 S17 ist das größte Ticket. Es kann parallel geplant werden, der Build wird gesammelt (mit den neuen Berechtigungstexten).
 
@@ -69,11 +69,21 @@ S17b-2 ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migr
 - Rollback: Der S17b-1-Rollback entfernt auch Zeichen-Ebenen. Kein eigener Rollback nötig.
 - Gerätetest (nativer Build): Foto-Story → zeichnen mit allen 3 Werkzeugen, Rückgängig, Alles löschen, Text darüber ziehen → teilen → im Viewer bei B gleich aussehend (auch auf anderem Bildschirmformat). Speichern im Editor und im Viewer (Foto mit Ebenen, Video ohne Ebenen) auf iPhone und Android 13+ (keine Abfrage) sowie, wenn möglich, Android ≤ 12 (Abfrage). Berechtigung ablehnen → Hinweis „in den Einstellungen erlauben“. Alter Build (1.0.11) mit neuem OTA: kein Pinsel-/Speichern-Knopf, kein Absturz.
 
-**S17c Musik** (Option A: lizenzierte Bibliothek)
-- [ ] Bibliothek mit Suche, Genres und „Beliebt“; Tracks liegen bei uns (R2), nicht beim Nutzer
-- [ ] Ausschnitt wählen (5–15 s, Wellenform), Musik-Sticker in mehreren Stilen oder nur Ton
-- [ ] Gespeichert als `track_id` + Startzeit + Länge; der Viewer spielt den Ausschnitt ab
-- [ ] Voraussetzung: Lizenz, die Nutzung in nutzergenerierten Inhalten in einer App erlaubt (Recherche und Preise vor dem Bau)
+**S17c Musik** ✅ Code fertig – Gerätetest offen (OTA reicht, `expo-audio` ist seit 1.0.11 im Build). Entscheidung 19.12.2026: eigene lizenzfreie Bibliothek statt Lizenzvertrag.
+- [x] Bibliothek mit Suche, Genres, „Beliebt“ und „Neu“. Die Tracks liegen bei uns in R2 (`music/<uuid>.m4a`), nur das Backend kennt sie; die App bekommt kurzlebige signierte Links.
+- [x] Ausschnitt wählen: 5, 10 oder 15 s auf einer Wellenform. Der Startvorschlag ist die lauteste Stelle. Der Ausschnitt läuft beim Wählen in Schleife.
+- [x] Story: Musik-Sticker in vier Stilen (Karte, Pille, Icon, „Nur Ton“ = unsichtbar). Antippen im Editor wechselt den Stil. Höchstens eine Musik pro Story. Bild-Storys laufen so lange wie der Ausschnitt.
+- [x] Beitrag: „Musik hinzufügen“ in den Beitragsdetails. Im Feed spielt der Ausschnitt, solange der Beitrag sichtbar ist (startet stumm wie Videos; Chip oben links schaltet den Ton). Musik nachträglich ändern geht in V1 nicht.
+- [x] Mit Musik bleibt der Originalton von Videos aus (Story und Beitrag).
+- [x] Gespeichert als `track_id` + `start_ms` + `duration_ms` (Story: Ebene `type: 'music'` in `stories.overlays`, Beitrag: Spalten `posts.music_*`). Das Backend prüft jeden Ausschnitt gegen die Track-Länge und ob der Track aktiv ist.
+- [x] Admin: `GET /v1/admin/music`, `PATCH /v1/admin/music/:id` (`is_active`). Ein deaktivierter Track verschwindet aus der Bibliothek, aus Storys und aus Beiträgen (die Inhalte selbst bleiben).
+- [x] Kill-Switch `MUSIC_ENABLED=false`: Bibliothek antwortet 404, neue Inhalte werden ohne Musik gespeichert, vorhandene spielen keine Musik.
+- [x] Import: `npm --workspace @grow/api run music:import -- <ordner> [--dry-run]`, Anleitung in `docs/profile-social/music-import.md`.
+- API: `GET /v1/social/music?q=&genre=&sort=popular|new&offset=`, `GET /v1/social/music/genres`; `POST /v1/social/stories` nimmt die Musik-Ebene, `POST /v1/social/posts` nimmt optional `music`.
+- Migration: `supabase/migrations/20270110120000_social_music.sql`. **Muss vor dem API-Deploy laufen**, weil die API beim Lesen von Beiträgen `posts.music_track_id` abfragt. Kontrolle: `select to_regclass('public.music_tracks'), (select count(*) from information_schema.columns where table_name='posts' and column_name like 'music_%');` → `music_tracks`, `3`.
+- Rollback: `docs/profile-social/rollback_social_music.sql` (entfernt Musik-Ebenen aus Storys, die Spalten an `posts` und die Tabelle; R2-Dateien unter `music/` danach von Hand löschen).
+- Alte App-Versionen ignorieren die Musik-Ebene und das Feld `music` (Story und Beitrag bleiben sichtbar, nur ohne Ton).
+- Gerätetest: Story mit Foto + Musik (alle 4 Stile durchtippen) → B hört den Ausschnitt, Ton-Knopf oben schaltet aus/an, Story läuft so lange wie der Ausschnitt. Video-Story mit Musik → Videoton aus. Beitrag mit Musik → im Feed stumm, Chip antippen → Ton an, beim Weiterscrollen stoppt er. Stummschalter am iPhone: Musik spielt trotzdem (wie Videos). Track im Admin deaktivieren → nach spätestens einer Minute keine Musik mehr in dieser Story.
 
 **S17d Enge Freunde**  ✅ Code fertig – Gerätetest offen (nur OTA, kein nativer Build)
 - [x] Liste „Enge Freunde“ verwalten (Profil-Story erstellen → „Liste bearbeiten“ oder langer Druck auf „Enge Freunde“; Route `/social/close-friends`): eigene Liste oben, darunter Follower, Suche nach Nutzernamen. Höchstens 500. Niemand wird benachrichtigt, nur du siehst die Liste.
@@ -89,7 +99,7 @@ S17b-2 ✅ Code fertig – testbar erst im gesammelten nativen Build (keine Migr
 - [x] Aus der Story-Leiste geöffnet: nach links wischen → nächste Person, nach rechts → vorige Person (eigene Story zuerst, dann Reihenfolge der Leiste). Auch nach der letzten Story einer Person geht es automatisch zur nächsten; nach der letzten Person schließt der Viewer. Abgelaufene Personen werden übersprungen.
 - [x] Nach unten wischen schließt (überall, auch bei Highlights). Während des Wischens pausieren Fortschritt und Video; am Ende der Reihe federt die Story zurück.
 - [x] Aus Profil, Chat oder Highlight geöffnet: nur diese Person, wie bisher (die Reihenfolge hängt an einem Token aus der Leiste).
-- [ ] Musik abspielen, Ton an/aus → kommt mit S17c (Musik), sobald die Lizenz steht.
+- [x] Musik abspielen, Ton an/aus (S17c).
 - Gerätetest: Leiste mit 3 Personen → durchwischen in beide Richtungen, Auto-Weiter am Ende, Wischen nach unten, Antwortfeld offen (dann kein Wischen), langes Drücken pausiert weiterhin.
 
 Entschieden: Umfrage- und Frage-Sticker sind Teil von S17b (Ergebnisse sieht nur die Person, die die Story erstellt hat; Antworten auf Fragen gehen durch Wortfilter und KI). Speichern aufs Gerät ohne Wasserzeichen; Videos nur als Original ohne Ebenen.

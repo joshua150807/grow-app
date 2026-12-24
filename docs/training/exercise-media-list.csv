@@ -1,0 +1,176 @@
+﻿prioritaet;system_key;name;kategorie;muskelgruppe;hauptmuskel;equipment;bild_datei;video_datei;bild_da;video_da
+1;dumbbell_walking_lunge;Ausfallschritte gehend mit Kurzhanteln;Kraft;Beine;Quadrizeps;Kurzhanteln;dumbbell_walking_lunge.jpg;dumbbell_walking_lunge.mp4;nein;nein
+1;dumbbell_bench_press;Bankdrücken mit Kurzhanteln;Kraft;Brust;Brust;Kurzhanteln, Bank;dumbbell_bench_press.jpg;dumbbell_bench_press.mp4;nein;nein
+1;barbell_bench_press;Bankdrücken mit Langhantel;Kraft;Brust;Brust;Langhantel, Bank, Squat Rack;barbell_bench_press.jpg;barbell_bench_press.mp4;nein;nein
+1;lying_leg_curl;Beinbeuger liegend;Kraft;Beine;Beinbeuger;Maschine;lying_leg_curl.jpg;lying_leg_curl.mp4;nein;nein
+1;leg_press;Beinpresse;Kraft;Beine;Quadrizeps;Maschine;leg_press.jpg;leg_press.mp4;nein;nein
+1;leg_extension;Beinstrecker;Kraft;Beine;Quadrizeps;Maschine;leg_extension.jpg;leg_extension.mp4;nein;nein
+1;dumbbell_biceps_curl;Bizepscurls mit Kurzhanteln;Kraft;Arme;Bizeps;Kurzhanteln;dumbbell_biceps_curl.jpg;dumbbell_biceps_curl.mp4;nein;nein
+1;crunch;Crunch;Kraft;Bauch;Gerade Bauchmuskeln;Matte;crunch.jpg;crunch.mp4;nein;nein
+1;one_arm_dumbbell_row;Einarmiges Rudern mit Kurzhantel;Kraft;Rücken;Latissimus;Kurzhanteln, Bank;one_arm_dumbbell_row.jpg;one_arm_dumbbell_row.mp4;nein;nein
+1;bodyweight_glute_bridge;Glute Bridge;Kraft;Gesäß;Gesäß;Matte;bodyweight_glute_bridge.jpg;bodyweight_glute_bridge.mp4;nein;nein
+1;goblet_squat;Goblet Squat;Kraft;Beine;Quadrizeps;Kurzhanteln;goblet_squat.jpg;goblet_squat.mp4;nein;nein
+1;dumbbell_hammer_curl;Hammercurls mit Kurzhanteln;Kraft;Arme;Bizeps;Kurzhanteln;dumbbell_hammer_curl.jpg;dumbbell_hammer_curl.mp4;nein;nein
+1;barbell_hip_thrust;Hip Thrust mit Langhantel;Kraft;Gesäß;Gesäß;Langhantel, Bank;barbell_hip_thrust.jpg;barbell_hip_thrust.mp4;nein;nein
+1;pull_up;Klimmzug im Obergriff;Kraft;Rücken;Latissimus;Klimmzugstange;pull_up.jpg;pull_up.mp4;nein;nein
+1;barbell_back_squat;Kniebeuge mit Langhantel;Kraft;Beine;Quadrizeps;Langhantel, Squat Rack;barbell_back_squat.jpg;barbell_back_squat.mp4;nein;nein
+1;conventional_deadlift;Kreuzheben konventionell;Kraft;Beine;Beinbeuger;Langhantel;conventional_deadlift.jpg;conventional_deadlift.mp4;nein;nein
+1;lat_pulldown;Latzug;Kraft;Rücken;Latissimus;Kabelzug;lat_pulldown.jpg;lat_pulldown.mp4;nein;nein
+1;push_up;Liegestütz;Kraft;Brust;Brust;ohne;push_up.jpg;push_up.mp4;nein;nein
+1;seated_cable_row;Rudern am Kabelzug sitzend;Kraft;Rücken;Oberer Rücken;Kabelzug;seated_cable_row.jpg;seated_cable_row.mp4;nein;nein
+1;dumbbell_romanian_deadlift;Rumänisches Kreuzheben mit Kurzhanteln;Kraft;Beine;Beinbeuger;Kurzhanteln;dumbbell_romanian_deadlift.jpg;dumbbell_romanian_deadlift.mp4;nein;nein
+1;dumbbell_shoulder_press;Schulterdrücken mit Kurzhanteln;Kraft;Schultern;Vordere Schulter;Kurzhanteln, Bank;dumbbell_shoulder_press.jpg;dumbbell_shoulder_press.mp4;nein;nein
+1;dumbbell_lateral_raise;Seitheben mit Kurzhanteln;Kraft;Schultern;Seitliche Schulter;Kurzhanteln;dumbbell_lateral_raise.jpg;dumbbell_lateral_raise.mp4;nein;nein
+1;side_plank;Seitstütz;Kraft;Bauch;Seitliche Bauchmuskeln;Matte;side_plank.jpg;side_plank.mp4;nein;nein
+1;cable_triceps_pushdown;Trizepsdrücken am Kabelzug;Kraft;Arme;Trizeps;Kabelzug;cable_triceps_pushdown.jpg;cable_triceps_pushdown.mp4;nein;nein
+1;front_plank;Unterarmstütz;Kraft;Bauch;Gerade Bauchmuskeln;Matte;front_plank.jpg;front_plank.mp4;nein;nein
+2;arnold_press;Arnold Press;Kraft;Schultern;Vordere Schulter;Kurzhanteln, Bank;arnold_press.jpg;arnold_press.mp4;nein;nein
+2;reverse_lunge;Ausfallschritt rückwärts;Kraft;Beine;Quadrizeps;ohne;reverse_lunge.jpg;reverse_lunge.mp4;nein;nein
+2;cable_external_rotation;Außenrotation am Kabelzug;Kraft;Schultern;Hintere Schulter;Kabelzug;cable_external_rotation.jpg;cable_external_rotation.mp4;nein;nein
+2;side_lying_external_rotation;Außenrotation seitlich liegend;Kraft;Schultern;Hintere Schulter;Kurzhanteln, Matte;side_lying_external_rotation.jpg;side_lying_external_rotation.mp4;nein;nein
+2;ab_crunch_machine;Bauchmaschine;Kraft;Bauch;Gerade Bauchmuskeln;Maschine;ab_crunch_machine.jpg;ab_crunch_machine.mp4;nein;nein
+2;seated_leg_curl;Beinbeuger sitzend;Kraft;Beine;Beinbeuger;Maschine;seated_leg_curl.jpg;seated_leg_curl.mp4;nein;nein
+2;hanging_leg_raise;Beinheben hängend;Kraft;Bauch;Gerade Bauchmuskeln;Klimmzugstange;hanging_leg_raise.jpg;hanging_leg_raise.mp4;nein;nein
+2;side_lying_hip_abduction;Beinheben seitlich liegend;Kraft;Beine;Abduktoren;Matte;side_lying_hip_abduction.jpg;side_lying_hip_abduction.mp4;nein;nein
+2;bird_dog;Bird Dog;Kraft;Rücken;Unterer Rücken;Matte;bird_dog.jpg;bird_dog.mp4;nein;nein
+2;cable_biceps_curl;Bizepscurls am Kabelzug;Kraft;Arme;Bizeps;Kabelzug;cable_biceps_curl.jpg;cable_biceps_curl.mp4;nein;nein
+2;barbell_biceps_curl;Bizepscurls mit Langhantel;Kraft;Arme;Bizeps;Langhantel;barbell_biceps_curl.jpg;barbell_biceps_curl.mp4;nein;nein
+2;dumbbell_floor_press;Bodendrücken mit Kurzhanteln;Kraft;Brust;Brust;Kurzhanteln, Matte;dumbbell_floor_press.jpg;dumbbell_floor_press.mp4;nein;nein
+2;chest_supported_row_machine;Brustgestütztes Rudern an der Maschine;Kraft;Rücken;Oberer Rücken;Maschine;chest_supported_row_machine.jpg;chest_supported_row_machine.mp4;nein;nein
+2;chest_press_machine;Brustpresse;Kraft;Brust;Brust;Maschine;chest_press_machine.jpg;chest_press_machine.mp4;nein;nein
+2;dumbbell_bulgarian_split_squat;Bulgarian Split Squat mit Kurzhanteln;Kraft;Beine;Quadrizeps;Kurzhanteln, Bank;dumbbell_bulgarian_split_squat.jpg;dumbbell_bulgarian_split_squat.mp4;nein;nein
+2;butterfly_fly;Butterfly;Kraft;Brust;Brust;ohne;butterfly_fly.jpg;butterfly_fly.mp4;nein;nein
+2;pec_deck;Butterfly an der Maschine;Kraft;Brust;Brust;Maschine;pec_deck.jpg;pec_deck.mp4;nein;nein
+2;cable_crossover;Cable Crossover;Kraft;Brust;Brust;Kabelzug;cable_crossover.jpg;cable_crossover.mp4;nein;nein
+2;cable_crunch;Cable Crunch;Kraft;Bauch;Gerade Bauchmuskeln;Kabelzug;cable_crunch.jpg;cable_crunch.mp4;nein;nein
+2;clamshell;Clamshell;Kraft;Beine;Abduktoren;Matte;clamshell.jpg;clamshell.mp4;nein;nein
+2;copenhagen_plank;Copenhagen Plank;Kraft;Beine;Adduktoren;Bank;copenhagen_plank.jpg;copenhagen_plank.mp4;nein;nein
+2;dead_bug;Dead Bug;Kraft;Bauch;Gerade Bauchmuskeln;Matte;dead_bug.jpg;dead_bug.mp4;nein;nein
+2;dip;Dips;Kraft;Arme;Trizeps;Dipstation;dip.jpg;dip.mp4;nein;nein
+2;parallel_bar_dip;Dips am Barren;Kraft;Arme;Trizeps;Dipstation;parallel_bar_dip.jpg;parallel_bar_dip.mp4;nein;nein
+2;bench_dip;Dips an der Bank;Kraft;Arme;Trizeps;Bank;bench_dip.jpg;bench_dip.mp4;nein;nein
+2;landmine_press;Einarmiges Landmine Press;Kraft;Schultern;Vordere Schulter;Landmine, Langhantel;landmine_press.jpg;landmine_press.mp4;nein;nein
+2;cable_lateral_raise;Einarmiges Seitheben am Kabelzug;Kraft;Schultern;Seitliche Schulter;Kabelzug;cable_lateral_raise.jpg;cable_lateral_raise.mp4;nein;nein
+2;single_leg_glute_bridge;Einbeinige Glute Bridge;Kraft;Gesäß;Gesäß;Matte;single_leg_glute_bridge.jpg;single_leg_glute_bridge.mp4;nein;nein
+2;single_leg_calf_raise;Einbeiniges Wadenheben;Kraft;Beine;Waden;ohne;single_leg_calf_raise.jpg;single_leg_calf_raise.mp4;nein;nein
+2;diamond_push_up;Enge Liegestütze;Kraft;Arme;Trizeps;ohne;diamond_push_up.jpg;diamond_push_up.mp4;nein;nein
+2;close_grip_bench_press;Enges Bankdrücken mit Langhantel;Kraft;Arme;Trizeps;Langhantel, Bank, Squat Rack;close_grip_bench_press.jpg;close_grip_bench_press.mp4;nein;nein
+2;eccentric_heel_drop;Exzentrisches Fersenabsenken;Kraft;Beine;Waden;ohne;eccentric_heel_drop.jpg;eccentric_heel_drop.mp4;nein;nein
+2;cable_face_pull;Face Pull am Kabelzug;Kraft;Schultern;Hintere Schulter;Kabelzug;cable_face_pull.jpg;cable_face_pull.mp4;nein;nein
+2;dumbbell_farmer_carry;Farmer Walk mit Kurzhanteln;Kraft;Arme;Unterarme;Kurzhanteln;dumbbell_farmer_carry.jpg;dumbbell_farmer_carry.mp4;nein;nein
+2;dumbbell_fly;Fliegende mit Kurzhanteln;Kraft;Brust;Brust;Kurzhanteln, Bank;dumbbell_fly.jpg;dumbbell_fly.mp4;nein;nein
+2;dumbbell_front_raise;Frontheben mit Kurzhanteln;Kraft;Schultern;Vordere Schulter;Kurzhanteln;dumbbell_front_raise.jpg;dumbbell_front_raise.mp4;nein;nein
+2;barbell_front_squat;Frontkniebeuge mit Langhantel;Kraft;Beine;Quadrizeps;Langhantel, Squat Rack;barbell_front_squat.jpg;barbell_front_squat.mp4;nein;nein
+2;barbell_good_morning;Good Mornings mit Langhantel;Kraft;Beine;Beinbeuger;Langhantel, Squat Rack;barbell_good_morning.jpg;barbell_good_morning.mp4;nein;nein
+2;hack_squat_machine;Hackenschmidt-Kniebeuge;Kraft;Beine;Quadrizeps;Maschine;hack_squat_machine.jpg;hack_squat_machine.mp4;nein;nein
+2;hammer_curl;Hammer Curls;Kraft;Arme;Bizeps;Kurzhanteln;hammer_curl.jpg;hammer_curl.mp4;nein;nein
+2;cable_rope_hammer_curl;Hammercurls am Kabelzug;Kraft;Arme;Bizeps;Kabelzug;cable_rope_hammer_curl.jpg;cable_rope_hammer_curl.mp4;nein;nein
+2;hip_thrust;Hip Thrust;Kraft;Gesäß;Gesäß;ohne;hip_thrust.jpg;hip_thrust.mp4;nein;nein
+2;smith_machine_hip_thrust;Hip Thrust an der Multipresse;Kraft;Gesäß;Gesäß;Multipresse, Bank;smith_machine_hip_thrust.jpg;smith_machine_hip_thrust.mp4;nein;nein
+2;hollow_body_hold;Hollow Hold;Kraft;Bauch;Gerade Bauchmuskeln;Matte;hollow_body_hold.jpg;hollow_body_hold.mp4;nein;nein
+2;hip_abduction_machine;Hüftabduktion an der Maschine;Kraft;Beine;Abduktoren;Maschine;hip_abduction_machine.jpg;hip_abduction_machine.mp4;nein;nein
+2;hip_adduction_machine;Hüftadduktion an der Maschine;Kraft;Beine;Adduktoren;Maschine;hip_adduction_machine.jpg;hip_adduction_machine.mp4;nein;nein
+2;inverted_row;Inverted Row;Kraft;Rücken;Oberer Rücken;Langhantel, Squat Rack;inverted_row.jpg;inverted_row.mp4;nein;nein
+2;cable_curl;Kabel Curls;Kraft;Arme;Bizeps;Kabelzug;cable_curl.jpg;cable_curl.mp4;nein;nein
+2;cable_fly;Kabel Flys;Kraft;Brust;Brust;Kabelzug;cable_fly.jpg;cable_fly.mp4;nein;nein
+2;kettlebell_swing;Kettlebell Swing;Kraft;Gesäß;Gesäß;Kettlebell;kettlebell_swing.jpg;kettlebell_swing.mp4;nein;nein
+2;cable_glute_kickback;Kickbacks am Kabelzug;Kraft;Gesäß;Gesäß;Kabelzug;cable_glute_kickback.jpg;cable_glute_kickback.mp4;nein;nein
+2;chin_up;Klimmzug im Untergriff;Kraft;Rücken;Latissimus;Klimmzugstange;chin_up.jpg;chin_up.mp4;nein;nein
+2;smith_machine_squat;Kniebeuge an der Multipresse;Kraft;Beine;Quadrizeps;Multipresse;smith_machine_squat.jpg;smith_machine_squat.mp4;nein;nein
+2;bodyweight_squat;Kniebeuge ohne Gewicht;Kraft;Beine;Quadrizeps;ohne;bodyweight_squat.jpg;bodyweight_squat.mp4;nein;nein
+2;dumbbell_concentration_curl;Konzentrationscurls;Kraft;Arme;Bizeps;Kurzhanteln, Bank;dumbbell_concentration_curl.jpg;dumbbell_concentration_curl.mp4;nein;nein
+2;trap_bar_deadlift;Kreuzheben mit Trap Bar;Kraft;Beine;Quadrizeps;Trap Bar;trap_bar_deadlift.jpg;trap_bar_deadlift.mp4;nein;nein
+2;landmine_row;Landmine Row;Kraft;Rücken;Oberer Rücken;Landmine, Langhantel;landmine_row.jpg;landmine_row.mp4;nein;nein
+2;close_grip_lat_pulldown;Latzug eng;Kraft;Rücken;Latissimus;Kabelzug;close_grip_lat_pulldown.jpg;close_grip_lat_pulldown.mp4;nein;nein
+2;neutral_grip_lat_pulldown;Latzug mit engem Griff;Kraft;Rücken;Latissimus;Kabelzug;neutral_grip_lat_pulldown.jpg;neutral_grip_lat_pulldown.mp4;nein;nein
+2;incline_push_up;Liegestütz erhöht;Kraft;Brust;Brust;Bank;incline_push_up.jpg;incline_push_up.mp4;nein;nein
+2;decline_push_up;Liegestütz mit erhöhten Füßen;Kraft;Brust;Brust;Bank;decline_push_up.jpg;decline_push_up.mp4;nein;nein
+2;mcgill_curl_up;McGill Curl-up;Kraft;Bauch;Gerade Bauchmuskeln;Matte;mcgill_curl_up.jpg;mcgill_curl_up.mp4;nein;nein
+2;medium_grip_row;Mittelbreites Rudern;Kraft;Rücken;Oberer Rücken;ohne;medium_grip_row.jpg;medium_grip_row.mp4;nein;nein
+2;overhead_triceps_extension;Overhead Trizeps Extension;Kraft;Arme;Trizeps;ohne;overhead_triceps_extension.jpg;overhead_triceps_extension.mp4;nein;nein
+2;cable_pallof_press;Pallof Press;Kraft;Bauch;Seitliche Bauchmuskeln;Kabelzug;cable_pallof_press.jpg;cable_pallof_press.mp4;nein;nein
+2;pike_push_up;Pike Push-up;Kraft;Schultern;Vordere Schulter;ohne;pike_push_up.jpg;pike_push_up.mp4;nein;nein
+2;preacher_curl_machine;Preacher Curl Maschine;Kraft;Arme;Bizeps;Maschine;preacher_curl_machine.jpg;preacher_curl_machine.mp4;nein;nein
+2;cable_pull_through;Pull-through am Kabelzug;Kraft;Gesäß;Gesäß;Kabelzug;cable_pull_through.jpg;cable_pull_through.mp4;nein;nein
+2;reverse_pec_deck;Reverse Butterfly;Kraft;Schultern;Hintere Schulter;Maschine;reverse_pec_deck.jpg;reverse_pec_deck.mp4;nein;nein
+2;reverse_crunch;Reverse Crunch;Kraft;Bauch;Gerade Bauchmuskeln;Matte;reverse_crunch.jpg;reverse_crunch.mp4;nein;nein
+2;back_extension;Rückenstrecken;Kraft;Rücken;Unterer Rücken;Maschine;back_extension.jpg;back_extension.mp4;nein;nein
+2;back_extension_machine;Rückenstrecker Maschine;Kraft;Rücken;Unterer Rücken;Maschine;back_extension_machine.jpg;back_extension_machine.mp4;nein;nein
+2;mid_grip_row_machine;Rudermaschine mittlerer Griff;Kraft;Rücken;Oberer Rücken;Maschine;mid_grip_row_machine.jpg;mid_grip_row_machine.mp4;nein;nein
+2;barbell_romanian_deadlift;Rumänisches Kreuzheben mit Langhantel;Kraft;Beine;Beinbeuger;Langhantel;barbell_romanian_deadlift.jpg;barbell_romanian_deadlift.mp4;nein;nein
+2;russian_twist;Russian Twist;Kraft;Bauch;Seitliche Bauchmuskeln;Matte;russian_twist.jpg;russian_twist.mp4;nein;nein
+2;incline_bench_press;Schrägbankdrücken;Kraft;Brust;Brust;ohne;incline_bench_press.jpg;incline_bench_press.mp4;nein;nein
+2;incline_dumbbell_bench_press;Schrägbankdrücken mit Kurzhanteln;Kraft;Brust;Brust;Kurzhanteln, Bank;incline_dumbbell_bench_press.jpg;incline_dumbbell_bench_press.mp4;nein;nein
+2;incline_barbell_bench_press;Schrägbankdrücken mit Langhantel;Kraft;Brust;Brust;Langhantel, Bank, Squat Rack;incline_barbell_bench_press.jpg;incline_barbell_bench_press.mp4;nein;nein
+2;scapular_push_up;Schulterblatt-Liegestütz;Kraft;Rücken;Oberer Rücken;ohne;scapular_push_up.jpg;scapular_push_up.mp4;nein;nein
+2;shoulder_press;Schulterdrücken;Kraft;Schultern;Vordere Schulter;ohne;shoulder_press.jpg;shoulder_press.mp4;nein;nein
+2;barbell_overhead_press;Schulterdrücken mit Langhantel;Kraft;Schultern;Vordere Schulter;Langhantel, Squat Rack;barbell_overhead_press.jpg;barbell_overhead_press.mp4;nein;nein
+2;dumbbell_shrug;Schulterheben mit Kurzhanteln;Kraft;Rücken;Trapez;Kurzhanteln;dumbbell_shrug.jpg;dumbbell_shrug.mp4;nein;nein
+2;barbell_shrug;Schulterheben mit Langhantel;Kraft;Rücken;Trapez;Langhantel;barbell_shrug.jpg;barbell_shrug.mp4;nein;nein
+2;shoulder_press_machine;Schulterpresse;Kraft;Schultern;Vordere Schulter;Maschine;shoulder_press_machine.jpg;shoulder_press_machine.mp4;nein;nein
+2;ez_bar_preacher_curl;Scottcurls mit SZ-Stange;Kraft;Arme;Bizeps;SZ-Stange, Bank;ez_bar_preacher_curl.jpg;ez_bar_preacher_curl.mp4;nein;nein
+2;lateral_raise;Seitheben;Kraft;Schultern;Seitliche Schulter;ohne;lateral_raise.jpg;lateral_raise.mp4;nein;nein
+2;shrug;Shrugs;Kraft;Rücken;Trapez;ohne;shrug.jpg;shrug.mp4;nein;nein
+2;ez_bar_skull_crusher;Skull Crusher mit SZ-Stange;Kraft;Arme;Trizeps;SZ-Stange, Bank;ez_bar_skull_crusher.jpg;ez_bar_skull_crusher.mp4;nein;nein
+2;step_down;Step-down;Kraft;Beine;Quadrizeps;Plyo-Box;step_down.jpg;step_down.mp4;nein;nein
+2;dumbbell_step_up;Step-ups mit Kurzhanteln;Kraft;Gesäß;Gesäß;Kurzhanteln, Plyo-Box;dumbbell_step_up.jpg;dumbbell_step_up.mp4;nein;nein
+2;dumbbell_sumo_squat;Sumo-Kniebeuge mit Kurzhantel;Kraft;Beine;Adduktoren;Kurzhanteln;dumbbell_sumo_squat.jpg;dumbbell_sumo_squat.mp4;nein;nein
+2;sumo_deadlift;Sumo-Kreuzheben;Kraft;Gesäß;Gesäß;Langhantel;sumo_deadlift.jpg;sumo_deadlift.mp4;nein;nein
+2;superman_hold;Superman;Kraft;Rücken;Unterer Rücken;Matte;superman_hold.jpg;superman_hold.mp4;nein;nein
+2;t_bar_row;T-Bar Rows;Kraft;Rücken;Oberer Rücken;ohne;t_bar_row.jpg;t_bar_row.mp4;nein;nein
+2;triceps_pushdown;Trizeps Pushdowns;Kraft;Arme;Trizeps;Kabelzug;triceps_pushdown.jpg;triceps_pushdown.mp4;nein;nein
+2;overhead_cable_triceps_extension;Trizepsstrecken über Kopf am Kabelzug;Kraft;Arme;Trizeps;Kabelzug;overhead_cable_triceps_extension.jpg;overhead_cable_triceps_extension.mp4;nein;nein
+2;dumbbell_overhead_triceps_extension;Trizepsstrecken über Kopf mit Kurzhantel;Kraft;Arme;Trizeps;Kurzhanteln;dumbbell_overhead_triceps_extension.jpg;dumbbell_overhead_triceps_extension.mp4;nein;nein
+2;straight_arm_cable_pulldown;Überzüge mit gestreckten Armen am Kabelzug;Kraft;Rücken;Latissimus;Kabelzug;straight_arm_cable_pulldown.jpg;straight_arm_cable_pulldown.mp4;nein;nein
+2;dumbbell_pullover;Überzüge mit Kurzhantel;Kraft;Rücken;Latissimus;Kurzhanteln, Bank;dumbbell_pullover.jpg;dumbbell_pullover.mp4;nein;nein
+2;dumbbell_wrist_curl;Unterarmcurls mit Kurzhanteln;Kraft;Arme;Unterarme;Kurzhanteln, Bank;dumbbell_wrist_curl.jpg;dumbbell_wrist_curl.mp4;nein;nein
+2;bent_over_barbell_row;Vorgebeugtes Rudern mit Langhantel;Kraft;Rücken;Oberer Rücken;Langhantel;bent_over_barbell_row.jpg;bent_over_barbell_row.mp4;nein;nein
+2;dumbbell_rear_delt_fly;Vorgebeugtes Seitheben mit Kurzhanteln;Kraft;Schultern;Hintere Schulter;Kurzhanteln;dumbbell_rear_delt_fly.jpg;dumbbell_rear_delt_fly.mp4;nein;nein
+2;calf_raise;Wadenheben;Kraft;Beine;Waden;Maschine;calf_raise.jpg;calf_raise.mp4;nein;nein
+2;seated_calf_raise_machine;Wadenheben sitzend an der Maschine;Kraft;Beine;Waden;Maschine;seated_calf_raise_machine.jpg;seated_calf_raise_machine.mp4;nein;nein
+2;standing_calf_raise_machine;Wadenheben stehend an der Maschine;Kraft;Beine;Waden;Maschine;standing_calf_raise_machine.jpg;standing_calf_raise_machine.mp4;nein;nein
+2;wall_sit;Wandsitzen;Kraft;Beine;Quadrizeps;ohne;wall_sit.jpg;wall_sit.mp4;nein;nein
+2;cable_woodchop;Woodchopper am Kabelzug;Kraft;Bauch;Seitliche Bauchmuskeln;Kabelzug;cable_woodchop.jpg;cable_woodchop.mp4;nein;nein
+2;prone_ytw_raise;Y-T-W-Heben bäuchlings;Kraft;Schultern;Hintere Schulter;Matte;prone_ytw_raise.jpg;prone_ytw_raise.mp4;nein;nein
+3;hip_90_90_switch;90/90-Hüftwechsel;Mobilität;;;Matte;hip_90_90_switch.jpg;hip_90_90_switch.mp4;nein;nein
+3;adductor_stretch;Adduktorendehnung;Dehnung;Beine;Adduktoren;Matte;adductor_stretch.jpg;adductor_stretch.mp4;nein;nein
+3;arm_circles;Armkreisen;Mobilität;;;ohne;arm_circles.jpg;arm_circles.mp4;nein;nein
+3;diaphragmatic_breathing;Bauchatmung;Mobilität;;;Matte;diaphragmatic_breathing.jpg;diaphragmatic_breathing.mp4;nein;nein
+3;legs_up_the_wall;Beine an der Wand;Mobilität;;;Matte;legs_up_the_wall.jpg;legs_up_the_wall.mp4;nein;nein
+3;chest_doorway_stretch;Brustdehnung im Türrahmen;Dehnung;Brust;Brust;ohne;chest_doorway_stretch.jpg;chest_doorway_stretch.mp4;nein;nein
+3;burpee;Burpee;Cardio;;;ohne;burpee.jpg;burpee.mp4;nein;nein
+3;couch_stretch;Couch Stretch;Dehnung;Beine;Quadrizeps;Matte;couch_stretch.jpg;couch_stretch.mp4;nein;nein
+3;elliptical_trainer;Crosstrainer;Cardio;;;Crosstrainer;elliptical_trainer.jpg;elliptical_trainer.mp4;nein;nein
+3;hamstring_stretch;Dehnung der hinteren Oberschenkel;Dehnung;Beine;Beinbeuger;Matte;hamstring_stretch.jpg;hamstring_stretch.mp4;nein;nein
+3;quadriceps_stretch;Dehnung der vorderen Oberschenkel;Dehnung;Beine;Quadrizeps;ohne;quadriceps_stretch.jpg;quadriceps_stretch.mp4;nein;nein
+3;single_leg_balance;Einbeinstand;Mobilität;;;ohne;single_leg_balance.jpg;single_leg_balance.mp4;nein;nein
+3;stationary_bike;Fahrradergometer;Cardio;;;Ergometer;stationary_bike.jpg;stationary_bike.mp4;nein;nein
+3;glute_stretch;Gesäßdehnung;Dehnung;Gesäß;Gesäß;Matte;glute_stretch.jpg;glute_stretch.mp4;nein;nein
+3;jumping_jack;Hampelmann;Cardio;;;ohne;jumping_jack.jpg;jumping_jack.mp4;nein;nein
+3;wrist_mobility;Handgelenk-Mobilisation;Mobilität;;;ohne;wrist_mobility.jpg;wrist_mobility.mp4;nein;nein
+3;hip_flexor_stretch;Hüftbeuger-Dehnung;Dehnung;Beine;Hüftbeuger;Matte;hip_flexor_stretch.jpg;hip_flexor_stretch.mp4;nein;nein
+3;hip_circles;Hüftkreisen;Mobilität;;;ohne;hip_circles.jpg;hip_circles.mp4;nein;nein
+3;cat_cow;Katze-Kuh-Mobilisation;Mobilität;;;Matte;cat_cow.jpg;cat_cow.mp4;nein;nein
+3;childs_pose;Kindhaltung;Dehnung;Rücken;Latissimus;Matte;childs_pose.jpg;childs_pose.mp4;nein;nein
+3;cobra_stretch;Kobra;Dehnung;Bauch;Gerade Bauchmuskeln;Matte;cobra_stretch.jpg;cobra_stretch.mp4;nein;nein
+3;lat_stretch;Latissimus-Dehnung;Dehnung;Rücken;Latissimus;ohne;lat_stretch.jpg;lat_stretch.mp4;nein;nein
+3;treadmill_run;Laufen auf dem Laufband;Cardio;;;Laufband;treadmill_run.jpg;treadmill_run.mp4;nein;nein
+3;supine_spinal_twist;Liegende Drehdehnung;Dehnung;Bauch;Seitliche Bauchmuskeln;Matte;supine_spinal_twist.jpg;supine_spinal_twist.mp4;nein;nein
+3;mountain_climber;Mountain Climber;Cardio;Bauch;Gerade Bauchmuskeln;ohne;mountain_climber.jpg;mountain_climber.mp4;nein;nein
+3;upper_trap_stretch;Nackendehnung;Dehnung;Rücken;Trapez;ohne;upper_trap_stretch.jpg;upper_trap_stretch.mp4;nein;nein
+3;neck_mobility;Nackenmobilisation;Mobilität;;;ohne;neck_mobility.jpg;neck_mobility.mp4;nein;nein
+3;thoracic_rotation;Rotation der Brustwirbelsäule;Mobilität;;;Matte;thoracic_rotation.jpg;thoracic_rotation.mp4;nein;nein
+3;rowing_ergometer;Ruderergometer;Cardio;;;Rudergerät;rowing_ergometer.jpg;rowing_ergometer.mp4;nein;nein
+3;cross_body_shoulder_stretch;Schulterdehnung vor dem Körper;Dehnung;Schultern;Hintere Schulter;ohne;cross_body_shoulder_stretch.jpg;cross_body_shoulder_stretch.mp4;nein;nein
+3;walking;Spazierengehen;Cardio;;;ohne;walking.jpg;walking.mp4;nein;nein
+3;ankle_dorsiflexion_mobilization;Sprunggelenk-Mobilisation;Mobilität;;;ohne;ankle_dorsiflexion_mobilization.jpg;ankle_dorsiflexion_mobilization.mp4;nein;nein
+3;incline_treadmill_walk;Steiles Gehen auf dem Laufband;Cardio;;;Laufband;incline_treadmill_walk.jpg;incline_treadmill_walk.mp4;nein;nein
+3;pigeon_stretch;Taube;Dehnung;Gesäß;Gesäß;Matte;pigeon_stretch.jpg;pigeon_stretch.mp4;nein;nein
+3;thread_the_needle;Thread the Needle;Mobilität;;;Matte;thread_the_needle.jpg;thread_the_needle.mp4;nein;nein
+3;deep_squat_mobility_hold;Tiefe Kniebeugen-Mobilisation;Mobilität;;;ohne;deep_squat_mobility_hold.jpg;deep_squat_mobility_hold.mp4;nein;nein
+3;stair_climber;Treppensteiger;Cardio;;;Stepper;stair_climber.jpg;stair_climber.mp4;nein;nein
+3;triceps_stretch;Trizepsdehnung;Dehnung;Arme;Trizeps;ohne;triceps_stretch.jpg;triceps_stretch.mp4;nein;nein
+3;forearm_stretch;Unterarmdehnung;Dehnung;Arme;Unterarme;ohne;forearm_stretch.jpg;forearm_stretch.mp4;nein;nein
+3;calf_stretch;Wadendehnung;Dehnung;Beine;Waden;ohne;calf_stretch.jpg;calf_stretch.mp4;nein;nein
+3;shoulder_wall_slide;Wall Slides für die Schulter;Mobilität;;;ohne;shoulder_wall_slide.jpg;shoulder_wall_slide.mp4;nein;nein
+3;worlds_greatest_stretch;World's Greatest Stretch;Mobilität;;;ohne;worlds_greatest_stretch.jpg;worlds_greatest_stretch.mp4;nein;nein

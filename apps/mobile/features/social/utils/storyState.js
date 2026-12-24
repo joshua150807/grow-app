@@ -29,7 +29,8 @@ export const MIN_QUIZ_OPTIONS = 2;
 export const MAX_QUIZ_OPTIONS = 4;
 export const MAX_SLIDER_QUESTION = 80;
 export const SLIDER_EMOJIS = ['😍', '🔥', '💪', '😂', '😮', '🥵', '💯', '❤️'];
-const ONE_OF = { caption: 'Bildunterschrift', countdown: 'Countdown', link: 'Link', location: 'Standort', quiz: 'Quiz', slider: 'Emoji-Regler' };
+const MUSIC_STYLE_SET = new Set(['card', 'pill', 'icon', 'hidden']);
+const ONE_OF = { caption: 'Bildunterschrift', countdown: 'Countdown', link: 'Link', location: 'Standort', quiz: 'Quiz', slider: 'Emoji-Regler', music: 'Musik' };
 
 export const TEXT_COLORS = ['#FFFFFF', '#111111', '#E7C98A', '#FF5A5F', '#FF9F43', '#FFD93D', '#7CD992', '#4FC3F7', '#3D5AFE', '#B388FF', '#FF6FB5', '#8D6E63'];
 export const TEXT_FONTS = ['classic', 'bold', 'serif', 'mono', 'script', 'marker', 'typewriter', 'condensed', 'elegant', 'neon'];
@@ -83,8 +84,13 @@ export const SNAP_DISTANCE = 0.02;
 export const BIN_ZONE_Y = 0.92;
 export const BIN_ZONE_X = 0.2;
 
-/** How long a story stays on screen: images 5 s, videos their length (capped). */
+/** How long a story stays on screen: images 5 s (S17c: with music the clip length), videos their length (capped). */
 export function storyDurationMs(story) {
+  if (story?.media?.kind !== 'video') {
+    const music = (story?.overlays ?? []).find((overlay) => overlay?.type === 'music');
+    const clip = Number(music?.durationMs);
+    if (Number.isFinite(clip) && clip > 0) return Math.min(MAX_STORY_MS, Math.round(clip));
+  }
   if (story?.media?.kind === 'video') {
     const seconds = Number(story.media.durationSeconds);
     return Number.isFinite(seconds) && seconds > 0 ? Math.min(MAX_STORY_MS, Math.round(seconds * 1000)) : 15_000;
@@ -132,6 +138,11 @@ let overlayCounter = 0;
 function localId() {
   overlayCounter += 1;
   return `ov-${Date.now().toString(36)}-${overlayCounter}`;
+}
+
+/** S17c: id for layers made outside this file (music). */
+export function newLayerId() {
+  return localId();
 }
 
 export function createTextOverlay(text, { color = '#FFFFFF', font = 'classic', background = 'none', align = 'center', scale = 1, animation = 'none' } = {}) {
@@ -403,6 +414,11 @@ export function toApiOverlays(list, { photoUploads = null } = {}) {
       case 'location': return { type: 'location', name: `${item.name ?? ''}`.trim(), locality: `${item.locality ?? ''}`.trim(), ...base };
       case 'quiz': return { type: 'quiz', question: `${item.question ?? ''}`.trim(), options: item.options, correct: item.correct, ...base };
       case 'slider': return { type: 'slider', question: `${item.question ?? ''}`.trim(), emoji: item.emoji, ...base };
+      // S17c: the server looks up title, artist and the file from the track id.
+      case 'music': return {
+        type: 'music', track_id: item.trackId, start_ms: Math.max(0, Math.round(Number(item.startMs) || 0)),
+        duration_ms: Math.round(Number(item.durationMs) || 0), style: MUSIC_STYLE_SET.has(item.style) ? item.style : 'card', ...base,
+      };
       default: return {
         type: 'text', text: `${item.text}`.trim().slice(0, MAX_OVERLAY_TEXT),
         color: item.color, background: item.background, font: item.font,
@@ -430,6 +446,7 @@ export function toApiOverlays(list, { photoUploads = null } = {}) {
       case 'location': return Boolean(item.name);
       case 'quiz': return Array.isArray(item.options) && item.options.length >= MIN_QUIZ_OPTIONS && Number.isInteger(item.correct) && item.correct < item.options.length;
       case 'slider': return Boolean(item.emoji);
+      case 'music': return typeof item.track_id === 'string' && item.duration_ms >= 5000 && item.duration_ms <= 15_000;
       default: return Boolean(item.text);
     }
   });

@@ -1,3 +1,4 @@
+import { toApiClip } from '../utils/music';
 import { requestApiV1 } from '../../../services/apiClient';
 import { normalizeShareResults } from '../../community/services/videoShareApi';
 import {
@@ -39,7 +40,7 @@ export function deleteMediaUpload(uploadId) {
 
 const toTagBody = (tags) => tags.map((tag) => ({ user_id: tag.userId, position: tag.position, x: tag.x, y: tag.y }));
 
-export function createPost({ uploadIds, caption, commentsEnabled, tags = [], location = null }) {
+export function createPost({ uploadIds, caption, commentsEnabled, tags = [], location = null, music = null }) {
   return requestApiV1('/v1/social/posts', {
     method: 'POST',
     body: {
@@ -50,6 +51,8 @@ export function createPost({ uploadIds, caption, commentsEnabled, tags = [], loc
       ...(tags.length ? { tags: toTagBody(tags) } : {}),
       // S22e: same reason, only sent with a place.
       ...(location ? { location: { name: location.name, locality: location.locality ?? '' } } : {}),
+      // S17c: same reason, only sent with music.
+      ...(toApiClip(music) ? { music: toApiClip(music) } : {}),
     },
   }, normalizePost);
 }

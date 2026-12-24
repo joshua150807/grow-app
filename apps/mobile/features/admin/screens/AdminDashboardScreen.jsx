@@ -23,6 +23,11 @@ import { loadSocialModerationQueue } from '../services/adminSocialModeration';
 import { loadAdminChallenges } from '../services/adminChallenges';
 import { isCommunityEnabled } from '../../community/communityFlags';
 import AdminFloatingBackButton from '../components/AdminFloatingBackButton';
+import AdminRangeChips from '../components/AdminRangeChips';
+import AdminTile from '../components/AdminTile';
+import AdminTrendBars from '../components/AdminTrendBars';
+import { ANALYTICS_RANGES, loadAnalyticsOverview } from '../services/adminAnalytics';
+import { adminStyles } from '../styles/adminScreenStyles';
 
 const COMMUNITY_ENABLED = isCommunityEnabled();
 
@@ -149,9 +154,33 @@ export default function AdminDashboardScreen() {
     }, [])
   );
 
+  // Analytics V2: active users, trend and social tiles from /v1/admin/analytics (hidden on older APIs).
+  const [range, setRange] = useState('30');
+  const [overview, setOverview] = useState(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadAnalyticsOverview(range)
+        .then((result) => {
+          if (active) setOverview(result);
+        })
+        .catch((error) => {
+          logger.debug('Analytics-Überblick konnte nicht geladen werden:', error?.code ?? 'UNKNOWN');
+          if (active) setOverview(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [range])
+  );
+
   if (isLoading) {
     return <AdminLoadingState text="CEO Dashboard wird geladen..." />
   }
+
+  const rangeLabel = ANALYTICS_RANGES.find((item) => item.key === range)?.label ?? '';
+  const count = (value) => (value === null || value === undefined ? '–' : formatNumber(value));
 
   return (
     <View style={styles.screen}>
@@ -179,6 +208,25 @@ export default function AdminDashboardScreen() {
             </Pressable>
           </View>
         )}
+
+        {overview ? (
+          <View style={styles.overview}>
+            <Text style={styles.sectionTitle}>Nutzung</Text>
+            <AdminRangeChips options={ANALYTICS_RANGES} value={range} onChange={setRange} />
+            <View style={adminStyles.tileGrid}>
+              <AdminTile value={count(overview.users.activeToday)} label="Aktiv heute" />
+              <AdminTile value={count(overview.users.active7d)} label="Aktiv (7 Tage)" />
+              <AdminTile value={count(overview.users.active30d)} label="Aktiv (30 Tage)" />
+              <AdminTile value={count(overview.users.newInRange)} label={`Neue User (${rangeLabel})`} />
+              <AdminTile value={count(overview.social.openReports)} label="Offene Meldungen" onPress={() => router.push('/admin-reports')} />
+              <AdminTile value={count(overview.social.moderationQueue)} label="Zur Prüfung" onPress={() => router.push('/admin-social-moderation')} />
+              <AdminTile value={count(overview.social.posts)} label={`Beiträge (${rangeLabel})`} />
+              <AdminTile value={count(overview.social.stories)} label={`Storys (${rangeLabel})`} />
+              <AdminTile value={count(overview.social.comments)} label={`Kommentare (${rangeLabel})`} />
+            </View>
+            {overview.trend.length ? <AdminTrendBars points={overview.trend} /> : null}
+          </View>
+        ) : null}
 
         <View style={styles.grid}>
           <AdminStatCard
@@ -237,10 +285,18 @@ export default function AdminDashboardScreen() {
 
           <AdminStatCard
             icon="construct-outline"
-            label="Tools"
+            label="Tool-Ranking"
             value={formatNumber(stats.totalToolOpens)}
             subLabel={`${formatDuration(stats.totalToolSeconds)} Nutzung`}
             onPress={() => router.push('/admin-tool-analytics')}
+          />
+
+          <AdminStatCard
+            icon="musical-notes-outline"
+            label="Musik"
+            value="♪"
+            subLabel="Bibliothek verwalten"
+            onPress={() => router.push('/admin-music')}
           />
 
           <AdminStatCard
@@ -373,6 +429,9 @@ const styles = StyleSheet.create({
     color: COLORS.softGold,
     fontSize: sf(14),
     fontWeight: '800',
+  },
+  overview: {
+    marginBottom: sv(20),
   },
   grid: {
     flexDirection: 'row',

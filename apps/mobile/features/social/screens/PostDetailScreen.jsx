@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import { Alert, RefreshControl, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -18,6 +19,8 @@ import { getPost } from '../services/postApi';
 /** A single post with its actions; own posts can be edited or deleted, others reported (S5/S7). */
 export default function PostDetailScreen() {
   const { postId } = useLocalSearchParams();
+  // S17c: music and videos only play while this screen is on top.
+  const focused = useIsFocused();
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -87,6 +90,7 @@ export default function PostDetailScreen() {
         {post && !missing ? (
           <PostCard
             post={post}
+            active={focused}
             onLike={actions.toggleLike}
             onDoubleTapLike={actions.likeFromDoubleTap}
             onComments={actions.openComments}

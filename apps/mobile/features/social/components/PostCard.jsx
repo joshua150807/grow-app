@@ -77,6 +77,8 @@ function FramedPostCard({ post, active, showCommentsLink, onLike, onDoubleTapLik
           width={mediaWidth}
           active={active}
           tags={post.tags}
+          music={post.music}
+          musicKey={`post-${post.id}`}
           onTagPress={(tag) => { void openProfileById(tag.userId); }}
           onDoubleTap={isPublished ? () => onDoubleTapLike?.(post) : undefined}
         />
@@ -229,6 +231,8 @@ function PostCard({
         media={post.media}
         active={active}
         tags={post.tags}
+        music={post.music}
+        musicKey={`post-${post.id}`}
         onTagPress={(tag) => { void openProfileById(tag.userId); }}
         onDoubleTap={isPublished ? () => onDoubleTapLike?.(post) : undefined}
       />

@@ -6,6 +6,8 @@ import { COLORS } from '../../../constants/colors';
 import { s, sf } from '../../../constants/layout';
 import PostVideo from './PostVideo';
 import TagLabel from './TagLabel';
+import { toggleMusicMuted, useClipPlayback, useMusicPlayerState } from '../services/musicPlayer';
+import { trackLabel } from '../utils/music';
 
 /** Like other platforms: portrait at most 4:5, landscape at most 1.91:1; the first item sets the height. */
 export function carouselAspect(media) {
@@ -20,8 +22,10 @@ const DOUBLE_TAP_MS = 260;
  * Swipeable post media with page dots. A double tap calls onDoubleTap (like), a single tap on a
  * video toggles its sound. S20: with `tags`, a single tap shows or hides the tagged names; a
  * person icon bottom left says that someone is tagged on this photo.
+ * S17c: with `music` (and `musicKey`) the song part plays while `active`, the videos stay silent
+ * and a chip top left names the song and switches its sound.
  */
-export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, active = true, tags, onTagPress }) {
+export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, active = true, tags, onTagPress, music = null, musicKey = null }) {
   const window = useWindowDimensions();
   const width = fixedWidth ?? window.width;
   const height = Math.round(width / carouselAspect(media));
@@ -31,6 +35,9 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
   const singleTapRef = useRef(null);
   const [showTags, setShowTags] = useState(false);
   const hasTags = Boolean(tags?.length);
+  const hasMusic = Boolean(music?.url && musicKey);
+  const musicState = useMusicPlayerState();
+  useClipPlayback(hasMusic ? musicKey : null, music, hasMusic && active, 'post');
 
   useEffect(() => () => clearTimeout(singleTapRef.current), []);
 
@@ -70,7 +77,7 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
         renderItem={({ item, index: itemIndex }) => (
           <Pressable onPress={handlePress} style={{ width, height }} accessibilityLabel={`Bild ${itemIndex + 1} von ${media.length}`}>
             {item.kind === 'video' ? (
-              <PostVideo media={item} width={width} height={height} playing={active && itemIndex === index} />
+              <PostVideo media={item} width={width} height={height} playing={active && itemIndex === index} silent={hasMusic} />
             ) : (
               <Image source={{ uri: item.url ?? item.thumbUrl }} style={[styles.fullImage, { width, height }]} resizeMode="contain" />
             )}
@@ -93,6 +100,19 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
           </Pressable>
         )}
       />
+      {hasMusic ? (
+        <Pressable
+          onPress={() => toggleMusicMuted('post')}
+          hitSlop={s(6)}
+          style={styles.musicChip}
+          accessibilityRole="button"
+          accessibilityLabel={`Musik: ${trackLabel(music)}. ${musicState.muted.post ? 'Ton einschalten' : 'Ton ausschalten'}`}
+        >
+          <Ionicons name="musical-notes" size={s(12)} color={COLORS.white} />
+          <Text style={styles.musicText} numberOfLines={1}>{trackLabel(music)}</Text>
+          <Ionicons name={musicState.muted.post ? 'volume-mute' : 'volume-high'} size={s(13)} color={COLORS.white} />
+        </Pressable>
+      ) : null}
       {burst ? (
         <View pointerEvents="none" style={styles.burst}>
           <Ionicons name="heart" size={s(84)} color="rgba(255,255,255,0.92)" />
@@ -117,6 +137,11 @@ export default function MediaCarousel({ media, onDoubleTap, width: fixedWidth, a
 }
 
 const styles = StyleSheet.create({
+  musicChip: {
+    position: 'absolute', top: s(10), left: s(10), maxWidth: '70%', flexDirection: 'row', alignItems: 'center', gap: s(6),
+    paddingHorizontal: s(10), paddingVertical: s(5), borderRadius: s(14), backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  musicText: { color: COLORS.white, fontSize: sf(12), fontWeight: '600', flexShrink: 1 },
   // Pictures are never cropped: the whole image is shown, the rest is filled black.
   fullImage: { backgroundColor: '#000' },
   empty: { backgroundColor: COLORS.darkCard },

@@ -9,6 +9,7 @@ import { createConversationRepository, type ConversationRepository } from '../co
 import { decodeOptionalCursor, encodeCursor } from '../community/cursor.js';
 import { getConfiguredMediaStorage, type MediaStorage } from '../media/r2Storage.js';
 import { getConfiguredModerationService, type ModerationService } from '../moderation/moderationService.js';
+import { createMusicService, type MusicService } from '../music/musicService.js';
 import type { ModerationOutcome } from '../moderation/moderationTypes.js';
 import { createFollowRepository, type FollowRepository, type SocialProfileRow } from './followRepository.js';
 import { canViewContent } from './followService.js';
@@ -42,7 +43,10 @@ import {
   sliderVoteSchema,
   MAX_COUNTDOWN_DAYS,
   photoUploadIds,
+  storyMusic,
   type CloseFriend,
+  type MusicOverlay,
+  type SignedPhotoLayers,
   type QuizOverlay,
   type ResponseSticker,
   type SliderOverlay,
@@ -155,6 +159,10 @@ export type StoryServiceDeps = {
   signAvatars?: AvatarUrlSigner;
   lookupRole?: ProfileRoleLookup;
   warn?: (context: Record<string, unknown>, message: string) => void;
+  /** S17c: music library; null = no music (layers are dropped for viewers and new music is left out). */
+  music?: MusicService | null;
+  /** S17c: MUSIC_ENABLED kill switch. */
+  musicEnabled?: () => boolean;
 };
 
 const STORY_NOT_FOUND = () => new AppError(404, 'STORY_NOT_FOUND', 'Story not found.');
@@ -235,7 +243,7 @@ export async function photoOverlaysForViewer(
   overlays: StoryOverlay[],
   keys: Record<string, string> | null | undefined,
   sign: (key: string) => Promise<string | null>,
-): Promise<Story['overlays']> {
+): Promise<SignedPhotoLayers> {
   const views = await Promise.all(overlays.map(async (overlay) => {
     if (overlay.type !== 'photo') return overlay;
     const key = keys?.[overlay.upload_id];
@@ -245,6 +253,24 @@ export async function photoOverlaysForViewer(
     return { ...rest, url };
   }));
   return views.filter((view): view is NonNullable<typeof view> => view !== null);
+}
+
+/**
+ * S17c: the music layer reaches viewers with title, artist and a signed link. Without a playable
+ * track (switched off, music turned off) the layer is left out, so the story shows without music.
+ */
+export async function musicOverlaysForViewer(
+  overlays: SignedPhotoLayers,
+  resolve: ((clips: MusicOverlay[]) => Promise<Map<string, { title: string; artist: string; attribution: string | null; url: string }>>) | null,
+): Promise<Story['overlays']> {
+  const music = overlays.filter((overlay): overlay is MusicOverlay => overlay.type === 'music');
+  if (music.length === 0) return overlays as Story['overlays'];
+  const tracks = resolve ? await resolve(music) : new Map<string, { title: string; artist: string; attribution: string | null; url: string }>();
+  return overlays.flatMap((overlay): Story['overlays'] => {
+    if (overlay.type !== 'music') return [overlay];
+    const track = tracks.get(overlay.track_id);
+    return track ? [{ ...overlay, title: track.title, artist: track.artist, attribution: track.attribution, url: track.url }] : [];
+  });
 }
 
 /** S22b: a countdown must end in the future, at most a year ahead. */
@@ -287,10 +313,24 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
   const signAvatars = deps.signAvatars ?? createAvatarUrlSigner();
   const lookupRole = deps.lookupRole ?? createProfileRoleLookup();
   const warn = deps.warn ?? (() => undefined);
+  // Like the other Postgres defaults: test doubles for the story repository get no music unless given.
+  const music = deps.music === undefined ? (deps.repository ? null : createMusicService({ storage: storageOrNull, warn })) : deps.music;
+  const musicEnabled = deps.musicEnabled ?? (() => config.MUSIC_ENABLED);
 
   const sign = (key: string | null) => (key && storageOrNull
     ? storageOrNull.createReadUrl(key, STORY_URL_TTL_SECONDS, { stableSeconds: MEDIA_URL_STABLE_SECONDS })
     : Promise.resolve(null));
+
+  /** S17c: a failing music lookup must never hide the story itself. */
+  async function resolveMusic(clips: MusicOverlay[]) {
+    if (!music || !musicEnabled()) return new Map();
+    try {
+      return await music.resolveClips(clips);
+    } catch (error) {
+      warn({ err: error instanceof Error ? error.message : String(error) }, 'Story music unavailable');
+      return new Map();
+    }
+  }
 
   async function toStory(viewerId: string, row: StoryRow, avatars?: Map<string, string>, canReply = false): Promise<Story> {
     const avatarMap = avatars ?? await signAvatars([row.author_avatar_path]);
@@ -316,7 +356,10 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
         width: row.width,
         height: row.height,
       },
-      overlays: await photoOverlaysForViewer(overlaysForViewer(row.overlays, isOwn || row.my_quiz_answer != null), row.photo_keys, sign),
+      overlays: await musicOverlaysForViewer(
+        await photoOverlaysForViewer(overlaysForViewer(row.overlays, isOwn || row.my_quiz_answer != null), row.photo_keys, sign),
+        resolveMusic,
+      ),
       status: row.status,
       created_at: row.created_at,
       expires_at: row.expires_at,
@@ -496,7 +539,12 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       }
       const countdown = countdownProblem(input.overlays);
       if (countdown) throw new AppError(400, 'VALIDATION_ERROR', countdown);
-      const checked = await checkMentions(user.id, input.overlays, input.audience);
+      // S17c: with music switched off the story is posted without it; otherwise the clip is checked.
+      const chosenMusic = storyMusic(input.overlays);
+      const useMusic = Boolean(chosenMusic && music && musicEnabled());
+      const layers = chosenMusic && !useMusic ? input.overlays.filter((overlay) => overlay.type !== 'music') : input.overlays;
+      if (useMusic) await music!.checkClip(chosenMusic!);
+      const checked = await checkMentions(user.id, layers, input.audience);
       const overlayOutcome = await moderateOverlays(checked.overlays);
       const result = await guard(() => repository.createStory({
         authorId: user.id,
@@ -514,6 +562,7 @@ export function createStoryService(deps: StoryServiceDeps = {}): StoryService {
       }
       // Held stories announce their mentions once an admin approves them.
       if (result.status === 'published') announceMentions(user.id, result.storyId, checked.mentionIds);
+      if (useMusic) void music!.recordUse(chosenMusic!.track_id);
       const row = await repository.getStory(user.id, result.storyId);
       if (!row) throw STORY_NOT_FOUND();
       return toStory(user.id, row);

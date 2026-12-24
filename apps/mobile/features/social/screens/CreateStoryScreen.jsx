@@ -40,6 +40,9 @@ import StoryEditorToolbar from '../components/StoryEditorToolbar';
 import StoryShareSheet from '../components/StoryShareSheet';
 import StoryStickerTray from '../components/StoryStickerTray';
 import StoryTextEditor from '../components/StoryTextEditor';
+import MusicPicker from '../components/MusicPicker';
+import { useClipPlayback } from '../services/musicPlayer';
+import { createMusicOverlay, nextMusicStyle } from '../utils/music';
 import { pickerNeedsBase64, uploadImage } from '../services/mediaUpload';
 import { deleteMediaUpload } from '../services/postApi';
 import { savePhotoFromView, saveVideo } from '../services/saveStory';
@@ -68,6 +71,7 @@ import {
   createTextOverlay,
   createTimeOverlay,
   isOverBin,
+  newLayerId,
   nextInList,
   photoSignature,
   photoStickers,
@@ -123,6 +127,7 @@ export default function CreateStoryScreen() {
   const [shareOpen, setShareOpen] = useState(false);
   const [guides, setGuides] = useState(NO_GUIDES);
   const [composer, setComposer] = useState(null);
+  const [musicOpen, setMusicOpen] = useState(false);
   const [caption, setCaption] = useState('');
   const [dragging, setDragging] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -347,6 +352,21 @@ export default function CreateStoryScreen() {
     openTextEditor(null, canvas);
   }, [dropUpload, openTextEditor]);
 
+  /** S17c: the chosen song part becomes a sticker (one per story). */
+  const addMusic = useCallback((selection) => {
+    setMusicOpen(false);
+    if (!selection) return;
+    setOverlays((list) => {
+      const existing = list.find((overlay) => overlay.type === 'music');
+      if (existing) return updateOverlay(list, existing.id, selection);
+      return addOverlay(list, createMusicOverlay(selection, newLayerId()));
+    });
+  }, []);
+
+  // S17c: the chosen part plays in a loop while editing (paused while the picker or a busy step runs).
+  const editorMusic = overlays.find((overlay) => overlay.type === 'music') ?? null;
+  useClipPlayback('story-editor', editorMusic, Boolean(asset) && !musicOpen && !busy && !capturing, 'editor');
+
   const addEmoji = useCallback((emoji) => {
     setTrayOpen(false);
     setOverlays((list) => addOverlay(list, createEmojiOverlay(emoji)));
@@ -380,6 +400,8 @@ export default function CreateStoryScreen() {
     setTrayOpen(false);
     if (problem) { Alert.alert('Geht gerade nicht', problem); return; }
     if (type === 'photo') void pickPhotoSticker();
+    // S17c
+    else if (type === 'music') setMusicOpen(true);
     else if (type === 'time') setOverlays((list) => addOverlay(list, createTimeOverlay()));
     else if (type === 'mention') setComposer({ type: 'mention' });
     else if (type === 'poll') setComposer({ type: 'poll', id: null, question: '', options: ['Ja', 'Nein'] });
@@ -408,6 +430,11 @@ export default function CreateStoryScreen() {
       void triggerHaptic(HAPTIC_TYPE.selection);
     }
     else if (overlay.type === 'time') change(overlay.id, { style: overlay.style === 'pill' ? 'digital' : 'pill' });
+    // S17c: card → pill → icon → only sound
+    else if (overlay.type === 'music') {
+      change(overlay.id, { style: nextMusicStyle(overlay.style) });
+      void triggerHaptic(HAPTIC_TYPE.selection);
+    }
     else if (overlay.type === 'poll') setComposer({ type: 'poll', id: overlay.id, question: overlay.question, options: [...overlay.options] });
     else if (overlay.type === 'question') setComposer({ type: 'question', id: overlay.id, prompt: overlay.prompt });
     else if (overlay.type === 'hashtag') setComposer({ type: 'hashtag', id: overlay.id, tag: overlay.tag });
@@ -598,6 +625,7 @@ export default function CreateStoryScreen() {
   const video = isVideoAsset(asset);
   const canvas = isCanvasAsset(asset);
   const full = layerCount >= MAX_STORY_OVERLAYS;
+  const music = editorMusic;
   // A text-only story needs something on it before it can be shared.
   const shareBlocked = busy || (canvas && layerCount === 0);
   const chrome = !dragging && !brush && !capturing && !busy;
@@ -643,6 +671,7 @@ export default function CreateStoryScreen() {
             width={boxWidth}
             height={boxHeight}
             playing={!busy}
+            silent={Boolean(music)}
             onTap={() => openTextEditor()}
             tapDisabled={busy || full || Boolean(brush)}
             placeholder={canvas && layerCount === 0 && !editing && !capturing ? 'Tippen, um zu schreiben' : null}
@@ -740,7 +769,8 @@ export default function CreateStoryScreen() {
         </Pressable>
       </View>
 
-      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} onShape={addShape} photo /> : null}
+      {trayOpen ? <StoryStickerTray onClose={() => setTrayOpen(false)} onSticker={addSticker} onEmoji={addEmoji} onShape={addShape} photo music /> : null}
+      <MusicPicker visible={musicOpen} onClose={() => setMusicOpen(false)} onDone={addMusic} initial={music} />
 
       {shareOpen ? (
         <StoryShareSheet

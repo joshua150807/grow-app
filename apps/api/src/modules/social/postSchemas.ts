@@ -1,3 +1,4 @@
+import { musicClipSchema, type MusicPlayback } from '../music/musicSchemas.js';
 import { z } from 'zod';
 import { uuidSchema } from '../community/communitySchemas.js';
 
@@ -41,6 +42,8 @@ export const createPostSchema = z.object({
   comments_enabled: z.boolean().optional().default(true),
   tags: tagsSchema.optional().default([]),
   location: postLocationSchema.nullable().optional().default(null),
+  /** S17c: a 5-15 s clip that plays with the post (video sound off). */
+  music: musicClipSchema.nullable().optional().default(null),
 }).strict().refine((value) => value.tags.every((tag) => tag.position < value.upload_ids.length), {
   message: 'A tag points to a photo that is not part of the post.',
   path: ['tags'],
@@ -131,6 +134,8 @@ export type Post = {
   saved_by_me?: boolean;
   /** B10: up to 2 comments (people you follow first); only in feeds and the post detail. */
   comment_preview?: CommentPreview[];
+  /** S17c: null without music or when the track was switched off; older API versions do not send it. */
+  music: MusicPlayback | null;
 };
 
 export type PostGridItem = {

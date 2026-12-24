@@ -22,6 +22,8 @@ const envSchema = z.object({
   // Emergency switches below SOCIAL_ENABLED (S9-S13): on unless set to "false".
   STORIES_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   SOCIAL_VIDEO_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  // S17c: music in stories and posts. Off: no library, new music is dropped, nothing plays.
+  MUSIC_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   EXPO_ACCESS_TOKEN: z.string().min(1).optional().or(z.literal('')),
   // Content moderation (Social-Profil). Free OpenAI moderation endpoint; without a key every
   // upload goes to the admin queue (fail-closed).

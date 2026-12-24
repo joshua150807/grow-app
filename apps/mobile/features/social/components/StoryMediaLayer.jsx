@@ -53,6 +53,7 @@ const StoryMediaLayer = forwardRef(function StoryMediaLayer({
   width,
   height,
   playing = true,
+  silent = false,
   onTap,
   tapDisabled = false,
   placeholder = null,
@@ -83,7 +84,7 @@ const StoryMediaLayer = forwardRef(function StoryMediaLayer({
   if (isCanvasAsset(asset)) {
     content = <CanvasBackground gradient={asset.gradient} width={width} height={height} />;
   } else if (video) {
-    content = <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={width} height={height} playing={playing} />;
+    content = <PostVideo media={{ url: asset.uri, thumbUrl: null }} width={width} height={height} playing={playing} silent={silent} />;
   } else {
     const rect = mediaRect(transform, asset, width, height);
     content = (

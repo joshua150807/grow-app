@@ -12,6 +12,8 @@ import { createStoryService, overlayText, pollCounts } from '../src/modules/soci
 import type { StoryStickerRepository } from '../src/modules/social/storyStickerRepository.js';
 import type { TagCandidateRow, TagRepository } from '../src/modules/social/tagRepository.js';
 import { isStoryReaction } from '../src/modules/social/storySchemas.js';
+import type { MusicService } from '../src/modules/music/musicService.js';
+import { AppError } from '../src/errors/appError.js';
 
 const me = { id: '11111111-1111-4111-8111-111111111111', email: null, role: 'authenticated' };
 const authorId = '22222222-2222-4222-8222-222222222222';
@@ -172,11 +174,13 @@ type Setup = {
   repo?: StoryRepository; follows?: FollowRepository; chats?: ConversationRepository; store?: MediaStorage;
   mod?: ModerationService; push?: CommunityNotifier; socialEnabled?: boolean; storiesEnabled?: boolean;
   stickers?: StoryStickerRepository; tags?: TagRepository; notify?: (event: unknown) => void;
+  music?: MusicService | null; musicEnabled?: boolean;
 };
 
 function app({
   repo = repository(), follows = followRepo(), chats = conversations(), store = storage(), mod = moderation(), push = notifier(),
   socialEnabled = true, storiesEnabled = true, stickers = stickerRepo(), tags = tagRepo(), notify = () => undefined,
+  music = null, musicEnabled = true,
 }: Setup = {}) {
   return buildApp({
     authTokenVerifier: verify,
@@ -196,6 +200,8 @@ function app({
       moderation: mod,
       signAvatars: async () => new Map(),
       lookupRole: async (userId) => (userId === admin.id ? 'admin' : 'user'),
+      music,
+      musicEnabled: () => musicEnabled,
     }),
   });
 }
@@ -748,6 +754,47 @@ describe('close friends stories', () => {
 
     const tray = await app({ repo }).inject({ method: 'GET', url: '/v1/social/stories/tray', headers });
     expect(tray.json().items[0].close_friends).toBe(true);
+  });
+
+  it('checks, counts and plays the music of a story (S17c)', async () => {
+    const trackId = '77777777-7777-4777-8777-777777777777';
+    const layer = { type: 'music', track_id: trackId, start_ms: 2000, duration_ms: 10_000, style: 'pill', x: 0.5, y: 0.4 };
+    const music = {
+      list: vi.fn(), genres: vi.fn(), adminList: vi.fn(), adminUpdate: vi.fn(),
+      checkClip: vi.fn(async () => undefined),
+      recordUse: vi.fn(async () => undefined),
+      resolveClips: vi.fn(async () => new Map([[trackId, { track_id: trackId, title: 'Morning Run', artist: 'Grow Studio', attribution: null, url: 'https://r2/music.m4a' }]])),
+    } satisfies MusicService;
+    const stored = { ...layer, scale: 1, rotation: 0 };
+    const repo = repository({ getStory: vi.fn(async () => storyRow({ author_id: me.id, overlays: [stored] as never })) });
+
+    const created = await app({ repo, music }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: [layer] } });
+    expect(created.statusCode).toBe(201);
+    expect(music.checkClip).toHaveBeenCalledWith(expect.objectContaining({ track_id: trackId, start_ms: 2000, duration_ms: 10_000 }));
+    expect(repo.createStory).toHaveBeenCalledWith(expect.objectContaining({ overlays: [expect.objectContaining({ type: 'music', style: 'pill' })] }));
+    expect(music.recordUse).toHaveBeenCalledWith(trackId);
+    expect(created.json().story.overlays).toEqual([{ ...stored, title: 'Morning Run', artist: 'Grow Studio', attribution: null, url: 'https://r2/music.m4a' }]);
+
+    // Kill switch: the story is posted without music and nothing plays.
+    const offRepo = repository({ getStory: vi.fn(async () => storyRow({ author_id: me.id, overlays: [stored] as never })) });
+    const off = await app({ repo: offRepo, music, musicEnabled: false }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: [layer] } });
+    expect(off.statusCode).toBe(201);
+    expect(offRepo.createStory).toHaveBeenCalledWith(expect.objectContaining({ overlays: [] }));
+    expect(off.json().story.overlays).toEqual([]);
+    expect(music.checkClip).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a story with a switched-off song', async () => {
+    const music = {
+      list: vi.fn(), genres: vi.fn(), adminList: vi.fn(), adminUpdate: vi.fn(), recordUse: vi.fn(), resolveClips: vi.fn(),
+      checkClip: vi.fn(async () => { throw new AppError(422, 'MUSIC_TRACK_NOT_FOUND', 'gone'); }),
+    } satisfies MusicService;
+    const repo = repository();
+    const layer = { type: 'music', track_id: '77777777-7777-4777-8777-777777777777', start_ms: 0, duration_ms: 5_000, x: 0.5, y: 0.5 };
+    const response = await app({ repo, music }).inject({ method: 'POST', url: '/v1/social/stories', headers, payload: { upload_id: uploadId, overlays: [layer] } });
+    expect(response.statusCode).toBe(422);
+    expect(response.json().error.code).toBe('MUSIC_TRACK_NOT_FOUND');
+    expect(repo.createStory).not.toHaveBeenCalled();
   });
 
   it('hides close-friends stories from people who are not on the list', async () => {
