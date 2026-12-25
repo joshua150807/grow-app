@@ -77,12 +77,5 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.0"
-  },
-  "expo": {
-    "autolinking": {
-      "exclude": [
-        "react-native-device-activity"
-      ]
-    }
   }
 }
