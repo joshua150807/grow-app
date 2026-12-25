@@ -93,16 +93,16 @@ export function normalizeToolDetail(payload) {
 }
 
 export function loadAnalyticsOverview(range = '30') {
-  return requestApiV1('/admin/analytics/overview', { query: { range } }, normalizeOverview);
+  return requestApiV1('/v1/admin/analytics/overview', { query: { range } }, normalizeOverview);
 }
 
 export function loadToolRanking(range = '30') {
-  return requestApiV1('/admin/analytics/tools', { query: { range } }, (payload) =>
+  return requestApiV1('/v1/admin/analytics/tools', { query: { range } }, (payload) =>
     (Array.isArray(payload?.tools) ? payload.tools : []).map(normalizeToolItem).filter(Boolean));
 }
 
 export function loadToolDetail(toolId, { range = '30', offset = 0 } = {}) {
-  return requestApiV1(`/admin/analytics/tools/${encodeURIComponent(toolId)}`, { query: { range, offset } }, normalizeToolDetail);
+  return requestApiV1(`/v1/admin/analytics/tools/${encodeURIComponent(toolId)}`, { query: { range, offset } }, normalizeToolDetail);
 }
 
 /** "1,5 Std", "12 Min", "40 s" */

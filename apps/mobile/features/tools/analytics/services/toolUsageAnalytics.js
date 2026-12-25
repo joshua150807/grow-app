@@ -28,7 +28,7 @@ async function sendEvent(tool, eventType, durationSeconds = 0) {
     ? { event_type: 'duration', tool_id: tool.id, duration_seconds: durationSeconds }
     : { event_type: 'open', tool_id: tool.id };
   try {
-    await requestApiV1('/analytics/tool-events', { method: 'POST', body });
+    await requestApiV1('/v1/analytics/tool-events', { method: 'POST', body });
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       await insertDirectly({ tool_id: tool.id, tool_title: tool.title ?? tool.id, event_type: eventType, duration_seconds: durationSeconds });

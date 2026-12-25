@@ -62,10 +62,11 @@ test('requests use /v1 with range and paging', async () => {
   await analytics.loadToolDetail('deep-work', { range: '7', offset: 100 });
   await analytics.loadToolRanking('all');
   await music.setAdminTrackActive('t1', false);
-  assert.equal(calls[0].url, '/admin/analytics/tools/deep-work');
+  assert.equal(calls[0].url, '/v1/admin/analytics/tools/deep-work');
+  assert.equal(calls[1].url, '/v1/admin/analytics/tools');
   assert.deepEqual(calls[0].options.query, { range: '7', offset: 100 });
   assert.deepEqual(calls[1].options.query, { range: 'all' });
-  assert.deepEqual(calls[2], { url: '/admin/music/t1', options: { method: 'PATCH', body: { is_active: false } } });
+  assert.deepEqual(calls[2], { url: '/v1/admin/music/t1', options: { method: 'PATCH', body: { is_active: false } } });
 });
 
 test('admin music tracks', () => {

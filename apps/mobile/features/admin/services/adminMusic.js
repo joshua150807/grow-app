@@ -42,10 +42,10 @@ export function normalizeAdminTrackPage(payload) {
 }
 
 export function loadAdminMusic({ status = 'all', offset = 0 } = {}) {
-  return requestApiV1('/admin/music', { query: { status, offset } }, normalizeAdminTrackPage);
+  return requestApiV1('/v1/admin/music', { query: { status, offset } }, normalizeAdminTrackPage);
 }
 
 export function setAdminTrackActive(id, isActive) {
-  return requestApiV1(`/admin/music/${encodeURIComponent(id)}`, { method: 'PATCH', body: { is_active: isActive } },
+  return requestApiV1(`/v1/admin/music/${encodeURIComponent(id)}`, { method: 'PATCH', body: { is_active: isActive } },
     (payload) => normalizeAdminTrack(payload?.track));
 }
