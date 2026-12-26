@@ -5,6 +5,7 @@ import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from './NutritionPressable';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { formatDecimal, formatInt } from '../utils/nutritionFormat';
+import { foodImage } from '../utils/nutritionImages';
 import { FoodThumb, MacroIcon } from './NutritionParts';
 
 function Macro({ macro, value, label }) {
@@ -21,12 +22,16 @@ function Macro({ macro, value, label }) {
 
 /** Karte eines Lebensmittels wie im Design: Bild, Name, kcal/100 g, Makros, Stern und Plus. */
 export default function FoodCard({ food, onAdd, onToggleFavorite }) {
+  // "Reis (gekocht)" → Name fett, Zusatz dünn.
+  const [, name, detail] = food.name.match(/^(.*?)(?:\s(\([^)]*\)))?$/) ?? [null, food.name, null];
   return (
-    <PressableScale style={[nutritionStyles.card, styles.card]} onPress={() => onAdd(food)} activeScale={0.985}>
-      <FoodThumb uri={food.image_url} size={86} />
+    <PressableScale frame="card" style={[nutritionStyles.card, styles.card]} onPress={() => onAdd(food)} activeScale={0.985}>
+      <FoodThumb source={foodImage(food)} size={92} icon="nutrition-outline" />
       <View style={styles.body}>
         <View style={styles.titleRow}>
-          <Text style={styles.name} numberOfLines={2}>{food.name}</Text>
+          <Text style={styles.name} numberOfLines={2}>
+            {name}{detail ? <Text style={styles.nameDetail}> {detail}</Text> : null}
+          </Text>
           {onToggleFavorite ? (
             <PressableScale
               onPress={() => onToggleFavorite(food)}
@@ -60,8 +65,8 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: s(12),
-    padding: s(10),
+    padding: s(8),
+    gap: s(11),
   },
   body: {
     flex: 1,
@@ -77,6 +82,9 @@ const styles = StyleSheet.create({
     color: N.text,
     fontSize: sf(16.5),
     fontWeight: '700',
+  },
+  nameDetail: {
+    fontWeight: '400',
   },
   separator: {
     height: 1,
@@ -102,11 +110,16 @@ const styles = StyleSheet.create({
     fontSize: sf(11),
   },
   add: {
-    width: s(40),
-    height: s(40),
-    borderRadius: s(20),
+    width: s(38),
+    height: s(38),
+    borderRadius: s(19),
     borderWidth: 1.5,
     borderColor: N.gold,
+    backgroundColor: '#0A0510',
+    shadowColor: '#F0A24A',
+    shadowOpacity: 0.5,
+    shadowRadius: s(5),
+    shadowOffset: { width: 0, height: 0 },
     alignItems: 'center',
     justifyContent: 'center',
   },

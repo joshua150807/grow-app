@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
 import InputSheet from '../components/InputSheet';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroLine, ProgressBar, SegmentedControl } from '../components/NutritionParts';
 import RecipeCard from '../components/RecipeCard';
@@ -133,7 +134,9 @@ export default function NutritionPlannerScreen() {
     <NutritionScreen
       title="Ernährungsplaner"
       subtitle="Plane deine Woche, kauf gezielt ein, bleib auf Kurs."
-      icon="calendar-outline"
+      icon="calendar-check-outline"
+      iconFamily="mci"
+      hero="mountains"
       activeTab="planner"
       refreshing={week.refreshing}
       onRefresh={week.refresh}
@@ -172,19 +175,19 @@ export default function NutritionPlannerScreen() {
 
           {week.loading ? <ActivityIndicator color={N.gold} /> : null}
 
-          <View style={nutritionStyles.card}>
+          <GlowCard>
             <View style={nutritionStyles.rowBetween}>
               <Text style={nutritionStyles.title}>{longDayTitle(selectedDay)}</Text>
               <Text style={nutritionStyles.value}>{formatInt(dayPlan.totals.kcal)} / {formatInt(goals.kcal)} kcal</Text>
             </View>
             <ProgressBar value={progress(dayPlan.totals.kcal, goals.kcal)} style={styles.progress} />
             <MacroLine kcal={dayPlan.totals.kcal} protein={dayPlan.totals.protein_g} carbs={dayPlan.totals.carbs_g} fat={dayPlan.totals.fat_g} />
-          </View>
+          </GlowCard>
 
           {MEALS.map((meal) => {
             const items = dayPlan.items.filter((item) => item.meal === meal);
             return (
-              <View key={meal} style={nutritionStyles.cardSoft}>
+              <GlowCard key={meal} variant="soft" radius={16}>
                 <View style={nutritionStyles.rowBetween}>
                   <View style={[nutritionStyles.row, styles.mealTitle]}>
                     <Ionicons name={MEAL_ICONS[meal]} size={s(18)} color={N.gold} />
@@ -218,11 +221,13 @@ export default function NutritionPlannerScreen() {
                     </PressableScale>
                   </View>
                 ))}
-              </View>
+              </GlowCard>
             );
           })}
 
           <PressableScale
+            frame="button"
+            frameRadius={26}
             style={[nutritionStyles.primaryButton, (applying || dayPlan.items.length === 0) && nutritionStyles.disabled]}
             onPress={apply}
             disabled={applying || dayPlan.items.length === 0}
@@ -242,7 +247,7 @@ export default function NutritionPlannerScreen() {
             <Text style={nutritionStyles.emptyText}>Plane Rezepte für diese Woche – dann erscheinen hier die Zutaten.</Text>
           ) : null}
           {shopping.data?.items?.length ? (
-            <View style={nutritionStyles.card}>
+            <GlowCard>
               {shopping.data.items.map((item, index) => {
                 const key = item.name.toLowerCase();
                 const done = Boolean(checked[key]);
@@ -263,7 +268,7 @@ export default function NutritionPlannerScreen() {
                   </PressableScale>
                 );
               })}
-            </View>
+            </GlowCard>
           ) : null}
           <Text style={nutritionStyles.hint}>Abhaken wird nur auf diesem Gerät gemerkt, solange der Screen offen ist.</Text>
         </>

@@ -5,7 +5,8 @@ import { s, sf, sv } from '../../../../constants/layout';
 
 /** Farben aus dem Ernährungs-Design: Gold-Glow auf Schwarz mit Lila-Nebel. */
 export const N = {
-  gold: COLORS.gold,
+  background: '#040206',
+  gold: '#F2C27C',
   goldBright: '#F3D08A',
   goldDeep: '#C9963F',
   goldBorder: 'rgba(231,201,138,0.42)',
@@ -17,9 +18,9 @@ export const N = {
   card: 'rgba(22,12,30,0.86)',
   cardDeep: 'rgba(14,8,20,0.92)',
   track: 'rgba(255,255,255,0.12)',
-  text: '#F7EEDC',
-  textSoft: '#D9CFC1',
-  textDim: '#9F94A8',
+  text: '#FBF3E6',
+  textSoft: '#E2D8CC',
+  textDim: '#B0A5B4',
   green: '#9BD46A',
   red: COLORS.errorLight,
 };
@@ -27,36 +28,25 @@ export const N = {
 export const nutritionStyles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: COLORS.black,
-  },
-  backgroundImage: {
-    opacity: 0.55,
-  },
-  pageOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(5,3,8,0.45)',
+    backgroundColor: N.background,
   },
   content: {
     paddingHorizontal: s(16),
     paddingBottom: sv(120),
-    gap: sv(14),
+    gap: sv(13),
   },
   card: {
-    backgroundColor: N.card,
+    backgroundColor: '#0A0510',
     borderRadius: s(18),
-    borderWidth: 1,
-    borderColor: N.goldBorder,
     padding: s(14),
-    shadowColor: N.goldDeep,
-    shadowOpacity: 0.25,
-    shadowRadius: s(10),
+    shadowColor: '#E39A45',
+    shadowOpacity: 0.3,
+    shadowRadius: s(7),
     shadowOffset: { width: 0, height: 0 },
   },
   cardSoft: {
-    backgroundColor: N.cardDeep,
+    backgroundColor: '#0A0510',
     borderRadius: s(16),
-    borderWidth: 1,
-    borderColor: N.goldBorderSoft,
     padding: s(12),
   },
   row: {
@@ -76,7 +66,7 @@ export const nutritionStyles = StyleSheet.create({
   },
   sectionTitle: {
     color: N.text,
-    fontSize: sf(20),
+    fontSize: sf(19),
     fontWeight: '700',
   },
   sectionAction: {
@@ -107,7 +97,7 @@ export const nutritionStyles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: s(8),
-    backgroundColor: N.goldBright,
+    backgroundColor: N.gold,
     borderRadius: s(26),
     paddingVertical: sv(14),
     paddingHorizontal: s(22),
@@ -127,9 +117,8 @@ export const nutritionStyles = StyleSheet.create({
     justifyContent: 'center',
     gap: s(6),
     borderRadius: s(22),
-    borderWidth: 1,
-    borderColor: N.goldBorder,
-    paddingVertical: sv(10),
+    backgroundColor: '#0A0610',
+    paddingVertical: sv(11),
     paddingHorizontal: s(16),
   },
   secondaryButtonText: {
@@ -192,15 +181,12 @@ export const nutritionStyles = StyleSheet.create({
     paddingVertical: sv(8),
     paddingHorizontal: s(14),
     borderRadius: s(22),
-    borderWidth: 1,
-    borderColor: N.goldBorderSoft,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#0A0610',
   },
   chipActive: {
-    borderColor: N.gold,
-    backgroundColor: N.goldFill,
-    shadowColor: N.goldBright,
-    shadowOpacity: 0.35,
+    backgroundColor: '#3A2210',
+    shadowColor: '#F0A24A',
+    shadowOpacity: 0.55,
     shadowRadius: s(8),
     shadowOffset: { width: 0, height: 0 },
   },

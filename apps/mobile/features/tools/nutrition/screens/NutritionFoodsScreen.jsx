@@ -7,6 +7,7 @@ import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
 import FoodAmountSheet from '../components/FoodAmountSheet';
 import FoodCard from '../components/FoodCard';
+import GlowCard, { FrameBackground } from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner } from '../components/NutritionParts';
 import { useFoodAdder } from '../hooks/useFoodAdder';
@@ -77,8 +78,15 @@ export default function NutritionFoodsScreen() {
   const activeList = LISTS.find((item) => item.key === list);
 
   return (
-    <NutritionScreen title="Lebensmittel" subtitle="Suchen, tracken und deine Ernährung steuern." icon="restaurant-outline">
+    <NutritionScreen
+      title="Lebensmittel"
+      subtitle="Suchen, tracken und deine Ernährung steuern."
+      icon="silverware-fork-knife"
+      iconFamily="mci"
+      iconFrame="square"
+    >
       <View style={styles.searchBox}>
+        <FrameBackground variant="strong" radius={30} />
         <Ionicons name="search-outline" size={s(22)} color={N.gold} />
         <TextInput
           style={styles.searchInput}
@@ -110,6 +118,8 @@ export default function NutritionFoodsScreen() {
         <View style={styles.listTabs}>
           {LISTS.map((item) => (
             <PressableScale
+              frame={list === item.key ? 'active' : 'pill'}
+              frameRadius={22}
               key={item.key}
               style={[nutritionStyles.chip, styles.listTab, list === item.key && nutritionStyles.chipActive]}
               onPress={() => setList(item.key)}
@@ -125,7 +135,7 @@ export default function NutritionFoodsScreen() {
       <Text style={nutritionStyles.textDim}>Eintragen in: {MEAL_LABELS[meal]}</Text>
 
       {adder.lastAdded ? (
-        <View style={[nutritionStyles.cardSoft, styles.added]}>
+        <GlowCard variant="soft" radius={16} style={styles.added}>
           <Ionicons name="checkmark-circle" size={s(20)} color={N.green} />
           <Text style={[nutritionStyles.text, styles.flex]} numberOfLines={2}>
             {adder.lastAdded.name} zu {MEAL_LABELS[adder.lastAdded.meal]} hinzugefügt.
@@ -133,7 +143,7 @@ export default function NutritionFoodsScreen() {
           <PressableScale onPress={() => router.back()} activeScale={0.95}>
             <Text style={nutritionStyles.sectionAction}>Fertig</Text>
           </PressableScale>
-        </View>
+        </GlowCard>
       ) : null}
 
       <ErrorBanner message={error} onRetry={load} />
@@ -155,6 +165,8 @@ export default function NutritionFoodsScreen() {
 
       {searching || foods.length > 0 ? (
         <PressableScale
+          frame="pill"
+          frameRadius={22}
           style={nutritionStyles.secondaryButton}
           onPress={() => router.push({ pathname: '/tools/nutrition/manual', params: { day, meal, name: queryText.trim() } })}
           activeScale={0.97}
@@ -180,9 +192,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: s(10),
     borderRadius: s(30),
-    borderWidth: 1.5,
-    borderColor: N.gold,
-    backgroundColor: 'rgba(10,6,14,0.75)',
+    backgroundColor: '#0A0510',
+    shadowColor: '#E39A45',
+    shadowOpacity: 0.35,
+    shadowRadius: s(8),
+    shadowOffset: { width: 0, height: 0 },
     paddingHorizontal: s(16),
     paddingVertical: sv(4),
   },

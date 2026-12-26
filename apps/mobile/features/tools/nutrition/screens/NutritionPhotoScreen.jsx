@@ -5,16 +5,19 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
 import { s, sf, sv } from '../../../../constants/layout';
+import MealChips from '../components/MealChips';
 import PressableScale from '../components/NutritionPressable';
 import { getManipulator, pickerNeedsBase64 } from '../../../social/services/mediaUpload';
 import InputSheet from '../components/InputSheet';
+import GlowCard, { FrameBackground } from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroSummary } from '../components/NutritionParts';
 import { runAction } from '../hooks/useNutritionQuery';
 import { analyzePhoto, createEntry } from '../services/nutritionApi';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { isMeal } from '../utils/nutritionMeals';
-import { formatInt, isDayKey, MEAL_LABELS, MEALS, toDayKey } from '../utils/nutritionFormat';
+import { formatInt, isDayKey, toDayKey } from '../utils/nutritionFormat';
+import { NUTRITION_IMAGES } from '../utils/nutritionImages';
 import { scalePhotoItem, sumPhotoItems } from '../utils/nutritionPhoto';
 
 const MAX_EDGE = 1024;
@@ -150,14 +153,15 @@ export default function NutritionPhotoScreen() {
     <NutritionScreen
       title="KI-Foto"
       subtitle="Foto machen – Grow schätzt Kalorien und Makros. Du prüfst und bestätigst."
-      icon="camera-outline"
+      icon="creation"
+      iconFamily="mci"
+      centered
+      hero={null}
+      actions={[{ icon: 'image-outline', label: 'Foto aus Galerie', onPress: () => start('library'), disabled: busy }]}
     >
-      <View style={styles.photoFrame}>
+      <View style={[styles.photoFrame, photo?.uri ? styles.photoTaken : null]}>
         {photo?.uri ? <Image source={{ uri: photo.uri }} style={styles.photo} resizeMode="cover" /> : (
-          <View style={styles.placeholder}>
-            <Ionicons name="restaurant-outline" size={s(42)} color={N.gold} />
-            <Text style={[nutritionStyles.text, styles.center]}>Fotografiere deine Mahlzeit von oben, mit dem ganzen Teller im Bild.</Text>
-          </View>
+          <Image source={NUTRITION_IMAGES.photoHero} style={styles.photo} resizeMode="cover" accessibilityLabel="Beispielfoto einer Mahlzeit" />
         )}
         {status === 'analyzing' ? (
           <View style={styles.overlay}>
@@ -167,37 +171,43 @@ export default function NutritionPhotoScreen() {
         ) : null}
       </View>
 
-      <View style={styles.buttonRow}>
-        <PressableScale style={[nutritionStyles.primaryButton, styles.flex, busy && nutritionStyles.disabled]} onPress={() => start('camera')} disabled={busy} activeScale={0.98} haptic="medium">
-          <Ionicons name="camera" size={s(18)} color="#1A1208" />
-          <Text style={nutritionStyles.primaryButtonText}>{photo ? 'Neues Foto' : 'Foto aufnehmen'}</Text>
+      <View style={styles.shutterRow}>
+        <PressableScale
+          style={[styles.shutter, busy && nutritionStyles.disabled]}
+          onPress={() => start('camera')}
+          disabled={busy}
+          activeScale={0.94}
+          haptic="medium"
+          accessibilityRole="button"
+          accessibilityLabel={photo ? 'Neues Foto aufnehmen' : 'Foto aufnehmen'}
+        >
+          <View style={styles.shutterInner}>
+            <FrameBackground variant="button" radius={30} />
+          </View>
         </PressableScale>
-        <PressableScale style={[nutritionStyles.secondaryButton, busy && nutritionStyles.disabled]} onPress={() => start('library')} disabled={busy} activeScale={0.97} accessibilityLabel="Foto aus Galerie">
-          <Ionicons name="images-outline" size={s(18)} color={N.gold} />
-          <Text style={nutritionStyles.secondaryButtonText}>Galerie</Text>
-        </PressableScale>
+        <Text style={nutritionStyles.text}>{photo ? 'Neues Foto aufnehmen' : 'Fotografiere deine Mahlzeit'}</Text>
       </View>
 
       {permissionDenied ? (
-        <View style={[nutritionStyles.cardSoft, styles.center]}>
+        <GlowCard variant="soft" radius={16} style={styles.center}>
           <Text style={[nutritionStyles.text, styles.center]}>Grow braucht Zugriff auf Kamera bzw. Fotos. Das kannst du in den Einstellungen erlauben.</Text>
           <PressableScale onPress={() => Linking.openSettings()} activeScale={0.97}>
             <Text style={[nutritionStyles.sectionAction, styles.center, styles.settingsLink]}>Einstellungen öffnen</Text>
           </PressableScale>
-        </View>
+        </GlowCard>
       ) : null}
 
       <ErrorBanner message={error} />
 
       {status === 'nofood' ? (
-        <View style={nutritionStyles.cardSoft}>
+        <GlowCard variant="soft" radius={16}>
           <Text style={[nutritionStyles.text, styles.center]}>Auf dem Foto wurde keine Mahlzeit erkannt. Versuch es mit einem neuen Foto oder trag die Mahlzeit über die Suche ein.</Text>
-        </View>
+        </GlowCard>
       ) : null}
 
       {estimate && (status === 'result' || status === 'saving') ? (
         <>
-          <View style={nutritionStyles.card}>
+          <GlowCard>
             <View style={nutritionStyles.rowBetween}>
               <View style={styles.flex}>
                 <Text style={nutritionStyles.textDim}>Erkannt</Text>
@@ -210,11 +220,11 @@ export default function NutritionPhotoScreen() {
             </View>
             <View style={nutritionStyles.hDivider} />
             <MacroSummary totals={totals} compact />
-          </View>
+          </GlowCard>
 
           <Text style={nutritionStyles.sectionTitle}>Bestandteile</Text>
           {items.map((item, index) => (
-            <View key={`${item.name}-${index}`} style={[nutritionStyles.cardSoft, styles.item, !item.selected && styles.itemOff]}>
+            <GlowCard key={`${item.name}-${index}`} variant="soft" radius={16} style={[styles.item, !item.selected && styles.itemOff]}>
               <PressableScale onPress={() => toggleItem(index)} activeScale={0.9} hitSlop={s(6)} accessibilityRole="checkbox" accessibilityState={{ checked: item.selected }}>
                 <Ionicons name={item.selected ? 'checkbox' : 'square-outline'} size={s(22)} color={N.gold} />
               </PressableScale>
@@ -227,19 +237,15 @@ export default function NutritionPhotoScreen() {
               <PressableScale onPress={() => setEditIndex(index)} activeScale={0.9} hitSlop={s(6)} accessibilityLabel="Menge ändern">
                 <Ionicons name="create-outline" size={s(20)} color={N.gold} />
               </PressableScale>
-            </View>
+            </GlowCard>
           ))}
 
           <Text style={nutritionStyles.inputLabel}>Eintragen in</Text>
-          <View style={styles.chips}>
-            {MEALS.map((option) => (
-              <PressableScale key={option} style={[nutritionStyles.chip, meal === option && nutritionStyles.chipActive]} onPress={() => setMeal(option)} activeScale={0.96}>
-                <Text style={[nutritionStyles.chipText, meal === option && nutritionStyles.chipTextActive]}>{MEAL_LABELS[option]}</Text>
-              </PressableScale>
-            ))}
-          </View>
+          <MealChips value={meal} onChange={setMeal} />
 
           <PressableScale
+            frame="button"
+            frameRadius={26}
             style={[nutritionStyles.primaryButton, (selected.length === 0 || busy) && nutritionStyles.disabled]}
             onPress={save}
             disabled={selected.length === 0 || busy}
@@ -280,9 +286,13 @@ const styles = StyleSheet.create({
     marginTop: sv(8),
   },
   photoFrame: {
-    height: sv(260),
-    borderRadius: s(22),
+    height: s(252),
+    marginHorizontal: -s(16),
     overflow: 'hidden',
+  },
+  photoTaken: {
+    marginHorizontal: 0,
+    borderRadius: s(22),
     borderWidth: 1,
     borderColor: N.goldBorder,
     backgroundColor: N.cardDeep,
@@ -291,13 +301,6 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  placeholder: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: sv(10),
-    padding: s(24),
-  },
   overlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -305,9 +308,26 @@ const styles = StyleSheet.create({
     gap: sv(10),
     backgroundColor: 'rgba(5,3,8,0.6)',
   },
-  buttonRow: {
-    flexDirection: 'row',
-    gap: s(10),
+  shutterRow: {
+    alignItems: 'center',
+    gap: sv(8),
+  },
+  shutter: {
+    width: s(68),
+    height: s(68),
+    borderRadius: s(34),
+    borderWidth: 3,
+    borderColor: N.gold,
+    backgroundColor: '#1A0F08',
+    padding: s(3),
+    shadowColor: '#F0A24A',
+    shadowOpacity: 0.6,
+    shadowRadius: s(9),
+    shadowOffset: { width: 0, height: 0 },
+  },
+  shutterInner: {
+    flex: 1,
+    borderRadius: s(30),
   },
   dish: {
     color: N.text,
@@ -335,10 +355,5 @@ const styles = StyleSheet.create({
   },
   itemOff: {
     opacity: 0.5,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: s(8),
   },
 });

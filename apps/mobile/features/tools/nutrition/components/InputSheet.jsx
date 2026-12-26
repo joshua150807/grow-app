@@ -93,6 +93,8 @@ export default function InputSheet({ visible, title, subtitle, fields, submitLab
             ))}
             {error ? <Text style={nutritionStyles.errorText}>{error}</Text> : null}
             <PressableScale
+              frame="button"
+              frameRadius={26}
               onPress={submit}
               disabled={busy}
               style={[nutritionStyles.primaryButton, busy && nutritionStyles.disabled]}

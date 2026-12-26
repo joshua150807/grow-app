@@ -1,10 +1,10 @@
 import { bucketDays, fillDays, formatInt } from './nutritionFormat';
 
-/** Farben der Makro-Segmente (validiert auf dunklem Grund, inkl. Farbenblindheit). */
+/** Farben der Makro-Segmente aus dem Design; Gold trennt die beiden Lila-Töne im Balken. */
 export const MACRO_COLORS = {
-  protein: '#C2922A',
-  carbs: '#A944C9',
-  fat: '#2A96B0',
+  protein: '#9A3796',
+  carbs: '#F2AE48',
+  fat: '#DD8FC4',
 };
 
 export const ANALYTICS_RANGES = [

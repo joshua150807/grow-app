@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { s, sf, sv } from '../../../../constants/layout';
+import GlowCard from './NutritionFrame';
+import MealChips from './MealChips';
 import PressableScale from './NutritionPressable';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
-import { formatDecimal, formatInt, MEAL_LABELS, MEALS, nutrientsFor, parseNumber } from '../utils/nutritionFormat';
+import { formatDecimal, formatInt, nutrientsFor, parseNumber } from '../utils/nutritionFormat';
+import { foodImage } from '../utils/nutritionImages';
 import { FoodThumb } from './NutritionParts';
 
 /**
@@ -59,7 +62,7 @@ export default function FoodAmountSheet({ food, meal, onSubmit, onClose, submitL
             {food ? (
               <>
                 <View style={styles.head}>
-                  <FoodThumb uri={food.image_url} size={56} />
+                  <FoodThumb source={foodImage(food)} size={56} icon="nutrition-outline" />
                   <View style={styles.flex}>
                     <Text style={nutritionStyles.title} numberOfLines={2}>{food.name}</Text>
                     <Text style={nutritionStyles.textDim}>
@@ -71,6 +74,8 @@ export default function FoodAmountSheet({ food, meal, onSubmit, onClose, submitL
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
                   {quick.map((option) => (
                     <PressableScale
+                      frame={grams === option.grams ? 'active' : 'pill'}
+                      frameRadius={22}
                       key={option.label}
                       style={[nutritionStyles.chip, grams === option.grams && nutritionStyles.chipActive]}
                       onPress={() => setAmount(String(option.grams).replace('.', ','))}
@@ -94,20 +99,9 @@ export default function FoodAmountSheet({ food, meal, onSubmit, onClose, submitL
                   <Text style={styles.unit}>g</Text>
                 </View>
 
-                <View style={styles.chips}>
-                  {MEALS.map((option) => (
-                    <PressableScale
-                      key={option}
-                      style={[nutritionStyles.chip, selectedMeal === option && nutritionStyles.chipActive]}
-                      onPress={() => setSelectedMeal(option)}
-                      activeScale={0.96}
-                    >
-                      <Text style={[nutritionStyles.chipText, selectedMeal === option && nutritionStyles.chipTextActive]}>{MEAL_LABELS[option]}</Text>
-                    </PressableScale>
-                  ))}
-                </View>
+                <MealChips value={selectedMeal} onChange={setSelectedMeal} />
 
-                <View style={[nutritionStyles.cardSoft, styles.preview]}>
+                <GlowCard variant="soft" radius={16} style={styles.preview}>
                   {[
                     ['kcal', preview ? formatInt(preview.kcal) : '–'],
                     ['Protein', preview ? `${formatDecimal(preview.protein_g, { keepZero: false })} g` : '–'],
@@ -119,7 +113,7 @@ export default function FoodAmountSheet({ food, meal, onSubmit, onClose, submitL
                       <Text style={nutritionStyles.textDim}>{label}</Text>
                     </View>
                   ))}
-                </View>
+                </GlowCard>
 
                 {food.source === 'off' ? (
                   <Text style={nutritionStyles.hint}>Nährwerte von Open Food Facts (ODbL). Bitte mit der Packung vergleichen.</Text>
@@ -127,6 +121,8 @@ export default function FoodAmountSheet({ food, meal, onSubmit, onClose, submitL
                 {error ? <Text style={nutritionStyles.errorText}>{error}</Text> : null}
 
                 <PressableScale
+                  frame="button"
+                  frameRadius={26}
                   onPress={submit}
                   disabled={busy}
                   style={[nutritionStyles.primaryButton, busy && nutritionStyles.disabled]}
@@ -152,11 +148,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(12),
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: s(8),
   },
   chipsScroll: {
     flexDirection: 'row',

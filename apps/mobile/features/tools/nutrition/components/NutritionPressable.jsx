@@ -2,17 +2,21 @@ import { useRef } from 'react';
 import { Animated, Pressable, StyleSheet } from 'react-native';
 
 import { triggerHaptic } from '../../../../lib/haptics';
+import { FrameBackground } from './NutritionFrame';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /**
  * Wie components/ui/PressableScale, aber mit nur einer View: Dort liegt der Style auf einer inneren
  * View, deshalb wirken `flex` und Breiten in Zeilen nicht (Kacheln laufen aus dem Bild). Außerdem
- * bleibt hier eine `opacity` aus dem Style erhalten, z. B. bei deaktivierten Buttons.
+ * bleibt hier eine `opacity` aus dem Style erhalten, z. B. bei deaktivierten Buttons. `frame` zeichnet den goldenen Rahmen (siehe NutritionFrame).
  */
 export default function NutritionPressable({
   children,
   style,
+  frame = null,
+  frameRadius = 18,
+  galaxy = false,
   disabled = false,
   activeScale = 0.985,
   activeOpacity = 0.92,
@@ -52,6 +56,7 @@ export default function NutritionPressable({
       }}
       style={[style, { opacity: Animated.multiply(pressOpacity, baseOpacity), transform: [{ scale }] }]}
     >
+      {frame ? <FrameBackground variant={frame} radius={frameRadius} galaxy={galaxy} /> : null}
       {children}
     </AnimatedPressable>
   );

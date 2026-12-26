@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
 import InputSheet from '../components/InputSheet';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroLine, MacroSummary, ProgressBar, SegmentedControl } from '../components/NutritionParts';
 import { runAction, useNutritionQuery } from '../hooks/useNutritionQuery';
@@ -135,7 +136,7 @@ export default function NutritionDiaryScreen() {
 
   return (
     <NutritionScreen
-      title="Ernährungstagebuch"
+      title="Tagebuch"
       subtitle="Deine Tage im Überblick – kopieren, speichern, wiederverwenden."
       icon="book-outline"
       activeTab="diary"
@@ -148,7 +149,7 @@ export default function NutritionDiaryScreen() {
       {history.loading ? <ActivityIndicator color={N.gold} /> : null}
 
       {history.data ? (
-        <View style={nutritionStyles.card}>
+        <GlowCard>
           <View style={nutritionStyles.rowBetween}>
             <Text style={nutritionStyles.title}>Durchschnitt pro Tag</Text>
             <Text style={nutritionStyles.textDim}>{average?.logged_days ?? 0} Tage erfasst</Text>
@@ -157,14 +158,14 @@ export default function NutritionDiaryScreen() {
           {average ? <MacroSummary totals={average} compact /> : (
             <Text style={nutritionStyles.emptyText}>In diesem Zeitraum ist noch nichts eingetragen.</Text>
           )}
-        </View>
+        </GlowCard>
       ) : null}
 
       {loggedDays.length > 0 ? <Text style={nutritionStyles.sectionTitle}>Tage</Text> : null}
       {loggedDays.map((day) => {
         const open = selected === day.day;
         return (
-          <View key={day.day} style={[nutritionStyles.cardSoft, open && styles.dayOpen]}>
+          <GlowCard key={day.day} variant="soft" radius={16} style={open ? styles.dayOpen : null}>
             <PressableScale onPress={() => setSelected(open ? null : day.day)} activeScale={0.99} accessibilityRole="button" accessibilityState={{ expanded: open }}>
               <View style={nutritionStyles.rowBetween}>
                 <Text style={nutritionStyles.title}>{dayTitle(day.day)}</Text>
@@ -198,12 +199,12 @@ export default function NutritionDiaryScreen() {
                 })}
                 <View style={styles.detailButtons}>
                   {day.day !== today ? (
-                    <PressableScale style={[nutritionStyles.secondaryButton, styles.flex]} onPress={() => copyToToday(day.day)} activeScale={0.97}>
+                    <PressableScale frame="pill" frameRadius={22} style={[nutritionStyles.secondaryButton, styles.flex]} onPress={() => copyToToday(day.day)} activeScale={0.97}>
                       <Ionicons name="copy-outline" size={s(16)} color={N.gold} />
                       <Text style={nutritionStyles.secondaryButtonText}>Tag kopieren</Text>
                     </PressableScale>
                   ) : null}
-                  <PressableScale style={[nutritionStyles.secondaryButton, styles.flex]} onPress={() => setSaveOpen(true)} activeScale={0.97}>
+                  <PressableScale frame="pill" frameRadius={22} style={[nutritionStyles.secondaryButton, styles.flex]} onPress={() => setSaveOpen(true)} activeScale={0.97}>
                     <Ionicons name="bookmark-outline" size={s(16)} color={N.gold} />
                     <Text style={nutritionStyles.secondaryButtonText}>Speichern</Text>
                   </PressableScale>
@@ -213,7 +214,7 @@ export default function NutritionDiaryScreen() {
                 </PressableScale>
               </View>
             ) : null}
-          </View>
+          </GlowCard>
         );
       })}
 
@@ -225,7 +226,7 @@ export default function NutritionDiaryScreen() {
         <Text style={nutritionStyles.emptyText}>Öffne einen Tag und tippe auf „Speichern“, um ihn später wiederzuverwenden.</Text>
       ) : null}
       {savedDays.map((savedDay) => (
-        <View key={savedDay.id} style={[nutritionStyles.cardSoft, styles.saved]}>
+        <GlowCard key={savedDay.id} variant="soft" radius={16} style={styles.saved}>
           <PressableScale onPress={() => toggleStar(savedDay)} hitSlop={s(8)} activeScale={0.85} accessibilityLabel={savedDay.is_starred ? 'Markierung entfernen' : 'Markieren'}>
             <Ionicons name={savedDay.is_starred ? 'star' : 'star-outline'} size={s(20)} color={N.gold} />
           </PressableScale>
@@ -241,7 +242,7 @@ export default function NutritionDiaryScreen() {
           <PressableScale onPress={() => removeSavedDay(savedDay)} hitSlop={s(8)} activeScale={0.85} accessibilityLabel="Gespeicherten Tag löschen">
             <Ionicons name="trash-outline" size={s(18)} color={N.textDim} />
           </PressableScale>
-        </View>
+        </GlowCard>
       ))}
 
       <InputSheet

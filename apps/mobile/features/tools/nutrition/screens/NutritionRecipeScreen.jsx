@@ -1,13 +1,14 @@
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 
 import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroSummary } from '../components/NutritionParts';
-import { RECIPE_TAG_LABELS } from '../components/RecipeCard';
+import { RECIPE_TAG_LABELS, RecipePicture } from '../components/RecipeCard';
 import RecipeScheduleSheet from '../components/RecipeScheduleSheet';
 import { runAction, useNutritionQuery } from '../hooks/useNutritionQuery';
 import { useRecipeScheduler } from '../hooks/useRecipeScheduler';
@@ -42,7 +43,8 @@ export default function NutritionRecipeScreen() {
   return (
     <NutritionScreen
       title={recipe?.title ?? 'Rezept'}
-      icon="restaurant-outline"
+      icon="chef-hat"
+      iconFamily="mci"
       actions={recipe ? [{ icon: recipe.bookmarked ? 'bookmark' : 'bookmark-outline', label: recipe.bookmarked ? 'Nicht mehr merken' : 'Merken', onPress: toggleBookmark }] : []}
       refreshing={query.refreshing}
       onRefresh={query.refresh}
@@ -53,9 +55,7 @@ export default function NutritionRecipeScreen() {
       {recipe ? (
         <>
           <View style={styles.hero}>
-            {recipe.image_url ? <Image source={{ uri: recipe.image_url }} style={styles.heroImage} resizeMode="cover" /> : (
-              <Ionicons name="restaurant-outline" size={s(56)} color={N.gold} />
-            )}
+            <RecipePicture recipe={recipe} iconSize={72} />
           </View>
 
           {recipe.description ? <Text style={nutritionStyles.text}>{recipe.description}</Text> : null}
@@ -72,17 +72,17 @@ export default function NutritionRecipeScreen() {
             ))}
           </View>
 
-          <View style={nutritionStyles.card}>
+          <GlowCard>
             <Text style={[nutritionStyles.textDim, styles.perServing]}>Pro Portion</Text>
             <MacroSummary totals={recipe} compact />
-          </View>
+          </GlowCard>
 
           <View style={styles.buttons}>
-            <PressableScale style={[nutritionStyles.primaryButton, styles.flex]} onPress={() => scheduler.open(recipe, 'diary')} activeScale={0.98} haptic="medium">
+            <PressableScale frame="button" frameRadius={26} style={[nutritionStyles.primaryButton, styles.flex]} onPress={() => scheduler.open(recipe, 'diary')} activeScale={0.98} haptic="medium">
               <Ionicons name="add" size={s(18)} color="#1A1208" />
               <Text style={nutritionStyles.primaryButtonText}>Eintragen</Text>
             </PressableScale>
-            <PressableScale style={[nutritionStyles.secondaryButton, styles.flex]} onPress={() => scheduler.open(recipe, 'plan')} activeScale={0.98}>
+            <PressableScale frame="pill" frameRadius={22} style={[nutritionStyles.secondaryButton, styles.flex]} onPress={() => scheduler.open(recipe, 'plan')} activeScale={0.98}>
               <Ionicons name="calendar-outline" size={s(17)} color={N.gold} />
               <Text style={nutritionStyles.secondaryButtonText}>Einplanen</Text>
             </PressableScale>
@@ -90,14 +90,14 @@ export default function NutritionRecipeScreen() {
           {scheduler.notice ? <Text style={nutritionStyles.hint}>{scheduler.notice}</Text> : null}
 
           <Text style={nutritionStyles.sectionTitle}>Zutaten</Text>
-          <View style={nutritionStyles.cardSoft}>
+          <GlowCard variant="soft" radius={16}>
             {recipe.ingredients.map((ingredient, index) => (
               <View key={`${ingredient.name}-${index}`} style={[styles.ingredient, index > 0 && styles.ingredientBorder]}>
                 <Text style={[nutritionStyles.text, styles.flex]}>{ingredient.name}</Text>
                 <Text style={nutritionStyles.value}>{ingredient.amount}</Text>
               </View>
             ))}
-          </View>
+          </GlowCard>
 
           <Text style={nutritionStyles.sectionTitle}>Zubereitung</Text>
           {recipe.steps.map((step, index) => (
@@ -128,18 +128,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   hero: {
-    height: sv(200),
+    height: sv(230),
     borderRadius: s(20),
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: N.goldBorder,
     backgroundColor: N.cardDeep,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroImage: {
-    width: '100%',
-    height: '100%',
   },
   meta: {
     flexDirection: 'row',

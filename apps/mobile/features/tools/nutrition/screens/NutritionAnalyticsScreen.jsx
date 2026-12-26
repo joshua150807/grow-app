@@ -1,42 +1,41 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
-import { BodyDonut, ChartLegend, StackedKcalChart, WeightChart } from '../components/NutritionCharts';
+import { AverageLegend, BodyDonut, StackedKcalChart, WeightChart } from '../components/NutritionCharts';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
-import { ErrorBanner, MacroIcon, SegmentedControl } from '../components/NutritionParts';
+import { ErrorBanner, MacroIcon, SegmentedControl, StatTile } from '../components/NutritionParts';
 import { useNutritionQuery } from '../hooks/useNutritionQuery';
 import { getAnalytics } from '../services/nutritionApi';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
-import { ANALYTICS_RANGES, analyticsInsight, changePercent, chartBars } from '../utils/nutritionAnalytics';
+import { ANALYTICS_RANGES, analyticsInsight, chartBars } from '../utils/nutritionAnalytics';
 import { formatInt, formatSignedKg, toDayKey } from '../utils/nutritionFormat';
 
-function StatTile({ macro, label, value, unit, goal }) {
-  return (
-    <View style={styles.stat}>
-      <MacroIcon macro={macro} size={20} />
-      <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>{value === null ? '–' : formatInt(value)}<Text style={styles.statUnit}> {unit}</Text></Text>
-      <Text style={nutritionStyles.textDim} numberOfLines={1}>{label}</Text>
-      {goal ? <Text style={nutritionStyles.textDim}>Ziel {formatInt(goal)}</Text> : null}
-    </View>
-  );
+function signed(value, unit) {
+  const rounded = Math.round(value);
+  if (rounded === 0) return `±0 ${unit}`;
+  return `${rounded > 0 ? '+' : '−'}${formatInt(Math.abs(rounded))} ${unit}`;
 }
 
-function TrendRow({ icon, label, current, previous, unit }) {
-  const change = changePercent(current, previous);
-  const iconName = change === null ? 'remove' : change > 0 ? 'trending-up' : change < 0 ? 'trending-down' : 'remove';
+/** Zeile mit Wert, Veränderung zum Vorzeitraum und Pfeil in die Richtung der Veränderung. */
+function TrendRow({ macro, label, current, detail, change }) {
+  const icon = change > 0 ? 'arrow-top-right' : change < 0 ? 'arrow-bottom-right' : 'arrow-right';
   return (
-    <View style={styles.trendRow}>
-      <Ionicons name={icon} size={s(18)} color={N.gold} />
-      <Text style={[nutritionStyles.text, styles.flex]}>{label}</Text>
-      <Text style={nutritionStyles.value}>{current === null || current === undefined ? '–' : `${formatInt(current)} ${unit}`}</Text>
-      <View style={styles.trendChange}>
-        <Ionicons name={iconName} size={s(16)} color={N.textSoft} />
-        <Text style={nutritionStyles.textDim}>{change === null ? 'neu' : `${change > 0 ? '+' : ''}${change} %`}</Text>
+    <View style={[styles.trendRow, styles.trendBorder]}>
+      <MacroIcon macro={macro} size={27} />
+      <View style={styles.flex}>
+        <Text style={styles.trendTitle}>{label}{current ? <Text style={nutritionStyles.text}>  {current}</Text> : null}</Text>
+        <Text style={nutritionStyles.textDim}>{detail}</Text>
       </View>
+      {change === null ? null : (
+        <View style={styles.trendBadge}>
+          <MaterialCommunityIcons name={icon} size={s(18)} color="#C6EE8E" />
+        </View>
+      )}
     </View>
   );
 }
@@ -45,6 +44,7 @@ export default function NutritionAnalyticsScreen() {
   const today = toDayKey();
   const [range, setRange] = useState('week');
   const [chartWidth, setChartWidth] = useState(0);
+  const [weightWidth, setWeightWidth] = useState(0);
   const query = useNutritionQuery(() => getAnalytics(range, today), `${range}|${today}`);
   const data = query.data?.range === range ? query.data : null;
 
@@ -52,13 +52,24 @@ export default function NutritionAnalyticsScreen() {
   const insight = useMemo(() => (data ? analyticsInsight(data) : null), [data]);
   const average = data?.average;
   const previous = data?.previous_average;
+  const compare = (key, unit) => {
+    if (!average) return { current: null, detail: 'Noch nichts erfasst', change: null };
+    const current = `Ø ${formatInt(average[key])} ${unit}`;
+    if (!previous) return { current, detail: 'Noch kein Vergleich zum Vorzeitraum', change: null };
+    const difference = Math.round(average[key] - previous[key]);
+    return { current, detail: `${signed(difference, unit)} pro Tag zum Vorzeitraum`, change: difference };
+  };
+  const trainingChange = data ? data.trainings.current - data.trainings.previous : 0;
   const weekly = range === 'quarter' || range === 'year';
 
   return (
     <NutritionScreen
       title="Auswertungen"
-      subtitle="Deine Entwicklung auf einen Blick."
-      icon="stats-chart-outline"
+      subtitle="Erkenne Trends und verfolge deine Fortschritte."
+      icon="chart-bar"
+      iconFamily="mci"
+      iconFrame="square"
+      hero="mountains"
       activeTab="analytics"
       refreshing={query.refreshing}
       onRefresh={query.refresh}
@@ -69,66 +80,65 @@ export default function NutritionAnalyticsScreen() {
 
       {data ? (
         <>
-          <View style={[nutritionStyles.card, styles.stats]}>
-            <StatTile macro="kcal" label="Ø Kalorien" value={average?.kcal ?? null} unit="kcal" goal={data.goals?.kcal} />
-            <View style={nutritionStyles.divider} />
-            <StatTile macro="protein" label="Ø Protein" value={average?.protein_g ?? null} unit="g" goal={data.goals?.protein_g} />
-            <View style={nutritionStyles.divider} />
-            <StatTile macro="carbs" label="Ø KH" value={average?.carbs_g ?? null} unit="g" goal={data.goals?.carbs_g} />
-            <View style={nutritionStyles.divider} />
-            <StatTile macro="fat" label="Ø Fett" value={average?.fat_g ?? null} unit="g" goal={data.goals?.fat_g} />
+          <View style={styles.stats}>
+            <StatTile macro="kcal" value={average ? `Ø ${formatInt(average.kcal)}` : '–'} label="kcal pro Tag" />
+            <StatTile macro="protein" value={average ? `Ø ${formatInt(average.protein_g)} g` : '–'} label="Protein" />
+            <StatTile macro="weight" value={formatSignedKg(data.weight_change_kg) ?? '–'} label="Gewicht" />
+            <StatTile macro="training" value={formatInt(data.trainings.current)} label="Trainings" />
           </View>
 
-          <View style={nutritionStyles.card} onLayout={(event) => setChartWidth(event.nativeEvent.layout.width - s(28))}>
-            <View style={nutritionStyles.rowBetween}>
-              <Text style={nutritionStyles.title}>Kalorien {weekly ? 'pro Woche (Ø Tag)' : 'pro Tag'}</Text>
-              <Text style={nutritionStyles.textDim}>{average?.logged_days ?? 0} Tage erfasst</Text>
+          <GlowCard>
+            <Text style={nutritionStyles.title}>Kalorien & Makros{weekly ? ' (Wochen-Ø)' : ''}</Text>
+            <View style={styles.chartRow}>
+              <View style={styles.flex} onLayout={(event) => setChartWidth(event.nativeEvent.layout.width)}>
+                {chartWidth > 0 ? <StackedKcalChart bars={bars} goalKcal={data.goals?.kcal} width={chartWidth} weekly={weekly} /> : null}
+              </View>
+              <AverageLegend average={average} />
             </View>
-            {chartWidth > 0 ? <StackedKcalChart bars={bars} goalKcal={data.goals?.kcal} width={chartWidth} weekly={weekly} /> : null}
-            <ChartLegend />
+          </GlowCard>
+
+          <View style={styles.pair}>
+            <GlowCard style={styles.half}>
+              <Text style={styles.halfTitle} numberOfLines={1} adjustsFontSizeToFit>Gewichtsverlauf</Text>
+              <View onLayout={(event) => setWeightWidth(event.nativeEvent.layout.width)}>
+                {data.weights.length > 0 ? (
+                  weightWidth > 0 ? <WeightChart points={data.weights} width={weightWidth} /> : null
+                ) : (
+                  <Text style={nutritionStyles.emptyText}>Noch kein Gewicht in diesem Zeitraum eingetragen.</Text>
+                )}
+              </View>
+            </GlowCard>
+            {data.body ? (
+              <GlowCard style={styles.half}>
+                <Text style={styles.halfTitle} numberOfLines={1} adjustsFontSizeToFit>Zusammensetzung</Text>
+                <BodyDonut body={data.body} />
+              </GlowCard>
+            ) : null}
           </View>
 
-          <View style={nutritionStyles.card}>
-            <View style={nutritionStyles.rowBetween}>
-              <Text style={nutritionStyles.title}>Gewichtsverlauf</Text>
-              {data.weight_change_kg !== null ? (
-                <Text style={nutritionStyles.value}>{formatSignedKg(data.weight_change_kg)}</Text>
-              ) : null}
+          <GlowCard galaxy>
+            <View style={[nutritionStyles.row, styles.trendHead]}>
+              <MaterialCommunityIcons name="brain" size={s(25)} color={N.gold} />
+              <Text style={nutritionStyles.title}>Trends & Erkenntnisse</Text>
             </View>
-            {data.weights.length > 0 && chartWidth > 0 ? (
-              <WeightChart points={data.weights} width={chartWidth} />
-            ) : (
-              <Text style={nutritionStyles.emptyText}>Noch kein Gewicht in diesem Zeitraum eingetragen.</Text>
-            )}
-          </View>
-
-          {data.body ? (
-            <View style={nutritionStyles.card}>
-              <Text style={[nutritionStyles.title, styles.cardTitle]}>Körperzusammensetzung</Text>
-              <BodyDonut body={data.body} />
-            </View>
-          ) : null}
-
-          <Text style={nutritionStyles.sectionTitle}>Trends zum Vorzeitraum</Text>
-          <View style={[nutritionStyles.card, styles.trends]}>
-            <TrendRow icon="flame-outline" label="Ø Kalorien" current={average?.kcal} previous={previous?.kcal} unit="kcal" />
-            <TrendRow icon="barbell-outline" label="Ø Protein" current={average?.protein_g} previous={previous?.protein_g} unit="g" />
-            <TrendRow icon="leaf-outline" label="Ø Ballaststoffe" current={average?.fiber_g} previous={previous?.fiber_g} unit="g" />
-            <TrendRow icon="fitness-outline" label="Trainings" current={data.trainings.current} previous={data.trainings.previous} unit="" />
-          </View>
+            <TrendRow macro="kcal" label="Kalorien" {...compare('kcal', 'kcal')} />
+            <TrendRow macro="protein" label="Protein" {...compare('protein_g', 'g')} />
+            <TrendRow macro="fiber" label="Ballaststoffe" {...compare('fiber_g', 'g')} />
+            <TrendRow macro="training" label="Trainings" current={formatInt(data.trainings.current)} detail={`Vorzeitraum: ${formatInt(data.trainings.previous)}`} change={trainingChange} />
+          </GlowCard>
 
           {insight ? (
-            <View style={[nutritionStyles.card, styles.insight]}>
-              <Ionicons name="bulb-outline" size={s(22)} color={N.goldBright} />
+            <GlowCard style={styles.insight}>
+              <MacroIcon macro="goal" size={38} />
               <View style={styles.flex}>
-                <Text style={nutritionStyles.title}>{insight.title}</Text>
+                <Text style={styles.insightTitle}>{insight.title}</Text>
                 <Text style={nutritionStyles.text}>{insight.text}</Text>
               </View>
-            </View>
+            </GlowCard>
           ) : null}
 
-          <PressableScale style={nutritionStyles.secondaryButton} onPress={() => router.push('/tools/nutrition/adjustment')} activeScale={0.97}>
-            <Ionicons name="options-outline" size={s(16)} color={N.gold} />
+          <PressableScale frame="pill" frameRadius={22} style={nutritionStyles.secondaryButton} onPress={() => router.push('/tools/nutrition/adjustment')} activeScale={0.97}>
+            <MaterialCommunityIcons name="tune-variant" size={s(16)} color={N.gold} />
             <Text style={nutritionStyles.secondaryButtonText}>Kalorienanpassung prüfen</Text>
           </PressableScale>
         </>
@@ -143,44 +153,62 @@ const styles = StyleSheet.create({
   },
   stats: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    gap: s(8),
   },
-  stat: {
+  chartRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: s(8),
+  },
+  pair: {
+    flexDirection: 'row',
+    gap: s(10),
+  },
+  half: {
     flex: 1,
-    alignItems: 'center',
-    gap: sv(2),
+    padding: s(12),
   },
-  statValue: {
+  halfTitle: {
     color: N.text,
-    fontSize: sf(18),
-    fontWeight: '800',
+    fontSize: sf(15),
+    fontWeight: '700',
   },
-  statUnit: {
-    color: N.textDim,
-    fontSize: sf(11),
-    fontWeight: '400',
-  },
-  cardTitle: {
-    marginBottom: sv(10),
-  },
-  trends: {
-    gap: sv(12),
+  trendHead: {
+    gap: s(10),
+    marginBottom: sv(8),
   },
   trendRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: s(10),
+    gap: s(14),
+    paddingVertical: sv(9),
   },
-  trendChange: {
-    flexDirection: 'row',
+  trendBorder: {
+    borderTopWidth: 1,
+    borderTopColor: N.goldBorderSoft,
+  },
+  trendTitle: {
+    color: N.text,
+    fontSize: sf(15),
+    fontWeight: '700',
+  },
+  trendBadge: {
+    width: s(28),
+    height: s(28),
+    borderRadius: s(14),
+    backgroundColor: 'rgba(155,212,106,0.18)',
     alignItems: 'center',
-    gap: s(3),
-    width: s(64),
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+  },
+  insightTitle: {
+    color: '#F5D9A6',
+    fontSize: sf(16),
+    fontWeight: '700',
+    marginBottom: sv(2),
   },
   insight: {
     flexDirection: 'row',
     gap: s(12),
-    alignItems: 'flex-start',
+    alignItems: 'center',
   },
 });

@@ -3,14 +3,16 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { s, sv } from '../../../../constants/layout';
+import MealChips from '../components/MealChips';
 import PressableScale from '../components/NutritionPressable';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, SegmentedControl } from '../components/NutritionParts';
 import { runAction } from '../hooks/useNutritionQuery';
 import { createCustomFood, createEntry } from '../services/nutritionApi';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { isMeal } from '../utils/nutritionMeals';
-import { isDayKey, MEAL_LABELS, MEALS, parseNumber, toDayKey } from '../utils/nutritionFormat';
+import { isDayKey, MEAL_LABELS, parseNumber, toDayKey } from '../utils/nutritionFormat';
 
 function Field({ label, value, onChange, unit, keyboard = 'decimal-pad', placeholder, half = false }) {
   return (
@@ -124,20 +126,9 @@ export default function NutritionManualEntryScreen() {
       />
       {barcode ? <Text style={nutritionStyles.hint}>Barcode {barcode} wird mit deinem Lebensmittel verknüpft.</Text> : null}
 
-      <View style={styles.chips}>
-        {MEALS.map((option) => (
-          <PressableScale
-            key={option}
-            style={[nutritionStyles.chip, meal === option && nutritionStyles.chipActive]}
-            onPress={() => setMeal(option)}
-            activeScale={0.96}
-          >
-            <Text style={[nutritionStyles.chipText, meal === option && nutritionStyles.chipTextActive]}>{MEAL_LABELS[option]}</Text>
-          </PressableScale>
-        ))}
-      </View>
+      <MealChips value={meal} onChange={setMeal} />
 
-      <View style={[nutritionStyles.card, styles.form]}>
+      <GlowCard style={styles.form}>
         <Field label="Name" value={values.name} onChange={set('name')} keyboard="default" placeholder="z. B. Hähnchen-Bowl" />
         {perHundred ? <Field label="Marke (optional)" value={values.brand} onChange={set('brand')} keyboard="default" /> : null}
         <Field
@@ -154,11 +145,13 @@ export default function NutritionManualEntryScreen() {
           <Field half label="Fett" value={values.fat} onChange={set('fat')} unit="g" />
           <Field half label="Ballaststoffe" value={values.fiber} onChange={set('fiber')} unit="g" />
         </View>
-      </View>
+      </GlowCard>
 
       <ErrorBanner message={error} />
 
       <PressableScale
+        frame="button"
+        frameRadius={26}
         onPress={submit}
         disabled={busy}
         style={[nutritionStyles.primaryButton, busy && nutritionStyles.disabled]}
@@ -174,11 +167,6 @@ export default function NutritionManualEntryScreen() {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: s(8),
   },
   form: {
     gap: sv(12),

@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { s, sv } from '../../../../constants/layout';
+import MealChips from './MealChips';
 import PressableScale from './NutritionPressable';
 import { nutritionStyles } from '../styles/nutritionStyles';
-import { formatInt, MEAL_LABELS, MEALS, shiftDay, shortDate, toDayKey, weekdayShort } from '../utils/nutritionFormat';
+import { formatInt, shiftDay, shortDate, toDayKey, weekdayShort } from '../utils/nutritionFormat';
 
 const SERVINGS = [0.5, 1, 1.5, 2];
 
@@ -55,7 +56,7 @@ export default function RecipeScheduleSheet({ recipe, mode, initialDay, initialM
               <Text style={nutritionStyles.inputLabel}>Tag</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
                 {days.map((option) => (
-                  <PressableScale key={option} style={[nutritionStyles.chip, day === option && nutritionStyles.chipActive]} onPress={() => setDay(option)} activeScale={0.96}>
+                  <PressableScale frame={day === option ? 'active' : 'pill'} frameRadius={22} key={option} style={[nutritionStyles.chip, day === option && nutritionStyles.chipActive]} onPress={() => setDay(option)} activeScale={0.96}>
                     <Text style={[nutritionStyles.chipText, day === option && nutritionStyles.chipTextActive]}>
                       {option === today ? 'Heute' : `${weekdayShort(option)} ${shortDate(option)}`}
                     </Text>
@@ -64,18 +65,12 @@ export default function RecipeScheduleSheet({ recipe, mode, initialDay, initialM
               </ScrollView>
 
               <Text style={nutritionStyles.inputLabel}>Mahlzeit</Text>
-              <View style={styles.chips}>
-                {MEALS.map((option) => (
-                  <PressableScale key={option} style={[nutritionStyles.chip, meal === option && nutritionStyles.chipActive]} onPress={() => setMeal(option)} activeScale={0.96}>
-                    <Text style={[nutritionStyles.chipText, meal === option && nutritionStyles.chipTextActive]}>{MEAL_LABELS[option]}</Text>
-                  </PressableScale>
-                ))}
-              </View>
+              <MealChips value={meal} onChange={setMeal} />
 
               <Text style={nutritionStyles.inputLabel}>Portionen</Text>
               <View style={styles.chips}>
                 {SERVINGS.map((option) => (
-                  <PressableScale key={option} style={[nutritionStyles.chip, servings === option && nutritionStyles.chipActive]} onPress={() => setServings(option)} activeScale={0.96}>
+                  <PressableScale frame={servings === option ? 'active' : 'pill'} frameRadius={22} key={option} style={[nutritionStyles.chip, servings === option && nutritionStyles.chipActive]} onPress={() => setServings(option)} activeScale={0.96}>
                     <Text style={[nutritionStyles.chipText, servings === option && nutritionStyles.chipTextActive]}>{String(option).replace('.', ',')}</Text>
                   </PressableScale>
                 ))}
@@ -87,6 +82,8 @@ export default function RecipeScheduleSheet({ recipe, mode, initialDay, initialM
               {error ? <Text style={nutritionStyles.errorText}>{error}</Text> : null}
 
               <PressableScale
+                frame="button"
+                frameRadius={26}
                 style={[nutritionStyles.primaryButton, busy && nutritionStyles.disabled]}
                 onPress={submit}
                 disabled={busy}

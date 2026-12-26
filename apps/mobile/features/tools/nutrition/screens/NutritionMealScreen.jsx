@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
 import InputSheet from '../components/InputSheet';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ActionTile, ErrorBanner, FoodThumb, MacroLine, MacroSummary } from '../components/NutritionParts';
 import { runAction, useNutritionQuery } from '../hooks/useNutritionQuery';
@@ -92,9 +93,9 @@ export default function NutritionMealScreen() {
     >
       <ErrorBanner message={query.error ?? error} onRetry={query.error ? query.reload : null} />
 
-      <View style={nutritionStyles.card}>
+      <GlowCard>
         <MacroSummary totals={totals} compact />
-      </View>
+      </GlowCard>
 
       <View style={styles.actions}>
         <ActionTile icon="barcode-scan" iconFamily="mci" title="Barcode" subtitle="Produkt scannen" onPress={() => open('/tools/nutrition/barcode')} />
@@ -112,17 +113,17 @@ export default function NutritionMealScreen() {
       {query.loading ? <ActivityIndicator color={N.gold} /> : null}
 
       {!query.loading && entries.length === 0 ? (
-        <View style={[nutritionStyles.cardSoft, styles.empty]}>
+        <GlowCard variant="soft" radius={16} style={styles.empty}>
           <Text style={nutritionStyles.emptyText}>Noch nichts eingetragen.</Text>
-          <PressableScale style={nutritionStyles.secondaryButton} onPress={copyFromYesterday} activeScale={0.97}>
+          <PressableScale frame="pill" frameRadius={22} style={nutritionStyles.secondaryButton} onPress={copyFromYesterday} activeScale={0.97}>
             <Ionicons name="copy-outline" size={s(16)} color={N.gold} />
             <Text style={nutritionStyles.secondaryButtonText}>Wie gestern übernehmen</Text>
           </PressableScale>
-        </View>
+        </GlowCard>
       ) : null}
 
       {entries.map((entry) => (
-        <View key={entry.id} style={[nutritionStyles.cardSoft, styles.entry]}>
+        <GlowCard key={entry.id} variant="soft" radius={16} style={styles.entry}>
           <FoodThumb meal={meal} size={48} />
           <View style={styles.entryText}>
             <Text style={nutritionStyles.title} numberOfLines={2}>{entry.name}</Text>
@@ -144,7 +145,7 @@ export default function NutritionMealScreen() {
               </PressableScale>
             )}
           </View>
-        </View>
+        </GlowCard>
       ))}
 
       <InputSheet

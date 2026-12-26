@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { s, sf, sv } from '../../../../constants/layout';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
@@ -15,37 +15,56 @@ const SEGMENTS = [
 
 const GAP = 2;
 
-export function ChartLegend() {
+/** Durchschnittswerte neben dem Diagramm, zugleich die Farblegende. */
+export function AverageLegend({ average }) {
+  const kcalPer = { protein: 4, carbs: 4, fat: 9 };
+  const total = SEGMENTS.reduce((sum, segment) => sum + (average?.[segment.grams] ?? 0) * kcalPer[segment.key], 0);
   return (
-    <View style={styles.legend}>
+    <View style={styles.average}>
+      <Text style={styles.averageTitle}>Ø pro Tag</Text>
+      <Text style={styles.averageKcal} numberOfLines={1} adjustsFontSizeToFit>{average ? `${formatInt(average.kcal)} kcal` : '–'}</Text>
       {SEGMENTS.map((segment) => (
-        <View key={segment.key} style={styles.legendItem}>
+        <View key={segment.key} style={styles.averageItem}>
           <View style={[styles.legendSwatch, { backgroundColor: MACRO_COLORS[segment.key] }]} />
-          <Text style={nutritionStyles.textDim}>{segment.label}</Text>
+          <View style={styles.averageText}>
+            <Text style={styles.averageLabel} numberOfLines={1} adjustsFontSizeToFit>{segment.label}</Text>
+            <Text style={styles.averageValue} numberOfLines={1} adjustsFontSizeToFit>
+              {average ? `${formatInt(average[segment.grams])} g${total > 0 ? ` (${Math.round((average[segment.grams] * kcalPer[segment.key] * 100) / total)} %)` : ''}` : '–'}
+            </Text>
+          </View>
         </View>
       ))}
-      <View style={styles.legendItem}>
+      <View style={styles.averageItem}>
         <View style={styles.legendGoal} />
-        <Text style={nutritionStyles.textDim}>Ziel</Text>
+        <Text style={styles.averageLabel}>Ziel</Text>
       </View>
     </View>
   );
+}
+
+/** Runder Schritt für 3 bis 5 Achsenwerte. */
+function axisStep(max) {
+  return [250, 500, 1000, 2000, 5000].find((step) => max / step <= 5) ?? Math.ceil(max / 5);
 }
 
 /**
  * Gestapelte Balken (kcal aus Protein / KH / Fett) mit Ziellinie. Antippen eines Balkens zeigt
  * die Werte darüber an (Touch-Ersatz für den Hover-Tooltip).
  */
-export function StackedKcalChart({ bars, goalKcal, width, height = 180, weekly = false }) {
+export function StackedKcalChart({ bars, goalKcal, width: fullWidth, height = 170, weekly = false }) {
   const [active, setActive] = useState(null);
   const chartHeight = s(height);
+  const axisWidth = s(34);
+  const width = Math.max(0, fullWidth - axisWidth);
   const max = Math.max(goalKcal || 0, ...bars.map((bar) => bar.protein + bar.carbs + bar.fat), 1) * 1.1;
   const slot = bars.length > 0 ? width / bars.length : width;
   const barWidth = Math.max(2, Math.min(s(26), slot * 0.62));
   const y = (value) => chartHeight - (value / max) * chartHeight;
   const goalY = goalKcal ? y(goalKcal) : null;
   const selected = active !== null ? bars[active] : null;
-  const labelEvery = Math.ceil(bars.length / 7);
+  const labelEvery = Math.ceil(bars.length / (bars.length > 7 ? 4 : 7));
+  const step = axisStep(max);
+  const ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, index) => index * step);
 
   return (
     <View>
@@ -57,10 +76,27 @@ export function StackedKcalChart({ bars, goalKcal, width, height = 180, weekly =
             {selected.logged ? `${formatInt(selected.kcal)} kcal · ${formatInt(selected.protein_g)} g P · ${formatInt(selected.carbs_g)} g KH · ${formatInt(selected.fat_g)} g F` : 'nichts erfasst'}
           </Text>
         ) : (
-          <Text style={nutritionStyles.textDim}>Tippe auf einen Balken für Details.</Text>
+          <Text style={nutritionStyles.textDim}>Tippe auf einen Balken.</Text>
         )}
       </View>
+      <View style={styles.plot}>
+      <View style={{ width: axisWidth, height: chartHeight }}>
+        {ticks.map((tick) => (
+          <Text key={tick} style={[styles.tick, { top: Math.max(0, y(tick) - s(tick === 0 ? 11 : 6)) }]}>{formatInt(tick)}</Text>
+        ))}
+      </View>
       <Svg width={width} height={chartHeight}>
+        <Defs>
+          {SEGMENTS.map((segment) => (
+            <LinearGradient key={segment.key} id={`bar-${segment.key}`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={MACRO_COLORS[segment.key]} />
+              <Stop offset="1" stopColor={MACRO_COLORS[segment.key]} stopOpacity={0.78} />
+            </LinearGradient>
+          ))}
+        </Defs>
+        {ticks.map((tick) => (
+          <Line key={tick} x1={0} x2={width} y1={y(tick)} y2={y(tick)} stroke={N.track} strokeWidth={0.5} />
+        ))}
         <Line x1={0} x2={width} y1={chartHeight} y2={chartHeight} stroke={N.track} strokeWidth={1} />
         {bars.map((bar, index) => {
           const x = index * slot + (slot - barWidth) / 2;
@@ -79,7 +115,7 @@ export function StackedKcalChart({ bars, goalKcal, width, height = 180, weekly =
               <Path
                 key={`${bar.day}-${segment.key}`}
                 d={roundedTopRect(x, top, barWidth, rectHeight, radius)}
-                fill={MACRO_COLORS[segment.key]}
+                fill={`url(#bar-${segment.key})`}
                 opacity={dim ? 0.4 : 1}
               />
             );
@@ -100,10 +136,11 @@ export function StackedKcalChart({ bars, goalKcal, width, height = 180, weekly =
           />
         ))}
       </Svg>
-      <View style={styles.axis}>
+      </View>
+      <View style={[styles.axis, { marginLeft: axisWidth }]}>
         {bars.map((bar, index) => (
           <Text key={`label-${bar.day}`} style={[styles.axisLabel, { width: slot }]} numberOfLines={1}>
-            {index % labelEvery === 0 ? (weekly || bars.length > 7 ? shortDate(bar.day) : weekdayShort(bar.day)) : ''}
+            {index % labelEvery === 0 ? (bars.length > 7 ? shortDate(bar.day) : weekdayShort(bar.day)) : ''}
           </Text>
         ))}
       </View>
@@ -118,7 +155,7 @@ function roundedTopRect(x, y, w, h, r) {
 }
 
 /** Gewichtsverlauf als Linie mit Punkten; Antippen zeigt den Wert. */
-export function WeightChart({ points, width, height = 140 }) {
+export function WeightChart({ points, width, height = 104 }) {
   const [active, setActive] = useState(null);
   const chartHeight = s(height);
   if (points.length === 0) return null;
@@ -132,24 +169,33 @@ export function WeightChart({ points, width, height = 140 }) {
     y: pad + (1 - (point.weight_kg - min) / (max - min)) * (chartHeight - pad * 2),
   }));
   const path = xy.map((p, index) => `${index === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
+  const area = `${path} L${xy[xy.length - 1].x},${chartHeight} L${xy[0].x},${chartHeight} Z`;
   const selected = active !== null ? points[active] : points[points.length - 1];
 
   return (
     <View>
-      <Text style={[nutritionStyles.text, styles.tooltip]}>
-        {shortDate(selected.day)}: {formatDecimal(selected.weight_kg)} kg
-      </Text>
+      <View style={styles.weightNow}>
+        <Text style={styles.weightValue}>{formatDecimal(selected.weight_kg)} kg</Text>
+        <Text style={nutritionStyles.textDim}>{shortDate(selected.day)}</Text>
+      </View>
       <Svg width={width} height={chartHeight}>
-        <Path d={path} stroke={N.goldBright} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        <Defs>
+          <LinearGradient id="weightArea" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#B04FB0" stopOpacity={0.75} />
+            <Stop offset="1" stopColor="#5B1F78" stopOpacity={0.12} />
+          </LinearGradient>
+        </Defs>
+        <Path d={area} fill="url(#weightArea)" />
+        <Path d={path} stroke="#F0A6A0" strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
         {xy.map((p, index) => (
           <Circle
             key={points[index].day}
             cx={p.x}
             cy={p.y}
-            r={active === index ? 6 : 4}
+            r={active === index ? 5 : 3.2}
             fill={N.goldBright}
             stroke="#160C1E"
-            strokeWidth={2}
+            strokeWidth={1}
           />
         ))}
         {xy.map((p, index) => (
@@ -164,62 +210,59 @@ export function WeightChart({ points, width, height = 140 }) {
           />
         ))}
       </Svg>
+      <View style={nutritionStyles.rowBetween}>
+        <Text style={styles.axisLabel}>{shortDate(points[0].day)}</Text>
+        {points.length > 1 ? <Text style={styles.axisLabel}>{shortDate(points[points.length - 1].day)}</Text> : null}
+      </View>
     </View>
   );
 }
 
-/** Ring für die Körperzusammensetzung (Fett- und Magermasse), mit Beschriftung daneben. */
-export function BodyDonut({ body, size = 120 }) {
-  const r = s(size) / 2 - s(10);
+/** Ring für die Körperzusammensetzung (Fett- und Magermasse), mit Beschriftung darunter. */
+export function BodyDonut({ body, size = 104 }) {
+  const r = s(size) / 2 - s(8);
   const c = 2 * Math.PI * r;
   const fat = Math.max(0, Math.min(100, body.body_fat_pct)) / 100;
   const center = s(size) / 2;
   return (
-    <View style={styles.donutRow}>
-      <Svg width={s(size)} height={s(size)}>
-        <Circle cx={center} cy={center} r={r} stroke={MACRO_COLORS.fat} strokeWidth={s(14)} fill="none" />
-        <Circle
-          cx={center}
-          cy={center}
-          r={r}
-          stroke={MACRO_COLORS.protein}
-          strokeWidth={s(14)}
-          fill="none"
-          strokeDasharray={`${c * fat} ${c}`}
-          transform={`rotate(-90 ${center} ${center})`}
-        />
-      </Svg>
+    <View style={styles.donut}>
+      <View style={[styles.donutRing, { width: s(size), height: s(size) }]}>
+        <Svg width={s(size)} height={s(size)} style={StyleSheet.absoluteFill}>
+          <Circle cx={center} cy={center} r={r} stroke={MACRO_COLORS.protein} strokeWidth={s(12)} fill="none" />
+          <Circle
+            cx={center}
+            cy={center}
+            r={r}
+            stroke={MACRO_COLORS.carbs}
+            strokeWidth={s(12)}
+            fill="none"
+            strokeDasharray={`${c * fat} ${c}`}
+            transform={`rotate(-90 ${center} ${center})`}
+          />
+        </Svg>
+        <Text style={styles.averageKcal}>{formatDecimal(body.body_fat_pct)} %</Text>
+        <Text style={styles.averageLabel}>Körperfett</Text>
+      </View>
       <View style={styles.donutLegend}>
-        <View style={styles.legendItem}>
+        <View style={styles.averageItem}>
           <View style={[styles.legendSwatch, { backgroundColor: MACRO_COLORS.protein }]} />
-          <Text style={nutritionStyles.text}>Fettmasse {formatDecimal(body.fat_mass_kg)} kg ({formatDecimal(body.body_fat_pct)} %)</Text>
+          <Text style={styles.averageValue}>Magermasse {formatDecimal(body.lean_mass_kg)} kg</Text>
         </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.legendSwatch, { backgroundColor: MACRO_COLORS.fat }]} />
-          <Text style={nutritionStyles.text}>Magermasse {formatDecimal(body.lean_mass_kg)} kg</Text>
+        <View style={styles.averageItem}>
+          <View style={[styles.legendSwatch, { backgroundColor: MACRO_COLORS.carbs }]} />
+          <Text style={styles.averageValue}>Fettmasse {formatDecimal(body.fat_mass_kg)} kg</Text>
         </View>
-        <Text style={nutritionStyles.textDim}>Stand {shortDate(body.day)}, aus deinem Eintrag.</Text>
+        <Text style={styles.averageLabel}>Stand {shortDate(body.day)}</Text>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: s(12),
-    marginTop: sv(10),
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: s(6),
-  },
   legendSwatch: {
     width: s(10),
     height: s(10),
-    borderRadius: s(3),
+    borderRadius: s(5),
   },
   legendGoal: {
     width: s(14),
@@ -229,8 +272,65 @@ const styles = StyleSheet.create({
     borderColor: N.text,
   },
   tooltip: {
-    minHeight: sv(22),
+    minHeight: sv(18),
+    marginTop: sv(4),
     marginBottom: sv(6),
+  },
+  plot: {
+    flexDirection: 'row',
+  },
+  tick: {
+    position: 'absolute',
+    left: 0,
+    color: N.textDim,
+    fontSize: sf(9.5),
+  },
+  average: {
+    width: s(104),
+    borderRadius: s(12),
+    borderWidth: 1,
+    borderColor: N.goldBorderSoft,
+    padding: s(9),
+    gap: sv(8),
+    alignSelf: 'flex-end',
+  },
+  averageTitle: {
+    color: '#F5D9A6',
+    fontSize: sf(11.5),
+    fontWeight: '600',
+  },
+  averageKcal: {
+    color: N.text,
+    fontSize: sf(14.5),
+    fontWeight: '800',
+  },
+  averageItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(6),
+  },
+  averageText: {
+    flex: 1,
+  },
+  averageLabel: {
+    color: N.textDim,
+    fontSize: sf(10.5),
+  },
+  averageValue: {
+    color: N.text,
+    fontSize: sf(11),
+  },
+  weightNow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: s(6),
+    marginTop: sv(4),
+    marginBottom: sv(4),
+  },
+  weightValue: {
+    color: N.text,
+    fontSize: sf(17),
+    fontWeight: '800',
   },
   axis: {
     flexDirection: 'row',
@@ -241,13 +341,17 @@ const styles = StyleSheet.create({
     fontSize: sf(10),
     textAlign: 'center',
   },
-  donutRow: {
-    flexDirection: 'row',
+  donut: {
     alignItems: 'center',
-    gap: s(16),
+    gap: sv(8),
+    marginTop: sv(8),
+  },
+  donutRing: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   donutLegend: {
-    flex: 1,
-    gap: sv(6),
+    alignSelf: 'stretch',
+    gap: sv(4),
   },
 });

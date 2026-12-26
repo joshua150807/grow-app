@@ -1,25 +1,22 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
-import { s, sv } from '../../../../constants/layout';
+import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner } from '../components/NutritionParts';
-import RecipeCard, { RECIPE_TAG_LABELS } from '../components/RecipeCard';
-import RecipeScheduleSheet from '../components/RecipeScheduleSheet';
+import { FrameBackground } from '../components/NutritionFrame';
+import RecipeCard from '../components/RecipeCard';
 import { runAction, useNutritionQuery } from '../hooks/useNutritionQuery';
-import { useRecipeScheduler } from '../hooks/useRecipeScheduler';
 import { listRecipes, setRecipeBookmark } from '../services/nutritionApi';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 
 const FILTERS = [
-  { value: null, label: 'Alle' },
-  { value: 'high_protein', label: RECIPE_TAG_LABELS.high_protein },
-  { value: 'quick', label: RECIPE_TAG_LABELS.quick },
-  { value: 'vegetarian', label: RECIPE_TAG_LABELS.vegetarian },
-  { value: 'bookmarked', label: 'Gemerkt' },
+  { value: 'high_protein', label: 'Proteinreich', icon: 'arm-flex-outline' },
+  { value: 'quick', label: 'Schnell', icon: 'lightning-bolt-outline' },
+  { value: 'vegetarian', label: 'Vegetarisch', icon: 'leaf' },
 ];
 
 export default function NutritionRecipesScreen() {
@@ -27,7 +24,6 @@ export default function NutritionRecipesScreen() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState(null);
   const [error, setError] = useState(null);
-  const scheduler = useRecipeScheduler();
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(text.trim()), 300);
@@ -58,18 +54,28 @@ export default function NutritionRecipesScreen() {
     }
   };
 
+  // Nochmal tippen hebt den Filter auf und zeigt wieder alle Rezepte.
+  const toggleFilter = (value) => setFilter((current) => (current === value ? null : value));
+
   const openRecipe = (recipe) => router.push({ pathname: '/tools/nutrition/recipe', params: { id: recipe.id } });
 
   return (
     <NutritionScreen
       title="Rezepte"
       subtitle="Leckere Rezepte, passend zu deinen Zielen."
-      icon="restaurant-outline"
+      icon="chef-hat"
+      iconFamily="mci"
+      actions={[{
+        icon: filter === 'bookmarked' ? 'bookmark' : 'bookmark-outline',
+        label: filter === 'bookmarked' ? 'Alle Rezepte zeigen' : 'Gemerkte Rezepte zeigen',
+        onPress: () => toggleFilter('bookmarked'),
+      }]}
       activeTab="recipes"
       refreshing={query.refreshing}
       onRefresh={query.refresh}
     >
       <View style={styles.searchRow}>
+        <FrameBackground variant="soft" radius={26} />
         <Ionicons name="search-outline" size={s(18)} color={N.textDim} />
         <TextInput
           style={styles.searchInput}
@@ -87,19 +93,27 @@ export default function NutritionRecipesScreen() {
         ) : null}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+      <View style={styles.filters}>
         {FILTERS.map((option) => {
           const active = filter === option.value;
           return (
-            <PressableScale key={option.label} style={[nutritionStyles.chip, active && nutritionStyles.chipActive]} onPress={() => setFilter(option.value)} activeScale={0.96}>
-              <Text style={[nutritionStyles.chipText, active && nutritionStyles.chipTextActive]}>{option.label}</Text>
+            <PressableScale
+              key={option.value}
+              frame={active ? 'active' : 'pill'}
+              frameRadius={22}
+              style={[nutritionStyles.chip, styles.filter, active && nutritionStyles.chipActive]}
+              onPress={() => toggleFilter(option.value)}
+              activeScale={0.96}
+              accessibilityState={{ selected: active }}
+            >
+              <MaterialCommunityIcons name={option.icon} size={s(18)} color={N.gold} />
+              <Text style={[styles.filterText, active && nutritionStyles.chipTextActive]} numberOfLines={1} adjustsFontSizeToFit>{option.label}</Text>
             </PressableScale>
           );
         })}
-      </ScrollView>
+      </View>
 
       <ErrorBanner message={query.error ?? error} onRetry={query.error ? query.reload : null} />
-      {scheduler.notice ? <Text style={nutritionStyles.hint}>{scheduler.notice}</Text> : null}
       {query.loading ? <ActivityIndicator color={N.gold} /> : null}
 
       {!query.loading && !query.error && recipes.length === 0 ? (
@@ -114,17 +128,8 @@ export default function NutritionRecipesScreen() {
           recipe={recipe}
           onOpen={openRecipe}
           onToggleBookmark={toggleBookmark}
-          actionLabel="Eintragen"
-          onAction={(item) => scheduler.open(item, 'diary')}
         />
       ))}
-
-      <RecipeScheduleSheet
-        recipe={scheduler.recipe}
-        mode={scheduler.mode}
-        onSubmit={scheduler.submit}
-        onClose={scheduler.close}
-      />
     </NutritionScreen>
   );
 }
@@ -134,19 +139,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(8),
-    borderWidth: 1,
-    borderColor: N.goldBorderSoft,
-    borderRadius: s(16),
-    paddingHorizontal: s(14),
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderRadius: s(26),
+    paddingHorizontal: s(16),
   },
   searchInput: {
     flex: 1,
     color: N.text,
-    paddingVertical: sv(11),
+    fontSize: sf(15),
+    paddingVertical: sv(13),
   },
   filters: {
     flexDirection: 'row',
     gap: s(8),
+  },
+  filter: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: s(6),
+    gap: s(5),
+  },
+  filterText: {
+    color: N.textSoft,
+    fontSize: sf(13),
   },
 });

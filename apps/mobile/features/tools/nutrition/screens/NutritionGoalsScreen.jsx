@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { s, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroIcon, SegmentedControl } from '../components/NutritionParts';
 import { runAction, useNutritionQuery } from '../hooks/useNutritionQuery';
@@ -89,7 +90,7 @@ export default function NutritionGoalsScreen() {
     <NutritionScreen
       title="Ernährungsziel"
       subtitle="Kalorien, Makros und Wasser pro Tag."
-      icon="target"
+      icon="bullseye-arrow"
       iconFamily="mci"
     >
       {query.loading ? <ActivityIndicator color={N.gold} /> : null}
@@ -105,7 +106,7 @@ export default function NutritionGoalsScreen() {
         }}
       />
 
-      <View style={[nutritionStyles.card, styles.form]}>
+      <GlowCard style={styles.form}>
         {FIELDS.map((field) => (
           <View key={field.key} style={styles.fieldRow}>
             <MacroIcon macro={field.macro} size={20} />
@@ -122,9 +123,9 @@ export default function NutritionGoalsScreen() {
             <Text style={[nutritionStyles.textDim, styles.fieldUnit]}>{field.unit}</Text>
           </View>
         ))}
-      </View>
+      </GlowCard>
 
-      <PressableScale style={nutritionStyles.secondaryButton} onPress={fromKcal} activeScale={0.97}>
+      <PressableScale frame="pill" frameRadius={22} style={nutritionStyles.secondaryButton} onPress={fromKcal} activeScale={0.97}>
         <Ionicons name="calculator-outline" size={s(16)} color={N.gold} />
         <Text style={nutritionStyles.secondaryButtonText}>KH und Fett aus Kalorien berechnen</Text>
       </PressableScale>
@@ -138,6 +139,8 @@ export default function NutritionGoalsScreen() {
       <ErrorBanner message={error} />
 
       <PressableScale
+        frame="button"
+        frameRadius={26}
         style={[nutritionStyles.primaryButton, saving && nutritionStyles.disabled]}
         onPress={save}
         disabled={saving}

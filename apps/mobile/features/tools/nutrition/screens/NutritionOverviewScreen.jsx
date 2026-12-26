@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
@@ -7,12 +7,14 @@ import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
 import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import InputSheet from '../components/InputSheet';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
-import { ActionTile, ErrorBanner, FoodThumb, MacroTile, ProgressBar, Ring } from '../components/NutritionParts';
+import { ActionTile, ErrorBanner, MacroTile, ProgressBar, RingCard } from '../components/NutritionParts';
 import { runAction, useNutritionQuery } from '../hooks/useNutritionQuery';
 import { addWater, getDay, updateDayLog } from '../services/nutritionApi';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { defaultMealForNow } from '../utils/nutritionMeals';
+import { MEAL_IMAGES, NUTRITION_IMAGES } from '../utils/nutritionImages';
 import {
   DEFAULT_GOALS,
   dayTitle,
@@ -85,7 +87,9 @@ export default function NutritionOverviewScreen() {
     <NutritionScreen
       title="Ernährung"
       subtitle="Die richtige Ernährung für deine Ziele."
-      icon="restaurant-outline"
+      icon="silverware-fork-knife"
+      iconFamily="mci"
+      hero="bowl"
       activeTab="overview"
       actions={[
         { icon: 'calendar-outline', label: 'Tagebuch', onPress: () => router.replace('/tools/nutrition/diary') },
@@ -115,8 +119,8 @@ export default function NutritionOverviewScreen() {
       {data ? (
         <>
           {!data.goals ? (
-            <PressableScale style={[nutritionStyles.card, styles.goalHint]} onPress={() => router.push('/tools/nutrition/goals')} activeScale={0.98}>
-              <MaterialCommunityIcons name="target" size={s(26)} color={N.gold} />
+            <PressableScale frame="card" style={[nutritionStyles.card, styles.goalHint]} onPress={() => router.push('/tools/nutrition/goals')} activeScale={0.98}>
+              <MaterialCommunityIcons name="bullseye-arrow" size={s(26)} color={N.gold} />
               <View style={styles.flex}>
                 <Text style={nutritionStyles.title}>Lege deine Ziele fest</Text>
                 <Text style={nutritionStyles.textDim}>Bis dahin rechnen wir mit Startwerten.</Text>
@@ -125,25 +129,15 @@ export default function NutritionOverviewScreen() {
             </PressableScale>
           ) : null}
 
-          <View style={[nutritionStyles.card, styles.kcalCard]}>
-            <View style={styles.kcalSide}>
-              <Text style={styles.kcalLabel}>Gegessen</Text>
-              <Text style={styles.kcalNumber} numberOfLines={1} adjustsFontSizeToFit>
-                {formatInt(totals.kcal)}<Text style={styles.kcalUnit}> kcal</Text>
-              </Text>
-            </View>
-            <Ring value={progress(totals.kcal, goals.kcal)} size={150} stroke={11}>
-              <Ionicons name="flame" size={s(24)} color={N.goldDeep} />
-              <Text style={styles.ringNumber} numberOfLines={1} adjustsFontSizeToFit>{formatInt(Math.abs(remaining))}</Text>
-              <Text style={styles.ringLabel}>{remaining >= 0 ? 'kcal übrig' : 'kcal drüber'}</Text>
-            </Ring>
-            <View style={styles.kcalSide}>
-              <Text style={styles.kcalLabel}>Tagesziel</Text>
-              <Text style={styles.kcalNumber} numberOfLines={1} adjustsFontSizeToFit>
-                {formatInt(goals.kcal)}<Text style={styles.kcalUnit}> kcal</Text>
-              </Text>
-            </View>
-          </View>
+          <RingCard
+            value={progress(totals.kcal, goals.kcal)}
+            left={{ label: 'Gegessen', value: formatInt(totals.kcal), unit: 'kcal' }}
+            right={{ label: 'Tagesziel', value: formatInt(goals.kcal), unit: 'kcal' }}
+          >
+            <MaterialCommunityIcons name="fire" size={s(28)} color={N.gold} />
+            <Text style={styles.ringNumber} numberOfLines={1} adjustsFontSizeToFit>{formatInt(Math.abs(remaining))}</Text>
+            <Text style={styles.ringLabel}>{remaining >= 0 ? 'kcal übrig' : 'kcal drüber'}</Text>
+          </RingCard>
 
           <View style={styles.tilesRow}>
             <MacroTile macro="protein" label="Protein" value={totals.protein_g} goal={goals.protein_g} />
@@ -152,7 +146,7 @@ export default function NutritionOverviewScreen() {
             <MacroTile macro="fiber" label="Ballaststoffe" value={totals.fiber_g} goal={goals.fiber_g} />
           </View>
 
-          <View style={[nutritionStyles.card, styles.waterCard]}>
+          <GlowCard style={styles.waterCard}>
             <PressableScale
               style={styles.waterPart}
               onPress={() => changeWater(WATER_STEP_ML)}
@@ -164,7 +158,7 @@ export default function NutritionOverviewScreen() {
               <Ionicons name="water-outline" size={s(28)} color={N.gold} />
               <View style={styles.flex}>
                 <Text style={styles.smallLabel}>Wasser  <Text style={styles.plusHint}>+250 ml</Text></Text>
-                <Text style={styles.waterValue}>
+                <Text style={[styles.waterValue, styles.waterAmount]}>
                   {formatLiters(data.log.water_ml)} / {formatLiters(goals.water_ml)} l
                 </Text>
                 <ProgressBar value={progress(data.log.water_ml, goals.water_ml)} height={6} />
@@ -174,17 +168,17 @@ export default function NutritionOverviewScreen() {
             <View style={nutritionStyles.divider} />
             <PressableScale style={styles.weightPart} onPress={() => setWeightOpen(true)} activeScale={0.98} accessibilityLabel="Gewicht eintragen">
               <MaterialCommunityIcons name="scale-bathroom" size={s(26)} color={N.gold} />
-              <View>
+              <View style={styles.flex}>
                 <Text style={styles.smallLabel}>Gewicht</Text>
                 <Text style={styles.waterValue}>{weightText}</Text>
                 {data.weight.change_7d_kg !== null ? (
                   <Text style={styles.trendText}>{formatSignedKg(data.weight.change_7d_kg)} (7 Tage)</Text>
                 ) : (
-                  <Text style={styles.trendText}>{data.log.weight_kg ? 'Heute eingetragen' : 'Tippen zum Eintragen'}</Text>
+                  <Text style={styles.trendText}>{data.log.weight_kg ? 'Heute eingetragen' : 'Jetzt eintragen'}</Text>
                 )}
               </View>
             </PressableScale>
-          </View>
+          </GlowCard>
 
           <ErrorBanner message={actionError} onRetry={null} />
 
@@ -205,26 +199,26 @@ export default function NutritionOverviewScreen() {
               const summary = data.meals[meal];
               return (
                 <PressableScale
+                  frame="tile"
+                  frameRadius={16}
                   key={meal}
                   style={[nutritionStyles.cardSoft, styles.mealCard]}
                   onPress={() => router.push({ pathname: '/tools/nutrition/meal', params: { day, meal } })}
                   activeScale={0.97}
                   accessibilityLabel={`${MEAL_LABELS[meal]}, ${formatInt(summary.kcal)} kcal`}
                 >
+                  <Text style={styles.mealName} numberOfLines={1} adjustsFontSizeToFit>{MEAL_LABELS[meal]}</Text>
                   <View style={styles.mealHead}>
-                    <Ionicons name={MEAL_ICONS[meal]} size={s(18)} color={N.gold} />
-                    <Text style={styles.mealName} numberOfLines={1} adjustsFontSizeToFit>{MEAL_LABELS[meal]}</Text>
+                    <Ionicons name={MEAL_ICONS[meal]} size={s(15)} color={N.gold} />
+                    <Text style={styles.mealKcal}>{formatInt(summary.kcal)} kcal</Text>
                   </View>
-                  <Text style={styles.mealKcal}>{formatInt(summary.kcal)} kcal</Text>
-                  <View style={styles.mealIcon}>
-                    {summary.count > 0 ? (
-                      <FoodThumb meal={meal} size={46} />
-                    ) : (
-                      <View style={styles.mealAdd}>
-                        <Ionicons name="add" size={s(24)} color={N.gold} />
-                      </View>
-                    )}
-                  </View>
+                  {summary.count > 0 ? (
+                    <Image source={MEAL_IMAGES[meal]} style={styles.mealImage} resizeMode="cover" />
+                  ) : (
+                    <View style={styles.mealPlate}>
+                      <Ionicons name="add" size={s(22)} color={N.gold} />
+                    </View>
+                  )}
                 </PressableScale>
               );
             })}
@@ -232,13 +226,17 @@ export default function NutritionOverviewScreen() {
 
           {training?.activities?.length ? (
             <PressableScale
+              frame="card"
               style={[nutritionStyles.card, styles.trainingCard]}
               onPress={() => router.push('/tools/nutrition/adjustment')}
               activeScale={0.98}
             >
+              <View style={styles.dumbbells} pointerEvents="none">
+                <Image source={NUTRITION_IMAGES.dumbbells} style={styles.fillImage} resizeMode="cover" />
+              </View>
               <MaterialCommunityIcons name="dumbbell" size={s(30)} color={N.gold} />
               <View style={styles.flex}>
-                <Text style={nutritionStyles.title}>Verknüpft mit deinem Training</Text>
+                <Text style={styles.trainingTitle}>Verknüpft mit deinem Training</Text>
                 <Text style={nutritionStyles.text} numberOfLines={2}>
                   {day === today ? 'Heute' : 'An diesem Tag'}: {trainingNames} – ca. +{formatInt(training.extra_kcal)} kcal Bedarf
                 </Text>
@@ -250,14 +248,14 @@ export default function NutritionOverviewScreen() {
 
           <Text style={nutritionStyles.sectionTitle}>Deine Ernährungstools</Text>
           <View style={styles.tilesRow}>
-            <ActionTile icon="target" iconFamily="mci" title="Ziele" subtitle={`${formatInt(goals.kcal)} kcal · ${formatInt(goals.protein_g)} g Protein`} onPress={() => router.push('/tools/nutrition/goals')} />
-            <ActionTile icon="arm-flex-outline" iconFamily="mci" title="Protein-Coach" subtitle="Dein tägliches Eiweißziel" onPress={() => router.push({ pathname: '/tools/nutrition/protein', params: { day } })} />
-            <ActionTile icon="options-outline" title="Kalorienanpassung" subtitle="Vorschlag aus deinem Verlauf" onPress={() => router.push('/tools/nutrition/adjustment')} />
+            <ActionTile icon="bullseye-arrow" iconFamily="mci" galaxy title="Ziele" subtitle={`${formatInt(goals.kcal)} kcal · ${formatInt(goals.protein_g)} g Protein`} onPress={() => router.push('/tools/nutrition/goals')} />
+            <ActionTile icon="arm-flex-outline" iconFamily="mci" galaxy title="Protein-Coach" subtitle="Dein tägliches Eiweißziel" onPress={() => router.push({ pathname: '/tools/nutrition/protein', params: { day } })} />
+            <ActionTile icon="tune-variant" iconFamily="mci" galaxy title="Kalorienanpassung" subtitle="Vorschlag aus deinem Verlauf" onPress={() => router.push('/tools/nutrition/adjustment')} />
           </View>
           <View style={styles.tilesRow}>
-            <ActionTile icon="restaurant-outline" title="Rezepte" subtitle="Passend zu deinen Zielen" onPress={() => router.replace('/tools/nutrition/recipes')} />
-            <ActionTile icon="calendar-outline" title="Ernährungsplaner" subtitle="Wochenpläne & Struktur" onPress={() => router.replace('/tools/nutrition/planner')} />
-            <ActionTile icon="bar-chart-outline" title="Auswertungen" subtitle="Trends, Makros & Fortschritt" onPress={() => router.replace('/tools/nutrition/analytics')} />
+            <ActionTile icon="chef-hat" iconFamily="mci" galaxy title="Rezepte" subtitle="Passend zu deinen Zielen" onPress={() => router.replace('/tools/nutrition/recipes')} />
+            <ActionTile icon="calendar-check-outline" iconFamily="mci" galaxy title="Ernährungsplaner" subtitle="Wochenpläne & Struktur" onPress={() => router.replace('/tools/nutrition/planner')} />
+            <ActionTile icon="chart-bar" iconFamily="mci" galaxy title="Auswertungen" subtitle="Trends, Makros & Fortschritt" onPress={() => router.replace('/tools/nutrition/analytics')} />
           </View>
         </>
       ) : null}
@@ -313,35 +311,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: s(12),
   },
-  kcalCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: sv(12),
-  },
-  kcalSide: {
-    flex: 1,
-    alignItems: 'center',
-    gap: sv(4),
-  },
-  kcalLabel: {
-    color: N.textSoft,
-    fontSize: sf(15),
-  },
-  kcalNumber: {
-    color: N.text,
-    fontSize: sf(27),
-    fontWeight: '800',
-  },
-  kcalUnit: {
-    fontSize: sf(15),
-    fontWeight: '400',
-  },
   ringNumber: {
     color: N.text,
-    fontSize: sf(34),
+    fontSize: sf(30),
     fontWeight: '800',
-    maxWidth: s(110),
+    maxWidth: s(106),
   },
   ringLabel: {
     color: N.textSoft,
@@ -373,15 +347,17 @@ const styles = StyleSheet.create({
     color: N.textSoft,
     fontSize: sf(13),
   },
+  waterAmount: {
+    marginBottom: sv(4),
+  },
   plusHint: {
     color: N.gold,
     fontSize: sf(11.5),
   },
   waterValue: {
     color: N.text,
-    fontSize: sf(15.5),
+    fontSize: sf(15),
     fontWeight: '700',
-    marginBottom: sv(4),
   },
   smallPct: {
     color: N.textSoft,
@@ -397,9 +373,12 @@ const styles = StyleSheet.create({
   },
   mealCard: {
     flex: 1,
-    paddingHorizontal: s(8),
-    paddingVertical: sv(9),
+    alignItems: 'center',
+    padding: 0,
+    paddingTop: sv(9),
+    paddingHorizontal: s(4),
     gap: sv(2),
+    overflow: 'hidden',
   },
   mealHead: {
     flexDirection: 'row',
@@ -407,27 +386,48 @@ const styles = StyleSheet.create({
     gap: s(4),
   },
   mealName: {
-    flex: 1,
     color: N.text,
-    fontSize: sf(12.5),
+    fontSize: sf(12),
     fontWeight: '700',
   },
   mealKcal: {
     color: N.textSoft,
-    fontSize: sf(12.5),
+    fontSize: sf(11.5),
   },
-  mealIcon: {
-    alignItems: 'center',
-    marginTop: sv(6),
-  },
-  mealAdd: {
-    width: s(46),
+  mealImage: {
+    width: s(80),
     height: s(46),
-    borderRadius: s(23),
+    marginTop: sv(4),
+    marginBottom: sv(4),
+  },
+  mealPlate: {
+    width: s(68),
+    height: s(34),
+    borderRadius: s(34),
     borderWidth: 1,
-    borderColor: N.goldBorderSoft,
+    borderColor: 'rgba(255,255,255,0.13)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: sv(9),
+    marginBottom: sv(11),
+  },
+  dumbbells: {
+    position: 'absolute',
+    right: s(24),
+    top: 3,
+    bottom: 3,
+    width: s(130),
+    opacity: 0.45,
+  },
+  fillImage: {
+    width: '100%',
+    height: '100%',
+  },
+  trainingTitle: {
+    color: N.text,
+    fontSize: sf(15.5),
+    fontWeight: '700',
   },
   trainingCard: {
     flexDirection: 'row',

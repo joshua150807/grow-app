@@ -7,12 +7,14 @@ import { s, sf, sv } from '../../../../constants/layout';
 import PressableScale from '../components/NutritionPressable';
 import { loadCamera } from '../../../social/utils/nativeCapabilities';
 import FoodAmountSheet from '../components/FoodAmountSheet';
+import GlowCard from '../components/NutritionFrame';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, FoodThumb, MacroIcon } from '../components/NutritionParts';
 import { useFoodAdder } from '../hooks/useFoodAdder';
 import { errorCode, lookupBarcode, nutritionErrorMessage } from '../services/nutritionApi';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { isMeal } from '../utils/nutritionMeals';
+import { foodImage } from '../utils/nutritionImages';
 import { formatDecimal, formatInt, isDayKey, MEAL_LABELS, toDayKey } from '../utils/nutritionFormat';
 
 const BARCODE_TYPES = ['ean13', 'ean8', 'upc_a', 'upc_e'];
@@ -114,6 +116,7 @@ export default function NutritionBarcodeScreen() {
       subtitle="Lebensmittel schnell erfassen und direkt in dein Tagebuch übernehmen."
       icon="barcode-scan"
       iconFamily="mci"
+      centered
       actions={cameraReady ? [{ icon: torch ? 'flash' : 'flash-outline', label: torch ? 'Licht aus' : 'Licht an', onPress: () => setTorch((value) => !value) }] : []}
     >
       <View style={styles.cameraFrame}>
@@ -136,7 +139,7 @@ export default function NutritionBarcodeScreen() {
                     : 'Die Kamera ist in dieser App-Version nicht verfügbar. Gib den Barcode unten ein.'}
                 </Text>
                 {permission === 'denied' ? (
-                  <PressableScale style={nutritionStyles.secondaryButton} onPress={() => Linking.openSettings()} activeScale={0.97}>
+                  <PressableScale frame="pill" frameRadius={22} style={nutritionStyles.secondaryButton} onPress={() => Linking.openSettings()} activeScale={0.97}>
                     <Text style={nutritionStyles.secondaryButtonText}>Einstellungen öffnen</Text>
                   </PressableScale>
                 ) : null}
@@ -169,23 +172,23 @@ export default function NutritionBarcodeScreen() {
             placeholderTextColor={N.textDim}
             maxLength={14}
           />
-          <PressableScale style={nutritionStyles.secondaryButton} onPress={submitManual} activeScale={0.97}>
+          <PressableScale frame="pill" frameRadius={22} style={nutritionStyles.secondaryButton} onPress={submitManual} activeScale={0.97}>
             <Text style={nutritionStyles.secondaryButtonText}>Suchen</Text>
           </PressableScale>
         </View>
       ) : null}
 
       {status === 'loading' ? (
-        <View style={[nutritionStyles.card, styles.resultCenter]}>
+        <GlowCard style={styles.resultCenter}>
           <ActivityIndicator color={N.gold} />
           <Text style={nutritionStyles.text}>Barcode {code} wird gesucht …</Text>
-        </View>
+        </GlowCard>
       ) : null}
 
       {status === 'found' && food ? (
-        <View style={[nutritionStyles.card, styles.result]}>
+        <GlowCard galaxy style={styles.result}>
           <View style={styles.resultHead}>
-            <FoodThumb uri={food.image_url} size={96} />
+            <FoodThumb source={foodImage(food)} size={96} />
             <View style={styles.flex}>
               <Text style={styles.foodName} numberOfLines={2}>{food.name}</Text>
               <Text style={nutritionStyles.textDim}>{food.brand ? `${food.brand} · ` : ''}100 g</Text>
@@ -196,32 +199,34 @@ export default function NutritionBarcodeScreen() {
             </View>
           </View>
           <View style={styles.stats}>
-            <Stat macro="kcal" value={`${formatInt(food.kcal_100g)} kcal`} label="" />
+            <Stat macro="kcal" value={formatInt(food.kcal_100g)} label="kcal" />
             <View style={nutritionStyles.divider} />
             <Stat macro="protein" value={`${formatDecimal(food.protein_100g, { keepZero: false })} g`} label="Protein" />
             <View style={nutritionStyles.divider} />
-            <Stat macro="carbs" value={`${formatDecimal(food.carbs_100g, { keepZero: false })} g`} label="Kohlenhydrate" />
+            <Stat macro="carbs" value={`${formatDecimal(food.carbs_100g, { keepZero: false })} g`} label="KH" />
             <View style={nutritionStyles.divider} />
             <Stat macro="fat" value={`${formatDecimal(food.fat_100g, { keepZero: false })} g`} label="Fett" />
           </View>
-          <PressableScale style={nutritionStyles.primaryButton} onPress={() => adder.open(food)} activeScale={0.98} haptic="medium">
+          <PressableScale frame="button" frameRadius={26} style={nutritionStyles.primaryButton} onPress={() => adder.open(food)} activeScale={0.98} haptic="medium">
             <Text style={nutritionStyles.primaryButtonText}>+ Hinzufügen</Text>
           </PressableScale>
           <PressableScale onPress={scanAgain} activeScale={0.97}>
             <Text style={[nutritionStyles.sectionAction, styles.center]}>Anderes Produkt scannen</Text>
           </PressableScale>
           {food.source === 'off' ? <Text style={nutritionStyles.hint}>Daten von Open Food Facts (ODbL).</Text> : null}
-        </View>
+        </GlowCard>
       ) : null}
 
       {status === 'missing' ? (
-        <View style={[nutritionStyles.card, styles.resultCenter]}>
+        <GlowCard style={styles.resultCenter}>
           <Ionicons name="help-circle-outline" size={s(30)} color={N.gold} />
           <Text style={nutritionStyles.title}>Produkt nicht gefunden</Text>
           <Text style={[nutritionStyles.text, styles.center]}>
             Barcode {code} ist noch nicht bekannt. Leg das Produkt einmal mit den Werten von der Packung an – beim nächsten Scan erkennt Grow es.
           </Text>
           <PressableScale
+            frame="button"
+            frameRadius={26}
             style={nutritionStyles.primaryButton}
             onPress={() => router.replace({ pathname: '/tools/nutrition/manual', params: { day, meal, barcode: code } })}
             activeScale={0.98}
@@ -231,7 +236,7 @@ export default function NutritionBarcodeScreen() {
           <PressableScale onPress={scanAgain} activeScale={0.97}>
             <Text style={nutritionStyles.sectionAction}>Erneut scannen</Text>
           </PressableScale>
-        </View>
+        </GlowCard>
       ) : null}
 
       <ErrorBanner message={error} onRetry={status === 'error' ? scanAgain : null} />
@@ -256,7 +261,7 @@ const styles = StyleSheet.create({
     borderRadius: s(22),
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: N.goldBorderSoft,
+    borderColor: N.goldBorder,
     backgroundColor: '#0B0710',
   },
   cameraFallback: {
@@ -278,7 +283,11 @@ const styles = StyleSheet.create({
     position: 'absolute',
     width: CORNER,
     height: CORNER,
-    borderColor: N.goldBright,
+    borderColor: '#FFDFA0',
+    shadowColor: '#F0A24A',
+    shadowOpacity: 0.9,
+    shadowRadius: s(7),
+    shadowOffset: { width: 0, height: 0 },
   },
   cornerTL: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: s(14) },
   cornerTR: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: s(14) },
