@@ -17,17 +17,33 @@ import {
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
-import { supabase } from '../../services/supabaseClient';
+import { registerAccount } from '../../services/registration';
 import { COLORS } from '../../constants/colors';
 import { s, sv, sf } from '../../constants/layout';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_REGEX = /^[a-z0-9_\.]{3,24}$/;
 
+function getRegistrationErrorMessage(code) {
+  switch (code) {
+    case 'USERNAME_TAKEN':
+      return 'Username ist bereits vergeben.';
+    case 'EMAIL_TAKEN':
+      return 'Diese Recovery-Mail ist bereits für einen Account vergeben.';
+    case 'VALIDATION_ERROR':
+      return 'Bitte prüfe deine Eingaben.';
+    case 'WEAK_PASSWORD':
+      return 'Passwort ist zu schwach oder zu kurz.';
+    case 'RATE_LIMITED':
+      return 'Zu viele Versuche. Bitte warte kurz und versuche es später erneut.';
+    default:
+      return 'Registrierung fehlgeschlagen. Bitte versuche es erneut.';
+  }
+}
+
 export default function RegisterScreen() {
   const [username, setUsername] = useState('');
   const [recoveryEmail, setRecoveryEmail] = useState('');
-  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [password2, setPassword2] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -49,25 +65,6 @@ export default function RegisterScreen() {
     }
   }
 
-  function getRegistrationErrorMessage(status, fallback = 'Registrierung fehlgeschlagen.') {
-    switch (status) {
-      case 'USERNAME_TAKEN':
-        return 'Username ist bereits vergeben.';
-      case 'EMAIL_TAKEN':
-        return 'Diese Recovery-Mail ist bereits für einen Account vergeben.';
-      case 'CODE_INVALID':
-        return 'Ungültiger oder bereits genutzter Beta-Code.';
-      case 'INVALID_INPUT':
-        return 'Bitte prüfe deine Eingaben.';
-      case 'DUPLICATE_DATA':
-        return 'Username, Recovery-Mail oder Beta-Code ist bereits vergeben.';
-      case 'NOT_ALLOWED':
-        return 'Registrierung konnte nicht bestätigt werden. Bitte versuche es erneut.';
-      default:
-        return fallback;
-    }
-  }
-
   async function handleRegister() {
     if (isSubmittingRef.current) return;
 
@@ -76,9 +73,8 @@ export default function RegisterScreen() {
 
     const cleanUsername = username.trim().toLowerCase();
     const cleanRecoveryEmail = recoveryEmail.trim().toLowerCase();
-    const cleanCode = code.trim().toUpperCase();
 
-    if (!cleanUsername || !cleanRecoveryEmail || !password || !password2 || !cleanCode) {
+    if (!cleanUsername || !cleanRecoveryEmail || !password || !password2) {
       showError('Bitte alle Felder ausfüllen.');
       return;
     }
@@ -102,77 +98,12 @@ export default function RegisterScreen() {
       isSubmittingRef.current = true;
       setLoading(true);
 
-      const { data: validationStatus, error: validationError } = await supabase.rpc(
-        'validate_beta_registration',
-        {
-          input_code: cleanCode,
-          input_username: cleanUsername,
-          input_recovery_email: cleanRecoveryEmail,
-        }
-      );
-
-      if (validationError) {
-        logger.debug('REGISTRATION VALIDATION ERROR:', validationError);
-        showError('Registrierung konnte nicht geprüft werden.');
-        return;
-      }
-
-      if (validationStatus !== 'OK') {
-        showError(getRegistrationErrorMessage(validationStatus));
-        return;
-      }
-
-      const { data, error } = await supabase.auth.signUp({
-        email: cleanRecoveryEmail,
-        password,
-        options: {
-          data: {
-            username: cleanUsername,
-          },
-        },
-      });
-
-      if (error || !data.user) {
-        const message = error?.message?.toLowerCase() || '';
-
-        if (message.includes('already registered') || message.includes('already been registered')) {
-          showError('Diese Recovery-Mail ist bereits für einen Account vergeben.');
-        } else if (message.includes('password')) {
-          showError('Passwort ist zu schwach oder zu kurz.');
-        } else if (message.includes('rate limit')) {
-          showError('Zu viele Versuche. Bitte warte kurz und versuche es später erneut.');
-        } else {
-          showError('Registrierung fehlgeschlagen. Bitte prüfe deine Eingaben.');
-        }
-
-        return;
-      }
-
-      const { data: completionStatus, error: completionError } = await supabase.rpc(
-        'complete_beta_registration',
-        {
-          input_code: cleanCode,
-          input_user_id: data.user.id,
-          input_username: cleanUsername,
-          input_recovery_email: cleanRecoveryEmail,
-        }
-      );
-
-      if (completionError) {
-        logger.debug('REGISTRATION COMPLETION ERROR:', completionError);
-        showError('Registrierung konnte nicht abgeschlossen werden.');
-        return;
-      }
-
-      if (completionStatus !== 'OK') {
-        showError(getRegistrationErrorMessage(completionStatus));
-        return;
-      }
+      await registerAccount({ username: cleanUsername, email: cleanRecoveryEmail, password });
 
       router.replace('/(tabs)');
     } catch (err) {
-      logger.debug('REGISTER ERROR:', err);
-      showError('Registrierung fehlgeschlagen.');
+      logger.debug('REGISTER ERROR:', err?.code ?? err);
+      showError(getRegistrationErrorMessage(err?.code));
     } finally {
       isSubmittingRef.current = false;
       if (isMountedRef.current) {
@@ -196,7 +127,7 @@ export default function RegisterScreen() {
         >
           <View style={styles.card}>
             <Text style={styles.logo}>Grow</Text>
-            <Text style={styles.subtitle}>Beta Zugang erstellen</Text>
+            <Text style={styles.subtitle}>Account erstellen</Text>
 
             <TextInput
               style={styles.input}
@@ -236,17 +167,6 @@ export default function RegisterScreen() {
                 <Text style={styles.recoveryInfoButtonText}>?</Text>
               </Pressable>
             </View>
-
-            <TextInput
-              style={styles.input}
-              placeholder="Beta Code"
-              placeholderTextColor={COLORS.textMuted}
-              value={code}
-              onChangeText={setCode}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="next"
-            />
 
             <View style={styles.passwordWrap}>
               <TextInput

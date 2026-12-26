@@ -32,7 +32,7 @@ No new folders unless necessary
 
 ## Supabase
 Use existing tables only:
-profiles, videos, video_bookmarks, video_ratings, video_views, feedback, beta_access_codes
+profiles, videos, video_bookmarks, video_ratings, video_views, feedback
 
 - No schema changes
 - No new tables

@@ -3,15 +3,13 @@ import { buildApp } from '../src/app.js';
 import type { AuthTokenVerifier, AuthUser } from '../src/auth/types.js';
 import { AppError } from '../src/errors/appError.js';
 import {
-  createBetaRegistrationCompletionService,
-  type BetaRegistrationCompletionService,
-} from '../src/modules/betaRegistration/betaRegistrationService.js';
-import type {
-  BetaRegistrationCompletionRepository,
-} from '../src/modules/betaRegistration/betaRegistrationRepository.js';
+  createRegistrationService,
+  type RegistrationService,
+} from '../src/modules/registration/registrationService.js';
 import {
-  createBetaRegistrationCompletionRepository,
-} from '../src/modules/betaRegistration/betaRegistrationRepository.js';
+  createRegistrationRepository,
+  type RegistrationRepository,
+} from '../src/modules/registration/registrationRepository.js';
 
 const validUser: AuthUser = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -37,34 +35,34 @@ const authTokenVerifier: AuthTokenVerifier = async (token) => {
 };
 
 function buildTestApp(
-  betaRegistrationCompletionService: BetaRegistrationCompletionService,
+  registrationService: RegistrationService,
   verifier: AuthTokenVerifier = authTokenVerifier,
 ) {
   return buildApp({
     authTokenVerifier: verifier,
-    betaRegistrationCompletionService,
+    registrationService,
   });
 }
 
 function createMockRepository(
-  overrides: Partial<BetaRegistrationCompletionRepository> = {},
-): BetaRegistrationCompletionRepository {
+  overrides: Partial<RegistrationRepository> = {},
+): RegistrationRepository {
   return {
+    assertAvailable: vi.fn(async () => undefined),
     complete: vi.fn(async () => completedProfile),
     ...overrides,
   };
 }
 
-describe('POST /v1/auth/beta-registration/complete', () => {
+describe('POST /v1/auth/registration/complete', () => {
   it('returns 401 when auth is missing', async () => {
     const repository = createMockRepository();
-    const app = buildTestApp(createBetaRegistrationCompletionService(repository));
+    const app = buildTestApp(createRegistrationService(repository));
 
     const response = await app.inject({
       method: 'POST',
-      url: '/v1/auth/beta-registration/complete',
+      url: '/v1/auth/registration/complete',
       payload: {
-        code: 'ABC123',
         username: 'grower',
       },
     });
@@ -82,16 +80,15 @@ describe('POST /v1/auth/beta-registration/complete', () => {
       ...validUser,
       email: null,
     });
-    const app = buildTestApp(createBetaRegistrationCompletionService(repository), verifier);
+    const app = buildTestApp(createRegistrationService(repository), verifier);
 
     const response = await app.inject({
       method: 'POST',
-      url: '/v1/auth/beta-registration/complete',
+      url: '/v1/auth/registration/complete',
       headers: {
         authorization: 'Bearer valid-token',
       },
       payload: {
-        code: 'ABC123',
         username: 'grower',
       },
     });
@@ -105,40 +102,16 @@ describe('POST /v1/auth/beta-registration/complete', () => {
 
   it('returns 400 for invalid username', async () => {
     const repository = createMockRepository();
-    const app = buildTestApp(createBetaRegistrationCompletionService(repository));
+    const app = buildTestApp(createRegistrationService(repository));
 
     const response = await app.inject({
       method: 'POST',
-      url: '/v1/auth/beta-registration/complete',
+      url: '/v1/auth/registration/complete',
       headers: {
         authorization: 'Bearer valid-token',
       },
       payload: {
-        code: 'ABC123',
         username: 'no spaces',
-      },
-    });
-
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error.code).toBe('VALIDATION_ERROR');
-    expect(repository.complete).not.toHaveBeenCalled();
-
-    await app.close();
-  });
-
-  it('returns 400 for empty code', async () => {
-    const repository = createMockRepository();
-    const app = buildTestApp(createBetaRegistrationCompletionService(repository));
-
-    const response = await app.inject({
-      method: 'POST',
-      url: '/v1/auth/beta-registration/complete',
-      headers: {
-        authorization: 'Bearer valid-token',
-      },
-      payload: {
-        code: '   ',
-        username: 'grower',
       },
     });
 
@@ -151,16 +124,15 @@ describe('POST /v1/auth/beta-registration/complete', () => {
 
   it('returns 400 when an unknown request field is provided', async () => {
     const repository = createMockRepository();
-    const app = buildTestApp(createBetaRegistrationCompletionService(repository));
+    const app = buildTestApp(createRegistrationService(repository));
 
     const response = await app.inject({
       method: 'POST',
-      url: '/v1/auth/beta-registration/complete',
+      url: '/v1/auth/registration/complete',
       headers: {
         authorization: 'Bearer valid-token',
       },
       payload: {
-        code: 'ABC123',
         username: 'grower',
         recovery_email: 'attacker@example.com',
       },
@@ -175,16 +147,15 @@ describe('POST /v1/auth/beta-registration/complete', () => {
 
   it('uses only auth user id and auth email for ownership and recovery email', async () => {
     const repository = createMockRepository();
-    const app = buildTestApp(createBetaRegistrationCompletionService(repository));
+    const app = buildTestApp(createRegistrationService(repository));
 
     const response = await app.inject({
       method: 'POST',
-      url: '/v1/auth/beta-registration/complete?userId=other-user',
+      url: '/v1/auth/registration/complete?userId=other-user',
       headers: {
         authorization: 'Bearer valid-token',
       },
       payload: {
-        code: ' abc123 ',
         username: 'Grower',
       },
     });
@@ -192,7 +163,6 @@ describe('POST /v1/auth/beta-registration/complete', () => {
     expect(response.statusCode).toBe(200);
     expect(repository.complete).toHaveBeenCalledWith({
       userId: validUser.id,
-      code: 'ABC123',
       username: 'grower',
       recoveryEmail: 'grower@example.com',
     });
@@ -214,19 +184,15 @@ describe('POST /v1/auth/beta-registration/complete', () => {
   });
 
   it.each([
-    ['CODE_INVALID', new AppError(409, 'CODE_INVALID', 'Beta code is invalid or unavailable.')],
     ['USERNAME_TAKEN', new AppError(409, 'USERNAME_TAKEN', 'Username is already taken.')],
     ['EMAIL_TAKEN', new AppError(409, 'EMAIL_TAKEN', 'Recovery email is already taken.')],
-    [
-      'REGISTRATION_STATE_CONFLICT',
-      new AppError(409, 'REGISTRATION_STATE_CONFLICT', 'Beta registration state is inconsistent.'),
-    ],
     [
       'PROFILE_STATE_CONFLICT',
       new AppError(409, 'PROFILE_STATE_CONFLICT', 'Profile state cannot be completed.'),
     ],
   ])('propagates %s from the completion service', async (code, error) => {
-    const service: BetaRegistrationCompletionService = {
+    const service: RegistrationService = {
+      checkAvailability: vi.fn(),
       completeRegistration: vi.fn(async () => {
         throw error;
       }),
@@ -235,12 +201,11 @@ describe('POST /v1/auth/beta-registration/complete', () => {
 
     const response = await app.inject({
       method: 'POST',
-      url: '/v1/auth/beta-registration/complete',
+      url: '/v1/auth/registration/complete',
       headers: {
         authorization: 'Bearer valid-token',
       },
       payload: {
-        code: 'ABC123',
         username: 'grower',
       },
     });
@@ -252,21 +217,92 @@ describe('POST /v1/auth/beta-registration/complete', () => {
   });
 });
 
-describe('Beta registration repository timestamp mapping', () => {
+describe('POST /v1/auth/registration/check', () => {
+  function check(app: ReturnType<typeof buildApp>, payload: unknown, ip = '203.0.113.1') {
+    return app.inject({
+      method: 'POST',
+      url: '/v1/auth/registration/check',
+      headers: { 'x-real-ip': ip },
+      payload: payload as object,
+    });
+  }
+
+  it('works without auth and normalizes the input', async () => {
+    const repository = createMockRepository();
+    const app = buildTestApp(createRegistrationService(repository));
+
+    const response = await check(app, { username: ' Grow.er ', email: ' Grower@Example.com ' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ status: 'available' });
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(repository.assertAvailable).toHaveBeenCalledWith({
+      username: 'grow.er',
+      recoveryEmail: 'grower@example.com',
+    });
+
+    await app.close();
+  });
+
+  it.each([
+    { username: 'gr', email: 'grower@example.com' },
+    { username: 'grower', email: 'no-email' },
+    { username: 'grower', email: 'grower@example.com', code: 'ABC123' },
+  ])('returns 400 for invalid input %j', async (payload) => {
+    const repository = createMockRepository();
+    const app = buildTestApp(createRegistrationService(repository));
+
+    const response = await check(app, payload);
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('VALIDATION_ERROR');
+    expect(repository.assertAvailable).not.toHaveBeenCalled();
+
+    await app.close();
+  });
+
+  it('reports a taken username', async () => {
+    const app = buildTestApp(createRegistrationService(createMockRepository({
+      assertAvailable: vi.fn(async () => {
+        throw new AppError(409, 'USERNAME_TAKEN', 'Username is already taken.');
+      }),
+    })));
+
+    const response = await check(app, { username: 'grower', email: 'grower@example.com' });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('USERNAME_TAKEN');
+
+    await app.close();
+  });
+
+  it('limits requests per client IP', async () => {
+    const app = buildApp({
+      authTokenVerifier,
+      clientIpHeader: 'x-real-ip',
+      registrationService: createRegistrationService(createMockRepository()),
+    });
+    const payload = { username: 'grower', email: 'grower@example.com' };
+
+    for (let index = 0; index < 60; index += 1) {
+      expect((await check(app, payload)).statusCode).toBe(200);
+    }
+
+    const limited = await check(app, payload);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().error.code).toBe('RATE_LIMITED');
+    expect((await check(app, payload, '203.0.113.2')).statusCode).toBe(200);
+
+    await app.close();
+  });
+});
+
+describe('Registration repository timestamp mapping', () => {
   function createRepositoryWithInsertedProfile(profileRow: {
     created_at: string | Date | null;
     updated_at: string | Date | null;
   }) {
     const rows = [
-      {
-        rows: [{
-          id: 'code-123',
-          code: 'ABC123',
-          used_by: null,
-          used_at: null,
-          created_at: null,
-        }],
-      },
       { rows: [] },
       { rows: [] },
       { rows: [] },
@@ -281,7 +317,6 @@ describe('Beta registration repository timestamp mapping', () => {
           updated_at: profileRow.updated_at,
         }],
       },
-      { rows: [] },
     ];
     const tx = {
       execute: vi.fn(async () => rows.shift() ?? { rows: [] }),
@@ -290,7 +325,7 @@ describe('Beta registration repository timestamp mapping', () => {
       transaction: vi.fn(async (callback) => callback(tx)),
     };
 
-    return createBetaRegistrationCompletionRepository(db as never);
+    return createRegistrationRepository(db as never);
   }
 
   it('normalizes Date timestamps from raw persistence rows to ISO strings', async () => {
@@ -301,7 +336,6 @@ describe('Beta registration repository timestamp mapping', () => {
 
     await expect(repository.complete({
       userId: validUser.id,
-      code: 'ABC123',
       username: 'grower',
       recoveryEmail: 'grower@example.com',
     })).resolves.toMatchObject({
@@ -318,7 +352,6 @@ describe('Beta registration repository timestamp mapping', () => {
 
     await expect(repository.complete({
       userId: validUser.id,
-      code: 'ABC123',
       username: 'grower',
       recoveryEmail: 'grower@example.com',
     })).resolves.toMatchObject({
@@ -335,7 +368,6 @@ describe('Beta registration repository timestamp mapping', () => {
 
     await expect(repository.complete({
       userId: validUser.id,
-      code: 'ABC123',
       username: 'grower',
       recoveryEmail: 'grower@example.com',
     })).resolves.toMatchObject({

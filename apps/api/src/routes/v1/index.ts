@@ -1,8 +1,6 @@
 import type { TrainingAnalyticsService } from '../../modules/trainingSessions/trainingAnalyticsService.js';
 import type { FastifyPluginAsync } from 'fastify';
-import type {
-  BetaRegistrationCompletionService,
-} from '../../modules/betaRegistration/betaRegistrationService.js';
+import type { RegistrationService } from '../../modules/registration/registrationService.js';
 import type { CreatorService } from '../../modules/creator/creatorService.js';
 import type { ProfileService } from '../../modules/profiles/profileService.js';
 import type { ProfileStatsService } from '../../modules/profileStats/profileStatsService.js';
@@ -75,7 +73,9 @@ import type { LeitfragenLetterService } from '../../modules/leitfragen/leitfrage
 import { runRoutes } from './runs.js';
 
 export type V1RoutesOptions = {
-  betaRegistrationCompletionService?: BetaRegistrationCompletionService;
+  registrationService?: RegistrationService;
+  /** Trusted proxy header with the client IP, used to rate limit the public registration check. */
+  clientIpHeader?: string;
   creatorService?: CreatorService;
   profileService?: ProfileService;
   profileStatsService?: ProfileStatsService;
@@ -122,7 +122,8 @@ export const v1Routes: FastifyPluginAsync<V1RoutesOptions> = async (app, options
   await app.register(healthRoutes);
   await app.register(meRoutes);
   await app.register(authRoutes, {
-    betaRegistrationCompletionService: options.betaRegistrationCompletionService,
+    registrationService: options.registrationService,
+    clientIpHeader: options.clientIpHeader,
   });
   await app.register(creatorRoutes, {
     creatorService: options.creatorService,

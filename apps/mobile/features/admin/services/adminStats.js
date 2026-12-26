@@ -46,8 +46,5 @@ export async function loadAdminOverviewStats() {
     totalRatings: Number(stats?.total_ratings ?? 0),
     totalToolOpens: toolTotals.opens,
     totalToolSeconds: toolTotals.seconds,
-    usedBetaCodes: Number(stats?.used_beta_codes ?? 0),
-    openBetaCodes: Number(stats?.open_beta_codes ?? 0),
-    totalBetaCodes: Number(stats?.total_beta_codes ?? 0),
   };
 }

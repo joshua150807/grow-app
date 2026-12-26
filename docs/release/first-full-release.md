@@ -103,7 +103,7 @@ npm run update:beta -- "Kurze Beschreibung"
 ### 7. Testen vor dem Verteilen
 
 - Login mit Benutzername und Passwort (läuft jetzt über die API)
-- Registrierung mit Beta-Code
+- Registrierung ohne Beta-Code (Username, Recovery-Mail, Passwort)
 - Training V2: Plan anlegen, Training durchführen, abschließen (Abschluss-Animation)
 - Community: Freund hinzufügen, Chat, Gruppe erstellen und verlassen, Video teilen und bewerten, Melden, Blockieren
 - Push: Nachricht von einem zweiten Account empfangen (App im Hintergrund)

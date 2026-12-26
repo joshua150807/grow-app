@@ -2,11 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { betaAccessCodes } from '../src/db/schema/betaAccessCodes.js';
 import { profiles } from '../src/db/schema/profiles.js';
 import {
-  createBetaRegistrationCompletionRepository,
-} from '../src/modules/betaRegistration/betaRegistrationRepository.js';
+  createRegistrationRepository,
+} from '../src/modules/registration/registrationRepository.js';
 
 const expectedDatabaseName = 'grow_api_integration_test';
 const allowedHosts = new Set(['localhost', '127.0.0.1']);
@@ -15,7 +14,7 @@ function getGuardedTestDatabaseUrl() {
   const connectionString = process.env.TEST_DATABASE_URL;
 
   if (!connectionString) {
-    throw new Error('TEST_DATABASE_URL is required for beta registration integration tests.');
+    throw new Error('TEST_DATABASE_URL is required for registration integration tests.');
   }
 
   if (process.env.DATABASE_URL && process.env.DATABASE_URL === connectionString) {
@@ -24,7 +23,7 @@ function getGuardedTestDatabaseUrl() {
 
   if (process.env.ALLOW_INTEGRATION_DB_RESET !== 'true') {
     throw new Error(
-      'ALLOW_INTEGRATION_DB_RESET=true is required for beta registration integration tests.',
+      'ALLOW_INTEGRATION_DB_RESET=true is required for registration integration tests.',
     );
   }
 
@@ -53,19 +52,18 @@ function getGuardedTestDatabaseUrl() {
   return connectionString;
 }
 
-describe('Beta registration completion repository integration', () => {
+describe('Registration repository integration', () => {
   let pool: Pool;
-  let repository: ReturnType<typeof createBetaRegistrationCompletionRepository>;
+  let repository: ReturnType<typeof createRegistrationRepository>;
 
   beforeAll(async () => {
     const connectionString = getGuardedTestDatabaseUrl();
     pool = new Pool({ connectionString });
-    const db = drizzle(pool, { schema: { profiles, betaAccessCodes } });
-    repository = createBetaRegistrationCompletionRepository(db);
+    const db = drizzle(pool, { schema: { profiles } });
+    repository = createRegistrationRepository(db);
 
     await pool.query('CREATE SCHEMA IF NOT EXISTS auth');
     await pool.query('DROP TABLE IF EXISTS public.profiles');
-    await pool.query('DROP TABLE IF EXISTS public.beta_access_codes');
     await pool.query('DROP TABLE IF EXISTS auth.users');
     await pool.query(`
       CREATE TABLE auth.users (
@@ -85,21 +83,10 @@ describe('Beta registration completion repository integration', () => {
     `);
     await pool.query('CREATE UNIQUE INDEX profiles_lower_username_idx ON public.profiles (lower(username))');
     await pool.query('CREATE UNIQUE INDEX profiles_lower_recovery_email_idx ON public.profiles (lower(recovery_email))');
-    await pool.query(`
-      CREATE TABLE public.beta_access_codes (
-        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        code text NOT NULL UNIQUE,
-        used_by uuid REFERENCES auth.users(id),
-        used_at timestamptz,
-        created_at timestamptz DEFAULT now()
-      )
-    `);
-    await pool.query('CREATE UNIQUE INDEX beta_access_codes_upper_code_idx ON public.beta_access_codes (upper(code))');
   });
 
   beforeEach(async () => {
     await pool.query('DELETE FROM public.profiles');
-    await pool.query('DELETE FROM public.beta_access_codes');
     await pool.query('DELETE FROM auth.users');
   });
 
@@ -108,7 +95,6 @@ describe('Beta registration completion repository integration', () => {
 
     try {
       await pool.query('DROP TABLE IF EXISTS public.profiles');
-      await pool.query('DROP TABLE IF EXISTS public.beta_access_codes');
       await pool.query('DROP TABLE IF EXISTS auth.users');
     } finally {
       await pool.end();
@@ -120,22 +106,6 @@ describe('Beta registration completion repository integration', () => {
     return id;
   }
 
-  async function createCode(code: string, usedBy: string | null = null, usedAt: string | null = null) {
-    await pool.query(
-      'INSERT INTO public.beta_access_codes (code, used_by, used_at) VALUES ($1, $2, $3)',
-      [code, usedBy, usedAt],
-    );
-  }
-
-  async function getCode(code: string) {
-    const result = await pool.query(
-      'SELECT code, used_by, used_at FROM public.beta_access_codes WHERE upper(code) = upper($1)',
-      [code],
-    );
-
-    return result.rows[0] ?? null;
-  }
-
   async function getProfile(userId: string) {
     const result = await pool.query(
       'SELECT id, username, grow_points, role, recovery_email FROM public.profiles WHERE id = $1',
@@ -145,13 +115,11 @@ describe('Beta registration completion repository integration', () => {
     return result.rows[0] ?? null;
   }
 
-  it('atomically creates a profile and consumes a fresh code', async () => {
+  it('atomically creates a profile', async () => {
     const userId = await createUser();
-    await createCode('fresh-code');
 
     const profile = await repository.complete({
       userId,
-      code: 'FRESH-CODE',
       username: 'grower',
       recoveryEmail: 'grower@example.com',
     });
@@ -171,15 +139,10 @@ describe('Beta registration completion repository integration', () => {
       role: 'user',
       recovery_email: 'grower@example.com',
     });
-    await expect(getCode('fresh-code')).resolves.toMatchObject({
-      used_by: userId,
-      used_at: expect.any(Date),
-    });
   });
 
   it('atomically completes an exact legacy fallback profile', async () => {
     const userId = await createUser();
-    await createCode('legacy-code');
     await pool.query(
       `
         INSERT INTO public.profiles (id, username, grow_points, role, recovery_email)
@@ -190,7 +153,6 @@ describe('Beta registration completion repository integration', () => {
 
     const profile = await repository.complete({
       userId,
-      code: 'LEGACY-CODE',
       username: 'finished',
       recoveryEmail: 'finished@example.com',
     });
@@ -202,15 +164,10 @@ describe('Beta registration completion repository integration', () => {
       username: 'finished',
       recovery_email: 'finished@example.com',
     });
-    await expect(getCode('legacy-code')).resolves.toMatchObject({
-      used_by: userId,
-      used_at: expect.any(Date),
-    });
   });
 
-  it('does not overwrite an existing real profile and rolls back the code', async () => {
+  it('does not overwrite an existing real profile', async () => {
     const userId = await createUser();
-    await createCode('real-profile-code');
     await pool.query(
       `
         INSERT INTO public.profiles (id, username, grow_points, role, recovery_email)
@@ -221,7 +178,6 @@ describe('Beta registration completion repository integration', () => {
 
     await expect(repository.complete({
       userId,
-      code: 'REAL-PROFILE-CODE',
       username: 'newname',
       recoveryEmail: 'new@example.com',
     })).rejects.toMatchObject({
@@ -232,15 +188,10 @@ describe('Beta registration completion repository integration', () => {
       grow_points: 12,
       recovery_email: 'real@example.com',
     });
-    await expect(getCode('real-profile-code')).resolves.toMatchObject({
-      used_by: null,
-      used_at: null,
-    });
   });
 
-  it('returns idempotent success for a code already completed by the same user', async () => {
+  it('returns idempotent success when the same registration is repeated', async () => {
     const userId = await createUser();
-    await createCode('done-code', userId, '2026-07-06T10:00:00.000Z');
     await pool.query(
       `
         INSERT INTO public.profiles (id, username, grow_points, role, recovery_email)
@@ -251,88 +202,16 @@ describe('Beta registration completion repository integration', () => {
 
     const profile = await repository.complete({
       userId,
-      code: 'DONE-CODE',
-      username: 'ignored',
+      username: 'done_user',
       recoveryEmail: 'done@example.com',
     });
 
     expect(profile.username).toBe('done_user');
   });
 
-  it('rejects a code used by another user without changing state', async () => {
+  it('rejects a username owned by another profile', async () => {
     const userId = await createUser();
     const otherUserId = await createUser();
-    await createCode('other-code', otherUserId, '2026-07-06T10:00:00.000Z');
-
-    await expect(repository.complete({
-      userId,
-      code: 'OTHER-CODE',
-      username: 'grower',
-      recoveryEmail: 'grower@example.com',
-    })).rejects.toMatchObject({
-      code: 'CODE_INVALID',
-    });
-    await expect(getProfile(userId)).resolves.toBeNull();
-  });
-
-  it('rejects inconsistent code state', async () => {
-    const userId = await createUser();
-    await createCode('inconsistent-code', userId, null);
-
-    await expect(repository.complete({
-      userId,
-      code: 'INCONSISTENT-CODE',
-      username: 'grower',
-      recoveryEmail: 'grower@example.com',
-    })).rejects.toMatchObject({
-      code: 'REGISTRATION_STATE_CONFLICT',
-    });
-  });
-
-  it('rejects a code used by the same user when the profile is missing', async () => {
-    const userId = await createUser();
-    await createCode('missing-profile-code', userId, '2026-07-06T10:00:00.000Z');
-    const codeBefore = await getCode('missing-profile-code');
-
-    await expect(repository.complete({
-      userId,
-      code: 'MISSING-PROFILE-CODE',
-      username: 'grower',
-      recoveryEmail: 'grower@example.com',
-    })).rejects.toMatchObject({
-      code: 'REGISTRATION_STATE_CONFLICT',
-    });
-    await expect(getProfile(userId)).resolves.toBeNull();
-
-    const codeAfter = await getCode('missing-profile-code');
-    expect(codeAfter.used_by).toBe(userId);
-    expect(codeAfter.used_at.getTime()).toBe(codeBefore.used_at.getTime());
-  });
-
-  it('rejects inconsistent code state with used_at but no used_by', async () => {
-    const userId = await createUser();
-    await createCode('used-at-only-code', null, '2026-07-06T10:00:00.000Z');
-    const codeBefore = await getCode('used-at-only-code');
-
-    await expect(repository.complete({
-      userId,
-      code: 'USED-AT-ONLY-CODE',
-      username: 'grower',
-      recoveryEmail: 'grower@example.com',
-    })).rejects.toMatchObject({
-      code: 'REGISTRATION_STATE_CONFLICT',
-    });
-    await expect(getProfile(userId)).resolves.toBeNull();
-
-    const codeAfter = await getCode('used-at-only-code');
-    expect(codeAfter.used_by).toBeNull();
-    expect(codeAfter.used_at.getTime()).toBe(codeBefore.used_at.getTime());
-  });
-
-  it('rejects a username owned by another profile and leaves code unused', async () => {
-    const userId = await createUser();
-    const otherUserId = await createUser();
-    await createCode('username-code');
     await pool.query(
       `
         INSERT INTO public.profiles (id, username, grow_points, role, recovery_email)
@@ -343,22 +222,16 @@ describe('Beta registration completion repository integration', () => {
 
     await expect(repository.complete({
       userId,
-      code: 'USERNAME-CODE',
-      username: 'TAKEN_NAME',
+      username: 'taken_name',
       recoveryEmail: 'grower@example.com',
     })).rejects.toMatchObject({
       code: 'USERNAME_TAKEN',
     });
-    await expect(getCode('username-code')).resolves.toMatchObject({
-      used_by: null,
-      used_at: null,
-    });
   });
 
-  it('rejects a recovery email owned by another profile and leaves code unused', async () => {
+  it('rejects a recovery email owned by another profile', async () => {
     const userId = await createUser();
     const otherUserId = await createUser();
-    await createCode('email-code');
     await pool.query(
       `
         INSERT INTO public.profiles (id, username, grow_points, role, recovery_email)
@@ -369,21 +242,15 @@ describe('Beta registration completion repository integration', () => {
 
     await expect(repository.complete({
       userId,
-      code: 'EMAIL-CODE',
       username: 'grower',
       recoveryEmail: 'TAKEN@example.com'.toLowerCase(),
     })).rejects.toMatchObject({
       code: 'EMAIL_TAKEN',
     });
-    await expect(getCode('email-code')).resolves.toMatchObject({
-      used_by: null,
-      used_at: null,
-    });
   });
 
   it('rejects partially matching legacy fallback profiles', async () => {
     const userId = await createUser();
-    await createCode('partial-code');
     await pool.query(
       `
         INSERT INTO public.profiles (id, username, grow_points, role, recovery_email)
@@ -394,11 +261,54 @@ describe('Beta registration completion repository integration', () => {
 
     await expect(repository.complete({
       userId,
-      code: 'PARTIAL-CODE',
       username: 'grower',
       recoveryEmail: 'grower@example.com',
     })).rejects.toMatchObject({
       code: 'PROFILE_STATE_CONFLICT',
     });
+  });
+
+  it('checks availability case-insensitively without an account', async () => {
+    const userId = await createUser();
+    await pool.query(
+      `
+        INSERT INTO public.profiles (id, username, recovery_email)
+        VALUES ($1, 'Taken_Name', 'Taken@Example.com')
+      `,
+      [userId],
+    );
+
+    await expect(repository.assertAvailable({
+      username: 'free_name', recoveryEmail: 'free@example.com',
+    })).resolves.toBeUndefined();
+    await expect(repository.assertAvailable({
+      username: 'taken_name', recoveryEmail: 'free@example.com',
+    })).rejects.toMatchObject({ code: 'USERNAME_TAKEN' });
+    await expect(repository.assertAvailable({
+      username: 'free_name', recoveryEmail: 'taken@example.com',
+    })).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+  });
+
+  it('reports the taken username when two registrations race for it', async () => {
+    const [first, second] = [await createUser(), await createUser()];
+
+    // An uncommitted insert is invisible to the availability check, so the unique index decides.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        "INSERT INTO public.profiles (id, username, recovery_email) VALUES ($1, 'racer', 'first@example.com')",
+        [first],
+      );
+      const attempt = repository.complete({
+        userId: second, username: 'racer', recoveryEmail: 'second@example.com',
+      }).catch((error: unknown) => error);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await client.query('COMMIT');
+
+      expect(await attempt).toMatchObject({ code: 'USERNAME_TAKEN' });
+    } finally {
+      client.release();
+    }
   });
 });

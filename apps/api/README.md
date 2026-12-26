@@ -57,7 +57,8 @@ SUPABASE_SERVICE_ROLE_KEY=
 
 - `GET /v1/health` returns backend health information.
 - `GET /v1/me` verifies `Authorization: Bearer <supabase-access-token>` and returns basic auth user data. It does not load the `profiles` table yet.
-- `POST /v1/auth/beta-registration/complete` is an additive backend-owned beta registration completion path. It verifies `Authorization: Bearer <supabase-access-token>`, uses only the authenticated `user.id` and auth email, validates `code` and `username`, completes the profile and consumes the beta code in one PostgreSQL transaction, and returns the completed profile. The existing mobile RPC flow remains unchanged and mobile is not migrated yet.
+- `POST /v1/auth/registration/check` is public and rate limited per client IP (`CLIENT_IP_HEADER`). It validates `username` and `email` and returns `409 USERNAME_TAKEN` or `409 EMAIL_TAKEN` when a profile already uses them. The app calls it before the Supabase sign-up.
+- `POST /v1/auth/registration/complete` verifies `Authorization: Bearer <supabase-access-token>`, uses only the authenticated `user.id` and auth email, validates `username`, and creates the profile in one PostgreSQL transaction. Repeating a completed registration returns the same profile.
 - `GET /v1/profile/me` verifies `Authorization: Bearer <supabase-access-token>`, uses the authenticated `user.id` as the only profile id, and reads the profile through Drizzle/PostgreSQL in the real runtime. Missing profiles return `404 PROFILE_NOT_FOUND`.
 - `PATCH /v1/profile/me` verifies `Authorization: Bearer <supabase-access-token>`, validates profile fields, stays on the existing Supabase-backed path, updates only the authenticated user's profile, and returns the updated profile.
 - `GET /v1/profile/me/statistics?timezone=<IANA>&period=day|week|month|year|all[&anchor=YYYY-MM-DD]` verifies `Authorization: Bearer <supabase-access-token>` and returns the authenticated user's statistics overview for the period containing `anchor` (default: today in `timezone`; future anchors are clamped to today). Weeks start on Monday, `all` runs from the first entry until today. The response contains the period range, `first_entry_date`, one summary per tool (`training`, `running`, `todo`, `habits`, `steps`, `journal`, `goals`, `planner`, `notes`, `leitfragen`) ranked by usage in the last 28 days, and app-wide values (activity streak, GROW Points balance, feed, feedback). `value: null` means "Keine Daten" and is not the same as `0`. Aggregation runs in PostgreSQL and is always scoped to the token's user. The contract may only grow additively; clients must ignore unknown tool ids. The older `GET /v1/profile/me/stats` stays unchanged for shipped builds.
@@ -96,13 +97,13 @@ curl http://127.0.0.1:4000/v1/profile/me \
 }
 ```
 
-Complete beta registration through the additive backend path:
+Complete a registration after the Supabase sign-up:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/auth/beta-registration/complete \
+curl -X POST http://127.0.0.1:4000/v1/auth/registration/complete \
   -H "Authorization: Bearer YOUR_SUPABASE_ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
-  -d "{\"code\":\"ABC123\",\"username\":\"grower_01\"}"
+  -d "{\"username\":\"grower_01\"}"
 ```
 
 The response omits `recovery_email`; the backend derives it from the authenticated Supabase user email.
@@ -219,7 +220,7 @@ apps/api/
 - Supabase Auth remains responsible for access-token verification.
 - `GET /v1/profile/me` uses Drizzle/PostgreSQL for the runtime read path.
 - `PATCH /v1/profile/me` and Creator routes remain on existing Supabase-backed repositories.
-- `POST /v1/auth/beta-registration/complete` is additive. It does not change `validate_beta_registration`, `complete_beta_registration`, or the current mobile fallback.
+- Beta access codes are gone. Apply `supabase/migrations/20270106120000_remove_beta_codes.sql` only after the API and the app version without the code field are rolled out: older app versions still register through the RPCs it drops.
 - Service role usage stays server-side only and must never be exposed to the mobile app.
 - API routes are versioned under `/v1` to reduce EAS Updates compatibility risk.
 - Creator application approval uses the `public.review_creator_application` RPC from `supabase/migrations/20260630164000_creator_system_v1.sql`. The backend must keep calling `requireAdminOrCeo` before invoking this RPC because the RPC receives `input_reviewer_id` from the backend and is intended for service-role use only.

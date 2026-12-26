@@ -12,9 +12,7 @@ import { rateLimitPlugin, type RateLimitPluginOptions } from './middleware/rateL
 import { createCommunityGate } from './modules/community/communityGate.js';
 import { v1Routes } from './routes/v1/index.js';
 import type { AuthTokenVerifier } from './auth/types.js';
-import type {
-  BetaRegistrationCompletionService,
-} from './modules/betaRegistration/betaRegistrationService.js';
+import type { RegistrationService } from './modules/registration/registrationService.js';
 import type { CreatorService } from './modules/creator/creatorService.js';
 import type { ProfileService } from './modules/profiles/profileService.js';
 import type { ProfileStatsService } from './modules/profileStats/profileStatsService.js';
@@ -65,7 +63,7 @@ export type BuildAppOptions = {
   usernameLoginService?: UsernameLoginService;
   clientIpHeader?: string;
   authTokenVerifier?: AuthTokenVerifier;
-  betaRegistrationCompletionService?: BetaRegistrationCompletionService;
+  registrationService?: RegistrationService;
   creatorService?: CreatorService;
   profileService?: ProfileService;
   profileStatsService?: ProfileStatsService;
@@ -148,7 +146,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   });
   app.register(v1Routes, {
     prefix: '/v1',
-    betaRegistrationCompletionService: options.betaRegistrationCompletionService,
+    registrationService: options.registrationService,
+    clientIpHeader: options.clientIpHeader ?? (config.CLIENT_IP_HEADER || undefined),
     creatorService: options.creatorService,
     profileService: options.profileService,
     profileStatsService: options.profileStatsService,

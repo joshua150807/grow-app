@@ -33,9 +33,6 @@ const emptyStats = {
   totalRatings: 0,
   totalToolOpens: 0,
   totalToolSeconds: 0,
-  usedBetaCodes: 0,
-  openBetaCodes: 0,
-  totalBetaCodes: 0,
 };
 
 export default function AdminDashboardScreen() {
@@ -165,7 +162,7 @@ export default function AdminDashboardScreen() {
             <Text style={styles.topLabel}>GROW INTERNAL</Text>
             <Text style={styles.title}>CEO Dashboard</Text>
             <Text style={styles.subtitle}>
-              Interne Übersicht für Feedback, Bewertungen und Beta-Daten.
+              Interne Übersicht für Feedback, Bewertungen und Nutzung.
             </Text>
           </View>
         </View>
@@ -241,16 +238,6 @@ export default function AdminDashboardScreen() {
             subLabel={`${formatDuration(stats.totalToolSeconds)} Nutzung`}
             onPress={() => router.push('/admin-tool-analytics')}
           />
-
-          <AdminStatCard
-            icon="key-outline"
-            label="Beta Codes"
-            value={`${formatNumber(stats.usedBetaCodes)}/${formatNumber(
-              stats.totalBetaCodes
-            )}`}
-            subLabel={`${formatNumber(stats.openBetaCodes)} offen`}
-            onPress={() => router.push('/admin-beta-codes')}
-          />
         </View>
 
         <View style={styles.section}>
@@ -263,10 +250,6 @@ export default function AdminDashboardScreen() {
           <AdminInfoRow label="Video Bewertungen" value={stats.totalRatings} />
           <AdminInfoRow label="Tool Klicks" value={stats.totalToolOpens} />
           <AdminInfoRow label="Tool Nutzungszeit" value={formatDuration(stats.totalToolSeconds)} />
-          <AdminInfoRow
-            label="Benutzte Beta Codes"
-            value={`${stats.usedBetaCodes} von ${stats.totalBetaCodes}`}
-          />
         </View>
       </ScrollView>
       <AdminFloatingBackButton />

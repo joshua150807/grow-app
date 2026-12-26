@@ -3,8 +3,8 @@
 Vor dem TestFlight-Build einmal durchgehen:
 
 ## App-Flows
-- Registrierung mit gültigem Beta-Code
-- Registrierung mit ungültigem Beta-Code
+- Registrierung mit neuem Username und neuer Recovery-Mail
+- Registrierung mit bereits vergebenem Username bzw. vergebener Recovery-Mail
 - Login
 - Logout
 - Passwort vergessen / Reset-Link auf iPhone
@@ -22,7 +22,6 @@ Vor dem TestFlight-Build einmal durchgehen:
 ## Supabase
 - SQL-Schema-Check gibt keine fehlenden Tabellen/Spalten/RPCs zurück
 - feedback-images Bucket ist bewusst public für interne Beta
-- Beta-Codes vorhanden und ungenutzt
 - Admin-/CEO-Rolle beim eigenen Profil gesetzt
 
 ## Release
