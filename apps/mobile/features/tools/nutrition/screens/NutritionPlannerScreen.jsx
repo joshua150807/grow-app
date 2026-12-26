@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from '../components/NutritionPressable';
 import InputSheet from '../components/InputSheet';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroLine, ProgressBar, SegmentedControl } from '../components/NutritionParts';

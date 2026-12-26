@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from './NutritionPressable';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { formatInt } from '../utils/nutritionFormat';
 import { FoodThumb } from './NutritionParts';
@@ -42,7 +42,7 @@ export default function RecipeCard({ recipe, onOpen, onToggleBookmark, actionLab
           <Text style={styles.protein}>{formatInt(recipe.protein_g)} g Protein</Text>
         </View>
         <View style={styles.footer}>
-          <Text style={nutritionStyles.textDim} numberOfLines={1}>
+          <Text style={[nutritionStyles.textDim, styles.tags]} numberOfLines={1}>
             {recipe.tags.map((tag) => RECIPE_TAG_LABELS[tag]).filter(Boolean).join(' · ')}
           </Text>
           <PressableScale
@@ -96,6 +96,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: s(8),
+  },
+  tags: {
+    flex: 1,
   },
   action: {
     borderRadius: s(16),

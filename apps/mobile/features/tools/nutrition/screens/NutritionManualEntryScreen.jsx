@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { s, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from '../components/NutritionPressable';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, SegmentedControl } from '../components/NutritionParts';
 import { runAction } from '../hooks/useNutritionQuery';

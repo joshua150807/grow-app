@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from './NutritionPressable';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { formatDecimal, formatInt, MEAL_LABELS, MEALS, nutrientsFor, parseNumber } from '../utils/nutritionFormat';
 import { FoodThumb } from './NutritionParts';

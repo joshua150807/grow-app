@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from '../components/NutritionPressable';
 import ToolStateCard from '../../../../components/ui/ToolStateCard';
 import InputSheet from '../components/InputSheet';
 import NutritionScreen from '../components/NutritionScreen';

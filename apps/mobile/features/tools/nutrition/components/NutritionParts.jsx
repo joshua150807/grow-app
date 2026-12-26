@@ -3,7 +3,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { Circle, Defs, LinearGradient, Stop } from 'react-native-svg';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from './NutritionPressable';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import { formatDecimal, formatInt, MEAL_ICONS, progress } from '../utils/nutritionFormat';
 

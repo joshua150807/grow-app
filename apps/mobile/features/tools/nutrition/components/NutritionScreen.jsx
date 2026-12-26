@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../../../constants/colors';
 import { s, sf, sv } from '../../../../constants/layout';
 import { TRAINING_PAGE_BG } from '../../../../constants/toolAssets';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from './NutritionPressable';
 import { N, nutritionStyles } from '../styles/nutritionStyles';
 import NutritionTabs from './NutritionTabs';
 

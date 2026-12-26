@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { s, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from '../components/NutritionPressable';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner } from '../components/NutritionParts';
 import RecipeCard, { RECIPE_TAG_LABELS } from '../components/RecipeCard';

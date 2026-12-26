@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 
 import { s, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from '../components/NutritionPressable';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroIcon, SegmentedControl } from '../components/NutritionParts';
 import { runAction, useNutritionQuery } from '../hooks/useNutritionQuery';

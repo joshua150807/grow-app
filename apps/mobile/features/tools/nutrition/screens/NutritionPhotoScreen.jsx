@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from '../components/NutritionPressable';
 import { getManipulator, pickerNeedsBase64 } from '../../../social/services/mediaUpload';
 import InputSheet from '../components/InputSheet';
 import NutritionScreen from '../components/NutritionScreen';

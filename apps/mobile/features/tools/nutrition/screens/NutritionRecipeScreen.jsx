@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 
 import { s, sf, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from '../components/NutritionPressable';
 import NutritionScreen from '../components/NutritionScreen';
 import { ErrorBanner, MacroSummary } from '../components/NutritionParts';
 import { RECIPE_TAG_LABELS } from '../components/RecipeCard';

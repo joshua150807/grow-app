@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { s, sv } from '../../../../constants/layout';
-import PressableScale from '../../../../components/ui/PressableScale';
+import PressableScale from './NutritionPressable';
 import { nutritionStyles } from '../styles/nutritionStyles';
 import { formatInt, MEAL_LABELS, MEALS, shiftDay, shortDate, toDayKey, weekdayShort } from '../utils/nutritionFormat';
 
